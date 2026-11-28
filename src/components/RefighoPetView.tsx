@@ -201,40 +201,6 @@ export const RefighoPetView: React.FC<RefighoPetViewProps> = ({
     window.addEventListener('pageshow', handlePageShow);
     window.addEventListener('pagehide', handlePageHide);
 
-    const [floatingPetRunning, setFloatingPetRunning] = useState(false);
-  const [floatingPetBusy, setFloatingPetBusy] = useState(false);
-
-  useEffect(() => {
-    if (!isNativeAndroid()) return;
-    void getFloatingPetStatus().then((status) => setFloatingPetRunning(status.running)).catch(() => {});
-  }, []);
-
-  const toggleFloatingPet = useCallback(async () => {
-    if (!isNativeAndroid()) {
-      onStatusToast('پت شناور فقط در نسخه اندروید قابل اجراست.');
-      return;
-    }
-    setFloatingPetBusy(true);
-    try {
-      const status = await RoozhayeNative.getFloatingPetStatus();
-      if (status.running) {
-        const stopped = await stopFloatingPet();
-        if (stopped.ok) { setFloatingPetRunning(false); onStatusToast('پت شناور خاموش شد.'); }
-        return;
-      }
-      if (!status.permissionGranted) {
-        await requestFloatingPetPermission();
-        onStatusToast('اجازه «نمایش روی برنامه‌های دیگر» را برای رفیقو فعال کن؛ سپس دوباره همین دکمه را بزن.');
-        return;
-      }
-      const started = await startFloatingPet();
-      if (started.ok) { setFloatingPetRunning(true); onStatusToast('رفیقو روی صفحه شناور شد.'); }
-      else onStatusToast(started.permissionRequired ? 'ابتدا اجازه نمایش شناور را فعال کن.' : 'شروع پت شناور انجام نشد.');
-    } catch {
-      onStatusToast('ارتباط با سرویس پت شناور برقرار نشد.');
-    } finally { setFloatingPetBusy(false); }
-  }, [onStatusToast]);
-
   return () => {
       stopTicker();
       document.removeEventListener('visibilitychange', handleVisibilityChange);
@@ -671,7 +637,42 @@ export const RefighoPetView: React.FC<RefighoPetViewProps> = ({
           {QUICK_ACTIONS.map((item) => {
             const Icon = item.icon;
             const active = behavior === item.behavior;
-            return (
+              const [floatingPetRunning, setFloatingPetRunning] = useState(false);
+  const [floatingPetBusy, setFloatingPetBusy] = useState(false);
+
+  useEffect(() => {
+    if (!isNativeAndroid()) return;
+    void getFloatingPetStatus().then((status) => setFloatingPetRunning(status.running)).catch(() => {});
+  }, []);
+
+  const toggleFloatingPet = useCallback(async () => {
+    if (!isNativeAndroid()) {
+      onStatusToast('پت شناور فقط در نسخه اندروید قابل اجراست.');
+      return;
+    }
+    setFloatingPetBusy(true);
+    try {
+      const status = await getFloatingPetStatus();
+      if (status.running) {
+        const stopped = await stopFloatingPet();
+        if (stopped.ok) { setFloatingPetRunning(false); onStatusToast('پت شناور خاموش شد.'); }
+        return;
+      }
+      if (!status.permissionGranted) {
+        await requestFloatingPetPermission();
+        onStatusToast('اجازه «نمایش روی برنامه‌های دیگر» را برای رفیقو فعال کن؛ سپس دوباره همین دکمه را بزن.');
+        return;
+      }
+      const started = await startFloatingPet();
+      if (started.ok) { setFloatingPetRunning(true); onStatusToast('رفیقو روی صفحه شناور شد.'); }
+      else onStatusToast(started.permissionRequired ? 'ابتدا اجازه نمایش شناور را فعال کن.' : 'شروع پت شناور انجام نشد.');
+    } catch {
+      onStatusToast('ارتباط با سرویس پت شناور برقرار نشد.');
+    } finally { setFloatingPetBusy(false); }
+  }, [onStatusToast]);
+
+
+  return (
               <button
                 key={item.behavior}
                 type="button"
