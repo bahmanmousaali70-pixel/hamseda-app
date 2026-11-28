@@ -54,6 +54,10 @@ interface NativeCallerPayload {
 
 interface RoozhayeNativePlugin {
   getNativeCapabilities(): Promise<NativeCapabilities>;
+  getFloatingPetStatus(): Promise<{supported: boolean; permissionGranted: boolean; running: boolean}>;
+  requestFloatingPetPermission(): Promise<{granted: boolean; settingsOpened?: boolean; error?: string}>;
+  startFloatingPet(): Promise<{ok: boolean; permissionRequired?: boolean; error?: string}>;
+  stopFloatingPet(): Promise<{ok: boolean; error?: string}>;
   requestAssistantRole(): Promise<{available: boolean; held: boolean; accepted?: boolean; message?: string}>;
   openAssistantSettings(): Promise<{ok: boolean; openedAction?: string; message?: string}>;
   requestPermissionsAndMiuiSetup(): Promise<NativeCapabilities>;
