@@ -100,6 +100,59 @@ public class RoozhayeNativePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void getFloatingPetStatus(PluginCall call) {
+        JSObject result = new JSObject();
+        result.put("supported", Build.VERSION.SDK_INT >= Build.VERSION_CODES.M);
+        result.put("permissionGranted", Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(getContext()));
+        result.put("running", RefighoFloatingPetService.isRunning());
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void requestFloatingPetPermission(PluginCall call) {
+        Context ctx = getContext();
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(ctx)) {
+            JSObject result = new JSObject(); result.put("granted", true); call.resolve(result); return;
+        }
+        try {
+            Intent intent = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + ctx.getPackageName()));
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            ctx.startActivity(intent);
+            JSObject result = new JSObject(); result.put("granted", false); result.put("settingsOpened", true); call.resolve(result);
+        } catch (Exception error) {
+            JSObject result = new JSObject(); result.put("granted", false); result.put("error", error.getMessage()); call.resolve(result);
+        }
+    }
+
+    @PluginMethod
+    public void startFloatingPet(PluginCall call) {
+        Context ctx = getContext();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(ctx)) {
+            JSObject result = new JSObject(); result.put("ok", false); result.put("permissionRequired", true); call.resolve(result); return;
+        }
+        try {
+            Intent intent = new Intent(ctx, RefighoFloatingPetService.class);
+            intent.setAction(RefighoFloatingPetService.ACTION_START);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) ctx.startForegroundService(intent); else ctx.startService(intent);
+            JSObject result = new JSObject(); result.put("ok", true); call.resolve(result);
+        } catch (Exception error) {
+            JSObject result = new JSObject(); result.put("ok", false); result.put("error", error.getMessage()); call.resolve(result);
+        }
+    }
+
+    @PluginMethod
+    public void stopFloatingPet(PluginCall call) {
+        try {
+            Intent intent = new Intent(getContext(), RefighoFloatingPetService.class);
+            intent.setAction(RefighoFloatingPetService.ACTION_STOP);
+            getContext().startService(intent);
+            JSObject result = new JSObject(); result.put("ok", true); call.resolve(result);
+        } catch (Exception error) {
+            JSObject result = new JSObject(); result.put("ok", false); result.put("error", error.getMessage()); call.resolve(result);
+        }
+    }
+
+    @PluginMethod
     public void getNativeCapabilities(PluginCall call) {
         call.resolve(buildCapsObject());
     }
