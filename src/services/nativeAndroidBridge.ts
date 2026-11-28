@@ -1052,3 +1052,24 @@ export async function triggerNativePartnerAlertFeedback(options: {
     return {ok: false};
   }
 }
+
+export async function getFloatingPetStatus() {
+  if (!isNativeAndroid()) return {supported: false, permissionGranted: false, running: false};
+  try { return await RoozhayeNative.getFloatingPetStatus(); }
+  catch { return {supported: true, permissionGranted: false, running: false}; }
+}
+export async function requestFloatingPetPermission() {
+  if (!isNativeAndroid()) return {granted: false};
+  try { return await RoozhayeNative.requestFloatingPetPermission(); }
+  catch { return {granted: false}; }
+}
+export async function startFloatingPet() {
+  if (!isNativeAndroid()) return {ok: false};
+  try { return await RoozhayeNative.startFloatingPet(); }
+  catch { return {ok: false}; }
+}
+export async function stopFloatingPet() {
+  if (!isNativeAndroid()) return {ok: false};
+  try { return await RoozhayeNative.stopFloatingPet(); }
+  catch { return {ok: false}; }
+}
