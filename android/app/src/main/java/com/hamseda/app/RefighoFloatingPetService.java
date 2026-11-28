@@ -16,6 +16,9 @@ import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.WindowManager;
 import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import androidx.webkit.WebViewAssetLoader;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
@@ -31,6 +34,7 @@ public class RefighoFloatingPetService extends Service {
     private WindowManager windowManager;
     private FrameLayout overlay;
     private WebView petWebView;
+    private WebViewAssetLoader assetLoader;
     private WindowManager.LayoutParams params;
     private float downX, downY;
     private int startX, startY;
@@ -134,7 +138,22 @@ public class RefighoFloatingPetService extends Service {
         petWebView.setOverScrollMode(View.OVER_SCROLL_NEVER);
         petWebView.setVerticalScrollBarEnabled(false);
         petWebView.setHorizontalScrollBarEnabled(false);
-        petWebView.setWebViewClient(new WebViewClient());
+        assetLoader = new WebViewAssetLoader.Builder()
+                .setDomain("appassets.androidplatform.net")
+                .setHttpAllowed(false)
+                .addPathHandler("/", new WebViewAssetLoader.AssetsPathHandler(this, "public"))
+                .build();
+        petWebView.setWebViewClient(new WebViewClient() {
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                return assetLoader.shouldInterceptRequest(request.getUrl());
+            }
+
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView view, String url) {
+                return assetLoader.shouldInterceptRequest(android.net.Uri.parse(url));
+            }
+        });
         petWebView.setWebChromeClient(new WebChromeClient());
         petWebView.getSettings().setJavaScriptEnabled(true);
         petWebView.getSettings().setDomStorageEnabled(false);
@@ -159,7 +178,7 @@ public class RefighoFloatingPetService extends Service {
 
         try {
             windowManager.addView(overlay, params);
-            petWebView.loadUrl("https://localhost/floating-pet.html");
+            petWebView.loadUrl("https://appassets.androidplatform.net/floating-pet.html");
             running = true;
         } catch (Exception error) {
             destroyOverlay();
