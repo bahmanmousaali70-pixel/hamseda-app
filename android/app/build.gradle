@@ -231,6 +231,7 @@ repositories {
 }
 
 dependencies {
+    implementation 'androidx.webkit:webkit:1.14.0'
     implementation 'com.google.firebase:firebase-messaging:24.1.2'
     implementation fileTree(include: ['*.jar'], dir: 'libs')
     implementation files('libs/sherpa-onnx.aar')
