@@ -206,6 +206,14 @@ export default defineConfig(() => {
         },
       },
     ],
+    build: {
+      rollupOptions: {
+        input: {
+          main: path.resolve(__dirname, 'index.html'),
+          floatingPet: path.resolve(__dirname, 'floating-pet.html'),
+        },
+      },
+    },
     worker: {
       format: 'es',
     },
