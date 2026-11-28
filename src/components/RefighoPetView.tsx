@@ -200,7 +200,41 @@ export const RefighoPetView: React.FC<RefighoPetViewProps> = ({
     window.addEventListener('pageshow', handlePageShow);
     window.addEventListener('pagehide', handlePageHide);
 
-    return () => {
+    const [floatingPetRunning, setFloatingPetRunning] = useState(false);
+  const [floatingPetBusy, setFloatingPetBusy] = useState(false);
+
+  useEffect(() => {
+    if (!isNativeAndroid()) return;
+    void RoozhayeNative.getFloatingPetStatus().then((status) => setFloatingPetRunning(status.running)).catch(() => {});
+  }, []);
+
+  const toggleFloatingPet = useCallback(async () => {
+    if (!isNativeAndroid()) {
+      onStatusToast('پت شناور فقط در نسخه اندروید قابل اجراست.');
+      return;
+    }
+    setFloatingPetBusy(true);
+    try {
+      const status = await RoozhayeNative.getFloatingPetStatus();
+      if (status.running) {
+        const stopped = await RoozhayeNative.stopFloatingPet();
+        if (stopped.ok) { setFloatingPetRunning(false); onStatusToast('پت شناور خاموش شد.'); }
+        return;
+      }
+      if (!status.permissionGranted) {
+        await RoozhayeNative.requestFloatingPetPermission();
+        onStatusToast('اجازه «نمایش روی برنامه‌های دیگر» را برای رفیقو فعال کن؛ سپس دوباره همین دکمه را بزن.');
+        return;
+      }
+      const started = await RoozhayeNative.startFloatingPet();
+      if (started.ok) { setFloatingPetRunning(true); onStatusToast('رفیقو روی صفحه شناور شد.'); }
+      else onStatusToast(started.permissionRequired ? 'ابتدا اجازه نمایش شناور را فعال کن.' : 'شروع پت شناور انجام نشد.');
+    } catch {
+      onStatusToast('ارتباط با سرویس پت شناور برقرار نشد.');
+    } finally { setFloatingPetBusy(false); }
+  }, [onStatusToast]);
+
+  return () => {
       stopTicker();
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('pageshow', handlePageShow);
@@ -381,6 +415,17 @@ export const RefighoPetView: React.FC<RefighoPetViewProps> = ({
 
   return (
     <div className="space-y-4 sm:space-y-5">
+      <section className="luxury-card p-4 flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <div className="font-bold text-sm text-slate-800 dark:text-slate-100">پت شناور روی صفحه گوشی</div>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">رفیقو را روی صفحه اصلی و برنامه‌های دیگر نمایش بده.</p>
+        </div>
+        <button type="button" disabled={floatingPetBusy} onClick={() => void toggleFloatingPet()}
+          className={`shrink-0 min-h-10 px-4 rounded-xl text-xs font-bold text-white disabled:opacity-50 ${floatingPetRunning ? 'bg-rose-600' : 'bg-teal-600'}`}>
+          {floatingPetBusy ? '...' : floatingPetRunning ? 'خاموش کردن' : 'فعال‌سازی'}
+        </button>
+      </section>
+
       {/* Compact Header + Behavioral Mode Switcher */}
       <section className="luxury-card p-4 sm:p-5 flex flex-col gap-3.5 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0 space-y-1">
