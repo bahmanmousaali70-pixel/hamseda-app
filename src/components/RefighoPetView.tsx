@@ -38,6 +38,7 @@ import {
   type PetPersistedState,
 } from '../services/petStateService';
 import {RefighoPetCanvas} from './pet/RefighoPetCanvas';
+import {getFloatingPetStatus, isNativeAndroid, requestFloatingPetPermission, startFloatingPet, stopFloatingPet} from '../services/nativeAndroidBridge';
 
 interface RefighoPetViewProps {
   myName: string;
@@ -205,7 +206,7 @@ export const RefighoPetView: React.FC<RefighoPetViewProps> = ({
 
   useEffect(() => {
     if (!isNativeAndroid()) return;
-    void RoozhayeNative.getFloatingPetStatus().then((status) => setFloatingPetRunning(status.running)).catch(() => {});
+    void getFloatingPetStatus().then((status) => setFloatingPetRunning(status.running)).catch(() => {});
   }, []);
 
   const toggleFloatingPet = useCallback(async () => {
@@ -217,16 +218,16 @@ export const RefighoPetView: React.FC<RefighoPetViewProps> = ({
     try {
       const status = await RoozhayeNative.getFloatingPetStatus();
       if (status.running) {
-        const stopped = await RoozhayeNative.stopFloatingPet();
+        const stopped = await stopFloatingPet();
         if (stopped.ok) { setFloatingPetRunning(false); onStatusToast('پت شناور خاموش شد.'); }
         return;
       }
       if (!status.permissionGranted) {
-        await RoozhayeNative.requestFloatingPetPermission();
+        await requestFloatingPetPermission();
         onStatusToast('اجازه «نمایش روی برنامه‌های دیگر» را برای رفیقو فعال کن؛ سپس دوباره همین دکمه را بزن.');
         return;
       }
-      const started = await RoozhayeNative.startFloatingPet();
+      const started = await startFloatingPet();
       if (started.ok) { setFloatingPetRunning(true); onStatusToast('رفیقو روی صفحه شناور شد.'); }
       else onStatusToast(started.permissionRequired ? 'ابتدا اجازه نمایش شناور را فعال کن.' : 'شروع پت شناور انجام نشد.');
     } catch {
