@@ -4,18 +4,21 @@ import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.Service;
-import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.PixelFormat;
-import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.IBinder;
+import android.util.DisplayMetrics;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.WindowManager;
-import android.widget.TextView;
+import android.webkit.WebChromeClient;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
 
 import androidx.core.app.NotificationCompat;
 
@@ -24,24 +27,31 @@ public class RefighoFloatingPetService extends Service {
     public static final String ACTION_STOP = "com.refigho.app.FLOATING_PET_STOP";
     private static final String CHANNEL_ID = "refigho_floating_pet";
     private static volatile boolean running = false;
+
     private WindowManager windowManager;
-    private View petView;
+    private FrameLayout overlay;
+    private WebView petWebView;
     private WindowManager.LayoutParams params;
     private float downX, downY;
     private int startX, startY;
-    private long lastTapAt;
+    private boolean dragging;
+    private int touchSlop;
 
     public static boolean isRunning() { return running; }
 
     @Override public void onCreate() {
         super.onCreate();
         windowManager = (WindowManager) getSystemService(WINDOW_SERVICE);
+        touchSlop = ViewConfiguration.get(this).getScaledTouchSlop();
         createChannel();
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         String action = intent == null ? ACTION_START : intent.getAction();
-        if (ACTION_STOP.equals(action)) { stopSelf(); return START_NOT_STICKY; }
+        if (ACTION_STOP.equals(action)) {
+            stopSelf();
+            return START_NOT_STICKY;
+        }
         startForeground(7318, buildNotification());
         if (!running) showPet();
         return START_STICKY;
@@ -49,7 +59,8 @@ public class RefighoFloatingPetService extends Service {
 
     private void createChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            NotificationChannel channel = new NotificationChannel(CHANNEL_ID, "پت شناور رفیقو", NotificationManager.IMPORTANCE_LOW);
+            NotificationChannel channel = new NotificationChannel(
+                    CHANNEL_ID, "پت شناور رفیقو", NotificationManager.IMPORTANCE_LOW);
             channel.setDescription("اعلان لازم برای اجرای پت شناور");
             NotificationManager nm = getSystemService(NotificationManager.class);
             if (nm != null) nm.createNotificationChannel(channel);
@@ -59,68 +70,130 @@ public class RefighoFloatingPetService extends Service {
     private Notification buildNotification() {
         return new NotificationCompat.Builder(this, CHANNEL_ID)
                 .setSmallIcon(getApplicationInfo().icon)
-                .setContentTitle("پت شناور رفیقو فعاله")
-                .setContentText("برای جابه‌جایی، رفیقو را لمس و بکش؛ برای بستن، از داخل برنامه خاموشش کن.")
+                .setContentTitle("پت سه‌بعدی رفیقو فعاله")
+                .setContentText("برای جابه‌جایی، رفیقو را بکش؛ برای بستن از داخل برنامه خاموشش کن.")
                 .setOngoing(true)
                 .setPriority(NotificationCompat.PRIORITY_LOW)
                 .build();
     }
 
     private void showPet() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !android.provider.Settings.canDrawOverlays(this)) { stopSelf(); return; }
-        TextView pet = new TextView(this);
-        pet.setText("🤖");
-        pet.setTextSize(42);
-        pet.setGravity(Gravity.CENTER);
-        pet.setContentDescription("پت شناور رفیقو؛ برای جابه‌جایی بکش");
-        GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                new int[]{Color.rgb(45, 212, 191), Color.rgb(37, 99, 235)});
-        bg.setShape(GradientDrawable.OVAL);
-        bg.setStroke(3, Color.WHITE);
-        pet.setBackground(bg);
-        pet.setElevation(12f);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
+                && !android.provider.Settings.canDrawOverlays(this)) {
+            stopSelf();
+            return;
+        }
+
+        overlay = new FrameLayout(this) {
+            @Override public boolean onInterceptTouchEvent(MotionEvent event) {
+                switch (event.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        downX = event.getRawX();
+                        downY = event.getRawY();
+                        startX = params.x;
+                        startY = params.y;
+                        dragging = false;
+                        return false;
+                    case MotionEvent.ACTION_MOVE:
+                        if (!dragging && (Math.abs(event.getRawX() - downX) > touchSlop
+                                || Math.abs(event.getRawY() - downY) > touchSlop)) {
+                            dragging = true;
+                        }
+                        return dragging;
+                    default:
+                        return dragging;
+                }
+            }
+
+            @Override public boolean onTouchEvent(MotionEvent event) {
+                if (event.getActionMasked() == MotionEvent.ACTION_MOVE && dragging) {
+                    DisplayMetrics metrics = getResources().getDisplayMetrics();
+                    int maxX = Math.max(0, metrics.widthPixels - getWidth());
+                    int maxY = Math.max(0, metrics.heightPixels - getHeight());
+                    params.x = Math.max(0, Math.min(maxX,
+                            startX + Math.round(event.getRawX() - downX)));
+                    params.y = Math.max(0, Math.min(maxY,
+                            startY + Math.round(event.getRawY() - downY)));
+                    try { windowManager.updateViewLayout(overlay, params); }
+                    catch (Exception ignored) {}
+                    return true;
+                }
+                if (event.getActionMasked() == MotionEvent.ACTION_UP
+                        || event.getActionMasked() == MotionEvent.ACTION_CANCEL) {
+                    dragging = false;
+                    return true;
+                }
+                return true;
+            }
+        };
+        overlay.setBackgroundColor(Color.TRANSPARENT);
+
+        petWebView = new WebView(this);
+        petWebView.setBackgroundColor(Color.TRANSPARENT);
+        petWebView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
+        petWebView.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        petWebView.setVerticalScrollBarEnabled(false);
+        petWebView.setHorizontalScrollBarEnabled(false);
+        petWebView.setWebViewClient(new WebViewClient());
+        petWebView.setWebChromeClient(new WebChromeClient());
+        petWebView.getSettings().setJavaScriptEnabled(true);
+        petWebView.getSettings().setDomStorageEnabled(false);
+        petWebView.getSettings().setAllowFileAccess(false);
+        petWebView.getSettings().setMediaPlaybackRequiresUserGesture(true);
+        overlay.addView(petWebView, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT));
+
         params = new WindowManager.LayoutParams(
-                dp(76), dp(76),
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.O ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY : WindowManager.LayoutParams.TYPE_PHONE,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                dp(176), dp(214),
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                        ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                        : WindowManager.LayoutParams.TYPE_PHONE,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                        | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
                 PixelFormat.TRANSLUCENT);
         params.gravity = Gravity.TOP | Gravity.START;
-        params.x = dp(12); params.y = dp(180);
-        pet.setOnTouchListener((v, event) -> {
-            switch (event.getAction()) {
-                case MotionEvent.ACTION_DOWN:
-                    downX = event.getRawX(); downY = event.getRawY(); startX = params.x; startY = params.y; return true;
-                case MotionEvent.ACTION_MOVE:
-                    params.x = startX + (int)(event.getRawX() - downX);
-                    params.y = startY + (int)(event.getRawY() - downY);
-                    try { windowManager.updateViewLayout(petView, params); } catch (Exception ignored) {}
-                    return true;
-                case MotionEvent.ACTION_UP:
-                    if (Math.abs(event.getRawX()-downX) < dp(8) && Math.abs(event.getRawY()-downY) < dp(8)) {
-                        long now = System.currentTimeMillis();
-                        pet.setText(now-lastTapAt < 550 ? "👋" : "😊");
-                        lastTapAt = now;
-                        pet.animate().scaleX(1.18f).scaleY(1.18f).setDuration(160).withEndAction(() -> pet.animate().scaleX(1f).scaleY(1f).setDuration(180).start()).start();
-                    }
-                    return true;
-            }
-            return false;
-        });
-        petView = pet;
-        try { windowManager.addView(petView, params); running = true; }
-        catch (Exception error) { petView = null; stopSelf(); }
+        params.x = dp(8);
+        params.y = dp(150);
+
+        try {
+            windowManager.addView(overlay, params);
+            petWebView.loadUrl("https://localhost/floating-pet.html");
+            running = true;
+        } catch (Exception error) {
+            destroyOverlay();
+            stopSelf();
+        }
     }
 
-    private int dp(float value) { return (int)(value * getResources().getDisplayMetrics().density + 0.5f); }
+    private int dp(float value) {
+        return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
+    }
+
+    private void destroyOverlay() {
+        if (petWebView != null) {
+            try { petWebView.stopLoading(); petWebView.destroy(); }
+            catch (Exception ignored) {}
+            petWebView = null;
+        }
+        if (overlay != null && windowManager != null) {
+            try { windowManager.removeView(overlay); }
+            catch (Exception ignored) {}
+            overlay = null;
+        }
+    }
 
     @Override public void onDestroy() {
         running = false;
-        if (petView != null && windowManager != null) {
-            try { windowManager.removeView(petView); } catch (Exception ignored) {}
-            petView = null;
+        destroyOverlay();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            stopForeground(STOP_FOREGROUND_REMOVE);
+        } else {
+            stopForeground(true);
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) stopForeground(STOP_FOREGROUND_REMOVE); else stopForeground(true);
         super.onDestroy();
     }
+
     @Override public IBinder onBind(Intent intent) { return null; }
 }
