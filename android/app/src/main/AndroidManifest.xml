@@ -102,6 +102,12 @@
         </activity>
 
         <service
+            android:name=".RefighoFloatingPetService"
+            android:enabled="true"
+            android:exported="false"
+            android:stopWithTask="false" />
+
+        <service
             android:name=".RefighoFirebaseMessagingService"
             android:enabled="true"
             android:exported="false">
