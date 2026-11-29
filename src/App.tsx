@@ -1432,6 +1432,31 @@ export default function App() {
         };
       });
 
+    // Repeating household chore reminders start on their next due date and stop when marked done.
+    const choreSchedules: ScheduledAnnouncement[] = homeChores
+      .filter((chore) => /^\d{4}-\d{2}-\d{2}$/.test(chore.nextDueDateKey))
+      .map((chore) => {
+        const id = `chore-rem-${chore.id}`;
+        const ownerWord = chore.owner === 'man'
+          ? (settings.myName.trim() || 'من')
+          : chore.owner === 'zari'
+            ? (settings.partnerName.trim() || 'همراه')
+            : `${settings.myName.trim() || 'من'} و ${settings.partnerName.trim() || 'همراه'}`;
+        return {
+          id,
+          title: `یادآور کار خانه: ${chore.title}`,
+          topic: 'custom',
+          time: '10:00',
+          enabled: true,
+          voiceName: settings.defaultVoice,
+          customText: `موعد انجام کار ${chore.title} در بخش ${chore.area} برای ${ownerWord} رسیده است. پس از انجام، آن را در رفیقو تیک بزنید.`,
+          days: 'daily',
+          startDateKey: chore.nextDueDateKey,
+          repeatUntilDone: true,
+          lastTriggeredDate: triggeredAutoMap[id],
+        };
+      });
+
     const extras: ScheduledAnnouncement[] = [];
     if (settings.nightMovieAutoCheck && /^\d{2}:\d{2}$/.test(settings.nightMovieTime)) {
       const id = 'auto-night-movies';
@@ -1447,11 +1472,12 @@ export default function App() {
       });
     }
 
-    return [...schedules, ...goalSchedules, ...medSchedules, ...billSchedules, ...extras];
+    return [...schedules, ...goalSchedules, ...medSchedules, ...billSchedules, ...choreSchedules, ...extras];
   }, [
     goals,
     meds,
     bills,
+    homeChores,
     schedules,
     settings.defaultVoice,
     settings.myName,
@@ -1472,7 +1498,7 @@ export default function App() {
 
   const handleMarkTriggered = useCallback(
     (scheduleId: string, dateKey: string) => {
-      if (scheduleId.startsWith('goal-rem-') || scheduleId.startsWith('med-rem-') || scheduleId.startsWith('bill-rem-') || scheduleId === 'auto-night-movies') {
+      if (scheduleId.startsWith('goal-rem-') || scheduleId.startsWith('med-rem-') || scheduleId.startsWith('bill-rem-') || scheduleId.startsWith('chore-rem-') || scheduleId === 'auto-night-movies') {
         setTriggeredAutoMap((prev) => ({...prev, [scheduleId]: dateKey}));
         return;
       }
