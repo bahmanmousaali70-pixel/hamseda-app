@@ -231,6 +231,12 @@ export function parseOfflineAssistantCommand(
       ? 'حتماً، این نکته را در حافظه همین گوشی ذخیره کردم. هر وقت خواستی می‌توانی از تنظیمات حافظه آن را ببینی یا پاک کنی.'
       : 'نتوانستم این مورد را ذخیره کنم؛ فضای ذخیره‌سازی گوشی را بررسی کن.'};
   }
+  // Learn only clearly stated preferences; do not infer private facts from casual conversation.
+  const preferenceMatch = commandRaw.match(/^(?:من\\s+)?(.{3,180}?)\\s+(ترجیح می‌دهم|ترجیح میدم|ترجیح می‌دم|دوست دارم|دوست ندارم|خوشم میاد|خوشم نمیاد)\\s*[.!؟]?$/);
+  if (preferenceMatch?.[1]?.trim()) {
+    const saved = saveRefighoMemory(`ترجیح کاربر: ${preferenceMatch[1].trim()} ${preferenceMatch[2]}`, 'preference');
+    if (saved) return {action: 'answer', replyText: 'متوجه شدم؛ این ترجیح را به حافظه شخصی همین گوشی اضافه کردم تا در گفتگوهای بعدی در نظر بگیرم.'};
+  }
   if (/(چی از من یادت هست|حافظه ات رو بگو|حافظه‌ات رو بگو|موارد ذخیره شده رو بگو)/.test(norm)) {
     const memories = listRefighoMemories().slice(0, 12);
     return {action: 'answer', replyText: memories.length
