@@ -152,7 +152,7 @@ export const ActivationGuideModal: React.FC<ActivationGuideModalProps> = ({open,
               <div className="min-w-0">
                 <div className="text-xs font-extrabold text-slate-900 dark:text-white">اعلان و اجرای پس‌زمینه رفیقو</div>
                 <p className="mt-1 text-[11px] leading-5 text-slate-600 dark:text-slate-400">برای فعال ماندن سرویس‌های مجاز و دریافت اعلان‌های رفیقو.</p>
-                <p className="mt-1 text-[11px] font-bold ${backgroundKeepAlive && caps?.keepAliveRunning ? 'text-emerald-700 dark:text-emerald-300' : 'text-slate-500 dark:text-slate-400'}">{backgroundKeepAlive ? (caps?.keepAliveRunning ? 'سرویس پس‌زمینه فعال است' : 'روشن درخواست شده؛ وضعیت سرویس در حال بررسی است') : 'سرویس پس‌زمینه خاموش است'}</p>
+                <p className={`mt-1 text-[11px] font-bold ${backgroundKeepAlive && caps?.keepAliveRunning ? 'text-emerald-700 dark:text-emerald-300' : 'text-slate-500 dark:text-slate-400'}`}>{backgroundKeepAlive ? (caps?.keepAliveRunning ? 'سرویس پس‌زمینه فعال است' : 'روشن درخواست شده؛ وضعیت سرویس در حال بررسی است') : 'سرویس پس‌زمینه خاموش است'}</p>
               </div>
               <button type="button" disabled={busy} onClick={() => void onToggleKeepAlive(!backgroundKeepAlive)} className="min-h-10 shrink-0 rounded-xl bg-cyan-700 px-3 text-xs font-bold text-white disabled:opacity-50">{backgroundKeepAlive ? 'خاموش کردن' : 'روشن کردن'}</button>
             </div>
