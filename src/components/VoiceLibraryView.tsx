@@ -1,4 +1,4 @@
-import React, {useMemo, useState} from 'react';
+import React, {useEffect, useMemo, useState} from 'react';
 import {
   CheckCircle2,
   CloudDownload,
@@ -20,6 +20,8 @@ import {
   deleteAudioClip,
   getAudioClipBuffer,
   hashTextKey,
+  requestAudioStoragePersistence,
+  type AudioStoragePersistenceStatus,
 } from '../services/audioLibraryDb';
 import {
   generateAndCacheGeminiWav,
@@ -87,6 +89,15 @@ export const VoiceLibraryView: React.FC<VoiceLibraryViewProps> = ({
   const [customTitle, setCustomTitle] = useState('');
   const [customText, setCustomText] = useState('');
   const [selectedVoice, setSelectedVoice] = useState<VoiceName>(defaultVoice);
+  const [audioStorageStatus, setAudioStorageStatus] = useState<AudioStoragePersistenceStatus | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void requestAudioStoragePersistence().then((status) => {
+      if (active) setAudioStorageStatus(status);
+    });
+    return () => { active = false; };
+  }, []);
   const [selectedStyleId, setSelectedStyleId] = useState('warm');
   const [isBuildingCustom, setIsBuildingCustom] = useState(false);
 
@@ -380,6 +391,16 @@ export const VoiceLibraryView: React.FC<VoiceLibraryViewProps> = ({
             <div className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
               {toPersianDigits(clips.length)} فایل صوتی کش‌شده · حجم آفلاین: {totalSizeLabel} · سرعت پخش:{' '}
               {toPersianDigits(speechRate)}x
+            </div>
+            <div className="mt-2 text-[11px] leading-6 text-slate-500 dark:text-slate-400" role="status" aria-live="polite">
+              {audioStorageStatus === null
+                ? 'در حال بررسی ماندگاری حافظه صوتی…'
+                : audioStorageStatus.persisted
+                  ? 'حافظه آفلاین تا حد امکان از پاک‌سازی خودکار سیستم محافظت می‌شود.'
+                  : audioStorageStatus.supported
+                    ? 'سیستم اجازه محافظت دائمی از کش را نداد؛ فایل‌ها ممکن است در کمبود فضا پاک شوند.'
+                    : 'این دستگاه از درخواست ماندگاری حافظه پشتیبانی نمی‌کند؛ فایل‌ها ممکن است در کمبود فضا پاک شوند.'}
+              {' '}این محافظت، حذف اطلاعات با پاک‌کردن داده‌های برنامه یا حذف نصب را پوشش نمی‌دهد.
             </div>
             <h1 className="mt-2 text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white text-balance">
               کتابخانه صوتی روان فارسی (آفلاین و آنلاین)
