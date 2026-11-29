@@ -15,6 +15,8 @@ interface OnboardingGuideModalProps {
   open: boolean;
   initialMyName: string;
   initialPartnerName: string;
+  initialMyName: string;
+  initialPartnerName: string;
   onOpenStep: (step: number) => void | Promise<void>;
   onComplete: (names: {myName?: string; partnerName?: string}, openVoiceLibrary?: boolean) => void;
 }
@@ -167,11 +169,11 @@ export const OnboardingGuideModal: React.FC<OnboardingGuideModalProps> = ({
         </div>
 
         <div className="px-5 py-4 border-t border-[var(--luxury-border)] bg-[var(--luxury-subtle)] flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 shrink-0">
-          <div className="flex-1 rounded-xl bg-emerald-700 px-4 py-3 text-center text-white text-xs sm:text-sm font-extrabold" aria-live="polite">
-            {progressLabel}
-          </div>
+          <button type="button" onClick={() => onComplete({})} className="flex-1 min-h-[44px] rounded-xl bg-emerald-700 hover:bg-emerald-800 px-4 py-3 text-center text-white text-xs sm:text-sm font-extrabold cursor-pointer" aria-live="polite">
+            ذخیره پیشرفت و بستن · {progressLabel}
+          </button>
           <button type="button" onClick={() => onComplete({})} className="min-h-[44px] px-5 rounded-xl border border-[var(--luxury-border)] text-slate-700 dark:text-slate-200 text-xs font-bold cursor-pointer">
-            بستن راهنما
+            بستن
           </button>
         </div>
       </div>
