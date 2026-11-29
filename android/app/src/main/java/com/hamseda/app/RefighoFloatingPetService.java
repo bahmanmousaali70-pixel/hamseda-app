@@ -249,13 +249,13 @@ public class RefighoFloatingPetService extends Service {
         reminderRunnable = () -> {
             if (!running || !attentionEnabled) return;
             if (petWebView != null) petWebView.post(() -> petWebView.evaluateJavascript(
-                    "window.RefighoFloatingPet&&window.RefighoFloatingPet.knock(false)", null));
+                    "window.RefighoPetOverlay&&window.RefighoPetOverlay.knock(false)", null));
             awaitingReply = true;
             if (escalationRunnable != null) reminderHandler.removeCallbacks(escalationRunnable);
             escalationRunnable = () -> {
                 if (!awaitingReply || !running) return;
                 if (petWebView != null) petWebView.post(() -> petWebView.evaluateJavascript(
-                        "window.RefighoFloatingPet&&window.RefighoFloatingPet.knock(true)", null));
+                        "window.RefighoPetOverlay&&window.RefighoPetOverlay.knock(true)", null));
                 speakNative("تق تق! هنوز اینجام. هر وقت فرصت داشتی با هم حرف می‌زنیم.");
             };
             reminderHandler.postDelayed(escalationRunnable, escalationSeconds * 1000L);
