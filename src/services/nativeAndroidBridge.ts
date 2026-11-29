@@ -63,6 +63,10 @@ interface RoozhayeNativePlugin {
   requestFloatingPetMicrophonePermission(): Promise<{granted: boolean; requested?: boolean}>;
   requestAssistantRole(): Promise<{available: boolean; held: boolean; accepted?: boolean; message?: string}>;
   openAssistantSettings(): Promise<{ok: boolean; openedAction?: string; message?: string}>;
+  openAppNotificationSettings(): Promise<{ok: boolean}>;
+  openNotificationListenerSettings(): Promise<{ok: boolean}>;
+  openNotificationPolicySettings(): Promise<{ok: boolean}>;
+  requestGuidePermission(options: {permission: string}): Promise<{granted: boolean; requested?: boolean; needsAssistantRole?: boolean; message?: string}>;
   requestPermissionsAndMiuiSetup(): Promise<NativeCapabilities>;
   requestSmsPermissionsOnly(): Promise<NativeCapabilities>;
   openBatteryAndAutostartSettings(): Promise<NativeCapabilities>;
@@ -298,6 +302,27 @@ export async function openAssistantSettingsNative(): Promise<{ok: boolean; messa
   } catch {
     return {ok: false, message: 'باز کردن تنظیمات دستیار ممکن نشد.'};
   }
+}
+
+export async function openAppNotificationSettingsNative(): Promise<{ok: boolean}> {
+  if (!isNativeAndroid()) return {ok: false};
+  try { return await RoozhayeNative.openAppNotificationSettings(); } catch { return {ok: false}; }
+}
+
+export async function openNotificationListenerSettingsNative(): Promise<{ok: boolean}> {
+  if (!isNativeAndroid()) return {ok: false};
+  try { return await RoozhayeNative.openNotificationListenerSettings(); } catch { return {ok: false}; }
+}
+
+export async function openNotificationPolicySettingsNative(): Promise<{ok: boolean}> {
+  if (!isNativeAndroid()) return {ok: false};
+  try { return await RoozhayeNative.openNotificationPolicySettings(); } catch { return {ok: false}; }
+}
+
+export async function requestGuidePermissionNative(permission: 'contacts' | 'phone' | 'callLog' | 'sms' | 'microphone' | 'alarms'): Promise<{granted: boolean; requested?: boolean; needsAssistantRole?: boolean; message?: string}> {
+  if (!isNativeAndroid()) return {granted: false, message: 'این مجوز فقط در نسخه اندروید قابل درخواست است.'};
+  try { return await RoozhayeNative.requestGuidePermission({permission}); }
+  catch { return {granted: false, message: 'درخواست مجوز از اندروید انجام نشد.'}; }
 }
 
 export async function requestAssistantRoleNative(): Promise<{available: boolean; held: boolean; accepted?: boolean; message?: string} | null> {
