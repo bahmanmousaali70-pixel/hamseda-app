@@ -27,7 +27,7 @@ function normalizeBlockedRadioText(value: string): string {
     .replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replace(/\s+/g, ' ');
 }
 
-function isDisallowedRadio(station: Partial<MusicTrack>): boolean {
+export function isDisallowedRadio(station: Partial<MusicTrack>): boolean {
   const haystack = normalizeBlockedRadioText([
     station.id, station.title, station.artist, station.album, station.tags,
     station.country, station.externalUrl, station.streamUrl,
