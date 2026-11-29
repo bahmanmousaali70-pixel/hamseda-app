@@ -152,6 +152,30 @@ public class RoozhayeNativePlugin extends Plugin {
         }
     }
 
+
+    @PluginMethod
+    public void setFloatingPetSettings(PluginCall call) {
+        int interval = call.getInt("intervalMinutes", 15);
+        int escalation = call.getInt("escalationSeconds", 45);
+        boolean enabled = call.getBoolean("enabled", true);
+        boolean voice = call.getBoolean("voiceEnabled", true);
+        interval = Math.max(1, Math.min(180, interval));
+        escalation = Math.max(10, Math.min(180, escalation));
+        SharedPreferences prefs = getContext().getSharedPreferences("refigho_floating_pet", Context.MODE_PRIVATE);
+        prefs.edit()
+                .putInt("interval_minutes", interval)
+                .putInt("escalation_seconds", escalation)
+                .putBoolean("attention_enabled", enabled)
+                .putBoolean("voice_enabled", voice)
+                .apply();
+        Intent update = new Intent(getContext(), RefighoFloatingPetService.class);
+        update.setAction(RefighoFloatingPetService.ACTION_SETTINGS_CHANGED);
+        try { getContext().startService(update); } catch (Exception ignored) {}
+        JSObject result = new JSObject();
+        result.put("ok", true);
+        call.resolve(result);
+    }
+
     @PluginMethod
     public void getNativeCapabilities(PluginCall call) {
         call.resolve(buildCapsObject());
