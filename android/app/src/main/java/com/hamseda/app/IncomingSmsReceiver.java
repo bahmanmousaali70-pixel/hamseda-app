@@ -10,6 +10,11 @@ import android.database.Cursor;
 import android.net.Uri;
 import android.provider.ContactsContract;
 import android.provider.Telephony;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.os.Build;
+import androidx.core.app.NotificationCompat;
 import android.telephony.SmsMessage;
 
 import androidx.core.content.ContextCompat;
@@ -76,6 +81,14 @@ public class IncomingSmsReceiver extends BroadcastReceiver {
             return;
         }
 
+        boolean isPromotional = SmsAnnouncementPolicy.isPromotionalSms(originatingAddress + " " + senderName, body);
+        // When another app is in front (video, social media, browser, etc.), never interrupt
+        // with spoken SMS. Ask first using a private notification action.
+        if (!MainActivity.isInForeground() || isPromotional) {
+            postSmsApprovalNotification(context, originatingAddress, senderName, body, isPromotional, prefs);
+            return;
+        }
+
         boolean isMale = "male".equals(prefs.getString("default_voice_gender", "female"));
         String voiceName = prefs.getString("default_voice_name", isMale ? "Charon" : "Kore");
         String spoken = SmsAnnouncementPolicy.buildSpokenAnnouncement(context, senderName, body, "پیامک جدید");
@@ -99,6 +112,60 @@ public class IncomingSmsReceiver extends BroadcastReceiver {
         );
     }
 
+
+
+    private static final String SMS_APPROVAL_CHANNEL = "refigho_sms_approval";
+    private static final String EXTRA_SMS_SENDER = "refigho_sms_sender";
+    private static final String EXTRA_SMS_NAME = "refigho_sms_name";
+    private static final String EXTRA_SMS_BODY = "refigho_sms_body";
+    private static final String EXTRA_SMS_PROMO = "refigho_sms_promo";
+    private static final String EXTRA_SMS_VOICE = "refigho_sms_voice";
+    private static final String EXTRA_SMS_MALE = "refigho_sms_male";
+    private static final int SMS_APPROVAL_BASE_ID = 8400;
+
+    private static void postSmsApprovalNotification(Context context, String sender, String senderName,
+            String body, boolean promotional, SharedPreferences prefs) {
+        NotificationManager manager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (manager == null) return;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            NotificationChannel channel = new NotificationChannel(SMS_APPROVAL_CHANNEL,
+                    "اجازه خواندن پیامک", NotificationManager.IMPORTANCE_HIGH);
+            channel.setDescription("پیش از خواندن صوتی پیامک، اجازه کاربر را می‌گیرد.");
+            manager.createNotificationChannel(channel);
+        }
+        int id = SMS_APPROVAL_BASE_ID + Math.abs((sender + body + System.currentTimeMillis()).hashCode() % 100000);
+        boolean isMale = "male".equals(prefs.getString("default_voice_gender", "female"));
+        String voice = prefs.getString("default_voice_name", isMale ? "Charon" : "Kore");
+        Intent readIntent = new Intent(context, SmsApprovalReceiver.class)
+                .setAction(SmsApprovalReceiver.ACTION_READ)
+                .putExtra(EXTRA_SMS_SENDER, sender)
+                .putExtra(EXTRA_SMS_NAME, senderName)
+                .putExtra(EXTRA_SMS_BODY, body)
+                .putExtra(EXTRA_SMS_VOICE, voice)
+                .putExtra(EXTRA_SMS_MALE, isMale);
+        PendingIntent readPending = PendingIntent.getBroadcast(context, id,
+                readIntent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        Intent blockIntent = new Intent(context, SmsApprovalReceiver.class)
+                .setAction(SmsApprovalReceiver.ACTION_BLOCK)
+                .putExtra(EXTRA_SMS_SENDER, sender)
+                .putExtra(EXTRA_SMS_NAME, senderName);
+        PendingIntent blockPending = PendingIntent.getBroadcast(context, id + 1,
+                blockIntent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        String title = promotional ? "پیام تبلیغاتی دریافت شد" : "پیامک جدید";
+        String detail = promotional
+                ? "این پیام احتمالاً تبلیغاتی است. می‌خواهی خوانده شود یا فرستنده مسدود شود؟"
+                : "برای حفظ آرامش، پیامک با صدا خوانده نشد. برای شنیدن آن اجازه بده.";
+        NotificationCompat.Builder builder = new NotificationCompat.Builder(context, SMS_APPROVAL_CHANNEL)
+                .setSmallIcon(context.getApplicationInfo().icon)
+                .setContentTitle(title)
+                .setContentText(detail)
+                .setStyle(new NotificationCompat.BigTextStyle().bigText(detail))
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setAutoCancel(true)
+                .addAction(0, "بخوان", readPending);
+        if (promotional) builder.addAction(0, "مسدود کن", blockPending);
+        manager.notify(id, builder.build());
+    }
 
     // Sender lookup and risk checks run on-device. SMS announcements bypass Refigho's remote TTS endpoint.
     private String detectSmsRisk(String body) {
