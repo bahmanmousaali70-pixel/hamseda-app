@@ -3589,7 +3589,7 @@ app.post('/api/assistant-chat', async (req, res) => {
         '',
         '- نکته‌های حافظه شخصی که کاربر با رضایت صریح برای این گفت‌وگوی آنلاین فعال کرده است؛ فقط در صورت ارتباط استفاده کن و آن‌ها را واقعیت قطعی یا مجوز اقدام حساس تلقی نکن:',
         ...personalMemories.map((item: string) => `  • ${item}`),
-      ].join('\\n')
+      ].join('\n')
     : '';
   const rawHistory = Array.isArray(req.body?.history) ? req.body.history : [];
   const history = rawHistory
