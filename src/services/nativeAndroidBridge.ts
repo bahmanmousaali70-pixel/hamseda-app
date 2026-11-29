@@ -58,6 +58,7 @@ interface RoozhayeNativePlugin {
   requestFloatingPetPermission(): Promise<{granted: boolean; settingsOpened?: boolean; error?: string}>;
   startFloatingPet(): Promise<{ok: boolean; permissionRequired?: boolean; error?: string}>;
   stopFloatingPet(): Promise<{ok: boolean; error?: string}>;
+  setFloatingPetSettings(options: {intervalMinutes: number; escalationSeconds: number; enabled: boolean; voiceEnabled: boolean}): Promise<{ok: boolean}>;
   requestAssistantRole(): Promise<{available: boolean; held: boolean; accepted?: boolean; message?: string}>;
   openAssistantSettings(): Promise<{ok: boolean; openedAction?: string; message?: string}>;
   requestPermissionsAndMiuiSetup(): Promise<NativeCapabilities>;
@@ -1071,5 +1072,10 @@ export async function startFloatingPet() {
 export async function stopFloatingPet() {
   if (!isNativeAndroid()) return {ok: false};
   try { return await RoozhayeNative.stopFloatingPet(); }
+  catch { return {ok: false}; }
+}
+export async function setFloatingPetSettings(options: {intervalMinutes: number; escalationSeconds: number; enabled: boolean; voiceEnabled: boolean}) {
+  if (!isNativeAndroid()) return {ok: false};
+  try { return await RoozhayeNative.setFloatingPetSettings(options); }
   catch { return {ok: false}; }
 }
