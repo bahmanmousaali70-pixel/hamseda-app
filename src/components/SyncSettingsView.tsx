@@ -126,6 +126,8 @@ interface SyncSettingsViewProps {
   onOpenAppInfoSettings: () => Promise<void>;
   onOpenXiaomiOtherPermissions: () => Promise<void>;
   onOpenActivationGuide: () => void;
+  backgroundKeepAlive: boolean;
+  onToggleKeepAlive: (enabled: boolean) => void | Promise<void>;
   onStatusToast: (msg: string) => void;
 }
 
@@ -188,6 +190,8 @@ export const SyncSettingsView: React.FC<SyncSettingsViewProps> = ({
   onOpenAppInfoSettings,
   onOpenXiaomiOtherPermissions,
   onOpenActivationGuide,
+  backgroundKeepAlive,
+  onToggleKeepAlive,
   onStatusToast,
 }) => {
   const selfName = getSelfName(settings, deviceOwner);
@@ -480,6 +484,18 @@ export const SyncSettingsView: React.FC<SyncSettingsViewProps> = ({
           <p className="text-xs leading-5 text-slate-600 dark:text-slate-300">وضعیت مجوزها و تنظیمات ضروری گوشی را مرحله‌به‌مرحله بررسی و تکمیل کنید.</p>
         </div>
         <button type="button" onClick={onOpenActivationGuide} className="min-h-10 rounded-xl bg-cyan-700 hover:bg-cyan-800 px-4 text-xs font-bold text-white">باز کردن راهنمای فعال‌سازی</button>
+      </section>
+      <section className="rounded-2xl bg-white dark:bg-[#121E1C] border border-slate-200/80 dark:border-emerald-950/70 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="text-sm font-extrabold text-slate-900 dark:text-white">اعلان و اجرای پس‌زمینه رفیقو</h2>
+          <p className="mt-1 text-xs leading-5 text-slate-600 dark:text-slate-300">برای فعال ماندن سرویس مجاز رفیقو هنگام بسته بودن برنامه. وضعیت سرویس از خود اندروید بررسی می‌شود.</p>
+          <p className={`mt-1 text-[11px] font-bold ${backgroundKeepAlive && nativeCaps.keepAliveRunning ? 'text-emerald-700 dark:text-emerald-300' : 'text-slate-500 dark:text-slate-400'}`}>
+            {backgroundKeepAlive ? (nativeCaps.keepAliveRunning ? 'سرویس پس‌زمینه فعال است' : 'روشن درخواست شده؛ وضعیت سرویس هنوز تأیید نشده') : 'سرویس پس‌زمینه خاموش است'}
+          </p>
+        </div>
+        <button type="button" disabled={!nativeCaps.isNative} onClick={() => void onToggleKeepAlive(!backgroundKeepAlive)} className="min-h-10 shrink-0 rounded-xl bg-cyan-700 px-4 text-xs font-bold text-white disabled:opacity-50">
+          {backgroundKeepAlive ? 'خاموش کردن' : 'روشن کردن'}
+        </button>
       </section>
       {/* Device Owner Identity & Personal Assistant Identity (Stored Locally Per Phone!) */}
       <section className="rounded-2xl bg-white dark:bg-[#121E1C] border border-slate-200/80 dark:border-emerald-950/70 p-6 sm:p-8 space-y-5">
