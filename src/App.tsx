@@ -13,7 +13,6 @@ import {PersistentMiniPlayer} from './components/PersistentMiniPlayer';
 import {SponsorRewardModal} from './components/SponsorRewardModal';
 import {SponsorTariffView} from './components/SponsorTariffView';
 import {SyncSettingsView} from './components/SyncSettingsView';
-import {PeerVoiceNotePanel} from './components/PeerVoiceNotePanel';
 import {TodayView} from './components/TodayView';
 import {TopBar} from './components/TopBar';
 import {VoiceLibraryView} from './components/VoiceLibraryView';
@@ -3035,10 +3034,6 @@ export default function App() {
           />
         )}
       </main>
-
-      {spaceInfo?.spaceId && deviceUid ? (
-        <PeerVoiceNotePanel spaceId={spaceInfo.spaceId} deviceUid={deviceUid} visible={activeTab === 'sync'} />
-      ) : null}
 
       <DriveModeModal
         open={driveModeOpen}
