@@ -1484,7 +1484,9 @@ app.post('/api/tts', async (req, res) => {
                     role: 'user',
                     parts: [
                       {
-                        text: `Read aloud ONLY this exact transcript in warm, fluent, natural Tehran Persian (${style}). Do not add extra words:\n\n${speechText}`,
+                        text: `Read aloud ONLY this exact transcript in warm, fluent, natural Tehran Persian (${style}). Do not add extra words:
+
+${speechText}`,
                       },
                     ],
                   },
@@ -1605,7 +1607,8 @@ app.post('/api/tts-stream', async (req, res) => {
 
   const sendLine = (payload: Record<string, unknown>) => {
     if (!res.writableEnded && !res.destroyed) {
-      res.write(`${JSON.stringify(payload)}\n`);
+      res.write(`${JSON.stringify(payload)}
+`);
     }
   };
 
@@ -1661,7 +1664,9 @@ app.post('/api/tts-stream', async (req, res) => {
                   role: 'user',
                   parts: [
                     {
-                      text: `Read aloud ONLY this exact transcript in warm, fluent, natural Tehran Persian (${style}). Do not add extra words:\n\n${speechText}`,
+                      text: `Read aloud ONLY this exact transcript in warm, fluent, natural Tehran Persian (${style}). Do not add extra words:
+
+${speechText}`,
                     },
                   ],
                 },
@@ -2763,7 +2768,8 @@ app.post('/api/radio-stations', async (req, res) => {
             contents: `Translate this Persian radio station search query into 1 or 2 crisp English keywords or station name/country for Radio Browser search (no explanation): "${rawQuery}"`,
             config: {thinkingConfig: {thinkingLevel: ThinkingLevel.LOW}},
           });
-          const cand = (r.text ?? '').replace(/["'\n]/g, '').trim();
+          const cand = (r.text ?? '').replace(/["'
+]/g, '').trim();
           if (cand && cand.length <= 40) enQuery = cand;
         } catch {
           // keep fallback
@@ -3574,7 +3580,8 @@ app.post('/api/assistant-chat', async (req, res) => {
     return;
   }
 
-  const assistantName = typeof req.body?.assistantName === 'string' ? req.body.assistantName.slice(0, 40) : 'رفیقو';\n  const assistantPersonality = ['warm', 'friendly', 'formal'].includes(req.body?.assistantPersonality) ? req.body.assistantPersonality : 'friendly';
+  const assistantName = typeof req.body?.assistantName === 'string' ? req.body.assistantName.slice(0, 40) : 'رفیقو';
+  const assistantPersonality = ['warm', 'friendly', 'formal'].includes(req.body?.assistantPersonality) ? req.body.assistantPersonality : 'friendly';
   const selfName = typeof req.body?.selfName === 'string' ? req.body.selfName.slice(0, 60) : 'دوست من';
   const partnerName = typeof req.body?.partnerName === 'string' ? req.body.partnerName.slice(0, 60) : '';
   const userMessage = typeof req.body?.userMessage === 'string' ? req.body.userMessage.trim().slice(0, 4000) : '';
@@ -3606,7 +3613,13 @@ app.post('/api/assistant-chat', async (req, res) => {
         chatAttempts.push({model, useThinking: false});
       }
     }
-    const personalityInstruction = assistantPersonality === 'formal'\n    ? 'لحن جدی، رسمی، دقیق و محترمانه داشته باش؛ از شوخی و صمیمیت بیش از حد پرهیز کن.'\n    : assistantPersonality === 'warm'\n      ? 'لحن مهربان، آرام، همدلانه و دلگرم‌کننده داشته باش.'\n      : 'لحن صمیمی، دوستانه، طبیعی و در صورت تناسب کمی شوخ‌طبع داشته باش.';\n  const chatSystem = `تو مغز گفت‌وگوی «${assistantName}» هستی؛ یک همراه فارسی‌زبان باهوش، دقیق و طبیعی برای ${selfName}${partnerName ? ` و خانواده‌اش، از جمله ${partnerName}` : ''}.\n- شخصیت انتخابی کاربر: ${personalityInstruction}
+    const personalityInstruction = assistantPersonality === 'formal'
+    ? 'لحن جدی، رسمی، دقیق و محترمانه داشته باش؛ از شوخی و صمیمیت بیش از حد پرهیز کن.'
+    : assistantPersonality === 'warm'
+      ? 'لحن مهربان، آرام، همدلانه و دلگرم‌کننده داشته باش.'
+      : 'لحن صمیمی، دوستانه، طبیعی و در صورت تناسب کمی شوخ‌طبع داشته باش.';
+  const chatSystem = `تو مغز گفت‌وگوی «${assistantName}» هستی؛ یک همراه فارسی‌زبان باهوش، دقیق و طبیعی برای ${selfName}${partnerName ? ` و خانواده‌اش، از جمله ${partnerName}` : ''}.
+- شخصیت انتخابی کاربر: ${personalityInstruction}
 قواعد:
 - فارسی محاوره‌ای روان و طبیعی بنویس؛ نه لحن اداری، نه جمله‌های رباتی و کلیشه‌ای.
 - سابقه همین مکالمه را واقعاً دنبال کن؛ اگر کاربر به «این»، «اون»، «همون» یا حرف قبلی اشاره کرد، از تاریخچه برای فهم منظور استفاده کن.
@@ -3832,7 +3845,8 @@ async function fetchPublicPageContent(rawUrl: string): Promise<string> {
     const cleaned = rawHtml
       .replace(/<!--[\s\S]*?-->/g, ' ')
       .replace(/<(script|style|noscript|svg|nav|footer|header|aside|form)\b[^>]*>[\s\S]*?<\/\1>/gi, ' ')
-      .replace(/<\/(p|div|li|tr|h[1-6]|br|td|th)>/gi, ' \n ')
+      .replace(/<\/(p|div|li|tr|h[1-6]|br|td|th)>/gi, ' 
+ ')
       .replace(/<[^>]+>/g, ' ')
       .replace(/&nbsp;/gi, ' ')
       .replace(/&zwnj;/gi, '\u200c')
@@ -3841,7 +3855,9 @@ async function fetchPublicPageContent(rawUrl: string): Promise<string> {
       .replace(/&#39;|&apos;/gi, "'")
       .replace(/&#(\d+);/g, (_m, n) => String.fromCodePoint(Number(n)))
       .replace(/[ \t]+/g, ' ')
-      .replace(/\n\s+/g, '\n')
+      .replace(/
+\s+/g, '
+')
       .trim();
     if (!cleaned) return '';
 
@@ -3854,7 +3870,9 @@ async function fetchPublicPageContent(rawUrl: string): Promise<string> {
     if (keyMatch && keyMatch.index !== undefined) {
       const start = Math.max(600, 600 + keyMatch.index - 80);
       const focused = cleaned.slice(start, start + 2600);
-      return `${head}\n...\n${focused}`.slice(0, 3600);
+      return `${head}
+...
+${focused}`.slice(0, 3600);
     }
     return cleaned.slice(0, 3400);
   } catch {
@@ -3964,7 +3982,8 @@ function buildDeterministicContentFallback(
   if (isPriceQuery) {
     const allLines = pageTexts.flatMap((t) =>
       (t || '')
-        .split(/\n+|(?<=[.!؟])\s+/)
+        .split(/
++|(?<=[.!؟])\s+/)
         .map((l) => l.replace(/\s+/g, ' ').trim())
         .filter((l) => l.length >= 16 && l.length <= 260)
     );
@@ -3982,7 +4001,8 @@ function buildDeterministicContentFallback(
   for (const text of pageTexts) {
     if (!text) continue;
     const lines = text
-      .split(/\n+|(?<=[.!؟])\s+/)
+      .split(/
++|(?<=[.!؟])\s+/)
       .map((l) => l.replace(/\s+/g, ' ').trim())
       .filter((l) => l.length >= 25 && l.length <= 260)
       .filter(
@@ -4001,7 +4021,8 @@ function buildDeterministicContentFallback(
       const recipeStartIdx = text.search(/مواد لازم/i);
       const focusedSlice = recipeStartIdx >= 0 ? text.slice(recipeStartIdx, recipeStartIdx + 1200) : '';
       const focusedLines = (focusedSlice || text)
-        .split(/\n+|(?<=[.!؟])\s+/)
+        .split(/
++|(?<=[.!؟])\s+/)
         .map((l) => l.replace(/\s+/g, ' ').trim())
         .filter((l) => l.length >= 12 && l.length <= 240);
       const ingLines = focusedLines.filter((l) =>
@@ -4025,7 +4046,8 @@ function buildDeterministicContentFallback(
   return results
     .slice(0, 3)
     .map((item, index) => `${index + 1}. ${item.title}: ${item.snippet || item.url}`)
-    .join('\n');
+    .join('
+');
 }
 
 function withPromiseTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
@@ -4112,7 +4134,8 @@ app.post('/api/assistant-command', async (req, res) => {
   try {
     const prompt = `تو «${assistantName}» دستیار صوتی شخصی و همه‌کاره روی گوشی «${ownerSelf}» هستی (همراه زندگی او: «${partnerOther}»).
 زمان فعلی گوشی: ${localTimeText || 'نامشخص'} — تاریخ امروز: ${jalaliDate || 'امروز'}.
-${compactContacts.length > 0 ? `مخاطبین دفترچه تلفن برای تطبیق نام و شماره:\n${JSON.stringify(compactContacts)}` : ''}
+${compactContacts.length > 0 ? `مخاطبین دفترچه تلفن برای تطبیق نام و شماره:
+${JSON.stringify(compactContacts)}` : ''}
 
 درخواست ${ownerSelf}:
 "${utterance}"
@@ -4429,17 +4452,24 @@ ${compactContacts.length > 0 ? `مخاطبین دفترچه تلفن برای ت
 
           const sourceBlocks: string[] = [];
           if (weatherSummary) {
-            sourceBlocks.push(`[داده زنده هواشناسی Open-Meteo]\n${weatherSummary}`);
+            sourceBlocks.push(`[داده زنده هواشناسی Open-Meteo]
+${weatherSummary}`);
           }
           results.slice(0, 5).forEach((item, index) => {
             const pageBody = index < pageTexts.length ? pageTexts[index] : '';
             sourceBlocks.push(
-              `[${index + 1}] ${item.title}\nURL: ${item.url}\nاسنیپت: ${item.snippet || 'ندارد'}${
-                pageBody ? `\nمتن استخراج‌شده صفحه:\n${pageBody}` : ''
+              `[${index + 1}] ${item.title}
+URL: ${item.url}
+اسنیپت: ${item.snippet || 'ندارد'}${
+                pageBody ? `
+متن استخراج‌شده صفحه:
+${pageBody}` : ''
               }`
             );
           });
-          const sourceText = sourceBlocks.join('\n\n');
+          const sourceText = sourceBlocks.join('
+
+');
 
           parsed.links = results.slice(0, 5).map(({title, url}) => ({title, url}));
           parsed.links.push({title: 'مشاهده در گوگل', url: googleSearchUrl});
@@ -4654,7 +4684,8 @@ app.get('/api/download-source-zip', (_req, res) => {
     '      full = os.path.join(dirpath, fn)',
     '      rel = os.path.relpath(full, root)',
     '      zf.write(full, rel)',
-  ].join('\n');
+  ].join('
+');
 
   execFile('python3', ['-c', pyScript, __dirname, outZip], {timeout: 30000}, (err) => {
     if (err || !fs.existsSync(outZip)) {
