@@ -21,6 +21,7 @@ public class SmsApprovalReceiver extends BroadcastReceiver {
             return;
         }
         if (!ACTION_READ.equals(intent.getAction())) return;
+        if (!prefs.getBoolean("announce_sms_enabled", true)) return;
         String body = intent.getStringExtra("refigho_sms_body");
         if (body == null || body.trim().isEmpty()) return;
         // Bank/OTP content is permitted only after the user explicitly taps this exact message's action.
