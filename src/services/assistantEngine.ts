@@ -232,7 +232,7 @@ export function parseOfflineAssistantCommand(
       : 'نتوانستم این مورد را ذخیره کنم؛ فضای ذخیره‌سازی گوشی را بررسی کن.'};
   }
   // Learn only clearly stated preferences; do not infer private facts from casual conversation.
-  const preferenceMatch = commandRaw.match(/^(?:من\\s+)?(.{3,180}?)\\s+(ترجیح می‌دهم|ترجیح میدم|ترجیح می‌دم|دوست دارم|دوست ندارم|خوشم میاد|خوشم نمیاد)\\s*[.!؟]?$/);
+  const preferenceMatch = commandRaw.match(/^(?:من\s+)?(.{3,180}?)\s+(ترجیح می‌دهم|ترجیح میدم|ترجیح می‌دم|دوست دارم|دوست ندارم|خوشم میاد|خوشم نمیاد)\s*[.!؟]?$/);
   if (preferenceMatch?.[1]?.trim()) {
     const saved = saveRefighoMemory(`ترجیح کاربر: ${preferenceMatch[1].trim()} ${preferenceMatch[2]}`, 'preference');
     if (saved) return {action: 'answer', replyText: 'متوجه شدم؛ این ترجیح را به حافظه شخصی همین گوشی اضافه کردم تا در گفتگوهای بعدی در نظر بگیرم.'};
