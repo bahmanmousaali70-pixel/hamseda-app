@@ -2729,8 +2729,6 @@ export default function App() {
             bills={bills}
             schedules={schedules}
             notifPermission={notifPermission}
-            keepAliveActive={keepAliveActive}
-            backgroundKeepAlive={settings.backgroundKeepAlive}
             autoOpenMorning={settings.autoOpenMorning}
             defaultVoiceForReminder={settings.defaultVoice}
             meds={meds}
@@ -2778,7 +2776,6 @@ export default function App() {
             onDeleteBill={handleDeleteBill}
             onUpdateSettings={handleUpdateSettings}
             onRequestNotificationPermission={requestNotificationPermission}
-            onToggleKeepAlive={handleToggleKeepAlive}
             onAddSchedule={handleAddSchedule}
             onToggleSchedule={handleToggleSchedule}
             onUpdateSchedule={handleUpdateSchedule}
