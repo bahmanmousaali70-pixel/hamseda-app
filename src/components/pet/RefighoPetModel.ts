@@ -577,15 +577,21 @@ export class RefighoPetModel {
     const torsoMesh = this.registerHitMesh(new THREE.Mesh(torsoGeo, whiteShellMat), 'torso');
     this.torsoPivot.add(torsoMesh);
 
-    const badgeRingGeo = this.trackGeo(new THREE.TorusGeometry(0.105, 0.018, 12, 28));
-    const badgeRing = this.registerHitMesh(new THREE.Mesh(badgeRingGeo, turquoiseMat), 'torso');
-    badgeRing.position.set(0, 0.06, 0.325);
-    this.torsoPivot.add(badgeRing);
+    // Oval audio emblem with five cyan waveform bars, echoing the approved Refigho icon.
+    const badgePlateGeo = this.trackGeo(new THREE.SphereGeometry(1, 28, 20));
+    const badgePlate = this.registerHitMesh(new THREE.Mesh(badgePlateGeo, darkJointMat), 'torso');
+    badgePlate.position.set(0, 0.06, 0.323);
+    badgePlate.scale.set(0.235, 0.145, 0.026);
+    this.torsoPivot.add(badgePlate);
 
-    const badgeCoreGeo = this.trackGeo(new THREE.CircleGeometry(0.082, 24));
-    const badgeCore = this.registerHitMesh(new THREE.Mesh(badgeCoreGeo, this.coreGlowMat), 'torso');
-    badgeCore.position.set(0, 0.06, 0.327);
-    this.torsoPivot.add(badgeCore);
+    const waveHeights = [0.065, 0.105, 0.155, 0.105, 0.065];
+    const waveXs = [-0.12, -0.06, 0, 0.06, 0.12];
+    waveHeights.forEach((height, index) => {
+      const waveGeo = this.trackGeo(new THREE.CapsuleGeometry(0.016, Math.max(0.012, height - 0.032), 5, 8));
+      const wave = new THREE.Mesh(waveGeo, this.ledRingMat);
+      wave.position.set(waveXs[index], 0.06, 0.354);
+      this.torsoPivot.add(wave);
+    });
 
     const backPackGeo = this.trackGeo(new THREE.CapsuleGeometry(0.12, 0.18, 8, 16));
     const backPack = this.registerHitMesh(new THREE.Mesh(backPackGeo, softGreyTrimMat), 'torso');
