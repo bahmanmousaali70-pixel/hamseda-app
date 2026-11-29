@@ -15,7 +15,7 @@ interface ActivationGuideModalProps {
   open: boolean;
   onClose: () => void;
   backgroundKeepAlive: boolean;
-  onToggleKeepAlive: (enabled: boolean) => void;
+  onToggleKeepAlive: (enabled: boolean) => void | Promise<void>;
 }
 
 type StepId = 'contacts' | 'phone' | 'callLog' | 'sms' | 'notifications' | 'notificationListener' | 'battery' | 'backgroundKeepAlive' | 'alarms' | 'assistant' | 'overlay' | 'microphone' | 'dnd' | 'camera';
@@ -97,7 +97,7 @@ export const ActivationGuideModal: React.FC<ActivationGuideModalProps> = ({open,
         await openBatteryAndAutostartSettingsNative();
         setMessage('تنظیمات باتری و شروع خودکار را بررسی کنید؛ سپس «بررسی دوباره» را بزنید.');
       } else if (id === 'backgroundKeepAlive') {
-        onToggleKeepAlive(!backgroundKeepAlive);
+        await onToggleKeepAlive(!backgroundKeepAlive);
         setMessage(!backgroundKeepAlive ? 'سرویس پس‌زمینه درخواست روشن شدن گرفت؛ وضعیت واقعی را دوباره بررسی می‌کنیم.' : 'درخواست خاموش کردن سرویس پس‌زمینه ثبت شد.');
       } else if (id === 'notificationListener' || id === 'dnd' || id === 'camera' || id === 'notifications') {
         await openAppInfoSettings();
@@ -153,7 +153,7 @@ export const ActivationGuideModal: React.FC<ActivationGuideModalProps> = ({open,
                     </div>
                     <p className="mt-1 text-[11px] leading-5 text-slate-600 dark:text-slate-400">{step.description}</p>
                     <button type="button" disabled={busy || !caps?.isNative} onClick={() => void runStep(step.id)} className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-cyan-700 hover:bg-cyan-800 disabled:opacity-50 px-3 py-2 text-[11px] font-bold text-white">
-                      <ChevronLeft className="w-3.5 h-3.5"/> {done ? 'باز کردن تنظیمات' : 'فعال‌سازی / بررسی'}
+                      <ChevronLeft className="w-3.5 h-3.5"/> {step.id === 'backgroundKeepAlive' ? (backgroundKeepAlive ? 'خاموش کردن سرویس' : 'روشن کردن سرویس') : done ? 'باز کردن تنظیمات' : 'فعال‌سازی / بررسی'}
                     </button>
                   </div>
                   <div className="shrink-0 pt-1">{done ? <ShieldCheck className="w-5 h-5 text-emerald-600"/> : <Circle className="w-5 h-5 text-slate-300 dark:text-slate-700"/>}</div>
