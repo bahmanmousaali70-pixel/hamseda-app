@@ -119,18 +119,19 @@ public final class SmsAnnouncementPolicy {
                 .getString("sms_financial_senders", "");
         boolean knownSender = containsEntry(remembered, normalize(sender)) || containsEntry(remembered, normalize(alternateSender));
         String text = normalize(body);
-        boolean otp = containsAny(text,
-                "رمز پویا\\nرمز دوم\\nرمز یکبار مصرف\\nرمز یک بار مصرف\\nکد تایید\\nکد تأیید\\nکد ورود\\nکد یکبار مصرف\\nکد یک بار مصرف\\nرمز ورود\\nverification code\\nsecurity code\\none-time password\\\\notp");
+        boolean otp = containsAny(text, String.join("\n",
+                "رمز پویا", "رمز دوم", "رمز یکبار مصرف", "رمز یک بار مصرف",
+                "کد تایید", "کد تأیید", "کد ورود", "کد یکبار مصرف", "کد یک بار مصرف",
+                "رمز ورود", "verification code", "security code", "one-time password", "otp"));
         return knownSender || otp || isBankOrFinancialSms(sender + " " + alternateSender, body);
     }
 
     public static void rememberFinancialSender(Context context, String sender, String alternateSender) {
         SharedPreferences prefs = context.getSharedPreferences("rmz_native_prefs", Context.MODE_PRIVATE);
-        String current = prefs.getString("sms_financial_senders", "");
-        StringBuilder updated = new StringBuilder(current);
+        StringBuilder updated = new StringBuilder(prefs.getString("sms_financial_senders", ""));
         for (String value : new String[]{sender, alternateSender}) {
             if (value == null || value.trim().isEmpty() || containsEntry(updated.toString(), normalize(value))) continue;
-            if (updated.length() > 0) updated.append('\\n');
+            if (updated.length() > 0) updated.append('\n');
             updated.append(value.trim());
         }
         prefs.edit().putString("sms_financial_senders", updated.toString()).apply();
@@ -146,16 +147,6 @@ public final class SmsAnnouncementPolicy {
         String senderText = normalize(sender);
         String bodyText = normalize(body);
         if (senderText.isEmpty() && bodyText.isEmpty()) return false;
-        SharedPreferences prefs = null;
-        // Persisted sender learning supplements the built-in bank/financial sender list.
-        // The preference is read from the same local-only Android store as announcement policy.
-        boolean rememberedFinancialSender = false;
-        try {
-            // Context is intentionally not needed for this static detector; persisted sender names
-            // are checked by the context-aware wrapper below.
-        } catch (Exception ignored) {
-        }
-
         boolean knownBankSender = containsAny(senderText,
                 "بانک\nbank\nملت\nmellat\nملی\nmelli\nbmi\nصادرات\nsaderat\nتجارت\ntejarat\nسپه\nsepah\nرفاه\nrefah\nکشاورزی\nbki\nمسکن\nmaskan\nسامان\nsaman\nپارسیان\nparsian\nپاسارگاد\npasargad\nاقتصاد نوین\nenbank\nآینده\nayandeh\nسینا\nsina\nشهر\nshahr\nدی\nday\nکارآفرین\nkarafarin\nسرمایه\nsarmayeh\nمهر ایران\nqmb\nرسالت\nresalat\nبلو\nblu\nblubank\nویپاد\nwepod\nشاپرک\nshaparak\nهمراه کارت\nآپ\n724");
 
