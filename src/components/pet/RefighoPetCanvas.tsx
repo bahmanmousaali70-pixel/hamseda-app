@@ -254,10 +254,10 @@ export const RefighoPetCanvas: React.FC<RefighoPetCanvasProps> = ({
 
       raycaster.setFromCamera(pointerNdc, camera);
       const hits = raycaster.intersectObjects(petModel.hitTargets, false);
-      if (hits.length > 0) {
-        const hitZone = (hits[0].object.userData.hitZone as PetHitZone | undefined) ?? 'torso';
-        onTapRef.current(hitZone);
-      }
+      const hitZone = hits.length > 0
+        ? ((hits[0].object.userData.hitZone as PetHitZone | undefined) ?? 'torso')
+        : 'torso';
+      onTapRef.current(hitZone);
     };
 
     const handlePointerCancel = () => {
