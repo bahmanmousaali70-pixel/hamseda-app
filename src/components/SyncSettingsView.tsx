@@ -74,6 +74,7 @@ interface SyncSettingsViewProps {
   localVoiceControls: LocalVoiceControls;
   onUpdateLocalVoiceControls: (patch: Partial<LocalVoiceControls>) => void;
   onRefreshApp: () => void;
+  onOpenGuide: () => void;
   goals: GoalItem[];
   habits: HabitItem[];
   gratitudes: GratitudeEntry[];
@@ -152,6 +153,7 @@ export const SyncSettingsView: React.FC<SyncSettingsViewProps> = ({
   localVoiceControls,
   onUpdateLocalVoiceControls,
   onRefreshApp,
+  onOpenGuide,
   goals,
   habits,
   gratitudes,
@@ -476,6 +478,15 @@ export const SyncSettingsView: React.FC<SyncSettingsViewProps> = ({
 
   return (
     <div className="space-y-8">
+      <section className="rounded-2xl border border-emerald-300/70 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/25 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 className="text-sm font-extrabold text-emerald-900 dark:text-emerald-200">راهنمای تنظیمات و مجوزهای رفیقو</h2>
+          <p className="mt-1 text-xs leading-5 text-slate-600 dark:text-slate-300">شش مرحله راه‌اندازی، از دستیار پیش‌فرض تا مجوز پنجره بازشو و اجرای پس‌زمینه.</p>
+        </div>
+        <button type="button" onClick={onOpenGuide} className="min-h-[44px] px-5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-extrabold cursor-pointer shrink-0">
+          باز کردن راهنمای شش‌مرحله‌ای
+        </button>
+      </section>
       {/* Device Owner Identity & Personal Assistant Identity (Stored Locally Per Phone!) */}
       <section className="rounded-2xl bg-white dark:bg-[#121E1C] border border-slate-200/80 dark:border-emerald-950/70 p-6 sm:p-8 space-y-5">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
