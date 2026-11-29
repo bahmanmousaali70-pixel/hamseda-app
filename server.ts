@@ -2091,16 +2091,6 @@ const CURATED_IRAN_STATIONS: ServerMusicTrack[] = [
     source: 'radio',
   },
   {
-    id: 'curated_parsa',
-    title: 'رادیو پارسا (موسیقی ایرانی)',
-    artist: 'Radio Parsa · پخش زنده ایران',
-    streamUrl: wrapRadioStreamUrl('http://parsa.icdndhcp.com:18000/stream'),
-    isLiveStream: true,
-    country: 'ایران',
-    tags: 'persian, iranian',
-    source: 'radio',
-  },
-  {
     id: 'curated_mibl',
     title: 'رادیو میبل (موسیقی و برنامه فارسی)',
     artist: 'MIBL Persian Radio · پخش زنده',
@@ -2118,16 +2108,6 @@ const CURATED_IRAN_STATIONS: ServerMusicTrack[] = [
     isLiveStream: true,
     country: 'فارسی',
     tags: 'persian, music, traditional',
-    source: 'radio',
-  },
-  {
-    id: 'curated_farda',
-    title: 'رادیو فردا (خبر و برنامه زنده فارسی)',
-    artist: 'Radio Farda · پخش زنده ۲۴ ساعته',
-    streamUrl: 'https://stream.radiojar.com/cp13r2cpn3quv',
-    isLiveStream: true,
-    country: 'فارسی',
-    tags: 'persian, news, talk',
     source: 'radio',
   },
   {
