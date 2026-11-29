@@ -293,15 +293,20 @@ public class RefighoFloatingPetService extends Service {
 
     private void startVoiceConversation() {
         reminderHandler.post(() -> {
-            if (Build.VERSION.SDK_INT >= 29) {
-                try {
+            try {
+                if (Build.VERSION.SDK_INT >= 34) {
                     startForeground(7318, buildNotification(),
                             android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
                                     | android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
-                } catch (Exception error) {
-                    notifyVoiceError("برای فعال‌کردن میکروفون، رفیقو را یک‌بار از داخل برنامه باز کن و دوباره امتحان کن.");
-                    return;
+                } else if (Build.VERSION.SDK_INT >= 30) {
+                    startForeground(7318, buildNotification(),
+                            android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
+                } else {
+                    startForeground(7318, buildNotification());
                 }
+            } catch (Exception error) {
+                notifyVoiceError("برای فعال‌کردن میکروفون، رفیقو را یک‌بار از داخل برنامه باز کن و دوباره امتحان کن.");
+                return;
             }
             if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                 notifyVoiceError("اجازه میکروفون هنوز فعال نیست. از تنظیمات برنامه، دسترسی میکروفون را روشن کن.");
