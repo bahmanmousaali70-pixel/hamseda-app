@@ -153,7 +153,7 @@ public final class SmsAnnouncementPolicy {
         boolean strongFinancialContent = containsAny(bodyText,
                 "واریز\nبرداشت\nمانده\nموجودی\nگردش حساب\nتراکنش\nکسر از حساب\nواریز به حساب\nبرداشت از حساب\nسقف تراکنش\nمرز تراکنش\nسقف کارت\nسقف روزانه\nکارت به کارت\nرمز پویا\nرمز دوم\nرمز یکبار مصرف\nرمز یک بار مصرف\ncvv2\ncvv\notp\nشبا\nساتنا\nپایا\nحساب شماره\nشماره حساب\nمانده کارت\nباقی مانده");
 
-        if (knownBankSender || rememberedFinancialSender) {
+        if (knownBankSender) {
             return true;
         }
         // Even if the bank sends from a generic short code (e.g. 98..., 3000..., +98200...), protect balances/OTPs/limits.
