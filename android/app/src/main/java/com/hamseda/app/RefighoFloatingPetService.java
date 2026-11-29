@@ -251,6 +251,10 @@ public class RefighoFloatingPetService extends Service {
         escalationSeconds = Math.max(10, Math.min(180, prefs.getInt("escalation_seconds", 45)));
         attentionEnabled = prefs.getBoolean("attention_enabled", true);
         voiceEnabled = prefs.getBoolean("voice_enabled", true);
+        firebaseIdToken = prefs.getString("firebase_id_token", "");
+        assistantApiBase = prefs.getString("assistant_api_base", "https://refigho.ai.studio");
+        assistantDisplayName = prefs.getString("assistant_display_name", "رفیقو");
+        userDisplayName = prefs.getString("user_display_name", "دوست من");
     }
 
     private void scheduleNextReminder() {
