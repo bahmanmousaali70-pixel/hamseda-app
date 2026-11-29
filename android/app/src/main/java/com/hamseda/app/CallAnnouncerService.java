@@ -576,6 +576,9 @@ public class CallAnnouncerService extends Service {
 
     private void tryNeuralThenBilingualFallback(int sessionId, long myGen, String title, String singleText, boolean isMale, int repeat, boolean isCall, String offlineEngine, float speechRate) {
         if (cancelled || sessionId != activeSessionId || myGen != GLOBAL_PLAY_GEN.get()) return;
+        // Request transient focus for every speech engine, not only cached WAV playback.
+        // This lets other media apps duck while Refigho reads the announcement.
+        requestTransientAudioFocus();
         String spoken = repeat == 2 ? (singleText + " . " + singleText) : singleText;
         String targetEngine = "pocket_farsi".equals(offlineEngine) ? null : offlineEngine;
         OfflinePersianTts.SpeakResult res = OfflinePersianTts.speakWithEngine(this, targetEngine, spoken, speechRate, null);
@@ -595,6 +598,8 @@ public class CallAnnouncerService extends Service {
     }
 
     private void fallbackOfflineSpeak(int sessionId, String title, String singleText, boolean isMale, int repeat, boolean isCall) {
+        // Keep transient focus while Android's built-in TTS speaks the fallback.
+        requestTransientAudioFocus();
         String spoken = repeat == 2 ? (singleText + " . " + singleText) : singleText;
         BilingualSpeechHelper.speak(this, spoken, isMale, 1.0f, false, success -> {
             if (!success && sessionId == activeSessionId) {
