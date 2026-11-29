@@ -77,7 +77,8 @@ public class IncomingSmsReceiver extends BroadcastReceiver {
         if (shouldSkipDuplicateSms(senderName, body)) {
             return;
         }
-        boolean isFinancial = SmsAnnouncementPolicy.isFinancialOrOtpSms(originatingAddress + " " + senderName, body);
+        boolean isFinancial = SmsAnnouncementPolicy.isFinancialOrOtpSms(context, originatingAddress, senderName, body);
+        if (isFinancial) SmsAnnouncementPolicy.rememberFinancialSender(context, originatingAddress, senderName);
         if (isFinancial) {
             if (SmsAnnouncementPolicy.isSenderExplicitlyBlocked(context, originatingAddress, senderName)) return;
         } else if (!SmsAnnouncementPolicy.shouldAnnounce(context, originatingAddress, senderName, body)) {
