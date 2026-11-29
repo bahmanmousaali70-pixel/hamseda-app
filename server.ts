@@ -3574,7 +3574,7 @@ app.post('/api/assistant-chat', async (req, res) => {
     return;
   }
 
-  const assistantName = typeof req.body?.assistantName === 'string' ? req.body.assistantName.slice(0, 40) : 'رفیقو';
+  const assistantName = typeof req.body?.assistantName === 'string' ? req.body.assistantName.slice(0, 40) : 'رفیقو';\n  const assistantPersonality = ['warm', 'friendly', 'formal'].includes(req.body?.assistantPersonality) ? req.body.assistantPersonality : 'friendly';
   const selfName = typeof req.body?.selfName === 'string' ? req.body.selfName.slice(0, 60) : 'دوست من';
   const partnerName = typeof req.body?.partnerName === 'string' ? req.body.partnerName.slice(0, 60) : '';
   const userMessage = typeof req.body?.userMessage === 'string' ? req.body.userMessage.trim().slice(0, 4000) : '';
@@ -3606,7 +3606,7 @@ app.post('/api/assistant-chat', async (req, res) => {
         chatAttempts.push({model, useThinking: false});
       }
     }
-    const chatSystem = `تو مغز گفت‌وگوی «${assistantName}» هستی؛ یک همراه فارسی‌زبان صمیمی، باهوش، دقیق و طبیعی برای ${selfName}${partnerName ? ` و خانواده‌اش، از جمله ${partnerName}` : ''}.
+    const personalityInstruction = assistantPersonality === 'formal'\n    ? 'لحن جدی، رسمی، دقیق و محترمانه داشته باش؛ از شوخی و صمیمیت بیش از حد پرهیز کن.'\n    : assistantPersonality === 'warm'\n      ? 'لحن مهربان، آرام، همدلانه و دلگرم‌کننده داشته باش.'\n      : 'لحن صمیمی، دوستانه، طبیعی و در صورت تناسب کمی شوخ‌طبع داشته باش.';\n  const chatSystem = `تو مغز گفت‌وگوی «${assistantName}» هستی؛ یک همراه فارسی‌زبان باهوش، دقیق و طبیعی برای ${selfName}${partnerName ? ` و خانواده‌اش، از جمله ${partnerName}` : ''}.\n- شخصیت انتخابی کاربر: ${personalityInstruction}
 قواعد:
 - فارسی محاوره‌ای روان و طبیعی بنویس؛ نه لحن اداری، نه جمله‌های رباتی و کلیشه‌ای.
 - سابقه همین مکالمه را واقعاً دنبال کن؛ اگر کاربر به «این»، «اون»، «همون» یا حرف قبلی اشاره کرد، از تاریخچه برای فهم منظور استفاده کن.
