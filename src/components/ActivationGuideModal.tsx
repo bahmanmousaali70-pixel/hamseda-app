@@ -2,7 +2,11 @@ import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {Check, ChevronLeft, Circle, RefreshCw, ShieldCheck, Sparkles, X} from 'lucide-react';
 import {
   getNativeCapabilities,
-  openAppInfoSettings,
+  openAppNotificationSettingsNative,
+  openAssistantSettingsNative,
+  openNotificationListenerSettingsNative,
+  openNotificationPolicySettingsNative,
+  requestGuidePermissionNative,
   openBatteryAndAutostartSettingsNative,
   requestAssistantRoleNative,
   requestFloatingPetMicrophonePermission,
@@ -18,7 +22,7 @@ interface ActivationGuideModalProps {
   onToggleKeepAlive: (enabled: boolean) => void | Promise<void>;
 }
 
-type StepId = 'contacts' | 'phone' | 'callLog' | 'sms' | 'notifications' | 'notificationListener' | 'battery' | 'backgroundKeepAlive' | 'alarms' | 'assistant' | 'overlay' | 'microphone' | 'dnd' | 'camera';
+type StepId = 'contacts' | 'phone' | 'callLog' | 'sms' | 'notifications' | 'notificationListener' | 'battery' | 'backgroundKeepAlive' | 'alarms' | 'assistant' | 'overlay' | 'microphone' | 'dnd';
 
 const steps: {id: StepId; title: string; description: string; optional?: boolean}[] = [
   {id: 'contacts', title: 'دسترسی مخاطبین', description: 'برای خواندن نام مخاطب هنگام تماس و انتخاب مخاطب‌های موردنظر.'},
@@ -34,7 +38,6 @@ const steps: {id: StepId; title: string; description: string; optional?: boolean
   {id: 'overlay', title: 'نمایش پت شناور روی برنامه‌ها', description: 'برای نمایش رفیقو روی صفحه اصلی و روی سایر برنامه‌ها؛ فقط اگر پت شناور را می‌خواهید.', optional: true},
   {id: 'microphone', title: 'میکروفون و تعامل صوتی', description: 'برای شنیدن صدای شما و گفت‌وگوی صوتی با دستیار یا پت شناور.', optional: true},
   {id: 'dnd', title: 'مدیریت مزاحم نشوید', description: 'برای اعمال حالت‌های سکوت و تنظیمات صوتی زمان‌بندی‌شده؛ اختیاری.', optional: true},
-  {id: 'camera', title: 'دوربین', description: 'فقط برای قابلیت‌های تصویری که خودتان اجرا می‌کنید؛ اختیاری.', optional: true},
 ];
 
 function isDone(id: StepId, caps: NativeCapabilities): boolean {
@@ -52,7 +55,6 @@ function isDone(id: StepId, caps: NativeCapabilities): boolean {
     case 'overlay': return caps.overlay;
     case 'microphone': return Boolean(caps.microphone);
     case 'dnd': return Boolean(caps.dndPolicy);
-    case 'camera': return Boolean(caps.camera);
   }
 }
 
@@ -85,8 +87,27 @@ export const ActivationGuideModal: React.FC<ActivationGuideModalProps> = ({open,
     setMessage('');
     try {
       if (id === 'assistant') {
-        const result = await requestAssistantRoleNative();
-        if (!result?.held && !result?.accepted) setMessage(result?.message || 'تنظیم نقش دستیار کامل نشد؛ پس از انتخاب، وضعیت را دوباره بررسی کنید.');
+        const result = await openAssistantSettingsNative();
+        if (!result.ok) setMessage(result.message || 'تنظیمات دستیار باز نشد؛ از بخش تنظیمات اصلی دوباره تلاش کنید.');
+        else setMessage('صفحه «همیار و ورودی گفتاری» باز شد؛ رفیقو را انتخاب و تأیید کن، سپس به راهنما برگرد و «بررسی دوباره» را بزن.');
+      } else if (id === 'notificationListener') {
+        const result = await openNotificationListenerSettingsNative();
+        if (!result.ok) setMessage('صفحه دسترسی مشاهده اعلان‌ها باز نشد.');
+      } else if (id === 'notifications') {
+        const result = await openAppNotificationSettingsNative();
+        if (!result.ok) setMessage('تنظیمات اعلان‌های خود رفیقو باز نشد.');
+      } else if (id === 'dnd') {
+        const result = await openNotificationPolicySettingsNative();
+        if (!result.ok) setMessage('صفحه دسترسی «مزاحم نشوید» باز نشد.');
+      } else if (id === 'contacts' || id === 'phone' || id === 'callLog' || id === 'sms' || id === 'microphone') {
+        const result = await requestGuidePermissionNative(id);
+        if (result.needsAssistantRole) {
+          setMessage('برای مجوز پیامک و گزارش تماس، ابتدا رفیقو را از گزینه «انتخاب رفیقو به‌عنوان دستیار گوشی» به‌عنوان دستیار پیش‌فرض انتخاب کن؛ سپس این مورد را دوباره بزن.');
+        } else if (!result.granted && !result.requested) {
+          setMessage(result.message || 'درخواست این مجوز انجام نشد.');
+        } else if (result.requested) {
+          setMessage('درخواست مجوز باز شد؛ پس از تأیید، «بررسی دوباره» را بزن.');
+        }
       } else if (id === 'overlay') {
         const result = await requestFloatingPetPermission();
         if (!result.granted) setMessage('اجازه نمایش روی برنامه‌های دیگر را در صفحه بازشده فعال کنید.');
@@ -99,9 +120,7 @@ export const ActivationGuideModal: React.FC<ActivationGuideModalProps> = ({open,
       } else if (id === 'backgroundKeepAlive') {
         await onToggleKeepAlive(!backgroundKeepAlive);
         setMessage(!backgroundKeepAlive ? 'سرویس پس‌زمینه درخواست روشن شدن گرفت؛ وضعیت واقعی را دوباره بررسی می‌کنیم.' : 'درخواست خاموش کردن سرویس پس‌زمینه ثبت شد.');
-      } else if (id === 'notificationListener' || id === 'dnd' || id === 'camera' || id === 'notifications') {
-        await openAppInfoSettings();
-      } else if (id === 'phone' || id === 'contacts' || id === 'callLog' || id === 'sms' || id === 'alarms') {
+      } else if (id === 'alarms') {
         await requestNativePermissionsAndMiuiSetup();
       }
       await refresh();
