@@ -18,6 +18,7 @@ interface ActivationGuideModalProps {
   onClose: () => void;
   backgroundKeepAlive: boolean;
   onToggleKeepAlive: (enabled: boolean) => void | Promise<void>;
+  onRequestNativePermissions: () => Promise<void>;
 }
 
 type StepId = 'contacts' | 'phone' | 'callLog' | 'sms' | 'notifications' | 'notificationListener' | 'battery' | 'backgroundKeepAlive' | 'alarms' | 'assistant' | 'overlay' | 'microphone' | 'dnd';
@@ -56,7 +57,7 @@ function isDone(id: StepId, caps: NativeCapabilities): boolean {
   }
 }
 
-export const ActivationGuideModal: React.FC<ActivationGuideModalProps> = ({open, onClose, backgroundKeepAlive, onToggleKeepAlive}) => {
+export const ActivationGuideModal: React.FC<ActivationGuideModalProps> = ({open, onClose, backgroundKeepAlive, onToggleKeepAlive, onRequestNativePermissions}) => {
   const [caps, setCaps] = useState<NativeCapabilities | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -141,7 +142,7 @@ export const ActivationGuideModal: React.FC<ActivationGuideModalProps> = ({open,
             <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">تنظیمات نصب و دسترسی گوشی</h3>
             <p className="text-[11px] leading-5 text-slate-600 dark:text-slate-400">همان مسیرهای تنظیمات اصلی برنامه؛ هر گزینه را باز کن و پس از برگشت، وضعیت را دوباره بررسی کن.</p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <button type="button" disabled={busy || !caps?.isNative} onClick={async () => { setBusy(true); try { const result = await requestAssistantRoleNative(); if (!result?.held && !result?.accepted) setMessage(result?.message || 'انتخاب دستیار کامل نشد.'); } finally { await refresh(); setBusy(false); } }} className="min-h-11 rounded-xl bg-emerald-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">تنظیم دستیار پیش‌فرض و مجوزها</button>
+              <button type="button" disabled={busy || !caps?.isNative} onClick={async () => { setBusy(true); try { await onRequestNativePermissions(); } finally { await refresh(); setBusy(false); } }} className="min-h-11 rounded-xl bg-emerald-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">تنظیم دستیار پیش‌فرض و مجوزها</button>
               <button type="button" disabled={busy || !caps?.isNative} onClick={async () => { setBusy(true); try { const result = await openAssistantSettingsNative(); if (!result.ok) setMessage(result.message || 'تنظیمات دستیار باز نشد.'); } finally { await refresh(); setBusy(false); } }} className="min-h-11 rounded-xl border border-emerald-700 px-3 py-2 text-xs font-bold text-emerald-800 dark:text-emerald-300 disabled:opacity-50">رفتن مستقیم به تنظیمات دستیار</button>
               <button type="button" disabled={busy || !caps?.isNative} onClick={async () => { setBusy(true); try { await openAppInfoSettings(); } finally { await refresh(); setBusy(false); } }} className="min-h-11 rounded-xl border border-slate-300 px-3 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 dark:border-slate-700 disabled:opacity-50">باز کردن تنظیمات محدودشده برنامه</button>
               <button type="button" disabled={busy || !caps?.isNative} onClick={async () => { setBusy(true); try { await openXiaomiOtherPermissions(); } finally { await refresh(); setBusy(false); } }} className="min-h-11 rounded-xl border border-slate-300 px-3 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 dark:border-slate-700 disabled:opacity-50">مجوزهای دیگر شیائومی (پاپ‌آپ و پس‌زمینه)</button>
