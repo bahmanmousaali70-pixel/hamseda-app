@@ -28,7 +28,7 @@ const FloatingPet: React.FC = () => {
     setIsSpeaking(true);
     window.RefighoFloatingPet?.speak(text);
     if (speakingTimer.current) clearTimeout(speakingTimer.current);
-    speakingTimer.current = setTimeout(() => setIsSpeaking(false), Math.min(18000, Math.max(3500, text.length * 72)));
+    speakingTimer.current = setTimeout(() => setIsSpeaking(false), Math.min(32000, Math.max(3500, text.length * 78)));
   }, []);
 
   const trigger = useCallback((next: PetBehavior) => {
@@ -90,7 +90,7 @@ const FloatingPet: React.FC = () => {
         setVoiceStatus('رفیقو پاسخ داد');
         speak(reply);
         if (autoListenTimer.current) clearTimeout(autoListenTimer.current);
-        autoListenTimer.current = setTimeout(() => window.RefighoFloatingPet?.listen(), Math.min(20000, Math.max(4500, reply.length * 82)));
+        autoListenTimer.current = setTimeout(() => window.RefighoFloatingPet?.listen(), Math.min(32000, Math.max(4500, reply.length * 82)));
       } catch (error) {
         const message = error instanceof Error ? error.message : 'ارتباط گفت‌وگو برقرار نشد.';
         setVoiceStatus('گفت‌وگو متوقف شد');
