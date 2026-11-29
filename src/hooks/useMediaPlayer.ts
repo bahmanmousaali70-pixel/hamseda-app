@@ -7,6 +7,37 @@ export type RadioCategory = 'iran' | 'world' | 'chill' | 'persian_music' | 'cust
 
 const RADIO_STORAGE_KEY = 'rmz_radio_stations_v1';
 
+const BLOCKED_RADIO_SEARCH_TERMS = [
+  'ایران اینترنشنال', 'iran international', 'iranintl',
+  'رادیو پارسا', 'radio parsa', 'parsa radio',
+  'رادیو فردا', 'radio farda', 'radiofarda',
+  'رادیو مجاهد', 'radio mojahed', 'radio mujahed',
+  'زن زندگی آزادی', 'زن، زندگی، آزادی', 'woman life freedom',
+  'رادیو زن زندگی آزادی', 'radio zan zendegi azadi', 'zan zendegi azadi',
+  'bbc persian', 'رادیو بی بی سی', 'رادیو زمانه', 'radio zamaneh',
+  'politics', 'political', 'opposition', 'activist', 'protest', 'revolution',
+  'religion', 'religious', 'sermon', 'preaching', 'اخبار سیاسی', 'سیاسی',
+  'مذهبی', 'دینی', 'منبر', 'مداحی', 'نوحه', 'قرآن', 'قرائت',
+];
+
+function normalizeBlockedRadioText(value: string): string {
+  return value.toLocaleLowerCase('fa')
+    .replace(/[يى]/g, 'ی').replace(/ك/g, 'ک')
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replace(/\s+/g, ' ');
+}
+
+function isDisallowedRadio(station: Partial<MusicTrack>): boolean {
+  const haystack = normalizeBlockedRadioText([
+    station.id, station.title, station.artist, station.album, station.tags,
+    station.country, station.externalUrl, station.streamUrl,
+  ].filter(Boolean).join(' '));
+  return BLOCKED_RADIO_SEARCH_TERMS.some((term) => {
+    const needle = normalizeBlockedRadioText(term);
+    return needle.length > 0 && haystack.includes(needle);
+  });
+}
+
 function openExternalSafe(url: string): void {
   try {
     const parsed = new URL(url);
@@ -93,7 +124,7 @@ export function useMediaPlayer(opts: {
   const [radioStations, setRadioStations] = useState<MusicTrack[]>(() => {
     try {
       const raw = localStorage.getItem(RADIO_STORAGE_KEY);
-      return raw ? (JSON.parse(raw) as MusicTrack[]) : [];
+      return raw ? (JSON.parse(raw) as MusicTrack[]).filter((station) => !isDisallowedRadio(station)) : [];
     } catch {
       return [];
     }
@@ -147,7 +178,7 @@ export function useMediaPlayer(opts: {
   // Persist radio stations locally
   useEffect(() => {
     try {
-      localStorage.setItem(RADIO_STORAGE_KEY, JSON.stringify(radioStations));
+      localStorage.setItem(RADIO_STORAGE_KEY, JSON.stringify(radioStations.filter((station) => !isDisallowedRadio(station))));
     } catch {
       // ignore quota issues
     }
@@ -575,7 +606,7 @@ export function useMediaPlayer(opts: {
         }
         const data = parsed.data;
         if (!res.ok) throw new Error(data.error || 'خطا در دریافت رادیوها');
-        const list = Array.isArray(data.stations) ? data.stations : [];
+        const list = Array.isArray(data.stations) ? data.stations.filter((station) => !isDisallowedRadio(station)) : [];
         stopRadioPlayback();
         setCurrentRadioIndex(-1);
         setRadioStations(list);
