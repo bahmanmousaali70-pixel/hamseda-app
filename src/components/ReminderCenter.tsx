@@ -18,7 +18,7 @@ const DAYS_LABELS: Record<ScheduledAnnouncement['days'], string> = {
 };
 
 interface ReminderCenterProps {
-  settings: Pick<AppSettings, 'backgroundKeepAlive' | 'autoOpenMorning' | 'defaultVoice'>;
+  settings: Pick<AppSettings, 'autoOpenMorning' | 'defaultVoice'>;
   schedules: ScheduledAnnouncement[];
   notifPermission: NotificationPermission;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
