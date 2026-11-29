@@ -481,8 +481,9 @@ public class RoozhayeNativePlugin extends Plugin {
             return;
         }
 
-        // All runtime permissions are already granted -> guide battery optimization / overlay / autostart
-        openNextBackgroundSetting(ctx);
+        // Permissions are handled here only. Battery, overlay and autostart have their own
+        // dedicated controls in Settings and the activation guide; never redirect a permission
+        // action to an unrelated background-optimization screen.
         call.resolve(buildCapsObject());
     }
 
