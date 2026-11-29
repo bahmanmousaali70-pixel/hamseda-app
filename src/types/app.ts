@@ -1,4 +1,4 @@
-export type AppTab = 'today' | 'assistant' | 'gratitude' | 'night' | 'voice' | 'caller' | 'pet' | 'sync' | 'family' | 'tariffs' | 'admin';
+export type AppTab = 'today' | 'assistant' | 'gratitude' | 'night' | 'voice' | 'caller' | 'sync' | 'family' | 'tariffs' | 'admin';
 
 export type OwnerRole = 'man' | 'zari' | 'both';
 
