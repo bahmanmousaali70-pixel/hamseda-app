@@ -59,6 +59,8 @@ interface RoozhayeNativePlugin {
   startFloatingPet(): Promise<{ok: boolean; permissionRequired?: boolean; error?: string}>;
   stopFloatingPet(): Promise<{ok: boolean; error?: string}>;
   setFloatingPetSettings(options: {intervalMinutes: number; escalationSeconds: number; enabled: boolean; voiceEnabled: boolean}): Promise<{ok: boolean}>;
+  setFloatingPetAuthContext(options: {token: string; apiBase: string; assistantName: string; userName: string}): Promise<{ok: boolean}>;
+  requestFloatingPetMicrophonePermission(): Promise<{granted: boolean; requested?: boolean}>;
   requestAssistantRole(): Promise<{available: boolean; held: boolean; accepted?: boolean; message?: string}>;
   openAssistantSettings(): Promise<{ok: boolean; openedAction?: string; message?: string}>;
   requestPermissionsAndMiuiSetup(): Promise<NativeCapabilities>;
@@ -1074,6 +1076,17 @@ export async function stopFloatingPet() {
   try { return await RoozhayeNative.stopFloatingPet(); }
   catch { return {ok: false}; }
 }
+export async function setFloatingPetAuthContext(options: {token: string; apiBase: string; assistantName: string; userName: string}) {
+  if (!isNativeAndroid()) return {ok: false};
+  try { return await RoozhayeNative.setFloatingPetAuthContext(options); }
+  catch { return {ok: false}; }
+}
+export async function requestFloatingPetMicrophonePermission() {
+  if (!isNativeAndroid()) return {granted: false};
+  try { return await RoozhayeNative.requestFloatingPetMicrophonePermission(); }
+  catch { return {granted: false}; }
+}
+
 export async function setFloatingPetSettings(options: {intervalMinutes: number; escalationSeconds: number; enabled: boolean; voiceEnabled: boolean}) {
   if (!isNativeAndroid()) return {ok: false};
   try { return await RoozhayeNative.setFloatingPetSettings(options); }
