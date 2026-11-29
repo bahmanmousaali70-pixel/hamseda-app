@@ -1,5 +1,5 @@
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
-import {Activity, BatteryCharging, Bell, BellRing, Check, ChevronLeft, Circle, Clock3, ContactRound, Mic, Phone, RadioTower, RefreshCw, ShieldCheck, Smartphone, Sparkles, X} from 'lucide-react';
+import {Check, ChevronLeft, Circle, RefreshCw, ShieldCheck, Sparkles, X} from 'lucide-react';
 import {
   getNativeCapabilities,
   openAppInfoSettings,
@@ -93,7 +93,7 @@ export const ActivationGuideModal: React.FC<ActivationGuideModalProps> = ({open,
       } else if (id === 'battery') {
         await openBatteryAndAutostartSettingsNative();
         setMessage('تنظیمات باتری و شروع خودکار را بررسی کنید؛ سپس «بررسی دوباره» را بزنید.');
-      } else if (id === 'overlay' || id === 'notificationListener' || id === 'dnd' || id === 'camera' || id === 'notifications') {
+      } else if (id === 'notificationListener' || id === 'dnd' || id === 'camera' || id === 'notifications') {
         await openAppInfoSettings();
       } else if (id === 'phone' || id === 'contacts' || id === 'callLog' || id === 'sms' || id === 'alarms') {
         await requestNativePermissionsAndMiuiSetup();
