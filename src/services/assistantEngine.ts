@@ -421,10 +421,25 @@ export function parseOfflineAssistantCommand(
   // 4e. Alarm & Timer
   if (/(الارم|بیدارباش|ساعت زنگ)/.test(norm)) {
     const asciiCmd = persianDigitsToAscii(commandRaw);
-    const timeMatch = asciiCmd.match(/(\d{1,2})(?::| و )?(\d{1,2})?/);
-    let hour = timeMatch ? parseInt(timeMatch[1], 10) : 7;
+    const timeMatch = asciiCmd.match(/(?:ساعت\s*)?(\d{1,2})(?::| و )?(\d{1,2})?/);
+    const hourWords: Record<string, number> = {
+      'یک': 1, 'اول': 1, 'دو': 2, 'سه': 3, 'چهار': 4, 'پنج': 5,
+      'شش': 6, 'شیش': 6, 'هفت': 7, 'هشت': 8, 'نه': 9, 'ده': 10,
+      'یازده': 11, 'دوازده': 12,
+    };
+    const spokenHour = Object.entries(hourWords).find(([word]) => new RegExp('(?:^|\\\\s)' + word + '(?:$|\\\\s)').test(norm));
+    if (!timeMatch && !spokenHour) {
+      return {action: 'answer', replyText: 'حتماً؛ برای اینکه آلارم اشتباه تنظیم نشود، ساعت و دقیقه دقیق را بگو.'};
+    }
+    let hour = timeMatch ? parseInt(timeMatch[1], 10) : spokenHour![1];
     const minute = timeMatch?.[2] ? parseInt(timeMatch[2], 10) : 0;
+    const hasPeriod = /(صبح|ظهر|عصر|شب|نیمه شب|نیمه‌شب)/.test(norm);
+    if (!hasPeriod && hour >= 1 && hour <= 12) {
+      return {action: 'answer', replyText: `منظورت ساعت ${toPersianDigits(String(hour))} صبح است یا عصر/شب؟ تا مشخص نشود آلارم را ثبت نمی‌کنم.`};
+    }
     if ((norm.includes('عصر') || norm.includes('شب')) && hour < 12) hour += 12;
+    if (norm.includes('نیمه شب') || norm.includes('نیمه‌شب')) hour = 0;
+    if (norm.includes('ظهر') && hour < 12) hour = 12;
     return {
       action: 'set_alarm',
       alarmHour: Math.max(0, Math.min(23, hour)),
