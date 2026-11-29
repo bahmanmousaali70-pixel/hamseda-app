@@ -1,0 +1,52 @@
+name: Refigho Web Preview Check
+
+on:
+  push:
+    branches:
+      - feature/refigho-virtual-pet
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: refigho-preview-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web-preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout feature branch
+        uses: actions/checkout@v4
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.0'
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install locked dependencies
+        run: bun install --frozen-lockfile
+      - name: TypeScript validation
+        run: npm run lint
+      - name: Build web preview
+        run: npm run build
+      - name: Verify preview entry points and assets
+        run: |
+          test -s dist/index.html
+          test -s dist/floating-pet.html
+          grep -q 'id="root"' dist/index.html
+          grep -q 'id="root"' dist/floating-pet.html
+          test -d dist/assets
+          find dist/assets -maxdepth 1 -type f | grep -q .
+          echo "Web preview output verified."
+      - name: Upload web preview
+        uses: actions/upload-artifact@v4
+        with:
+          name: refigho-web-preview
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
