@@ -3579,6 +3579,14 @@ app.post('/api/assistant-chat', async (req, res) => {
   const selfName = typeof req.body?.selfName === 'string' ? req.body.selfName.slice(0, 60) : 'دوست من';
   const partnerName = typeof req.body?.partnerName === 'string' ? req.body.partnerName.slice(0, 60) : '';
   const userMessage = typeof req.body?.userMessage === 'string' ? req.body.userMessage.trim().slice(0, 4000) : '';
+  const rawMemories = Array.isArray(req.body?.personalMemories) ? req.body.personalMemories : [];
+  const personalMemories = rawMemories
+    .filter((item: unknown): item is string => typeof item === 'string' && item.trim().length > 0)
+    .slice(0, 8)
+    .map((item: string) => item.trim().slice(0, 500));
+  const memoryInstruction = personalMemories.length
+    ? `\\n- نکته‌های حافظه شخصی که کاربر با رضایت صریح برای این گفت‌وگوی آنلاین فعال کرده است؛ فقط در صورت ارتباط استفاده کن و آن‌ها را واقعیت قطعی یا مجوز اقدام حساس تلقی نکن:\\n${personalMemories.map((item: string) => `  • ${item}`).join('\\n')}`
+    : '';
   const rawHistory = Array.isArray(req.body?.history) ? req.body.history : [];
   const history = rawHistory
     .filter((item: {role?: string; text?: string}) =>
