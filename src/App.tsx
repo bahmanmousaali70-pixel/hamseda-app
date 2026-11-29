@@ -1,4 +1,4 @@
-import {lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {BellRing, Volume2, WifiOff, X} from 'lucide-react';
 import {AssistantView} from './components/AssistantView';
 import {CallerAnnouncerView} from './components/CallerAnnouncerView';
@@ -17,9 +17,6 @@ import {TodayView} from './components/TodayView';
 import {TopBar} from './components/TopBar';
 import {VoiceLibraryView} from './components/VoiceLibraryView';
 
-const RefighoPetView = lazy(() =>
-  import('./components/RefighoPetView').then((m) => ({default: m.RefighoPetView}))
-);
 import {DARK_THEME_IDS, getThemeMeta, normalizeThemeId} from './data/themes';
 import {
   addDaysKey,
@@ -2934,25 +2931,6 @@ export default function App() {
           />
         )}
 
-        {activeTab === 'pet' && (
-          <Suspense
-            fallback={
-              <div className="luxury-card p-8 text-center text-sm text-slate-600 dark:text-slate-300">
-                در حال آماده‌سازی صحنه سه‌بعدی پت رفیقو...
-              </div>
-            }
-          >
-            <RefighoPetView
-              myName={settings.myName}
-              isSpeaking={isSpeaking}
-              masterSpeakerEnabled={localVoiceControls.masterSpeakerEnabled}
-              onUpdateMyName={(name) => handleUpdateSettings({myName: name})}
-              onSpeakText={handleSpeakText}
-              onStopSpeech={handleStopSpeech}
-              onStatusToast={showToast}
-            />
-          </Suspense>
-        )}
 
         {activeTab === 'caller' && (
           <CallerAnnouncerView
