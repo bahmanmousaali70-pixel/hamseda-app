@@ -5,7 +5,7 @@ import {buildTapReaction, type PetBehavior, type PetHitZone} from './services/pe
 
 declare global {
   interface Window {
-    RefighoFloatingPet?: {speak: (text: string) => void};
+    RefighoFloatingPet?: {speak: (text: string) => void; onInteraction: () => void};
   }
 }
 
@@ -14,7 +14,6 @@ const FloatingPet: React.FC = () => {
   const [nonce, setNonce] = useState(0);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [showCracks, setShowCracks] = useState(false);
-  const [interactionTick, setInteractionTick] = useState(0);
   const speakingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const crackTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastTapAt = useRef(0);
@@ -33,7 +32,7 @@ const FloatingPet: React.FC = () => {
 
   const handleTap = useCallback((zone: PetHitZone) => {
     const now = Date.now();
-    setInteractionTick((value) => value + 1);
+    window.RefighoFloatingPet?.onInteraction();
     if (now - lastTapAt.current < 780) {
       trigger('knock_glass_hard');
       setShowCracks(true);
@@ -52,15 +51,26 @@ const FloatingPet: React.FC = () => {
     setBehavior('idle');
   }, []);
 
-  // If the user has been away for a while, Refigho gently taps the glass to get attention.
+
   useEffect(() => {
-    const timer = setTimeout(() => {
-      trigger('knock_glass');
-      speak('تق تق... کسی اونجاست؟ من اینجام، یه نگاهی بهم می‌کنی؟');
-      setInteractionTick((value) => value + 1);
-    }, 22000);
-    return () => clearTimeout(timer);
-  }, [interactionTick, speak, trigger]);
+    window.RefighoFloatingPet = {
+      speak,
+      onInteraction: () => window.RefighoFloatingPet?.speak(''),
+      knock: (hard: boolean) => {
+        trigger(hard ? 'knock_glass_hard' : 'knock_glass');
+        if (hard) {
+          setShowCracks(true);
+          if (crackTimer.current) clearTimeout(crackTimer.current);
+          crackTimer.current = setTimeout(() => setShowCracks(false), 3200);
+          speak('اوه! چون جواب ندادی محکم‌تر به شیشه زدم! این ترک فقط یک جلوه نمایشی است.');
+        } else {
+          speak('تق تق... من اینجام. اگر دوست داشتی باهام حرف بزن.');
+        }
+      },
+    };
+    return () => { window.RefighoFloatingPet = undefined; };
+  }, [speak, trigger]);
+
 
   useEffect(() => () => {
     if (speakingTimer.current) clearTimeout(speakingTimer.current);
