@@ -833,7 +833,32 @@ export const SyncSettingsView: React.FC<SyncSettingsViewProps> = ({
         </div>
 
 
-
+        <div id="refigho-notification-background-settings" className="rounded-2xl border border-emerald-200 dark:border-emerald-900 bg-emerald-50/50 dark:bg-emerald-950/20 p-4 space-y-3">
+          <div>
+            <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">اعلان‌ها و اجرای پس‌زمینه رفیقو</h3>
+            <p className="mt-1 text-xs leading-5 text-slate-600 dark:text-slate-300">اعلان‌ها را مجاز کنید و سرویس پس‌زمینه را فقط در صورت نیاز روشن نگه دارید.</p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={onRequestNotificationPermission}
+              className="min-h-[42px] px-4 rounded-xl border border-emerald-700/40 bg-white dark:bg-[#0B1312] text-emerald-800 dark:text-emerald-200 text-xs font-bold cursor-pointer"
+            >
+              {notifPermission === 'granted' ? 'مجوز اعلان‌ها فعال است' : 'فعال‌سازی اعلان‌ها'}
+            </button>
+            <button
+              type="button"
+              onClick={() => onToggleKeepAlive(!keepAliveActive)}
+              className={`min-h-[42px] px-4 rounded-xl text-xs font-bold text-white cursor-pointer ${keepAliveActive ? 'bg-emerald-700 hover:bg-emerald-800' : 'bg-slate-600 hover:bg-slate-700'}`}
+            >
+              {keepAliveActive ? 'سرویس پس‌زمینه روشن است · خاموش کردن' : 'روشن کردن سرویس پس‌زمینه'}
+            </button>
+          </div>
+          <div className="text-[11px] text-slate-500 dark:text-slate-400">
+            وضعیت اعلان: {notifPermission === 'granted' ? 'مجاز' : notifPermission === 'denied' ? 'مسدود در تنظیمات گوشی' : 'هنوز تأیید نشده'} · سرویس پس‌زمینه: {keepAliveActive ? 'روشن' : 'خاموش'}
+          </div>
+        </div>
+        
         {nativeCaps.isNative && (
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 pt-2">
             {[
