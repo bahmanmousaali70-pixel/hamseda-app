@@ -8,6 +8,7 @@ import {FamilyLifeSuite} from './components/FamilyLifeSuite';
 import {advanceDateKey} from './components/LifeToolsView';
 import {NightAndMessagesView} from './components/NightAndMessagesView';
 import {OnboardingGuideModal} from './components/OnboardingGuideModal';
+import {ActivationGuideModal} from './components/ActivationGuideModal';
 import {PersistentMiniPlayer} from './components/PersistentMiniPlayer';
 import {SponsorRewardModal} from './components/SponsorRewardModal';
 import {SponsorTariffView} from './components/SponsorTariffView';
@@ -303,6 +304,17 @@ export default function App() {
         return false;
       }
       return localStorage.getItem('hamseda_onboarding_seen_v1') !== '1';
+    } catch {
+      return false;
+    }
+  });
+
+  const [activationGuideOpen, setActivationGuideOpen] = useState<boolean>(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('panel') === 'admin' || window.location.hash === '#admin') return false;
+      return localStorage.getItem('hamseda_onboarding_seen_v1') === '1'
+        && localStorage.getItem('refigho_activation_guide_seen_v1') !== '1';
     } catch {
       return false;
     }
@@ -3110,6 +3122,14 @@ export default function App() {
         onSocialRewardClaimed={handleSocialRewardClaimed}
       />
 
+      <ActivationGuideModal
+        open={activationGuideOpen}
+        onClose={() => {
+          try { localStorage.setItem('refigho_activation_guide_seen_v1', '1'); } catch { /* ignore storage errors */ }
+          setActivationGuideOpen(false);
+        }}
+      />
+
       <OnboardingGuideModal
         open={onboardingOpen}
         initialMyName={settings.myName}
@@ -3128,6 +3148,7 @@ export default function App() {
             handleUpdateSettings(nextUpdates);
           }
           setOnboardingOpen(false);
+          setActivationGuideOpen(true);
           if (openVoiceLibrary) {
             setActiveTab('voice');
           }
