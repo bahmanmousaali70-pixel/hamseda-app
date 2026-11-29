@@ -2982,6 +2982,7 @@ export default function App() {
             localVoiceControls={localVoiceControls}
             onUpdateLocalVoiceControls={handleUpdateLocalVoiceControls}
             onRefreshApp={handleRefreshApp}
+            onOpenGuide={() => setOnboardingOpen(true)}
             goals={goals}
             habits={habits}
             gratitudes={gratitudes}
