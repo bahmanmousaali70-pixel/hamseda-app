@@ -1224,14 +1224,15 @@ export default function App() {
   }, [refreshClips]);
 
   const handleSpeakText = useCallback(
-    async (text: string, title: string, category: AudioLibraryEntry['category']) => {
+    async (text: string, title: string, category: AudioLibraryEntry['category'], voiceOverride?: VoiceName, styleOverride?: string) => {
       setIsSpeaking(true);
       setSpeechSourceLabel('در حال آماده‌سازی صدای روان فارسی...');
       await speakFluentPersian({
         text,
         title,
         category,
-        voiceName: settings.defaultVoice,
+        voiceName: voiceOverride ?? settings.defaultVoice,
+        style: styleOverride,
         rate: settings.speechRate,
         onLoading: () => setSpeechSourceLabel('در حال اتصال به جریان صدای روان فارسی...'),
         onStart: (src) => {
