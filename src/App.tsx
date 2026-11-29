@@ -3125,6 +3125,8 @@ export default function App() {
 
       <ActivationGuideModal
         open={activationGuideOpen}
+        backgroundKeepAlive={settings.backgroundKeepAlive}
+        onToggleKeepAlive={handleToggleKeepAlive}
         onClose={() => {
           try { localStorage.setItem('refigho_activation_guide_seen_v1', '1'); } catch { /* ignore storage errors */ }
           setActivationGuideOpen(false);
