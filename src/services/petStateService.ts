@@ -402,5 +402,9 @@ export function getBehaviorLabelFa(behavior: PetBehavior): string {
       return 'در حال غذا خوردن';
     case 'drink':
       return 'در حال نوشیدن آب';
+    case 'knock_glass':
+      return 'تق‌تق آرام به شیشه';
+    case 'knock_glass_hard':
+      return 'ضربه محکم به شیشه';
   }
 }
