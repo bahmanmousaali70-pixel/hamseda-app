@@ -5,7 +5,8 @@ import {buildTapReaction, type PetBehavior, type PetHitZone} from './services/pe
 
 declare global {
   interface Window {
-    RefighoFloatingPet?: {speak: (text: string) => void; onInteraction: () => void};
+    RefighoFloatingPet?: {speak: (text: string) => void; onInteraction: () => void; listen: () => void; getAuthContext: () => string};
+    RefighoVoice?: {onTranscript: (text: string) => void; onError: (message: string) => void; onState: (state: string, message: string) => void};
     RefighoPetOverlay?: {knock: (hard: boolean) => void};
   }
 }
@@ -15,6 +16,9 @@ const FloatingPet: React.FC = () => {
   const [nonce, setNonce] = useState(0);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [showCracks, setShowCracks] = useState(false);
+  const [voiceStatus, setVoiceStatus] = useState('');
+  const voiceHistory = useRef<{role: 'user' | 'assistant'; text: string}[]>([]);
+  const listenTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const speakingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const crackTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastTapAt = useRef(0);
@@ -35,6 +39,7 @@ const FloatingPet: React.FC = () => {
     const now = Date.now();
     window.RefighoFloatingPet?.onInteraction();
     if (now - lastTapAt.current < 780) {
+      if (listenTimer.current) clearTimeout(listenTimer.current);
       trigger('knock_glass_hard');
       setShowCracks(true);
       if (crackTimer.current) clearTimeout(crackTimer.current);
@@ -43,7 +48,9 @@ const FloatingPet: React.FC = () => {
     } else {
       const reaction = buildTapReaction(zone, 'رفیق', false);
       trigger(reaction.behavior);
-      speak(reaction.text);
+      speak('جانم! دارم گوش می‌کنم. بگو ببینم چی شده؟');
+      if (listenTimer.current) clearTimeout(listenTimer.current);
+      listenTimer.current = setTimeout(() => window.RefighoFloatingPet?.listen(), 950);
     }
     lastTapAt.current = now;
   }, [speak, trigger]);
@@ -52,6 +59,47 @@ const FloatingPet: React.FC = () => {
     setBehavior('idle');
   }, []);
 
+
+
+  useEffect(() => {
+    const handleTranscript = async (transcript: string) => {
+      const clean = transcript.trim();
+      if (!clean) return;
+      setVoiceStatus('در حال پاسخ...');
+      voiceHistory.current.push({role: 'user', text: clean});
+      try {
+        const raw = window.RefighoFloatingPet?.getAuthContext() || '{}';
+        const auth = JSON.parse(raw) as {token?: string; apiBase?: string; assistantName?: string; userName?: string};
+        if (!auth.token) throw new Error('برای گفت‌وگوی آنلاین، برنامه را یک‌بار باز کن تا اتصال امن رفیقو تازه شود.');
+        const response = await fetch(`${auth.apiBase || 'https://refigho.ai.studio'}/api/assistant-chat`, {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json', Authorization: `Bearer ${auth.token}`},
+          body: JSON.stringify({
+            assistantName: auth.assistantName || 'رفیقو',
+            selfName: auth.userName || 'دوست من',
+            userMessage: clean,
+            history: voiceHistory.current.slice(-12),
+          }),
+        });
+        const data = await response.json() as {replyText?: string; error?: string};
+        if (!response.ok || !data.replyText?.trim()) throw new Error(data.error || 'پاسخی دریافت نکردم.');
+        const reply = data.replyText.trim();
+        voiceHistory.current.push({role: 'assistant', text: reply});
+        setVoiceStatus('رفیقو پاسخ داد');
+        speak(reply);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'ارتباط گفت‌وگو برقرار نشد.';
+        setVoiceStatus('گفت‌وگو متوقف شد');
+        speak(message);
+      }
+    };
+    window.RefighoVoice = {
+      onTranscript: (text) => { void handleTranscript(text); },
+      onError: (message) => { setVoiceStatus(''); speak(message); },
+      onState: (_state, message) => setVoiceStatus(message),
+    };
+    return () => { window.RefighoVoice = undefined; };
+  }, [speak]);
 
   useEffect(() => {
     window.RefighoPetOverlay = {
@@ -74,6 +122,7 @@ const FloatingPet: React.FC = () => {
   useEffect(() => () => {
     if (speakingTimer.current) clearTimeout(speakingTimer.current);
     if (crackTimer.current) clearTimeout(crackTimer.current);
+    if (listenTimer.current) clearTimeout(listenTimer.current);
   }, []);
 
   return (
@@ -89,6 +138,11 @@ const FloatingPet: React.FC = () => {
         onTapPet={handleTap}
         onBehaviorSettled={handleSettled}
       />
+      {voiceStatus && (
+        <div style={{position: 'absolute', left: 8, right: 8, bottom: 5, zIndex: 5, borderRadius: 12, padding: '5px 8px', background: 'rgba(4,20,48,.86)', color: '#fff', fontSize: 10, textAlign: 'center', pointerEvents: 'none'}}>
+          {voiceStatus}
+        </div>
+      )}
       {showCracks && (
         <svg
           aria-hidden="true"
