@@ -2,11 +2,15 @@ import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {Check, ChevronLeft, Circle, RefreshCw, ShieldCheck, Sparkles, X} from 'lucide-react';
 import {
   getNativeCapabilities,
+  openAppInfoSettings,
   openAppNotificationSettingsNative,
   openAssistantSettingsNative,
   openNotificationListenerSettingsNative,
   openNotificationPolicySettingsNative,
+  openXiaomiOtherPermissions,
   requestGuidePermissionNative,
+  requestAssistantRoleNative,
+  requestNativePermissionsAndMiuiSetup,
   openBatteryAndAutostartSettingsNative,
   requestFloatingPetPermission,
   type NativeCapabilities,
@@ -19,7 +23,7 @@ interface ActivationGuideModalProps {
   onToggleKeepAlive: (enabled: boolean) => void | Promise<void>;
 }
 
-type StepId = 'contacts' | 'phone' | 'callLog' | 'sms' | 'notifications' | 'notificationListener' | 'battery' | 'backgroundKeepAlive' | 'alarms' | 'assistant' | 'overlay' | 'microphone' | 'dnd';
+type StepId = 'contacts' | 'phone' | 'callLog' | 'sms' | 'notifications' | 'notificationListener' | 'battery' | 'backgroundKeepAlive' | 'alarms' | 'assistant' | 'assistantPermissions' | 'overlay' | 'microphone' | 'dnd';
 
 const steps: {id: StepId; title: string; description: string; optional?: boolean}[] = [
   {id: 'contacts', title: 'دسترسی مخاطبین', description: 'برای خواندن نام مخاطب هنگام تماس و انتخاب مخاطب‌های موردنظر.'},
@@ -31,7 +35,8 @@ const steps: {id: StepId; title: string; description: string; optional?: boolean
   {id: 'battery', title: 'محدودیت باتری و اجرای پس‌زمینه', description: 'برای اینکه اندروید سرویس‌های مجاز رفیقو را هنگام قفل بودن گوشی متوقف نکند.'},
   {id: 'backgroundKeepAlive', title: 'اعلان و سرویس پس‌زمینه رفیقو', description: 'برای روشن ماندن سرویس پس‌زمینه و دریافت اعلان‌های مهم؛ کنترل روشن/خاموش آن از همین راهنما و تنظیمات برنامه در دسترس است.'},
   {id: 'alarms', title: 'زمان‌بندی دقیق یادآورها', description: 'برای اجرای یادآورهایی که باید در ساعت مشخص فعال شوند.'},
-  {id: 'assistant', title: 'انتخاب رفیقو به‌عنوان دستیار گوشی', description: 'برای فراخوانی رفیقو از کلید یا فرمان دستیار اندروید؛ اختیاری.' , optional: true},
+  {id: 'assistant', title: 'رفتن مستقیم به تنظیمات دستیار', description: 'همان مسیر تنظیمات اصلی؛ صفحه «همیار و ورودی گفتاری» را باز می‌کند تا رفیقو را انتخاب و تأیید کنی.', optional: true},
+  {id: 'assistantPermissions', title: 'تنظیم دستیار پیش‌فرض و مجوزها', description: 'همان عملکرد دکمه تنظیمات اصلی؛ ابتدا نقش دستیار و سپس مجوزهای مجاز اندروید را درخواست می‌کند.', optional: true},
   {id: 'overlay', title: 'نمایش پت شناور روی برنامه‌ها', description: 'برای نمایش رفیقو روی صفحه اصلی و روی سایر برنامه‌ها؛ فقط اگر پت شناور را می‌خواهید.', optional: true},
   {id: 'microphone', title: 'میکروفون و تعامل صوتی', description: 'برای شنیدن صدای شما و گفت‌وگوی صوتی با دستیار یا پت شناور.'},
   {id: 'dnd', title: 'مدیریت مزاحم نشوید', description: 'برای اعمال حالت‌های سکوت و تنظیمات صوتی زمان‌بندی‌شده؛ اختیاری.', optional: true},
@@ -49,6 +54,7 @@ function isDone(id: StepId, caps: NativeCapabilities): boolean {
     case 'backgroundKeepAlive': return caps.keepAliveRunning;
     case 'alarms': return caps.exactAlarm;
     case 'assistant': return caps.assistantRoleHeld;
+    case 'assistantPermissions': return caps.assistantRoleHeld && caps.contacts && caps.phoneState && Boolean(caps.callPhone) && caps.callLog && caps.sms && Boolean(caps.sendSms);
     case 'overlay': return caps.overlay;
     case 'microphone': return Boolean(caps.microphone);
     case 'dnd': return Boolean(caps.dndPolicy);
@@ -87,6 +93,16 @@ export const ActivationGuideModal: React.FC<ActivationGuideModalProps> = ({open,
         const result = await openAssistantSettingsNative();
         if (!result.ok) setMessage(result.message || 'تنظیمات دستیار باز نشد؛ از بخش تنظیمات اصلی دوباره تلاش کنید.');
         else setMessage('صفحه «همیار و ورودی گفتاری» باز شد؛ رفیقو را انتخاب و تأیید کن، سپس به راهنما برگرد و «بررسی دوباره» را بزن.');
+      } else if (id === 'assistantPermissions') {
+        const role = await requestAssistantRoleNative();
+        if (role?.available && !role.held) {
+          setMessage(role.message || 'ابتدا رفیقو را به‌عنوان دستیار پیش‌فرض انتخاب کن.');
+        } else {
+          const updated = await requestNativePermissionsAndMiuiSetup();
+          if (updated) setCaps(updated);
+          if (role && !role.available) setMessage('این دستگاه نقش دستیار پیش‌فرض را ارائه نمی‌کند؛ مجوزهای پیامک و گزارش تماس درخواست نشدند.');
+          else setMessage('درخواست مجوزهای مجاز انجام شد؛ پس از تأیید، «بررسی دوباره» را بزن.');
+        }
       } else if (id === 'notificationListener') {
         const result = await openNotificationListenerSettingsNative();
         if (!result.ok) setMessage('صفحه دسترسی مشاهده اعلان‌ها باز نشد.');
@@ -172,6 +188,13 @@ export const ActivationGuideModal: React.FC<ActivationGuideModalProps> = ({open,
               </section>
             );
           })}
+          <section className="rounded-2xl border border-slate-200 dark:border-slate-800 p-3 space-y-2">
+            <h3 className="text-xs font-extrabold text-slate-800 dark:text-slate-200">میانبرهای تنظیمات گوشی</h3>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" disabled={busy || !caps?.isNative} onClick={async () => { const ok = await openAppInfoSettings(); if (!ok) setMessage('تنظیمات مجوزهای برنامه باز نشد.'); }} className="rounded-lg border border-slate-300 dark:border-slate-700 px-3 py-2 text-[11px] font-bold text-slate-700 dark:text-slate-200 disabled:opacity-50">باز کردن تنظیمات مجوزها</button>
+              <button type="button" disabled={busy || !caps?.isNative} onClick={async () => { const ok = await openXiaomiOtherPermissions(); if (!ok) setMessage('صفحه مجوزهای دیگر شیائومی باز نشد.'); }} className="rounded-lg border border-slate-300 dark:border-slate-700 px-3 py-2 text-[11px] font-bold text-slate-700 dark:text-slate-200 disabled:opacity-50">مجوزهای دیگر شیائومی (پاپ‌آپ و پس‌زمینه)</button>
+            </div>
+          </section>
           {message && <p className="rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 p-3 text-xs leading-6 text-amber-900 dark:text-amber-200">{message}</p>}
         </main>
         <footer className="shrink-0 p-3 sm:p-4 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 flex items-center gap-2">
