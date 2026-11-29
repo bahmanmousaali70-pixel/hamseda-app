@@ -38,7 +38,9 @@ import {
   type PetPersistedState,
 } from '../services/petStateService';
 import {RefighoPetCanvas} from './pet/RefighoPetCanvas';
-import {getFloatingPetStatus, isNativeAndroid, requestFloatingPetPermission, setFloatingPetSettings, startFloatingPet, stopFloatingPet} from '../services/nativeAndroidBridge';
+import {getFloatingPetStatus, isNativeAndroid, requestFloatingPetMicrophonePermission, requestFloatingPetPermission, setFloatingPetAuthContext, setFloatingPetSettings, startFloatingPet, stopFloatingPet} from '../services/nativeAndroidBridge';
+import {getAuthenticatedHeaders} from '../services/sponsorAdsService';
+import {getCloudApiBaseUrl} from '../services/apiConfig';
 
 interface RefighoPetViewProps {
   myName: string;
@@ -412,6 +414,27 @@ export const RefighoPetView: React.FC<RefighoPetViewProps> = ({
     void getFloatingPetStatus().then((status) => setFloatingPetRunning(status.running)).catch(() => {});
   }, []);
 
+  useEffect(() => {
+    if (!isNativeAndroid()) return;
+    let cancelled = false;
+    const syncVoiceAuth = async () => {
+      try {
+        const headers = await getAuthenticatedHeaders();
+        const token = headers.Authorization?.replace(/^Bearer\\s+/i, '') || '';
+        if (cancelled || !token) return;
+        await setFloatingPetAuthContext({
+          token,
+          apiBase: getCloudApiBaseUrl() || 'https://refigho.ai.studio',
+          assistantName: 'رفیقو',
+          userName: myName?.trim() || 'دوست من',
+        });
+      } catch { /* voice chat will report if authentication is unavailable */ }
+    };
+    void syncVoiceAuth();
+    const timer = window.setInterval(() => void syncVoiceAuth(), 25 * 60 * 1000);
+    return () => { cancelled = true; window.clearInterval(timer); };
+  }, [myName]);
+
   const toggleFloatingPet = useCallback(async () => {
     if (!isNativeAndroid()) {
       onStatusToast('پت شناور فقط در نسخه اندروید قابل اجراست.');
@@ -430,8 +453,13 @@ export const RefighoPetView: React.FC<RefighoPetViewProps> = ({
         onStatusToast('اجازه «نمایش روی برنامه‌های دیگر» را برای رفیقو فعال کن؛ سپس دوباره همین دکمه را بزن.');
         return;
       }
+      const mic = await requestFloatingPetMicrophonePermission();
+      if (!mic.granted) {
+        onStatusToast(mic.requested ? 'اجازه میکروفون را تأیید کن؛ سپس دوباره پت شناور را فعال کن.' : 'برای گفت‌وگوی صوتی، دسترسی میکروفون را در تنظیمات برنامه روشن کن.');
+        return;
+      }
       const started = await startFloatingPet();
-      if (started.ok) { setFloatingPetRunning(true); onStatusToast('رفیقو روی صفحه شناور شد.'); }
+      if (started.ok) { setFloatingPetRunning(true); onStatusToast('رفیقو روی صفحه شناور شد؛ برای حرف‌زدن یک‌بار روی خودش بزن.'); }
       else onStatusToast(started.permissionRequired ? 'ابتدا اجازه نمایش شناور را فعال کن.' : 'شروع پت شناور انجام نشد.');
     } catch {
       onStatusToast('ارتباط با سرویس پت شناور برقرار نشد.');
