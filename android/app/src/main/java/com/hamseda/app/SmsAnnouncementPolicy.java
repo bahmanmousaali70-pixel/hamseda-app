@@ -113,6 +113,17 @@ public final class SmsAnnouncementPolicy {
         return label + " از طرف " + spokenSender + ". متن پیام: " + finalBody;
     }
 
+    /** Financial and OTP SMS are never spoken automatically; they require a per-message user action. */
+    public static boolean isFinancialOrOtpSms(String sender, String body) {
+        return isBankOrFinancialSms(sender, body);
+    }
+
+    public static boolean isSenderExplicitlyBlocked(Context context, String sender, String alternateSender) {
+        SharedPreferences p = context.getSharedPreferences("rmz_native_prefs", Context.MODE_PRIVATE);
+        String blocked = p.getString("sms_blocked_senders", "");
+        return containsEntry(blocked, normalize(sender)) || containsEntry(blocked, normalize(alternateSender));
+    }
+
     private static boolean isBankOrFinancialSms(String sender, String body) {
         String senderText = normalize(sender);
         String bodyText = normalize(body);
