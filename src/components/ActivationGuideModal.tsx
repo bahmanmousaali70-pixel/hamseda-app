@@ -3,7 +3,9 @@ import {Check, ChevronLeft, Circle, RefreshCw, ShieldCheck, Sparkles, X} from 'l
 import {
   getNativeCapabilities,
   openAppInfoSettings,
+  openAssistantSettingsNative,
   openBatteryAndAutostartSettingsNative,
+  openXiaomiOtherPermissions,
   requestAssistantRoleNative,
   requestFloatingPetMicrophonePermission,
   requestFloatingPetPermission,
@@ -137,6 +139,25 @@ export const ActivationGuideModal: React.FC<ActivationGuideModalProps> = ({open,
           </div>
         </header>
         <main className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-4 space-y-2.5">
+          <section className="rounded-2xl border border-emerald-200 dark:border-emerald-900 p-3 space-y-2.5">
+            <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">تنظیمات نصب و دسترسی گوشی</h3>
+            <p className="text-[11px] leading-5 text-slate-600 dark:text-slate-400">همان مسیرهای تنظیمات اصلی برنامه؛ هر گزینه را باز کن و پس از برگشت، وضعیت را دوباره بررسی کن.</p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <button type="button" disabled={busy || !caps?.isNative} onClick={async () => { setBusy(true); try { const result = await requestAssistantRoleNative(); if (!result?.held && !result?.accepted) setMessage(result?.message || 'انتخاب دستیار کامل نشد.'); } finally { await refresh(); setBusy(false); } }} className="min-h-11 rounded-xl bg-emerald-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">تنظیم دستیار پیش‌فرض و مجوزها</button>
+              <button type="button" disabled={busy || !caps?.isNative} onClick={async () => { setBusy(true); try { const result = await openAssistantSettingsNative(); if (!result.ok) setMessage(result.message || 'تنظیمات دستیار باز نشد.'); } finally { await refresh(); setBusy(false); } }} className="min-h-11 rounded-xl border border-emerald-700 px-3 py-2 text-xs font-bold text-emerald-800 dark:text-emerald-300 disabled:opacity-50">رفتن مستقیم به تنظیمات دستیار</button>
+              <button type="button" disabled={busy || !caps?.isNative} onClick={async () => { setBusy(true); try { await openAppInfoSettings(); } finally { await refresh(); setBusy(false); } }} className="min-h-11 rounded-xl border border-slate-300 px-3 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 dark:border-slate-700 disabled:opacity-50">باز کردن تنظیمات محدودشده برنامه</button>
+              <button type="button" disabled={busy || !caps?.isNative} onClick={async () => { setBusy(true); try { await openXiaomiOtherPermissions(); } finally { await refresh(); setBusy(false); } }} className="min-h-11 rounded-xl border border-slate-300 px-3 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 dark:border-slate-700 disabled:opacity-50">مجوزهای دیگر شیائومی (پاپ‌آپ و پس‌زمینه)</button>
+              <button type="button" disabled={busy || !caps?.isNative} onClick={async () => { setBusy(true); try { await openBatteryAndAutostartSettingsNative(); setMessage('تنظیمات باتری و شروع خودکار را بررسی کن؛ سپس وضعیت را دوباره بررسی کن.'); } finally { await refresh(); setBusy(false); } }} className="min-h-11 rounded-xl border border-slate-300 px-3 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 dark:border-slate-700 disabled:opacity-50">باتری بدون محدودیت و Autostart</button>
+            </div>
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-3 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="text-xs font-extrabold text-slate-900 dark:text-white">اعلان و اجرای پس‌زمینه رفیقو</div>
+                <p className="mt-1 text-[11px] leading-5 text-slate-600 dark:text-slate-400">برای فعال ماندن سرویس‌های مجاز و دریافت اعلان‌های رفیقو.</p>
+                <p className="mt-1 text-[11px] font-bold ${backgroundKeepAlive && caps?.keepAliveRunning ? 'text-emerald-700 dark:text-emerald-300' : 'text-slate-500 dark:text-slate-400'}">{backgroundKeepAlive ? (caps?.keepAliveRunning ? 'سرویس پس‌زمینه فعال است' : 'روشن درخواست شده؛ وضعیت سرویس در حال بررسی است') : 'سرویس پس‌زمینه خاموش است'}</p>
+              </div>
+              <button type="button" disabled={busy} onClick={() => void onToggleKeepAlive(!backgroundKeepAlive)} className="min-h-10 shrink-0 rounded-xl bg-cyan-700 px-3 text-xs font-bold text-white disabled:opacity-50">{backgroundKeepAlive ? 'خاموش کردن' : 'روشن کردن'}</button>
+            </div>
+          </section>
           {steps.map((step, index) => {
             const done = caps ? isDone(step.id, caps) : false;
             return (
