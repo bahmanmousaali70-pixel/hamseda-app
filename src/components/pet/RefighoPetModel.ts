@@ -86,9 +86,10 @@ class FaceDisplayRenderer {
 
     ctx.clearRect(0, 0, w, h);
 
-    const bg = ctx.createRadialGradient(w * 0.5, h * 0.45, 24, w * 0.5, h * 0.5, w * 0.7);
-    bg.addColorStop(0, dimmed ? '#0a141c' : '#0f2230');
-    bg.addColorStop(1, '#060d13');
+    const bg = ctx.createRadialGradient(w * 0.5, h * 0.42, 18, w * 0.5, h * 0.5, w * 0.76);
+    bg.addColorStop(0, dimmed ? '#101b38' : '#142653');
+    bg.addColorStop(0.62, '#081735');
+    bg.addColorStop(1, '#030a1d');
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, w, h);
 
@@ -97,8 +98,8 @@ class FaceDisplayRenderer {
     this.roundRect(ctx, 10, 10, w - 20, h - 20, 44);
     ctx.stroke();
 
-    const eyeGlow = dimmed ? '#0e7490' : '#22d3ee';
-    const eyeCore = dimmed ? '#155e75' : '#67e8f9';
+    const eyeGlow = dimmed ? 'rgba(210,230,255,0.18)' : 'rgba(255,255,255,0.22)';
+    const eyeCore = dimmed ? '#dbeafe' : '#ffffff';
     const offsetX = lookX * 18;
     const offsetY = -lookY * 12;
 
@@ -155,8 +156,14 @@ class FaceDisplayRenderer {
       ctx.font = '800 34px system-ui, sans-serif';
       ctx.fillText('؟', w * 0.84, h * 0.25);
     } else {
-      this.drawOpenEye(ctx, leftEyeX, eyeY, 30, 36, blinkAmount, eyeGlow, eyeCore, 1);
-      this.drawOpenEye(ctx, rightEyeX, eyeY, 30, 36, blinkAmount, eyeGlow, eyeCore, 1);
+      // Refigho's signature face: two soft white smiling arcs, matching the approved mascot icon.
+      if (blinkAmount > 0.78) {
+        this.drawBlinkLine(ctx, leftEyeX, eyeY, eyeCore);
+        this.drawBlinkLine(ctx, rightEyeX, eyeY, eyeCore);
+      } else {
+        this.drawHappyArcEye(ctx, leftEyeX, eyeY + 4, eyeCore, eyeGlow);
+        this.drawHappyArcEye(ctx, rightEyeX, eyeY + 4, eyeCore, eyeGlow);
+      }
     }
 
     const mouthX = w * 0.5 + offsetX * 0.45;
@@ -276,8 +283,10 @@ class FaceDisplayRenderer {
     color: string
   ): void {
     ctx.save();
-    ctx.strokeStyle = color;
-    ctx.fillStyle = color;
+    const smileColor = mood === 'normal' || mood === 'happy' || mood === 'love'
+      || mood === 'eating' || mood === 'drinking' ? '#ff875d' : color;
+    ctx.strokeStyle = smileColor;
+    ctx.fillStyle = smileColor;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     ctx.shadowColor = color;
@@ -324,13 +333,23 @@ class FaceDisplayRenderer {
       return;
     }
 
-    ctx.lineWidth = 7;
-    const width = mood === 'happy' || mood === 'love' ? 36 : 28;
-    const curve = mood === 'happy' || mood === 'love' ? 20 : 14;
-    ctx.beginPath();
-    ctx.moveTo(x - width, y - 3);
-    ctx.quadraticCurveTo(x, y + curve, x + width, y - 3);
-    ctx.stroke();
+    if (mood === 'normal' || mood === 'happy' || mood === 'love'
+      || mood === 'eating' || mood === 'drinking') {
+      // Small warm orange open smile, as in the Refigho reference artwork.
+      ctx.beginPath();
+      ctx.moveTo(x - 29, y - 5);
+      ctx.quadraticCurveTo(x, y + 5, x + 29, y - 5);
+      ctx.quadraticCurveTo(x + 27, y + 24, x, y + 27);
+      ctx.quadraticCurveTo(x - 27, y + 24, x - 29, y - 5);
+      ctx.closePath();
+      ctx.fill();
+    } else {
+      ctx.lineWidth = 7;
+      ctx.beginPath();
+      ctx.moveTo(x - 28, y - 3);
+      ctx.quadraticCurveTo(x, y + 14, x + 28, y - 3);
+      ctx.stroke();
+    }
     ctx.restore();
   }
 
