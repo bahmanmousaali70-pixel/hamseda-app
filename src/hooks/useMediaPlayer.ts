@@ -157,7 +157,7 @@ export function useMediaPlayer(opts: {
   const [sleepRemainingSec, setSleepRemainingSec] = useState<number | null>(null);
 
   const tracks = useMemo(() => {
-    return rawMusicTracks.filter((t) => !t.isLiveStream && t.source !== 'radio' && Boolean(t.streamUrl));
+    return rawMusicTracks.filter((t) => !t.isLiveStream && t.source !== 'radio' && Boolean(t.streamUrl) && !isDisallowedRadio(t));
   }, [rawMusicTracks]);
 
   const activeMusicTrack =
