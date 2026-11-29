@@ -1,4 +1,4 @@
-import React, {useCallback, useState} from 'react';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {RefighoPetCanvas} from './components/pet/RefighoPetCanvas';
 import {buildTapReaction, type PetBehavior, type PetHitZone} from './services/petStateService';
@@ -13,29 +13,87 @@ const FloatingPet: React.FC = () => {
   const [behavior, setBehavior] = useState<PetBehavior>('idle');
   const [nonce, setNonce] = useState(0);
   const [isSpeaking, setIsSpeaking] = useState(false);
-  const speakingTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [showCracks, setShowCracks] = useState(false);
+  const [interactionTick, setInteractionTick] = useState(0);
+  const speakingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const crackTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastTapAt = useRef(0);
 
-  const handleTap = useCallback((zone: PetHitZone) => {
-    const reaction = buildTapReaction(zone, 'رفیق', false);
-    setBehavior(reaction.behavior);
-    setNonce((value) => value + 1);
+  const speak = useCallback((text: string) => {
     setIsSpeaking(true);
-    window.RefighoFloatingPet?.speak(reaction.text);
+    window.RefighoFloatingPet?.speak(text);
     if (speakingTimer.current) clearTimeout(speakingTimer.current);
     speakingTimer.current = setTimeout(() => setIsSpeaking(false), 4200);
   }, []);
+
+  const trigger = useCallback((next: PetBehavior) => {
+    setBehavior(next);
+    setNonce((value) => value + 1);
+  }, []);
+
+  const handleTap = useCallback((zone: PetHitZone) => {
+    const now = Date.now();
+    setInteractionTick((value) => value + 1);
+    if (now - lastTapAt.current < 780) {
+      trigger('knock_glass_hard');
+      setShowCracks(true);
+      if (crackTimer.current) clearTimeout(crackTimer.current);
+      crackTimer.current = setTimeout(() => setShowCracks(false), 2800);
+      speak('اوه! محکم زدم! دیدی شیشه چه لرزشی کرد؟ نگران نباش، این فقط یه افکت نمایشی بود!');
+    } else {
+      const reaction = buildTapReaction(zone, 'رفیق', false);
+      trigger(reaction.behavior);
+      speak(reaction.text);
+    }
+    lastTapAt.current = now;
+  }, [speak, trigger]);
 
   const handleSettled = useCallback(() => {
     setBehavior('idle');
   }, []);
 
-  React.useEffect(() => () => {
+  // If the user has been away for a while, Refigho gently taps the glass to get attention.
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      trigger('knock_glass');
+      speak('تق تق... کسی اونجاست؟ من اینجام، یه نگاهی بهم می‌کنی؟');
+      setInteractionTick((value) => value + 1);
+    }, 22000);
+    return () => clearTimeout(timer);
+  }, [interactionTick, speak, trigger]);
+
+  useEffect(() => () => {
     if (speakingTimer.current) clearTimeout(speakingTimer.current);
+    if (crackTimer.current) clearTimeout(crackTimer.current);
   }, []);
 
   return (
-    <main aria-label="پت شناور سه‌بعدی رفیقو" style={{width: '100%', height: '100%', overflow: 'hidden', background: 'transparent'}}>
-      <RefighoPetCanvas mode="active" behavior={behavior} behaviorNonce={nonce} isSpeaking={isSpeaking} onTapPet={handleTap} onBehaviorSettled={handleSettled} />
+    <main
+      aria-label="پت شناور سه‌بعدی رفیقو"
+      style={{position: 'relative', width: '100%', height: '100%', overflow: 'hidden', background: 'transparent'}}
+    >
+      <RefighoPetCanvas
+        mode="active"
+        behavior={behavior}
+        behaviorNonce={nonce}
+        isSpeaking={isSpeaking}
+        onTapPet={handleTap}
+        onBehaviorSettled={handleSettled}
+      />
+      {showCracks && (
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 176 214"
+          preserveAspectRatio="none"
+          style={{position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none', filter: 'drop-shadow(0 0 2px rgba(255,255,255,.9))'}}
+        >
+          <g fill="none" stroke="rgba(220,248,255,.94)" strokeWidth="1.35" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M88 105 L72 88 L60 68 L44 57 L34 39 M72 88 L78 65 L72 48 L78 29 M60 68 L43 72 L27 65 M72 88 L54 96 L42 112 L24 119 M88 105 L105 87 L119 69 L138 60 L151 43 M105 87 L100 65 L108 46 L104 28 M119 69 L137 77 L154 73 M88 105 L105 118 L119 139 L137 151 L149 173 M105 118 L101 142 L110 163 L106 188 M119 139 L139 132 L157 139 M88 105 L71 121 L58 141 L39 151 L27 171 M71 121 L76 145 L68 166 L72 190 M58 141 L40 134 L22 141" />
+            <path d="M88 105 L82 92 L91 78 L85 65 M88 105 L99 111 L93 126 L101 139" strokeWidth=".8" />
+          </g>
+          <circle cx="88" cy="105" r="5" fill="rgba(255,255,255,.38)" />
+        </svg>
+      )}
     </main>
   );
 };
