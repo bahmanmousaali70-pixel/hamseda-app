@@ -18,6 +18,8 @@ import android.view.WindowManager;
 import android.webkit.WebChromeClient;
 import android.webkit.JavascriptInterface;
 import android.speech.tts.TextToSpeech;
+import android.os.Handler;
+import android.os.Looper;
 import java.util.Locale;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -34,6 +36,7 @@ import androidx.core.app.NotificationCompat;
 public class RefighoFloatingPetService extends Service {
     public static final String ACTION_START = "com.refigho.app.FLOATING_PET_START";
     public static final String ACTION_STOP = "com.refigho.app.FLOATING_PET_STOP";
+    public static final String ACTION_SETTINGS_CHANGED = "com.refigho.app.FLOATING_PET_SETTINGS_CHANGED";
     private static final String CHANNEL_ID = "refigho_floating_pet";
     private static volatile boolean running = false;
 
@@ -44,6 +47,14 @@ public class RefighoFloatingPetService extends Service {
     private TextToSpeech floatingTts;
     private boolean floatingTtsReady = false;
     private String pendingSpeech;
+    private final Handler reminderHandler = new Handler(Looper.getMainLooper());
+    private Runnable reminderRunnable;
+    private Runnable escalationRunnable;
+    private boolean awaitingReply = false;
+    private int reminderIntervalMinutes = 15;
+    private int escalationSeconds = 45;
+    private boolean attentionEnabled = true;
+    private boolean voiceEnabled = true;
     private WindowManager.LayoutParams params;
     private float downX, downY;
     private int startX, startY;
@@ -71,12 +82,15 @@ public class RefighoFloatingPetService extends Service {
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         String action = intent == null ? ACTION_START : intent.getAction();
+        if (ACTION_SETTINGS_CHANGED.equals(action)) { loadFloatingSettings(); scheduleNextReminder(); return START_STICKY; }
         if (ACTION_STOP.equals(action)) {
             stopSelf();
             return START_NOT_STICKY;
         }
         startForeground(7318, buildNotification());
+        loadFloatingSettings();
         if (!running) showPet();
+        scheduleNextReminder();
         return START_STICKY;
     }
 
@@ -220,11 +234,56 @@ public class RefighoFloatingPetService extends Service {
         }
     }
 
+
+    private void loadFloatingSettings() {
+        android.content.SharedPreferences prefs = getSharedPreferences("refigho_floating_pet", MODE_PRIVATE);
+        reminderIntervalMinutes = Math.max(1, Math.min(180, prefs.getInt("interval_minutes", 15)));
+        escalationSeconds = Math.max(10, Math.min(180, prefs.getInt("escalation_seconds", 45)));
+        attentionEnabled = prefs.getBoolean("attention_enabled", true);
+        voiceEnabled = prefs.getBoolean("voice_enabled", true);
+    }
+
+    private void scheduleNextReminder() {
+        if (reminderRunnable != null) reminderHandler.removeCallbacks(reminderRunnable);
+        if (!attentionEnabled || !running) return;
+        reminderRunnable = () -> {
+            if (!running || !attentionEnabled) return;
+            if (petWebView != null) petWebView.post(() -> petWebView.evaluateJavascript(
+                    "window.RefighoFloatingPet&&window.RefighoFloatingPet.knock(false)", null));
+            awaitingReply = true;
+            if (escalationRunnable != null) reminderHandler.removeCallbacks(escalationRunnable);
+            escalationRunnable = () -> {
+                if (!awaitingReply || !running) return;
+                if (petWebView != null) petWebView.post(() -> petWebView.evaluateJavascript(
+                        "window.RefighoFloatingPet&&window.RefighoFloatingPet.knock(true)", null));
+                speakNative("تق تق! هنوز اینجام. هر وقت فرصت داشتی با هم حرف می‌زنیم.");
+            };
+            reminderHandler.postDelayed(escalationRunnable, escalationSeconds * 1000L);
+            scheduleNextReminder();
+        };
+        reminderHandler.postDelayed(reminderRunnable, reminderIntervalMinutes * 60_000L);
+    }
+
+    private void acknowledgePetInteraction() {
+        awaitingReply = false;
+        if (escalationRunnable != null) reminderHandler.removeCallbacks(escalationRunnable);
+    }
+
+    private void speakNative(String text) {
+        if (!voiceEnabled) return;
+        if (floatingTtsReady && floatingTts != null) floatingTts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "refigho-floating");
+        else pendingSpeech = text;
+    }
+
     private final class FloatingPetBridge {
+        @JavascriptInterface
+        public void onInteraction() { acknowledgePetInteraction(); }
+
         @JavascriptInterface
         public void speak(String text) {
             if (text == null || text.trim().isEmpty()) return;
             String safeText = text.length() > 350 ? text.substring(0, 350) : text;
+            if (!voiceEnabled) return;
             if (floatingTtsReady && floatingTts != null) {
                 floatingTts.speak(safeText, TextToSpeech.QUEUE_FLUSH, null, "refigho-floating");
             } else {
@@ -252,6 +311,8 @@ public class RefighoFloatingPetService extends Service {
 
     @Override public void onDestroy() {
         running = false;
+        if (reminderRunnable != null) reminderHandler.removeCallbacks(reminderRunnable);
+        if (escalationRunnable != null) reminderHandler.removeCallbacks(escalationRunnable);
         destroyOverlay();
         if (floatingTts != null) {
             floatingTts.stop();
