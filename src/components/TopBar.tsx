@@ -2,7 +2,6 @@ import React, {useState} from 'react';
 import type {AppSettings} from '../types/app';
 import {
   AudioLines,
-  Bot,
   Car,
   Coins,
   Download,
@@ -54,7 +53,6 @@ const DESKTOP_NAV_ITEMS: {id: AppTab; label: string; subtitle: string; icon: Rea
   {id: 'gratitude', label: 'شکرگذاری', subtitle: 'دفتر قدردانی و یادداشت مهر', icon: HeartHandshake},
   {id: 'voice', label: 'کتابخانه صوتی', subtitle: 'صداهای آفلاین، کلون صدا و دانلود', icon: AudioLines},
   {id: 'caller', label: 'تماس و پیامک', subtitle: 'اعلام نام تماس‌گیرنده و پیامک', icon: PhoneCall},
-  {id: 'pet', label: 'پت رفیقو', subtitle: 'همراه سه‌بعدی زنده، تعامل، غذا و استراحت', icon: Bot},
   {id: 'tariffs', label: 'تعرفه تبلیغات', subtitle: 'تعرفه‌های حمایت و ثبت تبلیغ غیرمزاحم', icon: Megaphone},
   {id: 'sync', label: 'تنظیمات', subtitle: 'همگام‌سازی ابری، زمان‌بندی و نصب', icon: Settings},
 ];
@@ -68,7 +66,6 @@ const MOBILE_PRIMARY_TABS: {id: Exclude<AppTab, 'gratitude' | 'voice' | 'tariffs
 ];
 
 const MORE_DRAWER_TABS: {id: AppTab; label: string; subtitle: string; icon: React.FC<{className?: string}>}[] = [
-  {id: 'pet', label: 'پت رفیقو (سه‌بعدی)', subtitle: 'شخصیت سه‌بعدی زنده رفیقو با تعامل لمسی و صوتی', icon: Bot},
   {id: 'tariffs', label: 'تعرفه تبلیغات و حمایت', subtitle: 'تعرفه درج بنر غیرمزاحم، مدل ۳ ساعته و شفافیت سکه', icon: Megaphone},
   {id: 'family', label: 'سلامت خانواده', subtitle: 'پرونده سلامت و یادداشت‌های مراقبتی', icon: Users},
   {id: 'gratitude', label: 'شکرگذاری و انرژی', subtitle: 'ثبت شکرگذاری روزانه و پیام انرژی‌بخش', icon: HeartHandshake},
@@ -105,13 +102,10 @@ export const TopBar: React.FC<TopBarProps> = ({
     activeTab === 'sync' ||
     activeTab === 'family' ||
     activeTab === 'tariffs' ||
-    activeTab === 'admin' ||
-    activeTab === 'pet';
+    activeTab === 'admin';
   const drawerActiveShortLabel =
-    activeTab === 'pet'
-      ? 'پت'
-      :     activeTab === 'tariffs' || activeTab === 'admin'
-        ? 'تعرفه'
+    activeTab === 'tariffs' || activeTab === 'admin'
+      ? 'تعرفه'
       : activeTab === 'gratitude'
         ? 'شکر'
         : activeTab === 'voice'
