@@ -3123,6 +3123,7 @@ export default function App() {
         open={activationGuideOpen}
         backgroundKeepAlive={settings.backgroundKeepAlive}
         onToggleKeepAlive={handleToggleKeepAlive}
+        onRequestNativePermissions={handleRequestNativePermissions}
         onClose={() => {
           try { localStorage.setItem('refigho_activation_guide_seen_v1', '1'); } catch { /* ignore storage errors */ }
           setActivationGuideOpen(false);
