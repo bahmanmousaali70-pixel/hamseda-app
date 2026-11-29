@@ -31,7 +31,7 @@ public final class SmsAnnouncementPolicy {
         String blocked = p.getString("sms_blocked_senders", "");
         if (containsEntry(blocked, s) || containsEntry(blocked, a)) return false;
         if (containsAny(b, p.getString("sms_blocked_keywords", ""))) return false;
-        if (p.getBoolean("sms_skip_bank_and_otp", true) && isBankOrFinancialSms(s + " " + a, b)) return false;
+        // Financial and OTP messages are always excluded from spoken announcements.\n        // This hard privacy guard cannot be disabled by the promotional/important-sender settings.\n        if (isBankOrFinancialSms(s + " " + a, b)) return false;
         String important = p.getString("sms_important_senders", "");
         if (containsEntry(important, s) || containsEntry(important, a)) return true;
         if (p.getBoolean("sms_filter_operator_promotions", true) && isOperatorPromotion(s + " " + a, b)) return false;
