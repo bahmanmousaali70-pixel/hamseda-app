@@ -1,4 +1,5 @@
 name: Refigho Pet Debug APK
+# Build latest feature-branch sources
 
 on:
   push:
