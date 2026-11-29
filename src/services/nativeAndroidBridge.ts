@@ -39,6 +39,8 @@ interface NativeSchedulePayload {
   voiceName?: string;
   spokenText: string;
   autoOpen: boolean;
+  startDateKey?: string;
+  repeatUntilDone?: boolean;
 }
 
 interface NativeCallerPayload {
@@ -528,6 +530,8 @@ export async function syncSchedulesToNative(
       voiceName: s.voiceName,
       spokenText: resolveText(s),
       autoOpen: autoOpenMorning && s.topic === 'morning',
+      startDateKey: s.startDateKey,
+      repeatUntilDone: s.repeatUntilDone === true,
     }));
     await RoozhayeNative.syncSchedules({schedulesJson: JSON.stringify(payload)});
   } catch {
