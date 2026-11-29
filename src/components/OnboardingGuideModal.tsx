@@ -15,8 +15,6 @@ interface OnboardingGuideModalProps {
   open: boolean;
   initialMyName: string;
   initialPartnerName: string;
-  initialMyName: string;
-  initialPartnerName: string;
   onOpenStep: (step: number) => void | Promise<void>;
   onComplete: (names: {myName?: string; partnerName?: string}, openVoiceLibrary?: boolean) => void;
 }
