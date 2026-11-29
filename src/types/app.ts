@@ -281,6 +281,12 @@ export interface AppSettings {
   autoOpenMorning: boolean;
   nightMovieAutoCheck: boolean;
   nightMovieTime: string;
+  /** Preferred conversational tone: warm, friendly, or formal. */
+  assistantPersonality?: 'warm' | 'friendly' | 'formal';
+  /** Keep the one-per-session welcome text but allow spoken audio to be muted independently. */
+  welcomeVoiceEnabled?: boolean;
+  /** Opt-in wake/listening behavior; disabled by default to avoid interruptions. */
+  continuousConversationEnabled?: boolean;
 }
 
 export interface LocalVoiceControls {
