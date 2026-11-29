@@ -50,7 +50,7 @@ const FloatingPet: React.FC = () => {
       trigger(reaction.behavior);
       speak('جانم! دارم گوش می‌کنم. بگو ببینم چی شده؟');
       if (listenTimer.current) clearTimeout(listenTimer.current);
-      listenTimer.current = setTimeout(() => window.RefighoFloatingPet?.listen(), 950);
+      listenTimer.current = setTimeout(() => window.RefighoFloatingPet?.listen(), 1700);
     }
     lastTapAt.current = now;
   }, [speak, trigger]);
