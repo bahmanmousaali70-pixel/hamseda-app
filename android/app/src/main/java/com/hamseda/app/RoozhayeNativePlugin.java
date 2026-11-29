@@ -257,6 +257,161 @@ public class RoozhayeNativePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void openAppNotificationSettings(PluginCall call) {
+        Context ctx = getContext();
+        boolean launched = false;
+        try {
+            Intent intent;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                intent = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS);
+                intent.putExtra(Settings.EXTRA_APP_PACKAGE, ctx.getPackageName());
+                intent.putExtra("app_package", ctx.getPackageName());
+                intent.putExtra("app_uid", ctx.getApplicationInfo().uid);
+            } else {
+                intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.parse("package:" + ctx.getPackageName()));
+            }
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            ctx.startActivity(intent);
+            launched = true;
+        } catch (Exception ignored) {
+            launched = openAppDetailsInternal(ctx);
+        }
+        JSObject result = new JSObject();
+        result.put("ok", launched);
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void openNotificationListenerSettings(PluginCall call) {
+        boolean launched = false;
+        try {
+            Intent intent = new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(intent);
+            launched = true;
+        } catch (Exception ignored) {
+        }
+        JSObject result = new JSObject();
+        result.put("ok", launched);
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void openNotificationPolicySettings(PluginCall call) {
+        boolean launched = false;
+        try {
+            Intent intent = new Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(intent);
+            launched = true;
+        } catch (Exception ignored) {
+            launched = openAppDetailsInternal(getContext());
+        }
+        JSObject result = new JSObject();
+        result.put("ok", launched);
+        call.resolve(result);
+    }
+
+    /** Requests only the permission selected in the activation guide; never opens battery/autostart settings. */
+    @PluginMethod
+    public void requestGuidePermission(PluginCall call) {
+        Context ctx = getContext();
+        String selected = call.getString("permission", "");
+        List<String> requested = new ArrayList<>();
+
+        if ("alarms".equals(selected)) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                AlarmManager alarmManager = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
+                if (alarmManager != null && alarmManager.canScheduleExactAlarms()) {
+                    JSObject result = new JSObject();
+                    result.put("granted", true);
+                    call.resolve(result);
+                    return;
+                }
+                try {
+                    Intent intent = new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                            Uri.parse("package:" + ctx.getPackageName()));
+                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    ctx.startActivity(intent);
+                    JSObject result = new JSObject();
+                    result.put("granted", false);
+                    result.put("requested", true);
+                    call.resolve(result);
+                    return;
+                } catch (Exception error) {
+                    JSObject result = new JSObject();
+                    result.put("granted", false);
+                    result.put("message", "صفحه زمان‌بندی دقیق یادآورها باز نشد.");
+                    call.resolve(result);
+                    return;
+                }
+            }
+            JSObject result = new JSObject();
+            result.put("granted", true);
+            call.resolve(result);
+            return;
+        }
+
+        if (("sms".equals(selected) || "callLog".equals(selected)) && !isAssistantRoleHeld(ctx)) {
+            JSObject result = new JSObject();
+            result.put("granted", false);
+            result.put("needsAssistantRole", true);
+            result.put("message", "ابتدا رفیقو را به‌عنوان دستیار پیش‌فرض انتخاب کنید.");
+            call.resolve(result);
+            return;
+        }
+
+        if ("contacts".equals(selected)) {
+            requested.add(Manifest.permission.READ_CONTACTS);
+        } else if ("phone".equals(selected)) {
+            requested.add(Manifest.permission.READ_PHONE_STATE);
+            requested.add(Manifest.permission.CALL_PHONE);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                requested.add(Manifest.permission.ANSWER_PHONE_CALLS);
+            }
+        } else if ("callLog".equals(selected)) {
+            requested.add(Manifest.permission.READ_CALL_LOG);
+        } else if ("sms".equals(selected)) {
+            requested.add(Manifest.permission.RECEIVE_SMS);
+            requested.add(Manifest.permission.SEND_SMS);
+        } else if ("microphone".equals(selected)) {
+            requested.add(Manifest.permission.RECORD_AUDIO);
+        } else {
+            JSObject result = new JSObject();
+            result.put("granted", false);
+            result.put("message", "نوع مجوز شناخته نشد.");
+            call.resolve(result);
+            return;
+        }
+
+        List<String> missing = new ArrayList<>();
+        for (String permission : requested) {
+            if (ContextCompat.checkSelfPermission(ctx, permission) != PackageManager.PERMISSION_GRANTED) {
+                missing.add(permission);
+            }
+        }
+        if (missing.isEmpty()) {
+            JSObject result = new JSObject();
+            result.put("granted", true);
+            call.resolve(result);
+            return;
+        }
+        if (getActivity() == null) {
+            JSObject result = new JSObject();
+            result.put("granted", false);
+            result.put("message", "صفحه فعال برنامه در دسترس نیست؛ دوباره تلاش کنید.");
+            call.resolve(result);
+            return;
+        }
+        ActivityCompat.requestPermissions(getActivity(), missing.toArray(new String[0]), PERM_REQ_CODE + 20);
+        JSObject result = new JSObject();
+        result.put("granted", false);
+        result.put("requested", true);
+        call.resolve(result);
+    }
+
+    @PluginMethod
     public void requestAssistantRole(PluginCall call) {
         JSObject result = new JSObject();
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
