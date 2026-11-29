@@ -287,6 +287,8 @@ export interface AppSettings {
   welcomeVoiceEnabled?: boolean;
   /** Opt-in wake/listening behavior; disabled by default to avoid interruptions. */
   continuousConversationEnabled?: boolean;
+  /** Explicit opt-in before personal memory is sent to the online assistant. */
+  sharePersonalMemoryWithOnlineAssistant?: boolean;
 }
 
 export interface LocalVoiceControls {
