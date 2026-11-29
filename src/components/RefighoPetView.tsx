@@ -453,6 +453,34 @@ export const RefighoPetView: React.FC<RefighoPetViewProps> = ({
         </button>
       </section>
 
+
+      <section className="luxury-card p-4 space-y-3">
+        <button type="button" onClick={() => setPetSettingsOpen((open) => !open)} className="w-full flex items-center justify-between gap-3 text-right">
+          <span className="font-bold text-sm text-slate-800 dark:text-slate-100">تنظیمات هوشمندی و تعامل پت شناور</span>
+          <span className="text-xs text-teal-700 dark:text-teal-300">{petSettingsOpen ? 'بستن' : 'تنظیم زمان و صدا'}</span>
+        </button>
+        {petSettingsOpen && (
+          <div className="space-y-3 border-t border-[var(--luxury-border)] pt-3">
+            <label className="flex flex-col gap-1 text-xs font-semibold text-slate-700 dark:text-slate-200">
+              هر چند وقت یک‌بار رفیقو صدایت کند یا تق‌تق بزند؟
+              <select value={petReminderMinutes} onChange={(e) => setPetReminderMinutes(Number(e.target.value))} className="h-10 rounded-xl border border-[var(--luxury-border)] bg-[var(--luxury-bg)] px-3">
+                <option value={1}>هر ۱ دقیقه (آزمایشی)</option><option value={5}>هر ۵ دقیقه</option><option value={10}>هر ۱۰ دقیقه</option><option value={15}>هر ۱۵ دقیقه</option><option value={30}>هر ۳۰ دقیقه</option><option value={60}>هر یک ساعت</option>
+              </select>
+            </label>
+            <label className="flex flex-col gap-1 text-xs font-semibold text-slate-700 dark:text-slate-200">
+              اگر جواب ندادی، بعد از چه مدتی محکم‌تر ضربه بزند؟
+              <select value={petEscalationSeconds} onChange={(e) => setPetEscalationSeconds(Number(e.target.value))} className="h-10 rounded-xl border border-[var(--luxury-border)] bg-[var(--luxury-bg)] px-3">
+                <option value={15}>۱۵ ثانیه</option><option value={30}>۳۰ ثانیه</option><option value={45}>۴۵ ثانیه</option><option value={60}>۱ دقیقه</option><option value={90}>۱ دقیقه و نیم</option>
+              </select>
+            </label>
+            <label className="flex items-center justify-between text-xs text-slate-700 dark:text-slate-200"><span>تق‌تق و یادآوری خودکار</span><input type="checkbox" checked={petAttentionEnabled} onChange={(e) => setPetAttentionEnabled(e.target.checked)} /></label>
+            <label className="flex items-center justify-between text-xs text-slate-700 dark:text-slate-200"><span>صدای فارسی رفیقو</span><input type="checkbox" checked={petVoiceEnabled} onChange={(e) => setPetVoiceEnabled(e.target.checked)} /></label>
+            <button type="button" onClick={() => void saveFloatingPetSettings()} className="w-full h-10 rounded-xl bg-teal-700 text-white text-xs font-bold">ذخیره تنظیمات پت شناور</button>
+            <p className="text-[11px] leading-5 text-slate-500">اگر به تق‌تق اول واکنش نشان ندهی، رفیقو یک ضربه قوی‌تر با افکت ترک نمایشی اجرا می‌کند. این افکت به شیشه واقعی گوشی آسیبی نمی‌زند.</p>
+          </div>
+        )}
+      </section>
+
       {/* Compact Header + Behavioral Mode Switcher */}
       <section className="luxury-card p-4 sm:p-5 flex flex-col gap-3.5 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0 space-y-1">
