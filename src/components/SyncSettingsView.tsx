@@ -941,6 +941,10 @@ export const SyncSettingsView: React.FC<SyncSettingsViewProps> = ({
             <input type="checkbox" checked={settings.welcomeVoiceEnabled !== false} onChange={e => onUpdateSettings({welcomeVoiceEnabled: e.target.checked})} className="accent-emerald-700" />
             پخش صوت خوشامدگویی هنگام ورود
           </label>
+          <label className="flex items-start gap-2 rounded-xl border border-slate-200 dark:border-emerald-900 p-3 text-xs text-slate-700 dark:text-slate-200">
+            <input type="checkbox" checked={settings.sharePersonalMemoryWithOnlineAssistant === true} onChange={e => onUpdateSettings({sharePersonalMemoryWithOnlineAssistant: e.target.checked})} className="mt-0.5 accent-emerald-700" />
+            <span><strong>استفاده از حافظه در گفت‌وگوی آنلاین</strong><span className="block mt-1 text-slate-500">فقط با فعال‌کردن این گزینه، نکته‌های مرتبطی که ذخیره کرده‌ای برای پاسخ بهتر به سرویس هوشمند فرستاده می‌شوند. در حالت خاموش، حافظه فقط روی گوشی می‌ماند.</span></span>
+          </label>
         </div>
         <div className="rounded-xl border border-slate-200 dark:border-emerald-900 p-3 space-y-2">
           <p className="text-xs leading-5 text-slate-500 dark:text-slate-400">حافظه فعلاً فقط روی همین گوشی ذخیره می‌شود و به فضای ابری یا گوشی دیگر فرستاده نمی‌شود. اطلاعات حساس بانکی، رمزها و گذرواژه‌ها را در آن ذخیره نکن.</p>
