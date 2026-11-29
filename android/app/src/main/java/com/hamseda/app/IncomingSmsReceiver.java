@@ -77,15 +77,18 @@ public class IncomingSmsReceiver extends BroadcastReceiver {
         if (shouldSkipDuplicateSms(senderName, body)) {
             return;
         }
-        if (!SmsAnnouncementPolicy.shouldAnnounce(context, originatingAddress, senderName, body)) {
+        boolean isFinancial = SmsAnnouncementPolicy.isFinancialOrOtpSms(originatingAddress + " " + senderName, body);
+        if (isFinancial) {
+            if (SmsAnnouncementPolicy.isSenderExplicitlyBlocked(context, originatingAddress, senderName)) return;
+        } else if (!SmsAnnouncementPolicy.shouldAnnounce(context, originatingAddress, senderName, body)) {
             return;
         }
 
         boolean isPromotional = SmsAnnouncementPolicy.isPromotionalSms(originatingAddress + " " + senderName, body);
         // When another app is in front (video, social media, browser, etc.), never interrupt
         // with spoken SMS. Ask first using a private notification action.
-        if (!MainActivity.isInForeground() || isPromotional) {
-            postSmsApprovalNotification(context, originatingAddress, senderName, body, isPromotional, prefs);
+        if (!MainActivity.isInForeground() || isPromotional || isFinancial) {
+            postSmsApprovalNotification(context, originatingAddress, senderName, body, isPromotional, isFinancial, prefs);
             return;
         }
 
@@ -121,10 +124,11 @@ public class IncomingSmsReceiver extends BroadcastReceiver {
     private static final String EXTRA_SMS_PROMO = "refigho_sms_promo";
     private static final String EXTRA_SMS_VOICE = "refigho_sms_voice";
     private static final String EXTRA_SMS_MALE = "refigho_sms_male";
+    private static final String EXTRA_SMS_SENSITIVE = "refigho_sms_sensitive";
     private static final int SMS_APPROVAL_BASE_ID = 8400;
 
     private static void postSmsApprovalNotification(Context context, String sender, String senderName,
-            String body, boolean promotional, SharedPreferences prefs) {
+            String body, boolean promotional, boolean sensitive, SharedPreferences prefs) {
         NotificationManager manager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
         if (manager == null) return;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -142,7 +146,8 @@ public class IncomingSmsReceiver extends BroadcastReceiver {
                 .putExtra(EXTRA_SMS_NAME, senderName)
                 .putExtra(EXTRA_SMS_BODY, body)
                 .putExtra(EXTRA_SMS_VOICE, voice)
-                .putExtra(EXTRA_SMS_MALE, isMale);
+                .putExtra(EXTRA_SMS_MALE, isMale)
+                .putExtra(EXTRA_SMS_SENSITIVE, sensitive);
         PendingIntent readPending = PendingIntent.getBroadcast(context, id,
                 readIntent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         Intent blockIntent = new Intent(context, SmsApprovalReceiver.class)
@@ -151,10 +156,12 @@ public class IncomingSmsReceiver extends BroadcastReceiver {
                 .putExtra(EXTRA_SMS_NAME, senderName);
         PendingIntent blockPending = PendingIntent.getBroadcast(context, id + 1,
                 blockIntent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        String title = promotional ? "پیام تبلیغاتی دریافت شد" : "پیامک جدید";
-        String detail = promotional
-                ? "این پیام احتمالاً تبلیغاتی است. می‌خواهی خوانده شود یا فرستنده مسدود شود؟"
-                : "برای حفظ آرامش، پیامک با صدا خوانده نشد. برای شنیدن آن اجازه بده.";
+        String title = sensitive ? "پیام مالی یا رمز یک‌بارمصرف دریافت شد" : (promotional ? "پیام تبلیغاتی دریافت شد" : "پیامک جدید");
+        String detail = sensitive
+                ? "برای حفاظت از حریم خصوصی، این پیام خودکار خوانده نمی‌شود. فقط اگر همین پیام را تأیید می‌کنی، دکمه زیر را بزن."
+                : promotional
+                    ? "این پیام احتمالاً تبلیغاتی است. می‌خواهی خوانده شود یا فرستنده مسدود شود؟"
+                    : "برای حفظ آرامش، پیامک با صدا خوانده نشد. برای شنیدن آن اجازه بده.";
         NotificationCompat.Builder builder = new NotificationCompat.Builder(context, SMS_APPROVAL_CHANNEL)
                 .setSmallIcon(context.getApplicationInfo().icon)
                 .setContentTitle(title)
@@ -162,8 +169,8 @@ public class IncomingSmsReceiver extends BroadcastReceiver {
                 .setStyle(new NotificationCompat.BigTextStyle().bigText(detail))
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setAutoCancel(true)
-                .addAction(0, "بخوان", readPending);
-        if (promotional) builder.addAction(0, "مسدود کن", blockPending);
+                .addAction(0, sensitive ? "فقط همین پیام را بخوان" : "بخوان", readPending);
+        if (promotional && !sensitive) builder.addAction(0, "مسدود کن", blockPending);
         manager.notify(id, builder.build());
     }
 
