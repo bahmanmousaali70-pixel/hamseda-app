@@ -20,7 +20,7 @@ interface ActivationGuideModalProps {
   onToggleKeepAlive: (enabled: boolean) => void | Promise<void>;
 }
 
-type StepId = 'contacts' | 'phone' | 'callLog' | 'sms' | 'notifications' | 'notificationListener' | 'battery' | 'backgroundKeepAlive' | 'alarms' | 'assistant' | 'overlay' | 'microphone' | 'dnd' | 'camera';
+type StepId = 'contacts' | 'phone' | 'callLog' | 'sms' | 'notifications' | 'notificationListener' | 'battery' | 'backgroundKeepAlive' | 'alarms' | 'assistant' | 'overlay' | 'microphone' | 'dnd';
 
 const steps: {id: StepId; title: string; description: string; optional?: boolean}[] = [
   {id: 'contacts', title: 'دسترسی مخاطبین', description: 'برای خواندن نام مخاطب هنگام تماس و انتخاب مخاطب‌های موردنظر.'},
@@ -36,7 +36,6 @@ const steps: {id: StepId; title: string; description: string; optional?: boolean
   {id: 'overlay', title: 'نمایش پت شناور روی برنامه‌ها', description: 'برای نمایش رفیقو روی صفحه اصلی و روی سایر برنامه‌ها؛ فقط اگر پت شناور را می‌خواهید.', optional: true},
   {id: 'microphone', title: 'میکروفون و تعامل صوتی', description: 'برای شنیدن صدای شما و گفت‌وگوی صوتی با دستیار یا پت شناور.', optional: true},
   {id: 'dnd', title: 'مدیریت مزاحم نشوید', description: 'برای اعمال حالت‌های سکوت و تنظیمات صوتی زمان‌بندی‌شده؛ اختیاری.', optional: true},
-  {id: 'camera', title: 'دوربین', description: 'فقط برای قابلیت‌های تصویری که خودتان اجرا می‌کنید؛ اختیاری.', optional: true},
 ];
 
 function isDone(id: StepId, caps: NativeCapabilities): boolean {
@@ -54,7 +53,6 @@ function isDone(id: StepId, caps: NativeCapabilities): boolean {
     case 'overlay': return caps.overlay;
     case 'microphone': return Boolean(caps.microphone);
     case 'dnd': return Boolean(caps.dndPolicy);
-    case 'camera': return Boolean(caps.camera);
   }
 }
 
@@ -101,7 +99,7 @@ export const ActivationGuideModal: React.FC<ActivationGuideModalProps> = ({open,
       } else if (id === 'backgroundKeepAlive') {
         await onToggleKeepAlive(!backgroundKeepAlive);
         setMessage(!backgroundKeepAlive ? 'سرویس پس‌زمینه درخواست روشن شدن گرفت؛ وضعیت واقعی را دوباره بررسی می‌کنیم.' : 'درخواست خاموش کردن سرویس پس‌زمینه ثبت شد.');
-      } else if (id === 'notificationListener' || id === 'dnd' || id === 'camera' || id === 'notifications') {
+      } else if (id === 'notificationListener' || id === 'dnd' || id === 'notifications') {
         await openAppInfoSettings();
       } else if (id === 'phone' || id === 'contacts' || id === 'callLog' || id === 'sms' || id === 'alarms') {
         await requestNativePermissionsAndMiuiSetup();
