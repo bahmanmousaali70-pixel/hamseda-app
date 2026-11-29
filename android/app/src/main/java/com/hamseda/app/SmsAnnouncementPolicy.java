@@ -32,7 +32,7 @@ public final class SmsAnnouncementPolicy {
         if (containsEntry(blocked, s) || containsEntry(blocked, a)) return false;
         if (containsAny(b, p.getString("sms_blocked_keywords", ""))) return false;
         // Financial and OTP messages are always excluded from spoken announcements.
-        // This hard privacy guard cannot be disabled by the promotional/important-sender settings.
+        // This hard privacy guard cannot be disabled by promotional/important-sender settings.
         if (isBankOrFinancialSms(s + " " + a, b)) return false;
         String important = p.getString("sms_important_senders", "");
         if (containsEntry(important, s) || containsEntry(important, a)) return true;
@@ -120,161 +120,40 @@ public final class SmsAnnouncementPolicy {
         if (senderText.isEmpty() && bodyText.isEmpty()) return false;
 
         boolean knownBankSender = containsAny(senderText,
-                "بانک
-bank
-ملت
-mellat
-ملی
-melli
-bmi
-صادرات
-saderat
-تجارت
-tejarat
-سپه
-sepah
-رفاه
-refah
-کشاورزی
-bki
-مسکن
-maskan
-سامان
-saman
-پارسیان
-parsian
-پاسارگاد
-pasargad
-اقتصاد نوین
-enbank
-آینده
-ayandeh
-سینا
-sina
-شهر
-shahr
-دی
-day
-کارآفرین
-karafarin
-سرمایه
-sarmayeh
-مهر ایران
-qmb
-رسالت
-resalat
-بلو
-blu
-blubank
-ویپاد
-wepod
-شاپرک
-shaparak
-همراه کارت
-آپ
-724");
+                "بانک\nbank\nملت\nmellat\nملی\nmelli\nbmi\nصادرات\nsaderat\nتجارت\ntejarat\nسپه\nsepah\nرفاه\nrefah\nکشاورزی\nbki\nمسکن\nmaskan\nسامان\nsaman\nپارسیان\nparsian\nپاسارگاد\npasargad\nاقتصاد نوین\nenbank\nآینده\nayandeh\nسینا\nsina\nشهر\nshahr\nدی\nday\nکارآفرین\nkarafarin\nسرمایه\nsarmayeh\nمهر ایران\nqmb\nرسالت\nresalat\nبلو\nblu\nblubank\nویپاد\nwepod\nشاپرک\nshaparak\nهمراه کارت\nآپ\n724");
 
         boolean strongFinancialContent = containsAny(bodyText,
-                "واریز
-برداشت
-مانده
-موجودی
-گردش حساب
-تراکنش
-کسر از حساب
-واریز به حساب
-برداشت از حساب
-سقف تراکنش
-مرز تراکنش
-سقف کارت
-سقف روزانه
-کارت به کارت
-رمز پویا
-رمز دوم
-رمز یکبار مصرف
-رمز یک بار مصرف
-cvv2
-cvv
-otp
-شبا
-ساتنا
-پایا
-حساب شماره
-شماره حساب
-مانده کارت
-باقی مانده");
+                "واریز\nبرداشت\nمانده\nموجودی\nگردش حساب\nتراکنش\nکسر از حساب\nواریز به حساب\nبرداشت از حساب\nسقف تراکنش\nمرز تراکنش\nسقف کارت\nسقف روزانه\nکارت به کارت\nرمز پویا\nرمز دوم\nرمز یکبار مصرف\nرمز یک بار مصرف\ncvv2\ncvv\notp\nشبا\nساتنا\nپایا\nحساب شماره\nشماره حساب\nمانده کارت\nباقی مانده");
 
         if (knownBankSender) {
             return true;
         }
         // Even if the bank sends from a generic short code (e.g. 98..., 3000..., +98200...), protect balances/OTPs/limits.
-        if (strongFinancialContent && containsAny(bodyText, "تومان
-ریال
-حساب
-کارت
-رمز
-بانک
-مانده
-موجودی
-تراکنش")) {
+        if (strongFinancialContent && containsAny(bodyText, "تومان\nریال\nحساب\nکارت\nرمز\nبانک\nمانده\nموجودی\nتراکنش")) {
             return true;
         }
-        return containsAny(bodyText, "رمز پویا
-رمز دوم
-رمز یکبار مصرف
-رمز یک بار مصرف
-cvv2
-مانده حساب
-موجودی حساب");
+        return containsAny(bodyText, "رمز پویا\nرمز دوم\nرمز یکبار مصرف\nرمز یک بار مصرف\ncvv2\nمانده حساب\nموجودی حساب");
     }
 
     private static boolean isOperatorPromotion(String sender, String body) {
         String senderText = normalize(sender);
         String bodyText = normalize(body);
         boolean knownOperator = containsAny(senderText,
-                "ایرانسل
-irancell
-mtn
-mtn irancell
-همراه اول
-hamrah aval
-mci
-رایتل
-rightel");
+                "ایرانسل\nirancell\nmtn\nmtn irancell\nهمراه اول\nhamrah aval\nmci\nرایتل\nrightel");
         if (!knownOperator || bodyText.isEmpty()) return false;
 
         // Preserve service/account notifications from telecom operators when bank filter didn't exclude them.
         if (containsAny(bodyText,
-                "صورتحساب
-بدهی
-تمدید خودکار بسته
-اتمام اعتبار بسته
-شارژ اضطراری")) {
+                "صورتحساب\nبدهی\nتمدید خودکار بسته\nاتمام اعتبار بسته\nشارژ اضطراری")) {
             return false;
         }
         return containsAny(bodyText,
-                "پیشنهاد ویژه
-جشنواره
-تخفیف
-هدیه رایگان
-هدیه ویژه
-برنده شدید
-قرعه کشی
-خرید بسته
-بسته ارزان
-همین حالا بخر
-فرصت محدود
-مشترک گرامی
-پیشنهاد می کنیم
-پیشنهاد می‌کنیم
-فعال سازی هدیه
-اینترنت رایگان");
+                "پیشنهاد ویژه\nجشنواره\nتخفیف\nهدیه رایگان\nهدیه ویژه\nبرنده شدید\nقرعه کشی\nخرید بسته\nبسته ارزان\nهمین حالا بخر\nفرصت محدود\nمشترک گرامی\nپیشنهاد می کنیم\nپیشنهاد می‌کنیم\nفعال سازی هدیه\nاینترنت رایگان");
     }
 
     private static boolean containsEntry(String list, String value) {
         if (value.isEmpty() || list == null) return false;
-        for (String item : list.split("[\
-,;]+")) {
+        for (String item : list.split("[\\n,;]+")) {
             String token = normalize(item);
             if (!token.isEmpty() && (value.equals(token) || value.contains(token))) return true;
         }
@@ -283,8 +162,7 @@ rightel");
 
     private static boolean containsAny(String text, String list) {
         if (text.isEmpty() || list == null) return false;
-        for (String item : list.split("[\
-,;]+")) {
+        for (String item : list.split("[\\n,;]+")) {
             String token = normalize(item);
             if (!token.isEmpty() && text.contains(token)) return true;
         }
