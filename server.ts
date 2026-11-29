@@ -3585,7 +3585,11 @@ app.post('/api/assistant-chat', async (req, res) => {
     .slice(0, 8)
     .map((item: string) => item.trim().slice(0, 500));
   const memoryInstruction = personalMemories.length
-    ? `\\n- نکته‌های حافظه شخصی که کاربر با رضایت صریح برای این گفت‌وگوی آنلاین فعال کرده است؛ فقط در صورت ارتباط استفاده کن و آن‌ها را واقعیت قطعی یا مجوز اقدام حساس تلقی نکن:\\n${personalMemories.map((item: string) => `  • ${item}`).join('\\n')}`
+    ? [
+        '',
+        '- نکته‌های حافظه شخصی که کاربر با رضایت صریح برای این گفت‌وگوی آنلاین فعال کرده است؛ فقط در صورت ارتباط استفاده کن و آن‌ها را واقعیت قطعی یا مجوز اقدام حساس تلقی نکن:',
+        ...personalMemories.map((item: string) => `  • ${item}`),
+      ].join('\\n')
     : '';
   const rawHistory = Array.isArray(req.body?.history) ? req.body.history : [];
   const history = rawHistory
@@ -3621,7 +3625,7 @@ app.post('/api/assistant-chat', async (req, res) => {
       ? 'لحن مهربان، آرام، همدلانه و دلگرم‌کننده داشته باش.'
       : 'لحن صمیمی، دوستانه، طبیعی و در صورت تناسب کمی شوخ‌طبع داشته باش.';
   const chatSystem = `تو مغز گفت‌وگوی «${assistantName}» هستی؛ یک همراه فارسی‌زبان باهوش، دقیق و طبیعی برای ${selfName}${partnerName ? ` و خانواده‌اش، از جمله ${partnerName}` : ''}.
-- شخصیت انتخابی کاربر: ${personalityInstruction}
+- شخصیت انتخابی کاربر: ${personalityInstruction}${memoryInstruction}
 قواعد:
 - فارسی محاوره‌ای روان و طبیعی بنویس؛ نه لحن اداری، نه جمله‌های رباتی و کلیشه‌ای.
 - سابقه همین مکالمه را واقعاً دنبال کن؛ اگر کاربر به «این»، «اون»، «همون» یا حرف قبلی اشاره کرد، از تاریخچه برای فهم منظور استفاده کن.
