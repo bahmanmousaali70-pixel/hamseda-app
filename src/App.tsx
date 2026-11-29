@@ -1781,6 +1781,12 @@ export default function App() {
     if (step === 6) {
       setOnboardingOpen(false);
       setActiveTab('sync');
+      window.setTimeout(() => {
+        document.getElementById('refigho-notification-background-settings')?.scrollIntoView({
+          behavior: 'smooth',
+          block: 'center',
+        });
+      }, 250);
     }
   };
 
