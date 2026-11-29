@@ -927,6 +927,12 @@ export class RefighoPetModel {
       case 'wave':
         this.behaviorDuration = 2.4;
         break;
+      case 'knock_glass':
+        this.behaviorDuration = 1.65;
+        break;
+      case 'knock_glass_hard':
+        this.behaviorDuration = 2.1;
+        break;
       case 'sit_rest':
         this.behaviorDuration = 6.5;
         break;
@@ -1144,10 +1150,47 @@ export class RefighoPetModel {
         headRotZ = -0.14;
         headRotY = 0.12;
         torsoRotZ = -0.06;
-        rShoulderZ = -1.45;
-        rShoulderX = -0.45;
-        rElbowX = -0.75 + Math.sin(bt * 10) * 0.28;
+        rShoulderZ = -2.25;
+        rShoulderX = -0.28;
+        rElbowX = -0.35 + Math.sin(bt * 10) * 0.28;
         lShoulderZ = 0.22;
+        break;
+      }
+
+      case 'knock_glass': {
+        const phase = bt * 11;
+        const reach = bt < 0.22 ? bt / 0.22 : bt < 1.2 ? 1 : Math.max(0, 1 - (bt - 1.2) / 0.45);
+        const tapPulse = Math.pow(Math.max(0, Math.sin(phase)), 8);
+        this.faceMood = 'surprised';
+        this.mouthOpen = 0.26 + tapPulse * 0.2;
+        headRotX = -0.12;
+        headRotY = 0.08;
+        rShoulderZ = -2.62 * reach;
+        rShoulderX = -1.05 * reach;
+        rElbowX = -1.12 * reach + tapPulse * 0.24;
+        charZ = 0.12 * tapPulse;
+        torsoRotX = -0.06 * reach;
+        ledIntensity = 1.15 + tapPulse * 0.5;
+        break;
+      }
+
+      case 'knock_glass_hard': {
+        const p = Math.min(1, bt / 2.1);
+        const windup = Math.max(0, Math.min(1, (p - 0.08) / 0.28));
+        const impact = Math.exp(-Math.pow((p - 0.48) / 0.075, 2));
+        const recoil = Math.exp(-Math.pow((p - 0.58) / 0.11, 2));
+        this.faceMood = p < 0.55 ? 'surprised' : 'happy';
+        this.mouthOpen = 0.38 + impact * 0.35;
+        headRotX = -0.18 + recoil * 0.18;
+        headRotZ = recoil * 0.12;
+        rShoulderZ = -2.78 * windup;
+        rShoulderX = -1.28 * windup + impact * 0.18;
+        rElbowX = -1.28 * windup + impact * 0.34;
+        charZ = 0.18 * impact - 0.09 * recoil;
+        charY = -0.045 * impact + 0.055 * recoil;
+        torsoRotX = -0.11 * impact + 0.08 * recoil;
+        torsoRotZ = 0.06 * recoil;
+        ledIntensity = 1.45 + impact * 0.8;
         break;
       }
 
