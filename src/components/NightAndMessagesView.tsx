@@ -28,7 +28,7 @@ import {
   Volume2,
 } from 'lucide-react';
 import {toPersianDigits, VOICE_PERSONAS} from '../data/persianLibrary';
-import type {PersistentMediaPlayer, RadioCategory} from '../hooks/useMediaPlayer';
+import {isDisallowedRadio, type PersistentMediaPlayer, type RadioCategory} from '../hooks/useMediaPlayer';
 import {apiUrl, safeReadJsonResponse} from '../services/apiConfig';
 import {getCoinProtectedHeaders} from '../services/sponsorAdsService';
 import type {
@@ -365,17 +365,27 @@ export const NightAndMessagesView: React.FC<NightAndMessagesViewProps> = ({
       }
       const data = parsed.data;
       if (!res.ok) throw new Error(data.error || 'خطا در جستجو');
-      onSaveNightResult(data);
+      const safeData = mode === 'music' ? {
+        ...data,
+        tracks: Array.isArray(data.tracks)
+          ? data.tracks.filter(t => !t.isLiveStream && t.source !== 'radio' && Boolean(t.streamUrl) && !isDisallowedRadio(t))
+          : [],
+        links: Array.isArray(data.links)
+          ? data.links.filter(link => !isDisallowedRadio({title: link.title, externalUrl: link.url}))
+          : [],
+        markdownText: data.markdownText.split(/\\r?\\n/)
+          .filter(line => !isDisallowedRadio({title: line}))
+          .join('\\n') || 'نتایجی که با معیارهای محتوایی برنامه سازگار نبودند، حذف شدند.',
+      } : data;
+      onSaveNightResult(safeData);
       if (mode === 'music') {
-        const list = Array.isArray(data.tracks)
-          ? data.tracks.filter((t) => !t.isLiveStream && t.source !== 'radio' && Boolean(t.streamUrl))
-          : [];
+        const list = safeData.tracks ?? [];
         if (list.length > 0) {
           onStatusToast(`${toPersianDigits(list.length)} قطعه موسیقی پیدا شد — روی هر کدام بزنید تا پخش شود.`);
           stopMusicPlayback();
           resetMusicIndex();
-        } else if ((data.links?.length ?? 0) > 0) {
-          onStatusToast(`${toPersianDigits(data.links.length)} صفحه دانلود و پخش موسیقی پیدا شد.`);
+        } else if ((safeData.links?.length ?? 0) > 0) {
+          onStatusToast(`${toPersianDigits(safeData.links.length)} صفحه دانلود و پخش موسیقی پیدا شد.`);
           stopMusicPlayback();
           resetMusicIndex();
         } else {
