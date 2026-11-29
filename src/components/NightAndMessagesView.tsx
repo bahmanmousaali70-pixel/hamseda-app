@@ -373,9 +373,9 @@ export const NightAndMessagesView: React.FC<NightAndMessagesViewProps> = ({
         links: Array.isArray(data.links)
           ? data.links.filter(link => !isDisallowedRadio({title: link.title, externalUrl: link.url}))
           : [],
-        markdownText: data.markdownText.split(/\\r?\\n/)
+        markdownText: data.markdownText.split(/\r?\n/)
           .filter(line => !isDisallowedRadio({title: line}))
-          .join('\\n') || 'نتایجی که با معیارهای محتوایی برنامه سازگار نبودند، حذف شدند.',
+          .join('\n') || 'نتایجی که با معیارهای محتوایی برنامه سازگار نبودند، حذف شدند.',
       } : data;
       onSaveNightResult(safeData);
       if (mode === 'music') {
