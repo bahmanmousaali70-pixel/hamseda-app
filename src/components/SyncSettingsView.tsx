@@ -30,6 +30,7 @@ import {APP_THEMES} from '../data/themes';
 import {toPersianDigits, VOICE_PERSONAS} from '../data/persianLibrary';
 import {usePWAInstall} from '../hooks/usePWAInstall';
 import {apiUrl, getCloudApiBaseUrl, safeReadJsonResponse, setCloudApiBaseUrl} from '../services/apiConfig';
+import {deleteRefighoMemory, listRefighoMemories, saveRefighoMemory, type RefighoMemory} from '../services/personalMemoryService';
 import type {CoupleSpaceInfo} from '../services/coupleSyncService';
 import {
   checkConnectivityNative,
@@ -212,6 +213,8 @@ export const SyncSettingsView: React.FC<SyncSettingsViewProps> = ({
     () => localStorage.getItem('rmz_sms_skip_bank_and_otp') !== 'false'
   );
   const [smsPolicySaving, setSmsPolicySaving] = useState(false);
+  const [memoryDraft, setMemoryDraft] = useState('');
+  const [memoryItems, setMemoryItems] = useState<RefighoMemory[]>(() => listRefighoMemories());
 
   const [myNameDraft, setMyNameDraft] = useState(settings.myName);
   const [partnerNameDraft, setPartnerNameDraft] = useState(settings.partnerName);
@@ -918,6 +921,35 @@ export const SyncSettingsView: React.FC<SyncSettingsViewProps> = ({
             </div>
           )}
         </form>
+      </section>
+
+      <section className="rounded-2xl bg-white dark:bg-[#121E1C] border border-slate-200/80 dark:border-emerald-950/70 p-5 sm:p-6 space-y-4">
+        <div>
+          <h2 className="text-lg font-bold text-slate-900 dark:text-white">شخصیت و حافظه شخصی رفیقو</h2>
+          <p className="mt-1 text-xs leading-6 text-slate-500 dark:text-slate-400">لحن دلخواه را انتخاب کن و نکته‌هایی را که می‌خواهی رفیقو در همین گوشی به خاطر بسپارد، ثبت کن.</p>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200">
+            شخصیت گفت‌وگو
+            <select value={settings.assistantPersonality ?? 'friendly'} onChange={e => onUpdateSettings({assistantPersonality: e.target.value as AppSettings['assistantPersonality']})} className="mt-1.5 w-full min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-emerald-900 bg-slate-50 dark:bg-[#0B1312] text-sm">
+              <option value="warm">مهربان و آرام</option>
+              <option value="friendly">شوخ‌طبع و صمیمی</option>
+              <option value="formal">جدی و رسمی</option>
+            </select>
+          </label>
+          <label className="flex items-center gap-2 rounded-xl border border-slate-200 dark:border-emerald-900 p-3 text-xs text-slate-700 dark:text-slate-200">
+            <input type="checkbox" checked={settings.welcomeVoiceEnabled !== false} onChange={e => onUpdateSettings({welcomeVoiceEnabled: e.target.checked})} className="accent-emerald-700" />
+            پخش صوت خوشامدگویی هنگام ورود
+          </label>
+        </div>
+        <div className="rounded-xl border border-slate-200 dark:border-emerald-900 p-3 space-y-2">
+          <p className="text-xs leading-5 text-slate-500 dark:text-slate-400">حافظه فعلاً فقط روی همین گوشی ذخیره می‌شود و به فضای ابری یا گوشی دیگر فرستاده نمی‌شود. اطلاعات حساس بانکی، رمزها و گذرواژه‌ها را در آن ذخیره نکن.</p>
+          <div className="flex flex-col sm:flex-row gap-2">
+            <input value={memoryDraft} onChange={e => setMemoryDraft(e.target.value)} maxLength={600} placeholder="مثلاً: من پاسخ‌های کوتاه و فارسی را ترجیح می‌دهم" className="flex-1 min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-emerald-900 bg-slate-50 dark:bg-[#0B1312] text-xs" />
+            <button type="button" disabled={!memoryDraft.trim()} onClick={() => { const saved = saveRefighoMemory(memoryDraft, 'preference'); if (saved) { setMemoryItems(listRefighoMemories()); setMemoryDraft(''); onStatusToast('در حافظه محلی رفیقو ذخیره شد.'); } else onStatusToast('ذخیره حافظه انجام نشد.'); }} className="min-h-[44px] px-4 rounded-xl bg-emerald-700 text-white text-xs font-semibold disabled:opacity-50">ذخیره در حافظه</button>
+          </div>
+          {memoryItems.length > 0 ? <div className="space-y-2 max-h-52 overflow-y-auto">{memoryItems.map(item => <div key={item.id} className="flex items-start gap-2 rounded-lg bg-slate-50 dark:bg-[#0B1312] p-2.5"><p className="flex-1 text-xs leading-5 text-slate-700 dark:text-slate-200">{item.content}</p><button type="button" aria-label="حذف از حافظه" onClick={() => { deleteRefighoMemory(item.id); setMemoryItems(listRefighoMemories()); }} className="p-1 text-rose-600"><Trash2 className="w-4 h-4" /></button></div>)}</div> : <p className="text-xs text-slate-400">هنوز موردی در حافظه ثبت نشده است.</p>}
+        </div>
       </section>
 
       <section className="rounded-2xl bg-white dark:bg-[#121E1C] border border-slate-200/80 dark:border-emerald-950/70 p-5 sm:p-6 space-y-4">
