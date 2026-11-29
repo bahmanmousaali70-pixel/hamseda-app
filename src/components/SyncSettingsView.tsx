@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import {APP_THEMES} from '../data/themes';
 import {toPersianDigits, VOICE_PERSONAS} from '../data/persianLibrary';
+import {PeerVoiceNotePanel} from './PeerVoiceNotePanel';
 import {usePWAInstall} from '../hooks/usePWAInstall';
 import {apiUrl, getCloudApiBaseUrl, safeReadJsonResponse, setCloudApiBaseUrl} from '../services/apiConfig';
 import {deleteRefighoMemory, listRefighoMemories, saveRefighoMemory, type RefighoMemory} from '../services/personalMemoryService';
@@ -751,6 +752,10 @@ export const SyncSettingsView: React.FC<SyncSettingsViewProps> = ({
           <a href="/privacy-policy.html" target="_blank" rel="noreferrer" className="text-emerald-700 dark:text-emerald-300 underline underline-offset-4">سیاست حریم خصوصی</a>
         </div>
       </section>
+
+      {spaceInfo?.spaceId && deviceUid ? (
+        <PeerVoiceNotePanel spaceId={spaceInfo.spaceId} deviceUid={deviceUid} />
+      ) : null}
 
       {/* Native Android APK Capabilities & GitHub Actions APK Build */}
       <section className="rounded-2xl bg-white dark:bg-[#121E1C] border border-slate-200/80 dark:border-emerald-950/70 p-6 sm:p-8 space-y-5">
