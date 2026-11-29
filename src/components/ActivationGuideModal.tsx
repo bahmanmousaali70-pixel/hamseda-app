@@ -14,9 +14,11 @@ import {
 interface ActivationGuideModalProps {
   open: boolean;
   onClose: () => void;
+  backgroundKeepAlive: boolean;
+  onToggleKeepAlive: (enabled: boolean) => void;
 }
 
-type StepId = 'contacts' | 'phone' | 'callLog' | 'sms' | 'notifications' | 'notificationListener' | 'battery' | 'alarms' | 'assistant' | 'overlay' | 'microphone' | 'dnd' | 'camera';
+type StepId = 'contacts' | 'phone' | 'callLog' | 'sms' | 'notifications' | 'notificationListener' | 'battery' | 'backgroundKeepAlive' | 'alarms' | 'assistant' | 'overlay' | 'microphone' | 'dnd' | 'camera';
 
 const steps: {id: StepId; title: string; description: string; optional?: boolean}[] = [
   {id: 'contacts', title: 'دسترسی مخاطبین', description: 'برای خواندن نام مخاطب هنگام تماس و انتخاب مخاطب‌های موردنظر.'},
@@ -26,6 +28,7 @@ const steps: {id: StepId; title: string; description: string; optional?: boolean
   {id: 'notifications', title: 'اعلان‌های رفیقو', description: 'برای نمایش یادآورها، وضعیت سرویس پس‌زمینه و پیام‌های مهم برنامه.'},
   {id: 'notificationListener', title: 'دسترسی مشاهده اعلان‌ها', description: 'برای قابلیت‌هایی که با اعلان‌های سایر برنامه‌ها کار می‌کنند؛ فقط در صورت استفاده فعال کنید.'},
   {id: 'battery', title: 'محدودیت باتری و اجرای پس‌زمینه', description: 'برای اینکه اندروید سرویس‌های مجاز رفیقو را هنگام قفل بودن گوشی متوقف نکند.'},
+  {id: 'backgroundKeepAlive', title: 'اعلان و سرویس پس‌زمینه رفیقو', description: 'برای روشن ماندن سرویس پس‌زمینه و دریافت اعلان‌های مهم؛ کنترل روشن/خاموش آن از همین راهنما و تنظیمات برنامه در دسترس است.'},
   {id: 'alarms', title: 'زمان‌بندی دقیق یادآورها', description: 'برای اجرای یادآورهایی که باید در ساعت مشخص فعال شوند.'},
   {id: 'assistant', title: 'انتخاب رفیقو به‌عنوان دستیار گوشی', description: 'برای فراخوانی رفیقو از کلید یا فرمان دستیار اندروید؛ اختیاری.' , optional: true},
   {id: 'overlay', title: 'نمایش پت شناور روی برنامه‌ها', description: 'برای نمایش رفیقو روی صفحه اصلی و روی سایر برنامه‌ها؛ فقط اگر پت شناور را می‌خواهید.', optional: true},
@@ -43,6 +46,7 @@ function isDone(id: StepId, caps: NativeCapabilities): boolean {
     case 'notifications': return caps.notifications;
     case 'notificationListener': return caps.notificationListener;
     case 'battery': return caps.batteryIgnored;
+    case 'backgroundKeepAlive': return caps.keepAliveRunning;
     case 'alarms': return caps.exactAlarm;
     case 'assistant': return caps.assistantRoleHeld;
     case 'overlay': return caps.overlay;
@@ -52,7 +56,7 @@ function isDone(id: StepId, caps: NativeCapabilities): boolean {
   }
 }
 
-export const ActivationGuideModal: React.FC<ActivationGuideModalProps> = ({open, onClose}) => {
+export const ActivationGuideModal: React.FC<ActivationGuideModalProps> = ({open, onClose, backgroundKeepAlive, onToggleKeepAlive}) => {
   const [caps, setCaps] = useState<NativeCapabilities | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -92,6 +96,9 @@ export const ActivationGuideModal: React.FC<ActivationGuideModalProps> = ({open,
       } else if (id === 'battery') {
         await openBatteryAndAutostartSettingsNative();
         setMessage('تنظیمات باتری و شروع خودکار را بررسی کنید؛ سپس «بررسی دوباره» را بزنید.');
+      } else if (id === 'backgroundKeepAlive') {
+        onToggleKeepAlive(!backgroundKeepAlive);
+        setMessage(!backgroundKeepAlive ? 'سرویس پس‌زمینه درخواست روشن شدن گرفت؛ وضعیت واقعی را دوباره بررسی می‌کنیم.' : 'درخواست خاموش کردن سرویس پس‌زمینه ثبت شد.');
       } else if (id === 'notificationListener' || id === 'dnd' || id === 'camera' || id === 'notifications') {
         await openAppInfoSettings();
       } else if (id === 'phone' || id === 'contacts' || id === 'callLog' || id === 'sms' || id === 'alarms') {
@@ -145,11 +152,9 @@ export const ActivationGuideModal: React.FC<ActivationGuideModalProps> = ({open,
                       {done && <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300">فعال شد</span>}
                     </div>
                     <p className="mt-1 text-[11px] leading-5 text-slate-600 dark:text-slate-400">{step.description}</p>
-                    {!done && (
-                      <button type="button" disabled={busy || !caps?.isNative} onClick={() => void runStep(step.id)} className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-cyan-700 hover:bg-cyan-800 disabled:opacity-50 px-3 py-2 text-[11px] font-bold text-white">
-                        <ChevronLeft className="w-3.5 h-3.5"/> فعال‌سازی / بررسی
-                      </button>
-                    )}
+                    <button type="button" disabled={busy || !caps?.isNative} onClick={() => void runStep(step.id)} className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-cyan-700 hover:bg-cyan-800 disabled:opacity-50 px-3 py-2 text-[11px] font-bold text-white">
+                      <ChevronLeft className="w-3.5 h-3.5"/> {done ? 'باز کردن تنظیمات' : 'فعال‌سازی / بررسی'}
+                    </button>
                   </div>
                   <div className="shrink-0 pt-1">{done ? <ShieldCheck className="w-5 h-5 text-emerald-600"/> : <Circle className="w-5 h-5 text-slate-300 dark:text-slate-700"/>}</div>
                 </div>
