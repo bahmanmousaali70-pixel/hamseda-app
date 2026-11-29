@@ -427,7 +427,7 @@ export function parseOfflineAssistantCommand(
       'شش': 6, 'شیش': 6, 'هفت': 7, 'هشت': 8, 'نه': 9, 'ده': 10,
       'یازده': 11, 'دوازده': 12,
     };
-    const spokenHour = Object.entries(hourWords).find(([word]) => new RegExp('(?:^|\\\\s)' + word + '(?:$|\\\\s)').test(norm));
+    const spokenHour = Object.entries(hourWords).find(([word]) => norm.split(/\s+/).includes(word));
     if (!timeMatch && !spokenHour) {
       return {action: 'answer', replyText: 'حتماً؛ برای اینکه آلارم اشتباه تنظیم نشود، ساعت و دقیقه دقیق را بگو.'};
     }
