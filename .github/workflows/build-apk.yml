@@ -7,7 +7,7 @@ concurrency:
 
 on:
   push:
-    branches: [main, master, 'release/**', 'chore/**', 'refigho-final-work']
+    branches: [main, master, 'release/**', 'feature/**', 'chore/**', 'refigho-final-work']
   workflow_dispatch:
 
 permissions:
