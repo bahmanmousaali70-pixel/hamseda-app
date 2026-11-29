@@ -13,7 +13,9 @@ export type PetBehavior =
   | 'think_surprise'
   | 'celebrate'
   | 'eat'
-  | 'drink';
+  | 'drink'
+  | 'knock_glass'
+  | 'knock_glass_hard';
 
 export type PetHitZone = 'head' | 'headphones' | 'torso' | 'limbs';
 
