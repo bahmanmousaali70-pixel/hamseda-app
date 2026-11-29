@@ -353,6 +353,8 @@ export function subscribeToCoupleSpace(
               customText: typeof data.customText === 'string' ? data.customText : undefined,
               days: data.days ?? 'daily',
               lastTriggeredDate: typeof data.lastTriggeredDate === 'string' ? data.lastTriggeredDate : undefined,
+              startDateKey: typeof data.startDateKey === 'string' ? data.startDateKey : undefined,
+              repeatUntilDone: data.repeatUntilDone === true,
             } as ScheduledAnnouncement;
           })
           .filter((item): item is ScheduledAnnouncement => item !== null);
@@ -914,6 +916,8 @@ export async function pushScheduleToCloud(
   if (schedule.lastTriggeredDate) {
     fields.lastTriggeredDate = clampStr(schedule.lastTriggeredDate, 20);
   }
+  if (schedule.startDateKey) fields.startDateKey = clampStr(schedule.startDateKey, 20);
+  if (schedule.repeatUntilDone === true) fields.repeatUntilDone = true;
 
   try {
     const snap = await getDoc(ref);
