@@ -46,7 +46,7 @@ const FloatingPet: React.FC = () => {
       setShowCracks(true);
       if (crackTimer.current) clearTimeout(crackTimer.current);
       crackTimer.current = setTimeout(() => setShowCracks(false), 2800);
-      speak('اوه! محکم زدم! دیدی شیشه چه لرزشی کرد؟ نگران نباش، این فقط یه افکت نمایشی بود!');
+      // Glass impact is a visual interaction, not spoken dialogue. Keep it independent from TTS.
     } else {
       const reaction = buildTapReaction(zone, 'رفیق', false);
       trigger(reaction.behavior);
@@ -113,9 +113,9 @@ const FloatingPet: React.FC = () => {
           setShowCracks(true);
           if (crackTimer.current) clearTimeout(crackTimer.current);
           crackTimer.current = setTimeout(() => setShowCracks(false), 3200);
-          speak('اوه! چون جواب ندادی محکم‌تر به شیشه زدم! این ترک فقط یک جلوه نمایشی است.');
+          // Do not vocalize an imitation of glass impact; the visual crack effect is independent.
         } else {
-          speak('تق تق... من اینجام. اگر دوست داشتی باهام حرف بزن.');
+          // A glass knock must not be spoken through the selected assistant voice.
         }
       },
     };
