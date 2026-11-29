@@ -1038,10 +1038,14 @@ export async function processAssistantUtterance(
           signal: chatController.signal,
           body: JSON.stringify({
             assistantName,
+            assistantPersonality: ctx.settings.assistantPersonality ?? 'friendly',
             selfName,
             partnerName: getPartnerNameForDevice(ctx.settings, ctx.deviceOwner),
             userMessage: cleanedUtterance || rawTranscript.trim(),
             history: (ctx.conversationHistory || []).slice(-12),
+            personalMemories: ctx.settings.sharePersonalMemoryWithOnlineAssistant === true
+              ? findRelevantRefighoMemories(cleanedUtterance || rawTranscript.trim(), 8).map(item => item.content)
+              : [],
           }),
         });
         const chatParsed = await safeReadJsonResponse<{replyText?: string; error?: string}>(chatRes);
