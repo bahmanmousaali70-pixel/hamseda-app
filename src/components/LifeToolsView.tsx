@@ -244,7 +244,7 @@ export const BillsAndServicesPanel: React.FC<BillsAndServicesPanelProps> = ({
           value={kind}
           onChange={(e) => setKind(e.target.value as BillKind)}
           aria-label="نوع یادآور"
-          className="sm:col-span-1 min-h-[44px] px-2.5 rounded-xl border border-[#DFDBD0] dark:border-emerald-900 bg-white dark:bg-[#0B1312] text-xs font-medium text-slate-800 dark:text-slate-200"
+          className="sm:col-span-2 min-h-[44px] px-2.5 rounded-xl border border-[#DFDBD0] dark:border-emerald-900 bg-white dark:bg-[#0B1312] text-xs font-medium text-slate-800 dark:text-slate-200"
         >
           {BILL_KINDS.map((k) => (
             <option key={k.id} value={k.id}>
@@ -274,7 +274,7 @@ export const BillsAndServicesPanel: React.FC<BillsAndServicesPanelProps> = ({
           value={cycle}
           onChange={(e) => setCycle(e.target.value as BillCycle)}
           aria-label="دوره تکرار"
-          className="sm:col-span-2 min-h-[44px] px-2.5 rounded-xl border border-[#DFDBD0] dark:border-emerald-900 bg-white dark:bg-[#0B1312] text-xs font-medium text-slate-800 dark:text-slate-200"
+          className="sm:col-span-1 min-h-[44px] px-2.5 rounded-xl border border-[#DFDBD0] dark:border-emerald-900 bg-white dark:bg-[#0B1312] text-xs font-medium text-slate-800 dark:text-slate-200"
         >
           {BILL_CYCLES.map((c) => (
             <option key={c.id} value={c.id}>
