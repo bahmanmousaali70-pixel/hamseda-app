@@ -66,7 +66,7 @@ export async function sendPeerVoiceNote(
   const signalRef = doc(db, 'spaces', spaceId, 'voiceSignals', signalId);
   const pc = new RTCPeerConnection(ICE_SERVERS);
   const channel = pc.createDataChannel('refigho-voice-note', {ordered: true});
-  let unsubscribe: Unsubscribe | null = null;
+  let unsubscribe: Unsubscribe = () => {};
 
   try {
     const answerReady = new Promise<void>((resolve, reject) => {
@@ -129,7 +129,7 @@ export async function sendPeerVoiceNote(
     });
     onStatus?.('پیام صوتی مستقیم ارسال شد؛ فایل صوتی روی سرور ذخیره نشد.');
   } finally {
-    unsubscribe?.();
+    unsubscribe();
     try { await deleteDoc(signalRef); } catch { /* expired signals are ignored */ }
     channel.close();
     pc.close();
