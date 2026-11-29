@@ -6,6 +6,7 @@ import {buildTapReaction, type PetBehavior, type PetHitZone} from './services/pe
 declare global {
   interface Window {
     RefighoFloatingPet?: {speak: (text: string) => void; onInteraction: () => void};
+    RefighoPetOverlay?: {knock: (hard: boolean) => void};
   }
 }
 
@@ -53,9 +54,7 @@ const FloatingPet: React.FC = () => {
 
 
   useEffect(() => {
-    window.RefighoFloatingPet = {
-      speak,
-      onInteraction: () => window.RefighoFloatingPet?.speak(''),
+    window.RefighoPetOverlay = {
       knock: (hard: boolean) => {
         trigger(hard ? 'knock_glass_hard' : 'knock_glass');
         if (hard) {
@@ -68,7 +67,7 @@ const FloatingPet: React.FC = () => {
         }
       },
     };
-    return () => { window.RefighoFloatingPet = undefined; };
+    return () => { window.RefighoPetOverlay = undefined; };
   }, [speak, trigger]);
 
 
