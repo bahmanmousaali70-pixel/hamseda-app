@@ -18,6 +18,7 @@ import {
 import {apiUrl, safeReadJsonResponse} from './apiConfig';
 import {isNativeAndroid, searchWebNative} from './nativeAndroidBridge';
 import {getAuthenticatedHeaders, getCoinProtectedHeaders} from './sponsorAdsService';
+import {deleteRefighoMemory, findRelevantRefighoMemories, listRefighoMemories, saveRefighoMemory} from './personalMemoryService';
 
 export interface PendingAssistantIntent {
   type:
@@ -221,6 +222,28 @@ export function parseOfflineAssistantCommand(
   const commandRaw = wake.matched ? wake.command : rawTranscript.trim();
   const norm = normalizeAssistantText(commandRaw);
   if (!norm) return null;
+
+  // Explicit memory commands are handled locally; nothing is uploaded to the cloud.
+  const rememberMatch = commandRaw.match(/^(?:رفیقو[، ]*)?(?:یادت باشه|به خاطر بسپار|بسپار به حافظه|ذخیره کن(?: که)?)\s*[:：،-]?\s*(.+)$/i);
+  if (rememberMatch?.[1]?.trim()) {
+    const saved = saveRefighoMemory(rememberMatch[1].trim(), 'personal');
+    return {action: 'answer', replyText: saved
+      ? 'حتماً، این نکته را در حافظه همین گوشی ذخیره کردم. هر وقت خواستی می‌توانی از تنظیمات حافظه آن را ببینی یا پاک کنی.'
+      : 'نتوانستم این مورد را ذخیره کنم؛ فضای ذخیره‌سازی گوشی را بررسی کن.'};
+  }
+  if (/(چی از من یادت هست|حافظه ات رو بگو|حافظه‌ات رو بگو|موارد ذخیره شده رو بگو)/.test(norm)) {
+    const memories = listRefighoMemories().slice(0, 12);
+    return {action: 'answer', replyText: memories.length
+      ? 'این موارد را در حافظه محلی دارم: ' + memories.map((item, index) => `${index + 1}) ${item.content}`).join('؛ ')
+      : 'هنوز نکته‌ای در حافظه شخصی ذخیره نکرده‌ام.'};
+  }
+  const forgetMatch = commandRaw.match(/^(?:رفیقو[، ]*)?(?:این رو فراموش کن|از حافظه پاک کن|یادت نباشه)\s*[:：،-]?\s*(.+)$/i);
+  if (forgetMatch?.[1]?.trim()) {
+    const matches = findRelevantRefighoMemories(forgetMatch[1].trim(), 5);
+    if (!matches.length) return {action: 'answer', replyText: 'مورد مرتبطی در حافظه پیدا نکردم.'};
+    matches.forEach(item => deleteRefighoMemory(item.id));
+    return {action: 'answer', replyText: `${matches.length} مورد مرتبط را از حافظه همین گوشی پاک کردم.`};
+  }
 
   // Cancellation always wins while a sensitive operation is pending.
   if (ctx.pendingIntent && /^(لغو(ش)? کن|لغو|کنسل(ش)? کن|کنسل|بی ?خیال|بیخیال|ولش کن|نفرست|زنگ نزن|تماس نگیر|پشیمون شدم|انصراف|نه|خیر)$/.test(norm)) {
