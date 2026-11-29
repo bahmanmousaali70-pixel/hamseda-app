@@ -229,6 +229,9 @@ const DEFAULT_SETTINGS: AppSettings = {
   autoOpenMorning: true,
   nightMovieAutoCheck: true,
   nightMovieTime: '22:00',
+  assistantPersonality: 'friendly',
+  welcomeVoiceEnabled: true,
+  continuousConversationEnabled: false,
 };
 
 const VALID_VOICES: VoiceName[] = ['Kore', 'Zephyr', 'Puck', 'Charon', 'Fenrir'];
@@ -1229,7 +1232,11 @@ export default function App() {
         title,
         category,
         voiceName: voiceOverride ?? settings.defaultVoice,
-        style: styleOverride,
+        style: styleOverride ?? ({
+          warm: 'با لحن مهربان، آرام و همدلانه صحبت کن.',
+          friendly: 'با لحن صمیمی، طبیعی و دوستانه صحبت کن.',
+          formal: 'با لحن رسمی، دقیق و محترمانه صحبت کن.',
+        }[settings.assistantPersonality ?? 'friendly']),
         rate: settings.speechRate,
         onLoading: () => setSpeechSourceLabel('در حال اتصال به جریان صدای روان فارسی...'),
         onStart: (src) => {
@@ -1294,7 +1301,9 @@ export default function App() {
     }
     const timer = window.setTimeout(() => {
       showToast(greeting);
-      void handleSpeakText(greeting, 'خوشامدگویی رفیقو', 'morning');
+      if (settings.welcomeVoiceEnabled !== false) {
+        void handleSpeakText(greeting, 'خوشامدگویی رفیقو', 'morning');
+      }
     }, 1100);
     return () => window.clearTimeout(timer);
   }, [handleSpeakText, settings.autoOpenMorning, showToast]);
