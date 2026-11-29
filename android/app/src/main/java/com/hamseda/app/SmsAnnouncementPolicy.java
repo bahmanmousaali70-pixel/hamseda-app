@@ -28,7 +28,7 @@ public final class SmsAnnouncementPolicy {
         String s = normalize(sender);
         String a = normalize(alternateSender);
         String b = normalize(body);
-        String blocked = p.getString("sms_blocked_senders", "");
+        String blocked = p.getString("sms_blocked_senders_manual", "") + "\n" + p.getString("sms_blocked_senders_auto", "");
         if (containsEntry(blocked, s) || containsEntry(blocked, a)) return false;
         if (containsAny(b, p.getString("sms_blocked_keywords", ""))) return false;
         // Financial and OTP messages are always excluded from spoken announcements.
@@ -139,7 +139,7 @@ public final class SmsAnnouncementPolicy {
 
     public static boolean isSenderExplicitlyBlocked(Context context, String sender, String alternateSender) {
         SharedPreferences p = context.getSharedPreferences("rmz_native_prefs", Context.MODE_PRIVATE);
-        String blocked = p.getString("sms_blocked_senders", "");
+        String blocked = p.getString("sms_blocked_senders_manual", "") + "\n" + p.getString("sms_blocked_senders_auto", "");
         return containsEntry(blocked, normalize(sender)) || containsEntry(blocked, normalize(alternateSender));
     }
 
