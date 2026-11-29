@@ -102,6 +102,7 @@ export const BillsAndServicesPanel: React.FC<BillsAndServicesPanelProps> = ({
   const [kind, setKind] = useState<BillKind>('installment');
   const [cycle, setCycle] = useState<BillCycle>('monthly');
   const [dueDateKey, setDueDateKey] = useState(todayKey);
+  const [reminderTime, setReminderTime] = useState('09:00');
   const [note, setNote] = useState('');
   const [autoLogExpense, setAutoLogExpense] = useState(true);
   const [filterKind, setFilterKind] = useState<'all' | BillKind>('all');
@@ -138,6 +139,7 @@ export const BillsAndServicesPanel: React.FC<BillsAndServicesPanelProps> = ({
       kind,
       cycle,
       dueDateKey: dueDateKey || todayKey,
+      reminderTime: /^\d{2}:\d{2}$/.test(reminderTime) ? reminderTime : '09:00',
       note: note.trim() || undefined,
     });
     setTitle('');
@@ -227,7 +229,7 @@ export const BillsAndServicesPanel: React.FC<BillsAndServicesPanelProps> = ({
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           placeholder="عنوان (مثلاً قسط وام، قبض برق، تعویض روغن خودرو)..."
-          className="sm:col-span-4 min-h-[44px] px-4 rounded-xl border border-[#DFDBD0] dark:border-emerald-900 bg-[#FAF9F6] dark:bg-[#0B1312] text-sm text-slate-900 dark:text-white"
+          className="sm:col-span-3 min-h-[44px] px-4 rounded-xl border border-[#DFDBD0] dark:border-emerald-900 bg-[#FAF9F6] dark:bg-[#0B1312] text-sm text-slate-900 dark:text-white"
         />
         <input
           type="text"
@@ -242,7 +244,7 @@ export const BillsAndServicesPanel: React.FC<BillsAndServicesPanelProps> = ({
           value={kind}
           onChange={(e) => setKind(e.target.value as BillKind)}
           aria-label="نوع یادآور"
-          className="sm:col-span-2 min-h-[44px] px-2.5 rounded-xl border border-[#DFDBD0] dark:border-emerald-900 bg-white dark:bg-[#0B1312] text-xs font-medium text-slate-800 dark:text-slate-200"
+          className="sm:col-span-1 min-h-[44px] px-2.5 rounded-xl border border-[#DFDBD0] dark:border-emerald-900 bg-white dark:bg-[#0B1312] text-xs font-medium text-slate-800 dark:text-slate-200"
         >
           {BILL_KINDS.map((k) => (
             <option key={k.id} value={k.id}>
@@ -258,6 +260,16 @@ export const BillsAndServicesPanel: React.FC<BillsAndServicesPanelProps> = ({
           dir="ltr"
           className="sm:col-span-2 min-h-[44px] px-2.5 rounded-xl border border-[#DFDBD0] dark:border-emerald-900 bg-white dark:bg-[#0B1312] text-xs font-mono-num text-slate-900 dark:text-white"
         />
+        <label className="sm:col-span-2 flex flex-col justify-center gap-1 text-[10px] text-slate-500 dark:text-slate-400">
+          ساعت یادآوری
+          <input
+            type="time"
+            value={reminderTime}
+            onChange={(e) => setReminderTime(e.target.value)}
+            aria-label="ساعت یادآوری پرداخت"
+            className="w-full min-h-[44px] px-2.5 rounded-xl border border-[#DFDBD0] dark:border-emerald-900 bg-white dark:bg-[#0B1312] text-xs font-mono-num text-slate-900 dark:text-white"
+          />
+        </label>
         <select
           value={cycle}
           onChange={(e) => setCycle(e.target.value as BillCycle)}
