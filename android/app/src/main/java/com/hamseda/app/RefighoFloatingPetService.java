@@ -248,6 +248,7 @@ public class RefighoFloatingPetService extends Service {
         if (!attentionEnabled || !running) return;
         reminderRunnable = () -> {
             if (!running || !attentionEnabled) return;
+            if (awaitingReply) { scheduleNextReminder(); return; }
             if (petWebView != null) petWebView.post(() -> petWebView.evaluateJavascript(
                     "window.RefighoPetOverlay&&window.RefighoPetOverlay.knock(false)", null));
             awaitingReply = true;
