@@ -269,6 +269,8 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
   });
   const [isRecordingAudio, setIsRecordingAudio] = useState(false);
   const [pendingIntent, setPendingIntent] = useState<PendingAssistantIntent | null>(null);
+  const followUpPhaseRef = useRef<'idle' | 'awaiting_speech' | 'awaiting_end'>('idle');
+  const followUpListenRef = useRef<(() => Promise<void>) | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>(() => [
     {
       id: 'welcome-msg',
@@ -542,6 +544,7 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
         ) {
           // Replace unfinished speech so two replies are never played together.
           onStopSpeech();
+          if (settings.continuousConversationEnabled) followUpPhaseRef.current = 'awaiting_speech';
           onSpeakText(finalReply, `پاسخ ${assistantName}`, 'custom');
         }
       } finally {
@@ -786,6 +789,28 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
       onStatusToast('امکان فعال‌سازی میکروفون مرورگر نبود.');
     }
   };
+
+  followUpListenRef.current = handleListenOnce;
+
+  // Optional hands-free follow-up: after Refigho finishes speaking, open one short
+  // microphone turn so the user does not need to repeat the wake word/button.
+  useEffect(() => {
+    if (!settings.continuousConversationEnabled) {
+      followUpPhaseRef.current = 'idle';
+      return;
+    }
+    if (followUpPhaseRef.current === 'awaiting_speech' && isSpeaking) {
+      followUpPhaseRef.current = 'awaiting_end';
+      return;
+    }
+    if (followUpPhaseRef.current === 'awaiting_end' && !isSpeaking && !isBusy && !isListeningOnce) {
+      followUpPhaseRef.current = 'idle';
+      const timer = window.setTimeout(() => {
+        void followUpListenRef.current?.();
+      }, 700);
+      return () => window.clearTimeout(timer);
+    }
+  }, [settings.continuousConversationEnabled, isSpeaking, isBusy, isListeningOnce]);
 
   const handleSaveAssistantName = (e: React.FormEvent) => {
     e.preventDefault();
