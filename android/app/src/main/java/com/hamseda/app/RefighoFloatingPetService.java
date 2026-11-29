@@ -27,6 +27,7 @@ import android.widget.FrameLayout;
 
 import androidx.core.app.NotificationCompat;
 
+// Floating pet loads its Vite-built page and bundled assets from the APK; no localhost server is required.
 public class RefighoFloatingPetService extends Service {
     public static final String ACTION_START = "com.refigho.app.FLOATING_PET_START";
     public static final String ACTION_STOP = "com.refigho.app.FLOATING_PET_STOP";
