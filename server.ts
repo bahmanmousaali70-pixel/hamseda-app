@@ -2191,11 +2191,12 @@ const BLOCKED_RADIO_TERMS = [
   'رادیو پارسا', 'radio parsa', 'parsa radio',
   'رادیو فردا', 'radio farda', 'radiofarda',
   'رادیو مجاهد', 'radio mojahed', 'radio mujahed',
-  'زن زندگی آزادی', 'زن، زندگی، آزادی', 'woman life freedom',
+  'زن زندگی آزادی', 'زن، زندگی، آزادی', 'woman life freedom', 'woman life liberty', 'zan zendegi azadi', 'zendegi azadi',
   'رادیو زن زندگی آزادی', 'radio zan zendegi azadi',
   'رادیو بی‌بی‌سی', 'bbc persian', 'رادیو زمانه', 'radio zamaneh',
   'politics', 'political', 'politics talk', 'religion', 'religious', 'sermon', 'preaching',
   'اخبار سیاسی', 'سیاسی', 'مذهبی', 'دینی', 'منبر', 'مداحی', 'نوحه', 'قرآن', 'قرائت',
+  'opposition', 'activist', 'activism', 'protest', 'revolution', 'regime change', 'political news', 'current affairs', 'پارازیت سیاسی', 'صدای اپوزیسیون', 'اپوزیسیون',
   // Explicit/adult sexual-content stations and search terms (token-boundary matching).
   'sex', 'sexual', 'sex radio', 'adult', 'xxx', 'porn', 'pornography', 'erotic', 'nude', 'nudity',
   'سکس', 'پورن', 'پورنوگرافی', 'جنسی', 'محتوای جنسی', 'محتوای بزرگسال', 'بزرگسال', '۱۸+',
@@ -2212,11 +2213,16 @@ function normalizeRadioFilterText(value: string): string {
     .replace(/\s+/g, ' ');
 }
 
-function isBlockedRadioStation(station: Pick<ServerMusicTrack, 'title' | 'artist' | 'tags'>): boolean {
-  const haystack = ` ${normalizeRadioFilterText(`${station.title} ${station.artist} ${station.tags || ''}`)} `;
+function isBlockedRadioStation(station: Partial<ServerMusicTrack>): boolean {
+  // Check every public identifier, not only the display title: old directory entries
+  // often hide their editorial/political identity in tags, homepage or stream host.
+  const haystack = normalizeRadioFilterText([
+    station.id, station.title, station.artist, station.album, station.tags,
+    station.country, station.externalUrl, station.streamUrl,
+  ].filter(Boolean).join(' '));
   return BLOCKED_RADIO_TERMS.some((term) => {
     const normalizedTerm = normalizeRadioFilterText(term);
-    return normalizedTerm.length > 0 && haystack.includes(` ${normalizedTerm} `);
+    return normalizedTerm.length > 0 && haystack.includes(normalizedTerm);
   });
 }
 
