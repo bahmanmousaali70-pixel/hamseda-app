@@ -104,6 +104,8 @@ import {
   setActiveOfflineEngineNative,
   getNativeCapabilities,
   openAppInfoSettings,
+  openAssistantSettingsNative,
+  openBatteryAndAutostartSettingsNative,
   openXiaomiOtherPermissions,
   precacheNativeWav,
   requestAssistantRoleNative,
@@ -1751,6 +1753,37 @@ export default function App() {
     }
   };
 
+  const handleOpenGuideStep = async (step: number) => {
+    if (step === 1) {
+      await handleRequestNativePermissions();
+      return;
+    }
+    if (step === 2) {
+      const result = await openAssistantSettingsNative();
+      showToast(result.ok
+        ? 'تنظیمات دستیار گوشی باز شد؛ رفیقو را در بخش دستیار دیجیتال انتخاب کنید.'
+        : (result.message || 'باز کردن تنظیمات دستیار ممکن نشد.'));
+      return;
+    }
+    if (step === 3) {
+      await handleOpenAppInfoSettings();
+      return;
+    }
+    if (step === 4) {
+      await handleOpenXiaomiOtherPermissions();
+      return;
+    }
+    if (step === 5) {
+      const result = await openBatteryAndAutostartSettingsNative();
+      if (!result) showToast('تنظیم باتری و اجرای خودکار فقط در نسخه اندروید (APK) در دسترس است.');
+      return;
+    }
+    if (step === 6) {
+      setOnboardingOpen(false);
+      setActiveTab('sync');
+    }
+  };
+
   const handleCycleOfflineMessage = () => {
     const idx = OFFLINE_MORNING_MESSAGES.findIndex((m) => m.id === morningMessage.id);
     const next = OFFLINE_MORNING_MESSAGES[(idx + 1) % OFFLINE_MORNING_MESSAGES.length];
@@ -3090,6 +3123,7 @@ export default function App() {
         open={onboardingOpen}
         initialMyName={settings.myName}
         initialPartnerName={settings.partnerName}
+        onOpenStep={handleOpenGuideStep}
         onComplete={(names, openVoiceLibrary) => {
           try {
             localStorage.setItem('hamseda_onboarding_seen_v1', '1');
