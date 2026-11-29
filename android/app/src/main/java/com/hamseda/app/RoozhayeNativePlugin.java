@@ -1669,8 +1669,14 @@ public class RoozhayeNativePlugin extends Plugin {
         long quietUntil = quietHours != null && quietHours > 0
                 ? System.currentTimeMillis() + Math.min(24, quietHours) * 60L * 60L * 1000L : 0L;
         SharedPreferences prefs = getContext().getSharedPreferences("rmz_native_prefs", Context.MODE_PRIVATE);
+        String previousManualBlocks = prefs.getString("sms_blocked_senders_manual", null);
+        String legacyManualBlocks = prefs.getString("sms_blocked_senders", "");
+        String effectiveManualBlocks = blockedSenders != null ? blockedSenders : "";
+        if (previousManualBlocks == null && effectiveManualBlocks.trim().isEmpty() && !legacyManualBlocks.trim().isEmpty()) {
+            effectiveManualBlocks = legacyManualBlocks;
+        }
         prefs.edit()
-                .putString("sms_blocked_senders", blockedSenders != null ? blockedSenders : "")
+                .putString("sms_blocked_senders_manual", effectiveManualBlocks)
                 .putString("sms_blocked_keywords", blockedKeywords != null ? blockedKeywords : "")
                 .putString("sms_important_senders", importantSenders != null ? importantSenders : "")
                 .putBoolean("sms_summarize", summarize == null || summarize)
