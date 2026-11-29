@@ -8,10 +8,7 @@ import {
   openNotificationPolicySettingsNative,
   requestGuidePermissionNative,
   openBatteryAndAutostartSettingsNative,
-  requestAssistantRoleNative,
-  requestFloatingPetMicrophonePermission,
   requestFloatingPetPermission,
-  requestNativePermissionsAndMiuiSetup,
   type NativeCapabilities,
 } from '../services/nativeAndroidBridge';
 
@@ -27,7 +24,7 @@ type StepId = 'contacts' | 'phone' | 'callLog' | 'sms' | 'notifications' | 'noti
 const steps: {id: StepId; title: string; description: string; optional?: boolean}[] = [
   {id: 'contacts', title: 'دسترسی مخاطبین', description: 'برای خواندن نام مخاطب هنگام تماس و انتخاب مخاطب‌های موردنظر.'},
   {id: 'phone', title: 'دسترسی تماس تلفنی', description: 'برای تشخیص تماس ورودی و اجرای امکانات مرتبط با تماس.'},
-  {id: 'callLog', title: 'دسترسی اطلاعات تماس', description: 'برای تکمیل تشخیص شماره تماس در حالت دستیار سیستم؛ فقط در صورت استفاده از این قابلیت.', optional: true},
+  {id: 'callLog', title: 'دسترسی اطلاعات تماس', description: 'برای دریافت شماره تماس‌گیرنده در حالت دستیار پیش‌فرض؛ فقط برای همین قابلیت استفاده می‌شود.'},
   {id: 'sms', title: 'دسترسی پیامک', description: 'برای دریافت پیامک ورودی و اجرای قابلیت‌های اعلام و مدیریت پیامک.'},
   {id: 'notifications', title: 'اعلان‌های رفیقو', description: 'برای نمایش یادآورها، وضعیت سرویس پس‌زمینه و پیام‌های مهم برنامه.'},
   {id: 'notificationListener', title: 'دسترسی مشاهده اعلان‌ها', description: 'برای قابلیت‌هایی که با اعلان‌های سایر برنامه‌ها کار می‌کنند؛ فقط در صورت استفاده فعال کنید.'},
@@ -36,7 +33,7 @@ const steps: {id: StepId; title: string; description: string; optional?: boolean
   {id: 'alarms', title: 'زمان‌بندی دقیق یادآورها', description: 'برای اجرای یادآورهایی که باید در ساعت مشخص فعال شوند.'},
   {id: 'assistant', title: 'انتخاب رفیقو به‌عنوان دستیار گوشی', description: 'برای فراخوانی رفیقو از کلید یا فرمان دستیار اندروید؛ اختیاری.' , optional: true},
   {id: 'overlay', title: 'نمایش پت شناور روی برنامه‌ها', description: 'برای نمایش رفیقو روی صفحه اصلی و روی سایر برنامه‌ها؛ فقط اگر پت شناور را می‌خواهید.', optional: true},
-  {id: 'microphone', title: 'میکروفون و تعامل صوتی', description: 'برای شنیدن صدای شما و گفت‌وگوی صوتی با دستیار یا پت شناور.', optional: true},
+  {id: 'microphone', title: 'میکروفون و تعامل صوتی', description: 'برای شنیدن صدای شما و گفت‌وگوی صوتی با دستیار یا پت شناور.'},
   {id: 'dnd', title: 'مدیریت مزاحم نشوید', description: 'برای اعمال حالت‌های سکوت و تنظیمات صوتی زمان‌بندی‌شده؛ اختیاری.', optional: true},
 ];
 
@@ -99,7 +96,7 @@ export const ActivationGuideModal: React.FC<ActivationGuideModalProps> = ({open,
       } else if (id === 'dnd') {
         const result = await openNotificationPolicySettingsNative();
         if (!result.ok) setMessage('صفحه دسترسی «مزاحم نشوید» باز نشد.');
-      } else if (id === 'contacts' || id === 'phone' || id === 'callLog' || id === 'sms' || id === 'microphone') {
+      } else if (id === 'contacts' || id === 'phone' || id === 'callLog' || id === 'sms' || id === 'microphone' || id === 'alarms') {
         const result = await requestGuidePermissionNative(id);
         if (result.needsAssistantRole) {
           setMessage('برای مجوز پیامک و گزارش تماس، ابتدا رفیقو را از گزینه «انتخاب رفیقو به‌عنوان دستیار گوشی» به‌عنوان دستیار پیش‌فرض انتخاب کن؛ سپس این مورد را دوباره بزن.');
@@ -111,17 +108,12 @@ export const ActivationGuideModal: React.FC<ActivationGuideModalProps> = ({open,
       } else if (id === 'overlay') {
         const result = await requestFloatingPetPermission();
         if (!result.granted) setMessage('اجازه نمایش روی برنامه‌های دیگر را در صفحه بازشده فعال کنید.');
-      } else if (id === 'microphone') {
-        const result = await requestFloatingPetMicrophonePermission();
-        if (!result.granted) setMessage('اجازه میکروفون را در پنجره اندروید تأیید کنید.');
       } else if (id === 'battery') {
         await openBatteryAndAutostartSettingsNative();
         setMessage('تنظیمات باتری و شروع خودکار را بررسی کنید؛ سپس «بررسی دوباره» را بزنید.');
       } else if (id === 'backgroundKeepAlive') {
         await onToggleKeepAlive(!backgroundKeepAlive);
         setMessage(!backgroundKeepAlive ? 'سرویس پس‌زمینه درخواست روشن شدن گرفت؛ وضعیت واقعی را دوباره بررسی می‌کنیم.' : 'درخواست خاموش کردن سرویس پس‌زمینه ثبت شد.');
-      } else if (id === 'alarms') {
-        await requestNativePermissionsAndMiuiSetup();
       }
       await refresh();
     } catch {
