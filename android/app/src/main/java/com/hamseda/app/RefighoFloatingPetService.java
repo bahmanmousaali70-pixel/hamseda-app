@@ -18,6 +18,8 @@ import android.view.WindowManager;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
+import android.webkit.MimeTypeMap;
+import java.io.IOException;
 import androidx.webkit.WebViewAssetLoader;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -141,7 +143,21 @@ public class RefighoFloatingPetService extends Service {
         assetLoader = new WebViewAssetLoader.Builder()
                 .setDomain("appassets.androidplatform.net")
                 .setHttpAllowed(false)
-                .addPathHandler("/", new WebViewAssetLoader.AssetsPathHandler(this, "public"))
+                .addPathHandler("/", path -> {
+                    if (path == null || path.isEmpty() || path.contains("..") || path.startsWith("/")) {
+                        return new WebResourceResponse("text/plain", "UTF-8", 404, "Not Found",
+                                java.util.Collections.emptyMap(), null);
+                    }
+                    try {
+                        String mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(
+                                MimeTypeMap.getFileExtensionFromUrl(path));
+                        if (mime == null) mime = path.endsWith(".js") ? "application/javascript" : "application/octet-stream";
+                        return new WebResourceResponse(mime, null, getAssets().open("public/" + path));
+                    } catch (IOException error) {
+                        return new WebResourceResponse("text/plain", "UTF-8", 404, "Not Found",
+                                java.util.Collections.emptyMap(), null);
+                    }
+                })
                 .build();
         petWebView.setWebViewClient(new WebViewClient() {
             @Override
