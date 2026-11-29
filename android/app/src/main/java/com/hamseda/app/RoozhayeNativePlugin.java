@@ -154,6 +154,39 @@ public class RoozhayeNativePlugin extends Plugin {
 
 
     @PluginMethod
+    public void setFloatingPetAuthContext(PluginCall call) {
+        String token = call.getString("token", "");
+        String apiBase = call.getString("apiBase", "https://refigho.ai.studio");
+        String assistantName = call.getString("assistantName", "رفیقو");
+        String userName = call.getString("userName", "دوست من");
+        if (token == null || token.length() > 10000) token = "";
+        if (apiBase == null || !apiBase.matches("^https://[A-Za-z0-9.-]+(?::[0-9]{1,5})?$")) apiBase = "https://refigho.ai.studio";
+        SharedPreferences prefs = getContext().getSharedPreferences("refigho_floating_pet", Context.MODE_PRIVATE);
+        prefs.edit().putString("firebase_id_token", token)
+                .putString("assistant_api_base", apiBase)
+                .putString("assistant_display_name", assistantName == null ? "رفیقو" : assistantName.substring(0, Math.min(assistantName.length(), 40)))
+                .putString("user_display_name", userName == null ? "دوست من" : userName.substring(0, Math.min(userName.length(), 60)))
+                .apply();
+        Intent update = new Intent(getContext(), RefighoFloatingPetService.class);
+        update.setAction(RefighoFloatingPetService.ACTION_SETTINGS_CHANGED);
+        try { getContext().startService(update); } catch (Exception ignored) {}
+        JSObject result = new JSObject(); result.put("ok", !token.isEmpty()); call.resolve(result);
+    }
+
+    @PluginMethod
+    public void requestFloatingPetMicrophonePermission(PluginCall call) {
+        Context ctx = getContext();
+        boolean granted = ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
+        if (!granted && getActivity() != null) {
+            ActivityCompat.requestPermissions(getActivity(), new String[]{Manifest.permission.RECORD_AUDIO}, PERM_REQ_CODE + 77);
+        }
+        JSObject result = new JSObject();
+        result.put("granted", granted);
+        result.put("requested", !granted && getActivity() != null);
+        call.resolve(result);
+    }
+
+    @PluginMethod
     public void setFloatingPetSettings(PluginCall call) {
         int interval = call.getInt("intervalMinutes", 15);
         int escalation = call.getInt("escalationSeconds", 45);
