@@ -40,11 +40,11 @@ public class SmsApprovalReceiver extends BroadcastReceiver {
 
     private static void addBlockedSender(SharedPreferences prefs, String value) {
         if (value == null || value.trim().isEmpty()) return;
-        String current = prefs.getString("sms_blocked_senders", "");
+        String current = prefs.getString("sms_blocked_senders_auto", "");
         for (String item : current.split("[\\n,;]+")) {
             if (item.trim().equalsIgnoreCase(value.trim())) return;
         }
         String updated = current.isEmpty() ? value.trim() : current + "\n" + value.trim();
-        prefs.edit().putString("sms_blocked_senders", updated).apply();
+        prefs.edit().putString("sms_blocked_senders_auto", updated).apply();
     }
 }
