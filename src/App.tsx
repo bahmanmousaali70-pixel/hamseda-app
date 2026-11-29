@@ -3023,6 +3023,7 @@ export default function App() {
             onRequestNativePermissions={handleRequestNativePermissions}
             onOpenAppInfoSettings={handleOpenAppInfoSettings}
             onOpenXiaomiOtherPermissions={handleOpenXiaomiOtherPermissions}
+            onOpenActivationGuide={() => setActivationGuideOpen(true)}
             onStatusToast={showToast}
           />
         )}
