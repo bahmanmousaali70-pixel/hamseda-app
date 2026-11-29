@@ -16,6 +16,9 @@ import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.WindowManager;
 import android.webkit.WebChromeClient;
+import android.webkit.JavascriptInterface;
+import android.speech.tts.TextToSpeech;
+import java.util.Locale;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.MimeTypeMap;
@@ -38,6 +41,9 @@ public class RefighoFloatingPetService extends Service {
     private FrameLayout overlay;
     private WebView petWebView;
     private WebViewAssetLoader assetLoader;
+    private TextToSpeech floatingTts;
+    private boolean floatingTtsReady = false;
+    private String pendingSpeech;
     private WindowManager.LayoutParams params;
     private float downX, downY;
     private int startX, startY;
@@ -51,6 +57,16 @@ public class RefighoFloatingPetService extends Service {
         windowManager = (WindowManager) getSystemService(WINDOW_SERVICE);
         touchSlop = ViewConfiguration.get(this).getScaledTouchSlop();
         createChannel();
+        floatingTts = new TextToSpeech(getApplicationContext(), status -> {
+            if (status == TextToSpeech.SUCCESS && floatingTts != null) {
+                int languageResult = floatingTts.setLanguage(new Locale("fa", "IR"));
+                floatingTtsReady = languageResult != TextToSpeech.LANG_MISSING_DATA && languageResult != TextToSpeech.LANG_NOT_SUPPORTED;
+                if (floatingTtsReady && pendingSpeech != null) {
+                    floatingTts.speak(pendingSpeech, TextToSpeech.QUEUE_FLUSH, null, "refigho-floating");
+                    pendingSpeech = null;
+                }
+            }
+        });
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
@@ -172,6 +188,7 @@ public class RefighoFloatingPetService extends Service {
             }
         });
         petWebView.setWebChromeClient(new WebChromeClient());
+        petWebView.addJavascriptInterface(new FloatingPetBridge(), "RefighoFloatingPet");
         petWebView.getSettings().setJavaScriptEnabled(true);
         petWebView.getSettings().setDomStorageEnabled(false);
         petWebView.getSettings().setAllowFileAccess(false);
@@ -203,6 +220,19 @@ public class RefighoFloatingPetService extends Service {
         }
     }
 
+    private final class FloatingPetBridge {
+        @JavascriptInterface
+        public void speak(String text) {
+            if (text == null || text.trim().isEmpty()) return;
+            String safeText = text.length() > 350 ? text.substring(0, 350) : text;
+            if (floatingTtsReady && floatingTts != null) {
+                floatingTts.speak(safeText, TextToSpeech.QUEUE_FLUSH, null, "refigho-floating");
+            } else {
+                pendingSpeech = safeText;
+            }
+        }
+    }
+
     private int dp(float value) {
         return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
     }
@@ -223,6 +253,12 @@ public class RefighoFloatingPetService extends Service {
     @Override public void onDestroy() {
         running = false;
         destroyOverlay();
+        if (floatingTts != null) {
+            floatingTts.stop();
+            floatingTts.shutdown();
+            floatingTts = null;
+            floatingTtsReady = false;
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             stopForeground(STOP_FOREGROUND_REMOVE);
         } else {
