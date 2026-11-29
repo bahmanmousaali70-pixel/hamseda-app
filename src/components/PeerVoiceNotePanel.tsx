@@ -5,9 +5,10 @@ import {sendPeerVoiceNote, subscribeToPeerVoiceNotes} from '../services/peerVoic
 interface PeerVoiceNotePanelProps {
   spaceId: string;
   deviceUid: string;
+  visible?: boolean;
 }
 
-export function PeerVoiceNotePanel({spaceId, deviceUid}: PeerVoiceNotePanelProps) {
+export function PeerVoiceNotePanel({spaceId, deviceUid, visible = true}: PeerVoiceNotePanelProps) {
   const [recording, setRecording] = useState(false);
   const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
   const [sending, setSending] = useState(false);
@@ -17,6 +18,7 @@ export function PeerVoiceNotePanel({spaceId, deviceUid}: PeerVoiceNotePanelProps
   const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const stopTimerRef = useRef<number | null>(null);
+  const recordingStartedAtRef = useRef(0);
 
   useEffect(() => {
     const unsubscribe = subscribeToPeerVoiceNotes(spaceId, voice => {
@@ -55,10 +57,13 @@ export function PeerVoiceNotePanel({spaceId, deviceUid}: PeerVoiceNotePanelProps
         streamRef.current = null;
         recorderRef.current = null;
         setRecording(false);
-        if (blob.size > 0) setAudioBlob(blob);
+        const durationMs = Date.now() - recordingStartedAtRef.current;
+        if (durationMs < 5000) setError('برای پیام صوتی، حداقل ۵ ثانیه ضبط کن.');
+        else if (blob.size > 0) setAudioBlob(blob);
         else setError('صدایی ضبط نشد؛ دوباره امتحان کن.');
       };
       recorderRef.current = recorder;
+      recordingStartedAtRef.current = Date.now();
       recorder.start(250);
       setRecording(true);
       setStatus('در حال ضبط… حداکثر ۱۰ ثانیه');
@@ -99,13 +104,13 @@ export function PeerVoiceNotePanel({spaceId, deviceUid}: PeerVoiceNotePanelProps
   };
 
   return (
-    <section className="rounded-2xl border border-slate-200 dark:border-emerald-900 bg-white dark:bg-[#121E1C] p-4 sm:p-5 space-y-3">
+    <section hidden={!visible} className="rounded-2xl border border-slate-200 dark:border-emerald-900 bg-white dark:bg-[#121E1C] p-4 sm:p-5 space-y-3">
       <div className="flex items-center gap-2">
         <Volume2 className="w-5 h-5 text-emerald-700 dark:text-emerald-400" />
         <h3 className="font-bold text-sm text-slate-900 dark:text-white">پیام صوتی مستقیم بین دو گوشی</h3>
       </div>
       <p className="text-xs leading-6 text-slate-500 dark:text-slate-400">
-        پیام صوتی حداکثر ۱۰ ثانیه است و مستقیم از یک گوشی به گوشی دیگر منتقل می‌شود؛ فایل صدا در فضای ابری یا سرور ذخیره نمی‌شود. برای دریافت، رفیقو باید روی گوشی همراه باز و به همین فضای مشترک متصل باشد.
+        پیام صوتی ۵ تا ۱۰ ثانیه‌ای با کانال رمزگذاری‌شده WebRTC مستقیم بین دو گوشی منتقل می‌شود؛ فایل صدا در سرور ذخیره نمی‌شود و فقط اطلاعات اتصال (نه محتوای صوت) موقتاً در Firestore ردوبدل می‌شود. برای دریافت، رفیقو باید روی هر دو گوشی باز، آنلاین و به همین فضای مشترک متصل باشد.
       </p>
       <div className="flex flex-wrap gap-2">
         {!recording ? (
