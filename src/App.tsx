@@ -3020,6 +3020,8 @@ export default function App() {
             onOpenAppInfoSettings={handleOpenAppInfoSettings}
             onOpenXiaomiOtherPermissions={handleOpenXiaomiOtherPermissions}
             onOpenActivationGuide={() => setActivationGuideOpen(true)}
+            backgroundKeepAlive={settings.backgroundKeepAlive}
+            onToggleKeepAlive={handleToggleKeepAlive}
             onStatusToast={showToast}
           />
         )}
