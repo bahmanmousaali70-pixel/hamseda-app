@@ -19,6 +19,7 @@ const FloatingPet: React.FC = () => {
   const [voiceStatus, setVoiceStatus] = useState('');
   const voiceHistory = useRef<{role: 'user' | 'assistant'; text: string}[]>([]);
   const listenTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const autoListenTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const speakingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const crackTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastTapAt = useRef(0);
@@ -27,7 +28,7 @@ const FloatingPet: React.FC = () => {
     setIsSpeaking(true);
     window.RefighoFloatingPet?.speak(text);
     if (speakingTimer.current) clearTimeout(speakingTimer.current);
-    speakingTimer.current = setTimeout(() => setIsSpeaking(false), 4200);
+    speakingTimer.current = setTimeout(() => setIsSpeaking(false), Math.min(18000, Math.max(3500, text.length * 72)));
   }, []);
 
   const trigger = useCallback((next: PetBehavior) => {
@@ -37,6 +38,7 @@ const FloatingPet: React.FC = () => {
 
   const handleTap = useCallback((zone: PetHitZone) => {
     const now = Date.now();
+    if (autoListenTimer.current) clearTimeout(autoListenTimer.current);
     window.RefighoFloatingPet?.onInteraction();
     if (now - lastTapAt.current < 780) {
       if (listenTimer.current) clearTimeout(listenTimer.current);
@@ -87,6 +89,8 @@ const FloatingPet: React.FC = () => {
         voiceHistory.current.push({role: 'assistant', text: reply});
         setVoiceStatus('رفیقو پاسخ داد');
         speak(reply);
+        if (autoListenTimer.current) clearTimeout(autoListenTimer.current);
+        autoListenTimer.current = setTimeout(() => window.RefighoFloatingPet?.listen(), Math.min(20000, Math.max(4500, reply.length * 82)));
       } catch (error) {
         const message = error instanceof Error ? error.message : 'ارتباط گفت‌وگو برقرار نشد.';
         setVoiceStatus('گفت‌وگو متوقف شد');
@@ -123,6 +127,7 @@ const FloatingPet: React.FC = () => {
     if (speakingTimer.current) clearTimeout(speakingTimer.current);
     if (crackTimer.current) clearTimeout(crackTimer.current);
     if (listenTimer.current) clearTimeout(listenTimer.current);
+    if (autoListenTimer.current) clearTimeout(autoListenTimer.current);
   }, []);
 
   return (
