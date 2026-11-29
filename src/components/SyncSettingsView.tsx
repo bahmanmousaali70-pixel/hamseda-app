@@ -485,6 +485,18 @@ export const SyncSettingsView: React.FC<SyncSettingsViewProps> = ({
         </div>
         <button type="button" onClick={onOpenActivationGuide} className="min-h-10 rounded-xl bg-cyan-700 hover:bg-cyan-800 px-4 text-xs font-bold text-white">باز کردن راهنمای فعال‌سازی</button>
       </section>
+      <section className={`rounded-2xl border p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${settings.backgroundKeepAlive ? 'border-emerald-300 bg-emerald-50/70 dark:border-emerald-900 dark:bg-emerald-950/25' : 'border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-950'}`}>
+        <div className="min-w-0">
+          <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">اعلان و اجرای پس‌زمینه رفیقو</h3>
+          <p className="mt-1 text-xs leading-5 text-slate-600 dark:text-slate-400">برای فعال ماندن سرویس‌های مجاز و دریافت اعلان‌های رفیقو. وضعیت اجرای واقعی سرویس پس از تغییر دوباره بررسی می‌شود.</p>
+          <p className={`mt-1 text-[11px] font-bold ${settings.backgroundKeepAlive && keepAliveActive ? 'text-emerald-700 dark:text-emerald-300' : 'text-slate-500 dark:text-slate-400'}`}>
+            {settings.backgroundKeepAlive ? (keepAliveActive ? 'سرویس پس‌زمینه فعال است' : 'روشن درخواست شده؛ در حال بررسی وضعیت سرویس') : 'سرویس پس‌زمینه خاموش است'}
+          </p>
+        </div>
+        <button type="button" onClick={() => onToggleKeepAlive(!settings.backgroundKeepAlive)} className={`min-h-11 shrink-0 rounded-xl px-4 text-xs font-bold text-white ${settings.backgroundKeepAlive ? 'bg-rose-600 hover:bg-rose-700' : 'bg-cyan-700 hover:bg-cyan-800'}`}>
+          {settings.backgroundKeepAlive ? 'خاموش کردن' : 'روشن کردن'}
+        </button>
+      </section>
       {/* Device Owner Identity & Personal Assistant Identity (Stored Locally Per Phone!) */}
       <section className="rounded-2xl bg-white dark:bg-[#121E1C] border border-slate-200/80 dark:border-emerald-950/70 p-6 sm:p-8 space-y-5">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
