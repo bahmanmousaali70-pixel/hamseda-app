@@ -2176,6 +2176,7 @@ const BLOCKED_RADIO_TERMS = [
   'رادیو بی‌بی‌سی', 'bbc persian', 'رادیو زمانه', 'radio zamaneh',
   'politics', 'political', 'politics talk', 'religion', 'religious', 'sermon', 'preaching',
   'اخبار سیاسی', 'سیاسی', 'مذهبی', 'دینی', 'منبر', 'مداحی', 'نوحه', 'قرآن', 'قرائت',
+  'religion', 'religious', 'faith', 'worship', 'prayer', 'sermon', 'church', 'mosque', 'islamic', 'christian', 'judaism', 'bible', 'quran', 'hymn', 'nasheed', 'maddahi', 'noheh', 'moharram', 'ashura', 'ramadan', 'sufi', 'spiritual', 'دعای', 'دعا', 'اذان', 'نماز', 'روزه', 'روضه', 'هیئت', 'حسینیه', 'عاشورا', 'محرم', 'رمضان', 'انجیل', 'کلیسا', 'کنیسه', 'مسجد', 'مسیحیت', 'اسلامی', 'اسلام', 'مسیحی', 'یهودی',
   'opposition', 'activist', 'activism', 'protest', 'revolution', 'regime change', 'political news', 'current affairs', 'پارازیت سیاسی', 'صدای اپوزیسیون', 'اپوزیسیون',
   // Explicit/adult sexual-content stations and search terms (token-boundary matching).
   'sex', 'sexual', 'sex radio', 'adult', 'xxx', 'porn', 'pornography', 'erotic', 'nude', 'nudity',
@@ -2692,7 +2693,10 @@ async function fetchPlayableMusicPlaylist(moodOrGenre: string, _ai: GoogleGenAI 
     .filter((entry) => entry.score > 0)
     .sort((a, b) => b.score - a.score)
     .map((entry) => entry.track);
-  const finalTracks = strictlyMatched.length > 0 ? strictlyMatched : tracks.filter((t) => Boolean(t.streamUrl));
+  // Apply the same strict political/religious exclusion policy to discovered music tracks,
+  // not only to live radio stations. Unknown or flagged editorial content is never surfaced.
+  const candidateTracks = strictlyMatched.length > 0 ? strictlyMatched : tracks.filter((t) => Boolean(t.streamUrl));
+  const finalTracks = candidateTracks.filter((track) => !isBlockedRadioStation(track));
   return {tracks: finalTracks.slice(0, 35), links: iranian.links};
 }
 app.post('/api/radio-stations', async (req, res) => {
