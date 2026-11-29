@@ -31,7 +31,7 @@ const steps: {id: StepId; title: string; description: string; optional?: boolean
   {id: 'callLog', title: 'دسترسی اطلاعات تماس', description: 'برای دریافت شماره تماس‌گیرنده در حالت دستیار پیش‌فرض؛ فقط برای همین قابلیت استفاده می‌شود.'},
   {id: 'sms', title: 'دسترسی پیامک', description: 'برای دریافت پیامک ورودی و اجرای قابلیت‌های اعلام و مدیریت پیامک.'},
   {id: 'notifications', title: 'اعلان‌های رفیقو', description: 'برای نمایش یادآورها، وضعیت سرویس پس‌زمینه و پیام‌های مهم برنامه.'},
-  {id: 'notificationListener', title: 'دسترسی مشاهده اعلان‌ها', description: 'برای قابلیت‌هایی که با اعلان‌های سایر برنامه‌ها کار می‌کنند؛ فقط در صورت استفاده فعال کنید.'},
+  {id: 'notificationListener', title: 'دسترسی مشاهده اعلان‌ها', description: 'برای قابلیت‌هایی که با اعلان‌های سایر برنامه‌ها کار می‌کنند؛ فقط در صورت استفاده فعال کنید.', optional: true},
   {id: 'battery', title: 'محدودیت باتری و اجرای پس‌زمینه', description: 'برای اینکه اندروید سرویس‌های مجاز رفیقو را هنگام قفل بودن گوشی متوقف نکند.'},
   {id: 'backgroundKeepAlive', title: 'اعلان و سرویس پس‌زمینه رفیقو', description: 'برای روشن ماندن سرویس پس‌زمینه و دریافت اعلان‌های مهم؛ کنترل روشن/خاموش آن از همین راهنما و تنظیمات برنامه در دسترس است.'},
   {id: 'alarms', title: 'زمان‌بندی دقیق یادآورها', description: 'برای اجرای یادآورهایی که باید در ساعت مشخص فعال شوند.'},
@@ -72,14 +72,16 @@ export const ActivationGuideModal: React.FC<ActivationGuideModalProps> = ({open,
       const next = await getNativeCapabilities();
       setCaps(next);
       if (!next.isNative) setMessage('برای مشاهده و فعال‌سازی دسترسی‌های گوشی، نسخه اندروید رفیقو را باز کنید.');
-      else setMessage('');
     } finally {
       setBusy(false);
     }
   }, []);
 
   useEffect(() => {
-    if (open) void refresh();
+    if (open) {
+      setMessage('');
+      void refresh();
+    }
   }, [open, refresh]);
 
   const completed = useMemo(() => caps ? steps.filter((step) => isDone(step.id, caps)).length : 0, [caps]);
