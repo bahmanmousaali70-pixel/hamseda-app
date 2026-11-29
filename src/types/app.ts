@@ -95,6 +95,10 @@ export interface ScheduledAnnouncement {
   customText?: string;
   days: 'daily' | 'weekdays' | 'weekends';
   lastTriggeredDate?: string;
+  /** Optional first eligible date for date-scoped reminders (e.g. bills). */
+  startDateKey?: string;
+  /** Repeat each day from startDateKey until the linked item is completed. */
+  repeatUntilDone?: boolean;
 }
 
 export type ShoppingCategory = 'grocery' | 'home' | 'health' | 'note';
@@ -148,6 +152,7 @@ export interface BillReminderItem {
   cycle: BillCycle;
   paid: boolean;
   note?: string;
+  reminderTime?: string;
   createdAt: number;
 }
 
