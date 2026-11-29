@@ -2998,7 +2998,6 @@ export default function App() {
             specialEvents={specialEvents}
             homeChores={homeChores}
             notifPermission={notifPermission}
-            keepAliveActive={keepAliveActive}
             isOnline={isOnline}
             cachedClipsCount={audioClips.length}
             deviceUid={deviceUid}
@@ -3009,7 +3008,6 @@ export default function App() {
             onUpdateSettings={handleUpdateSettings}
             onImportBundle={handleImportBundle}
             onRequestNotificationPermission={requestNotificationPermission}
-            onToggleKeepAlive={handleToggleKeepAlive}
             onAddSchedule={handleAddSchedule}
             onToggleSchedule={handleToggleSchedule}
             onUpdateSchedule={handleUpdateSchedule}
