@@ -444,7 +444,7 @@ export function parseOfflineAssistantCommand(
       return {action: 'answer', replyText: `منظورت ساعت ${toPersianDigits(String(hour))} صبح است یا عصر/شب؟ تا مشخص نشود آلارم را ثبت نمی‌کنم.`};
     }
     if ((norm.includes('عصر') || norm.includes('شب')) && hour < 12) hour += 12;
-    if (norm.includes('نیمه شب') || norm.includes('نیمه‌شب')) hour = 0;
+    if (norm.includes('نیمه شب') || norm.includes('نیمه‌شب') || ((norm.includes('شب') || norm.includes('صبح')) && hour === 12)) hour = 0;
     if (norm.includes('ظهر') && hour < 12) hour = 12;
     return {
       action: 'set_alarm',
