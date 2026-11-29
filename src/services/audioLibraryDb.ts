@@ -4,6 +4,7 @@ const DB_NAME = 'roozhaye_man_o_zari_audio_v1';
 const DB_VERSION = 1;
 const STORE_CLIPS = 'audio_clips';
 const activeAudioDbConnections = new Set<IDBDatabase>();
+let audioStoragePersistenceRequest: Promise<AudioStoragePersistenceStatus> | null = null;
 
 export async function clearAudioLibraryDb(): Promise<void> {
   if (typeof indexedDB === 'undefined') return;
@@ -36,29 +37,31 @@ export interface AudioStoragePersistenceStatus {
  * eviction. This does not request file/media permissions and cannot preserve
  * app-private data after the user uninstalls the app or clears app data.
  */
-export async function requestAudioStoragePersistence(): Promise<AudioStoragePersistenceStatus> {
-  if (typeof navigator === 'undefined' || !navigator.storage) {
-    return {supported: false, persisted: false};
-  }
-
-  try {
-    const storage = navigator.storage;
-    const supported = typeof storage.persist === 'function' && typeof storage.persisted === 'function';
-    let persisted = typeof storage.persisted === 'function' ? await storage.persisted() : false;
-    if (supported && !persisted) {
-      persisted = await storage.persist();
+export function requestAudioStoragePersistence(): Promise<AudioStoragePersistenceStatus> {
+  if (audioStoragePersistenceRequest) return audioStoragePersistenceRequest;
+  audioStoragePersistenceRequest = (async () => {
+    if (typeof navigator === 'undefined' || !navigator.storage) {
+      return {supported: false, persisted: false};
     }
-    const estimate = typeof storage.estimate === 'function' ? await storage.estimate() : undefined;
-    return {
-      supported,
-      persisted,
-      usage: typeof estimate?.usage === 'number' ? estimate.usage : undefined,
-      quota: typeof estimate?.quota === 'number' ? estimate.quota : undefined,
-    };
-  } catch (error) {
-    console.warn('Persistent audio storage request was not granted:', error);
-    return {supported: true, persisted: false};
-  }
+
+    try {
+      const storage = navigator.storage;
+      const supported = typeof storage.persist === 'function' && typeof storage.persisted === 'function';
+      let persisted = typeof storage.persisted === 'function' ? await storage.persisted() : false;
+      if (supported && !persisted) persisted = await storage.persist();
+      const estimate = typeof storage.estimate === 'function' ? await storage.estimate() : undefined;
+      return {
+        supported,
+        persisted,
+        usage: typeof estimate?.usage === 'number' ? estimate.usage : undefined,
+        quota: typeof estimate?.quota === 'number' ? estimate.quota : undefined,
+      };
+    } catch (error) {
+      console.warn('Persistent audio storage request was not granted:', error);
+      return {supported: true, persisted: false};
+    }
+  })();
+  return audioStoragePersistenceRequest;
 }
 
 interface StoredAudioRecord extends AudioLibraryEntry {
@@ -101,6 +104,7 @@ export async function saveAudioClip(
   meta: Omit<AudioLibraryEntry, 'byteSize' | 'cachedAt'>,
   wavBuffer: ArrayBuffer
 ): Promise<AudioLibraryEntry> {
+  void requestAudioStoragePersistence();
   const db = await openAudioDb();
   const record: StoredAudioRecord = {
     ...meta,
