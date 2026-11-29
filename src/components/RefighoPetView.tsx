@@ -19,7 +19,7 @@ import {
   X,
   Eye,
 } from 'lucide-react';
-import type {AudioLibraryEntry} from '../types/app';
+import type {AudioLibraryEntry, VoiceName} from '../types/app';
 import {toPersianDigits} from '../data/persianLibrary';
 import {
   PET_DECAY_CONFIG,
@@ -50,7 +50,9 @@ interface RefighoPetViewProps {
   onSpeakText: (
     text: string,
     title: string,
-    category: AudioLibraryEntry['category']
+    category: AudioLibraryEntry['category'],
+    voiceName?: VoiceName,
+    style?: string
   ) => Promise<void>;
   onStopSpeech: () => void;
   onStatusToast: (msg: string) => void;
@@ -90,6 +92,9 @@ export const RefighoPetView: React.FC<RefighoPetViewProps> = ({
   );
   const [behaviorNonce, setBehaviorNonce] = useState(0);
   const [voiceFeedbackEnabled, setVoiceFeedbackEnabled] = useState(true);
+  const [petVoiceChoice, setPetVoiceChoice] = useState<string>(() => {
+    try { return localStorage.getItem('refigho_floating_pet_voice_v1') || 'robot'; } catch { return 'robot'; }
+  });
 
   const {displayName, hasCustomName} = useMemo(() => resolvePetUserName(myName), [myName]);
   const [speechText, setSpeechText] = useState<string>(() =>
@@ -224,9 +229,13 @@ export const RefighoPetView: React.FC<RefighoPetViewProps> = ({
         onStatusToast('بلندگوی اصلی برنامه در نوار بالا خاموش است.');
         return;
       }
-      void onSpeakText(text, title, 'custom');
+      const voiceName: VoiceName = petVoiceChoice === 'robot' ? 'Puck' : petVoiceChoice as VoiceName;
+      const style = petVoiceChoice === 'robot'
+        ? 'Friendly playful Persian robot companion voice, slightly synthetic and bright, clear Tehran Persian pronunciation, warm and expressive, not monotone.'
+        : undefined;
+      void onSpeakText(text, title, 'custom', voiceName, style);
     },
-    [masterSpeakerEnabled, onSpeakText, onStatusToast, voiceFeedbackEnabled]
+    [masterSpeakerEnabled, onSpeakText, onStatusToast, voiceFeedbackEnabled, petVoiceChoice]
   );
 
   const triggerPetBehavior = useCallback((nextBehavior: PetBehavior) => {
@@ -503,6 +512,19 @@ export const RefighoPetView: React.FC<RefighoPetViewProps> = ({
             </label>
             <label className="flex items-center justify-between text-xs text-slate-700 dark:text-slate-200"><span>تق‌تق و یادآوری خودکار</span><input type="checkbox" checked={petAttentionEnabled} onChange={(e) => setPetAttentionEnabled(e.target.checked)} /></label>
             <label className="flex items-center justify-between text-xs text-slate-700 dark:text-slate-200"><span>صدای فارسی رفیقو</span><input type="checkbox" checked={petVoiceEnabled} onChange={(e) => setPetVoiceEnabled(e.target.checked)} /></label>
+            <label className="flex flex-col gap-1 text-xs font-semibold text-slate-700 dark:text-slate-200">
+              صدای اختصاصی پت شناور
+              <select value={petVoiceChoice} onChange={(e) => { const value = e.target.value; setPetVoiceChoice(value); try { localStorage.setItem('refigho_floating_pet_voice_v1', value); } catch {} }} className="h-10 rounded-xl border border-[var(--luxury-border)] bg-[var(--luxury-bg)] px-3">
+                <option value="robot">ربات رفیقو · شاد و دوستانه</option>
+                <option value="Kore">نگین · خانم گرم و صمیمی</option>
+                <option value="Zephyr">نسیم · خانم آرام و دلنشین</option>
+                <option value="Charon">رادین · آقا بم و متین</option>
+                <option value="Fenrir">آرش · آقا رسا و پرقدرت</option>
+                <option value="Puck">پویا · جوان و شاداب</option>
+              </select>
+              <span className="font-normal text-[11px] text-slate-500">انتخاب مستقل از صدای اصلی برنامه ذخیره می‌شود و از موتور آنلاین استودیویی نسخه ۴ استفاده می‌کند.</span>
+            </label>
+            <button type="button" onClick={() => { const voiceName: VoiceName = petVoiceChoice === 'robot' ? 'Puck' : petVoiceChoice as VoiceName; const style = petVoiceChoice === 'robot' ? 'Friendly playful Persian robot companion voice, slightly synthetic and bright, clear Tehran Persian pronunciation, warm and expressive, not monotone.' : undefined; void onSpeakText('سلام! من رفیقوی کوچولوی تو هستم. آماده‌ام باهات حرف بزنم.', 'پیش‌نمایش صدای پت', 'custom', voiceName, style); }} className="w-full h-10 rounded-xl border border-teal-700 text-teal-800 dark:text-teal-300 text-xs font-bold">پیش‌شنیدن صدای انتخاب‌شده</button>
             <button type="button" onClick={() => void saveFloatingPetSettings()} className="w-full h-10 rounded-xl bg-teal-700 text-white text-xs font-bold">ذخیره تنظیمات پت شناور</button>
             <p className="text-[11px] leading-5 text-slate-500">اگر به تق‌تق اول واکنش نشان ندهی، رفیقو یک ضربه قوی‌تر با افکت ترک نمایشی اجرا می‌کند. این افکت به شیشه واقعی گوشی آسیبی نمی‌زند.</p>
           </div>
