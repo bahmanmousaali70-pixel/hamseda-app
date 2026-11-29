@@ -38,7 +38,7 @@ import {
   type PetPersistedState,
 } from '../services/petStateService';
 import {RefighoPetCanvas} from './pet/RefighoPetCanvas';
-import {getFloatingPetStatus, isNativeAndroid, requestFloatingPetPermission, startFloatingPet, stopFloatingPet} from '../services/nativeAndroidBridge';
+import {getFloatingPetStatus, isNativeAndroid, requestFloatingPetPermission, setFloatingPetSettings, startFloatingPet, stopFloatingPet} from '../services/nativeAndroidBridge';
 
 interface RefighoPetViewProps {
   myName: string;
@@ -382,6 +382,30 @@ export const RefighoPetView: React.FC<RefighoPetViewProps> = ({
 
               const [floatingPetRunning, setFloatingPetRunning] = useState(false);
   const [floatingPetBusy, setFloatingPetBusy] = useState(false);
+  const [petReminderMinutes, setPetReminderMinutes] = useState(15);
+  const [petEscalationSeconds, setPetEscalationSeconds] = useState(45);
+  const [petAttentionEnabled, setPetAttentionEnabled] = useState(true);
+  const [petVoiceEnabled, setPetVoiceEnabled] = useState(true);
+  const [petSettingsOpen, setPetSettingsOpen] = useState(false);
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem('refigho_floating_pet_settings_v1');
+      if (!raw) return;
+      const saved = JSON.parse(raw);
+      if (saved.intervalMinutes) setPetReminderMinutes(Math.max(1, Math.min(180, saved.intervalMinutes)));
+      if (saved.escalationSeconds) setPetEscalationSeconds(Math.max(10, Math.min(180, saved.escalationSeconds)));
+      if (typeof saved.enabled === 'boolean') setPetAttentionEnabled(saved.enabled);
+      if (typeof saved.voiceEnabled === 'boolean') setPetVoiceEnabled(saved.voiceEnabled);
+    } catch {}
+  }, []);
+
+  const saveFloatingPetSettings = useCallback(async () => {
+    const settings = {intervalMinutes: petReminderMinutes, escalationSeconds: petEscalationSeconds, enabled: petAttentionEnabled, voiceEnabled: petVoiceEnabled};
+    try { localStorage.setItem('refigho_floating_pet_settings_v1', JSON.stringify(settings)); } catch {}
+    const result = await setFloatingPetSettings(settings);
+    onStatusToast(result.ok ? 'تنظیمات پت شناور ذخیره شد.' : 'تنظیمات در برنامه ذخیره شد؛ اعمال روی سرویس شناور به نسخه اندروید نیاز دارد.');
+  }, [petReminderMinutes, petEscalationSeconds, petAttentionEnabled, petVoiceEnabled, onStatusToast]);
 
   useEffect(() => {
     if (!isNativeAndroid()) return;
