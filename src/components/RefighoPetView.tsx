@@ -229,13 +229,12 @@ export const RefighoPetView: React.FC<RefighoPetViewProps> = ({
         onStatusToast('بلندگوی اصلی برنامه در نوار بالا خاموش است.');
         return;
       }
-      const voiceName: VoiceName = petVoiceChoice === 'robot' ? 'Puck' : petVoiceChoice as VoiceName;
-      const style = petVoiceChoice === 'robot'
-        ? 'Friendly playful Persian robot companion voice, slightly synthetic and bright, clear Tehran Persian pronunciation, warm and expressive, not monotone.'
-        : undefined;
-      void onSpeakText(text, title, 'custom', voiceName, style);
+      // The in-app 3D pet must use the app's selected speech voice and engine.
+      // Do not force a separate Puck/robot voice here; handleSpeakText resolves
+      // the configured voice and online/offline engine centrally.
+      void onSpeakText(text, title, 'custom');
     },
-    [masterSpeakerEnabled, onSpeakText, onStatusToast, voiceFeedbackEnabled, petVoiceChoice]
+    [masterSpeakerEnabled, onSpeakText, onStatusToast, voiceFeedbackEnabled]
   );
 
   const triggerPetBehavior = useCallback((nextBehavior: PetBehavior) => {
