@@ -94,8 +94,6 @@ interface TodayViewProps {
   bills: BillReminderItem[];
   schedules: ScheduledAnnouncement[];
   notifPermission: NotificationPermission;
-  keepAliveActive: boolean;
-  backgroundKeepAlive: boolean;
   autoOpenMorning: boolean;
   defaultVoiceForReminder: VoiceName;
   meds: MedicationItem[];
@@ -143,7 +141,6 @@ interface TodayViewProps {
   onDeleteBill: (id: string) => void;
   onUpdateSettings: (patch: Partial<import('../types/app').AppSettings>) => void;
   onRequestNotificationPermission: () => void;
-  onToggleKeepAlive: (enabled: boolean) => void;
   onAddSchedule: (schedule: Omit<ScheduledAnnouncement, 'id'>) => void;
   onToggleSchedule: (id: string) => void;
   onUpdateSchedule: (id: string, patch: Partial<ScheduledAnnouncement>) => void;
@@ -212,8 +209,6 @@ export const TodayView: React.FC<TodayViewProps> = ({
   bills,
   schedules,
   notifPermission,
-  keepAliveActive,
-  backgroundKeepAlive,
   autoOpenMorning,
   defaultVoiceForReminder,
   meds,
@@ -261,7 +256,6 @@ export const TodayView: React.FC<TodayViewProps> = ({
   onDeleteBill,
   onUpdateSettings,
   onRequestNotificationPermission,
-  onToggleKeepAlive,
   onAddSchedule,
   onToggleSchedule,
   onUpdateSchedule,
@@ -556,13 +550,11 @@ export const TodayView: React.FC<TodayViewProps> = ({
 
       {activeSubSection === 'reminders' ? (
         <ReminderCenter
-          settings={{backgroundKeepAlive, autoOpenMorning, defaultVoice: defaultVoiceForReminder}}
+          settings={{autoOpenMorning, defaultVoice: defaultVoiceForReminder}}
           schedules={schedules}
           notifPermission={notifPermission}
-          keepAliveActive={keepAliveActive}
           onUpdateSettings={onUpdateSettings}
           onRequestNotificationPermission={onRequestNotificationPermission}
-          onToggleKeepAlive={onToggleKeepAlive}
           onAddSchedule={onAddSchedule}
           onToggleSchedule={onToggleSchedule}
           onUpdateSchedule={onUpdateSchedule}
