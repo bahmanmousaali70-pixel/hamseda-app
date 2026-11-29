@@ -23,8 +23,13 @@ public class SmsApprovalReceiver extends BroadcastReceiver {
         if (!ACTION_READ.equals(intent.getAction())) return;
         String body = intent.getStringExtra("refigho_sms_body");
         if (body == null || body.trim().isEmpty()) return;
-        // Re-check the non-overridable financial/OTP guard at the moment of playback.
-        if (!SmsAnnouncementPolicy.shouldAnnounce(context, sender, senderName, body)) return;
+        // Bank/OTP content is permitted only after the user explicitly taps this exact message's action.
+        boolean sensitive = intent.getBooleanExtra("refigho_sms_sensitive", false);
+        if (sensitive) {
+            if (SmsAnnouncementPolicy.isSenderExplicitlyBlocked(context, sender, senderName)) return;
+        } else if (!SmsAnnouncementPolicy.shouldAnnounce(context, sender, senderName, body)) {
+            return;
+        }
         boolean isMale = intent.getBooleanExtra("refigho_sms_male", false);
         String voice = intent.getStringExtra("refigho_sms_voice");
         String spoken = SmsAnnouncementPolicy.buildSpokenAnnouncement(
