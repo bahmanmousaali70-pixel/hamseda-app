@@ -1409,6 +1409,29 @@ export default function App() {
         };
       });
 
+    // Unpaid bills are announced from their due date and repeat daily until marked paid.
+    const billSchedules: ScheduledAnnouncement[] = bills
+      .filter((bill) => !bill.paid && /^\d{4}-\d{2}-\d{2}$/.test(bill.dueDateKey))
+      .map((bill) => {
+        const id = `bill-rem-${bill.id}`;
+        const amountText = bill.amount > 0
+          ? ` به مبلغ ${toPersianDigits(Math.round(bill.amount).toLocaleString('en-US'))} تومان`
+          : '';
+        return {
+          id,
+          title: `یادآور پرداخت: ${bill.title}`,
+          topic: 'custom',
+          time: /^\d{2}:\d{2}$/.test(bill.reminderTime ?? '') ? bill.reminderTime! : '09:00',
+          enabled: true,
+          voiceName: settings.defaultVoice,
+          customText: `یادآوری پرداخت ${bill.title}${amountText}. موعد پرداخت آن رسیده است؛ پس از پرداخت، آن را در رفیقو تیک بزنید.`,
+          days: 'daily',
+          startDateKey: bill.dueDateKey,
+          repeatUntilDone: true,
+          lastTriggeredDate: triggeredAutoMap[id],
+        };
+      });
+
     const extras: ScheduledAnnouncement[] = [];
     if (settings.nightMovieAutoCheck && /^\d{2}:\d{2}$/.test(settings.nightMovieTime)) {
       const id = 'auto-night-movies';
@@ -1424,10 +1447,11 @@ export default function App() {
       });
     }
 
-    return [...schedules, ...goalSchedules, ...medSchedules, ...extras];
+    return [...schedules, ...goalSchedules, ...medSchedules, ...billSchedules, ...extras];
   }, [
     goals,
     meds,
+    bills,
     schedules,
     settings.defaultVoice,
     settings.myName,
@@ -1448,7 +1472,7 @@ export default function App() {
 
   const handleMarkTriggered = useCallback(
     (scheduleId: string, dateKey: string) => {
-      if (scheduleId.startsWith('goal-rem-') || scheduleId.startsWith('med-rem-') || scheduleId === 'auto-night-movies') {
+      if (scheduleId.startsWith('goal-rem-') || scheduleId.startsWith('med-rem-') || scheduleId.startsWith('bill-rem-') || scheduleId === 'auto-night-movies') {
         setTriggeredAutoMap((prev) => ({...prev, [scheduleId]: dateKey}));
         return;
       }
