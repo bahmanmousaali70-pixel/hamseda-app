@@ -1,6 +1,9 @@
 name: Refigho Pet Debug APK
 
 on:
+  push:
+    branches:
+      - feature/refigho-virtual-pet
   workflow_dispatch:
 
 permissions:
