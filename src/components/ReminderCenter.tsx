@@ -1,5 +1,5 @@
 import React, {useState} from 'react';
-import {Bell, BellOff, Clock, FileAudio, Plus, Play, Radio, Trash2} from 'lucide-react';
+import {Bell, BellOff, Clock, FileAudio, Plus, Play, Trash2} from 'lucide-react';
 import {toPersianDigits, VOICE_PERSONAS} from '../data/persianLibrary';
 import type {AppSettings, ScheduleTopic, ScheduledAnnouncement, VoiceName} from '../types/app';
 
@@ -21,10 +21,8 @@ interface ReminderCenterProps {
   settings: Pick<AppSettings, 'backgroundKeepAlive' | 'autoOpenMorning' | 'defaultVoice'>;
   schedules: ScheduledAnnouncement[];
   notifPermission: NotificationPermission;
-  keepAliveActive: boolean;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
   onRequestNotificationPermission: () => void;
-  onToggleKeepAlive: (enabled: boolean) => void;
   onAddSchedule: (schedule: Omit<ScheduledAnnouncement, 'id'>) => void;
   onToggleSchedule: (id: string) => void;
   onUpdateSchedule: (id: string, patch: Partial<ScheduledAnnouncement>) => void;
@@ -35,8 +33,8 @@ interface ReminderCenterProps {
 }
 
 export const ReminderCenter: React.FC<ReminderCenterProps> = ({
-  settings, schedules, notifPermission, keepAliveActive, onUpdateSettings,
-  onRequestNotificationPermission, onToggleKeepAlive, onAddSchedule,
+  settings, schedules, notifPermission, onUpdateSettings,
+  onRequestNotificationPermission, onAddSchedule,
   onToggleSchedule, onUpdateSchedule, onDeleteSchedule, onTestSchedule,
   onDownloadScheduleAlarm, onStatusToast,
 }) => {
@@ -87,11 +85,6 @@ export const ReminderCenter: React.FC<ReminderCenterProps> = ({
             className={`min-h-[42px] px-3.5 rounded-xl border text-xs font-semibold flex items-center gap-2 ${notifPermission === 'granted' ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300' : 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-200'}`}>
             {notifPermission === 'granted' ? <Bell className="w-4 h-4"/> : <BellOff className="w-4 h-4"/>}
             {notifPermission === 'granted' ? 'اعلان گوشی فعال است' : 'فعال‌سازی اعلان گوشی'}
-          </button>
-          <button type="button" onClick={() => onToggleKeepAlive(!settings.backgroundKeepAlive)}
-            className={`min-h-[42px] px-3.5 rounded-xl border text-xs font-semibold flex items-center gap-2 ${settings.backgroundKeepAlive ? 'bg-emerald-700 border-emerald-700 text-white' : 'bg-slate-100 dark:bg-[#0B1312] border-slate-200 dark:border-emerald-900 text-slate-800 dark:text-slate-200'}`}>
-            <Radio className="w-4 h-4"/>
-            {settings.backgroundKeepAlive ? (keepAliveActive ? 'سرویس پس‌زمینه روشن' : 'سرویس پس‌زمینه فعال‌سازی‌شده') : 'روشن کردن اجرای پس‌زمینه'}
           </button>
           <button type="button" onClick={() => onUpdateSettings({autoOpenMorning: !settings.autoOpenMorning})}
             className="min-h-[42px] px-3.5 rounded-xl border border-slate-200 dark:border-emerald-900 text-xs font-semibold text-slate-700 dark:text-slate-200">
