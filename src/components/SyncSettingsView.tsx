@@ -89,7 +89,6 @@ interface SyncSettingsViewProps {
   specialEvents: SpecialEventItem[];
   homeChores: HomeChoreItem[];
   notifPermission: NotificationPermission;
-  keepAliveActive: boolean;
   isOnline: boolean;
   cachedClipsCount: number;
   deviceUid: string | null;
@@ -115,7 +114,6 @@ interface SyncSettingsViewProps {
     homeChores?: HomeChoreItem[];
   }) => void;
   onRequestNotificationPermission: () => void;
-  onToggleKeepAlive: (enabled: boolean) => void;
   onAddSchedule: (schedule: Omit<ScheduledAnnouncement, 'id'>) => void;
   onToggleSchedule: (id: string) => void;
   onUpdateSchedule: (id: string, patch: Partial<ScheduledAnnouncement>) => void;
@@ -168,7 +166,6 @@ export const SyncSettingsView: React.FC<SyncSettingsViewProps> = ({
   specialEvents,
   homeChores,
   notifPermission,
-  keepAliveActive,
   isOnline,
   cachedClipsCount,
   deviceUid,
@@ -179,7 +176,6 @@ export const SyncSettingsView: React.FC<SyncSettingsViewProps> = ({
   onUpdateSettings,
   onImportBundle,
   onRequestNotificationPermission,
-  onToggleKeepAlive,
   onAddSchedule,
   onToggleSchedule,
   onUpdateSchedule,
