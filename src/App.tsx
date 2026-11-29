@@ -1355,11 +1355,11 @@ export default function App() {
     [deviceOwner, goals, gratitudes, morningMessage, orderedPairNames, settings]
   );
 
-  // Merge manual schedules + today's goal-specific reminders + nightly auto movie alert
+  // Merge manual schedules + unfinished goal reminders + today's untaken medication reminders + nightly auto movie alert
   const effectiveSchedules = useMemo<ScheduledAnnouncement[]>(() => {
     const today = getTodayKey();
     const goalSchedules: ScheduledAnnouncement[] = goals
-      .filter((g) => g.dateKey === today && !g.completed && g.reminderTime && /^\d{2}:\d{2}$/.test(g.reminderTime))
+      .filter((g) => !g.completed && g.reminderTime && /^\d{2}:\d{2}$/.test(g.reminderTime))
       .map((g) => {
         const id = `goal-rem-${g.id}`;
         const scopeWord = g.scope === 'work' ? 'کاری' : 'خانه';
@@ -1385,7 +1385,7 @@ export default function App() {
       });
 
     const medSchedules: ScheduledAnnouncement[] = meds
-      .filter((m) => m.enabled && m.voiceRemind && /^\d{2}:\d{2}$/.test(m.time))
+      .filter((m) => m.enabled && m.voiceRemind && !(m.takenDates ?? []).includes(today) && /^\d{2}:\d{2}$/.test(m.time))
       .map((m) => {
         const id = `med-rem-${m.id}`;
         const cleanMyName = settings.myName.trim() || 'من';
