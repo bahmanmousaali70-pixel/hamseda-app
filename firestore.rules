@@ -788,6 +788,53 @@ service cloud.firestore {
         allow delete: if isAuthenticatedDevice() && isValidId(spaceId) && isValidId(choreId) && isSpaceMember(spaceId);
       }
 
+      // WebRTC signaling only. Audio bytes travel through the peer-to-peer data channel,
+      // never through Firestore; only short-lived SDP metadata is stored here.
+      match /voiceSignals/{signalId} {
+        allow get: if isAuthenticatedDevice() && isValidId(spaceId) && isValidId(signalId) && isSpaceMember(spaceId);
+        allow list: if isAuthenticatedDevice() && isSpaceMember(spaceId);
+        allow create: if isAuthenticatedDevice()
+          && isValidId(spaceId)
+          && isValidId(signalId)
+          && isSpaceMember(spaceId)
+          && incoming().keys().hasOnly(['fromUid', 'toUid', 'status', 'offerSdp', 'mimeType', 'byteSize', 'createdAt', 'expiresAt'])
+          && incoming().fromUid == request.auth.uid
+          && incoming().toUid is string
+          && isValidId(incoming().toUid)
+          && incoming().toUid != request.auth.uid
+          && exists(/databases/$(database)/documents/spaces/$(spaceId)/members/$(incoming().toUid))
+          && incoming().status == 'offer'
+          && incoming().offerSdp is string
+          && incoming().offerSdp.size() > 0
+          && incoming().offerSdp.size() <= 120000
+          && incoming().mimeType is string
+          && incoming().mimeType in ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4']
+          && incoming().byteSize is number
+          && incoming().byteSize > 0
+          && incoming().byteSize <= 524288
+          && incoming().createdAt == request.time
+          && incoming().expiresAt is number;
+        allow update: if isAuthenticatedDevice()
+          && isValidId(spaceId)
+          && isValidId(signalId)
+          && isSpaceMember(spaceId)
+          && existing().toUid == request.auth.uid
+          && existing().status == 'offer'
+          && incoming().fromUid == existing().fromUid
+          && incoming().toUid == existing().toUid
+          && incoming().status == 'answered'
+          && incoming().answerSdp is string
+          && incoming().answerSdp.size() > 0
+          && incoming().answerSdp.size() <= 120000
+          && incoming().answeredAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['answerSdp', 'status', 'answeredAt']);
+        allow delete: if isAuthenticatedDevice()
+          && isValidId(spaceId)
+          && isValidId(signalId)
+          && isSpaceMember(spaceId)
+          && (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid);
+      }
+
       match /alerts/{alertId} {
         allow get: if isAuthenticatedDevice() && isValidId(spaceId) && isValidId(alertId) && isSpaceMember(spaceId);
         allow list: if isAuthenticatedDevice() && isSpaceMember(spaceId);
