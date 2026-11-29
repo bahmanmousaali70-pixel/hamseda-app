@@ -4,7 +4,6 @@ import {
   getNativeCapabilities,
   openAppInfoSettings,
   openBatteryAndAutostartSettingsNative,
-  openXiaomiOtherPermissions,
   requestAssistantRoleNative,
   requestFloatingPetMicrophonePermission,
   requestFloatingPetPermission,
@@ -22,7 +21,7 @@ type StepId = 'contacts' | 'phone' | 'callLog' | 'sms' | 'notifications' | 'noti
 const steps: {id: StepId; title: string; description: string; optional?: boolean}[] = [
   {id: 'contacts', title: 'دسترسی مخاطبین', description: 'برای خواندن نام مخاطب هنگام تماس و انتخاب مخاطب‌های موردنظر.'},
   {id: 'phone', title: 'دسترسی تماس تلفنی', description: 'برای تشخیص تماس ورودی و اجرای امکانات مرتبط با تماس.'},
-  {id: 'callLog', title: 'دسترسی اطلاعات تماس', description: 'برای تکمیل تشخیص اطلاعات تماس؛ فقط در قابلیت‌هایی که به آن نیاز دارند.'},
+  {id: 'callLog', title: 'دسترسی اطلاعات تماس', description: 'برای تکمیل تشخیص شماره تماس در حالت دستیار سیستم؛ فقط در صورت استفاده از این قابلیت.', optional: true},
   {id: 'sms', title: 'دسترسی پیامک', description: 'برای دریافت پیامک ورودی و اجرای قابلیت‌های اعلام و مدیریت پیامک.'},
   {id: 'notifications', title: 'اعلان‌های رفیقو', description: 'برای نمایش یادآورها، وضعیت سرویس پس‌زمینه و پیام‌های مهم برنامه.'},
   {id: 'notificationListener', title: 'دسترسی مشاهده اعلان‌ها', description: 'برای قابلیت‌هایی که با اعلان‌های سایر برنامه‌ها کار می‌کنند؛ فقط در صورت استفاده فعال کنید.'},
