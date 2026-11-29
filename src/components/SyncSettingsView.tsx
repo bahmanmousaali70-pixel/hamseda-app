@@ -127,6 +127,7 @@ interface SyncSettingsViewProps {
   onRequestNativePermissions: () => Promise<void>;
   onOpenAppInfoSettings: () => Promise<void>;
   onOpenXiaomiOtherPermissions: () => Promise<void>;
+  onOpenActivationGuide: () => void;
   onStatusToast: (msg: string) => void;
 }
 
@@ -190,6 +191,7 @@ export const SyncSettingsView: React.FC<SyncSettingsViewProps> = ({
   onRequestNativePermissions,
   onOpenAppInfoSettings,
   onOpenXiaomiOtherPermissions,
+  onOpenActivationGuide,
   onStatusToast,
 }) => {
   const selfName = getSelfName(settings, deviceOwner);
@@ -476,6 +478,13 @@ export const SyncSettingsView: React.FC<SyncSettingsViewProps> = ({
 
   return (
     <div className="space-y-8">
+      <section className="rounded-2xl border border-cyan-200 dark:border-cyan-900 bg-gradient-to-l from-cyan-50 to-white dark:from-cyan-950/35 dark:to-slate-950 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 className="text-sm font-extrabold text-slate-900 dark:text-white">راهنمای فعال‌سازی رفیقو</h2>
+          <p className="text-xs leading-5 text-slate-600 dark:text-slate-300">وضعیت مجوزها و تنظیمات ضروری گوشی را مرحله‌به‌مرحله بررسی و تکمیل کنید.</p>
+        </div>
+        <button type="button" onClick={onOpenActivationGuide} className="min-h-10 rounded-xl bg-cyan-700 hover:bg-cyan-800 px-4 text-xs font-bold text-white">باز کردن راهنمای فعال‌سازی</button>
+      </section>
       {/* Device Owner Identity & Personal Assistant Identity (Stored Locally Per Phone!) */}
       <section className="rounded-2xl bg-white dark:bg-[#121E1C] border border-slate-200/80 dark:border-emerald-950/70 p-6 sm:p-8 space-y-5">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
