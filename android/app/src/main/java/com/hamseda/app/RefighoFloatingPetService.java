@@ -18,6 +18,11 @@ import android.view.WindowManager;
 import android.webkit.WebChromeClient;
 import android.webkit.JavascriptInterface;
 import android.speech.tts.TextToSpeech;
+import android.speech.SpeechRecognizer;
+import android.speech.RecognitionListener;
+import android.speech.RecognizerIntent;
+import android.os.Bundle;
+import android.content.pm.PackageManager;
 import android.os.Handler;
 import android.os.Looper;
 import java.util.Locale;
@@ -47,6 +52,11 @@ public class RefighoFloatingPetService extends Service {
     private TextToSpeech floatingTts;
     private boolean floatingTtsReady = false;
     private String pendingSpeech;
+    private SpeechRecognizer voiceRecognizer;
+    private String firebaseIdToken = "";
+    private String assistantApiBase = "https://refigho.ai.studio";
+    private String assistantDisplayName = "رفیقو";
+    private String userDisplayName = "دوست من";
     private final Handler reminderHandler = new Handler(Looper.getMainLooper());
     private Runnable reminderRunnable;
     private Runnable escalationRunnable;
@@ -276,9 +286,101 @@ public class RefighoFloatingPetService extends Service {
         else pendingSpeech = text;
     }
 
+
+    private void startVoiceConversation() {
+        reminderHandler.post(() -> {
+            if (Build.VERSION.SDK_INT >= 29) {
+                try {
+                    startForeground(7318, buildNotification(),
+                            android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                                    | android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
+                } catch (Exception error) {
+                    notifyVoiceError("برای فعال‌کردن میکروفون، رفیقو را یک‌بار از داخل برنامه باز کن و دوباره امتحان کن.");
+                    return;
+                }
+            }
+            if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                notifyVoiceError("اجازه میکروفون هنوز فعال نیست. از تنظیمات برنامه، دسترسی میکروفون را روشن کن.");
+                return;
+            }
+            if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+                notifyVoiceError("تشخیص گفتار فارسی روی این گوشی در دسترس نیست.");
+                return;
+            }
+            try {
+                if (voiceRecognizer != null) { voiceRecognizer.destroy(); voiceRecognizer = null; }
+                voiceRecognizer = SpeechRecognizer.createSpeechRecognizer(getApplicationContext());
+                final SpeechRecognizer current = voiceRecognizer;
+                current.setRecognitionListener(new RecognitionListener() {
+                    @Override public void onReadyForSpeech(Bundle params) { notifyVoiceState("listening", "گوش می‌کنم..."); }
+                    @Override public void onBeginningOfSpeech() {}
+                    @Override public void onRmsChanged(float rmsdB) {}
+                    @Override public void onBufferReceived(byte[] buffer) {}
+                    @Override public void onEndOfSpeech() { notifyVoiceState("processing", "دارم فکر می‌کنم..."); }
+                    @Override public void onPartialResults(Bundle partialResults) {}
+                    @Override public void onEvent(int eventType, Bundle params) {}
+                    @Override public void onError(int error) {
+                        if (voiceRecognizer == current) { current.destroy(); voiceRecognizer = null; }
+                        notifyVoiceError(error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
+                                ? "صدات رو واضح نشنیدم؛ دوباره روی من بزن."
+                                : "ارتباط میکروفون قطع شد؛ دوباره امتحان کن.");
+                    }
+                    @Override public void onResults(Bundle results) {
+                        if (voiceRecognizer == current) { current.destroy(); voiceRecognizer = null; }
+                        java.util.ArrayList<String> matches = results == null ? null
+                                : results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                        String transcript = matches == null || matches.isEmpty() ? "" : matches.get(0).trim();
+                        if (transcript.isEmpty()) { notifyVoiceError("چیزی نشنیدم؛ دوباره بگو."); return; }
+                        notifyTranscript(transcript);
+                    }
+                });
+                Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+                intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+                intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "fa-IR");
+                intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "fa-IR");
+                intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+                intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false);
+                current.startListening(intent);
+            } catch (Exception error) {
+                notifyVoiceError("شروع شنیدن صدا ممکن نشد. لطفاً دوباره امتحان کن.");
+            }
+        });
+    }
+
+    private void notifyTranscript(String transcript) {
+        if (petWebView == null) return;
+        String safe = org.json.JSONObject.quote(transcript);
+        petWebView.post(() -> petWebView.evaluateJavascript(
+                "window.RefighoVoice&&window.RefighoVoice.onTranscript(" + safe + ")", null));
+    }
+
+    private void notifyVoiceError(String message) {
+        if (petWebView == null) { speakNative(message); return; }
+        String safe = org.json.JSONObject.quote(message);
+        petWebView.post(() -> petWebView.evaluateJavascript(
+                "window.RefighoVoice&&window.RefighoVoice.onError(" + safe + ")", null));
+    }
+
+    private void notifyVoiceState(String state, String message) {
+        if (petWebView == null) return;
+        String a = org.json.JSONObject.quote(state), b = org.json.JSONObject.quote(message);
+        petWebView.post(() -> petWebView.evaluateJavascript(
+                "window.RefighoVoice&&window.RefighoVoice.onState(" + a + "," + b + ")", null));
+    }
+
     private final class FloatingPetBridge {
         @JavascriptInterface
         public void onInteraction() { acknowledgePetInteraction(); }
+
+        @JavascriptInterface
+        public void listen() { startVoiceConversation(); }
+
+        @JavascriptInterface
+        public String getAuthContext() {
+            org.json.JSONObject value = new org.json.JSONObject();
+            try { value.put("token", firebaseIdToken); value.put("apiBase", assistantApiBase); value.put("assistantName", assistantDisplayName); value.put("userName", userDisplayName); } catch (Exception ignored) {}
+            return value.toString();
+        }
 
         @JavascriptInterface
         public void speak(String text) {
@@ -315,6 +417,7 @@ public class RefighoFloatingPetService extends Service {
         if (reminderRunnable != null) reminderHandler.removeCallbacks(reminderRunnable);
         if (escalationRunnable != null) reminderHandler.removeCallbacks(escalationRunnable);
         destroyOverlay();
+        if (voiceRecognizer != null) { try { voiceRecognizer.cancel(); voiceRecognizer.destroy(); } catch (Exception ignored) {} voiceRecognizer = null; }
         if (floatingTts != null) {
             floatingTts.stop();
             floatingTts.shutdown();
