@@ -81,11 +81,22 @@ public class ScheduleAlarmHelper {
                 int minute = Integer.parseInt(parts[1]);
 
                 Calendar cal = Calendar.getInstance();
+                String startDateKey = item.optString("startDateKey", "");
+                boolean repeatUntilDone = item.optBoolean("repeatUntilDone", false);
+                if (!startDateKey.isEmpty()) {
+                    String[] dateParts = startDateKey.split("-");
+                    if (dateParts.length != 3) continue;
+                    int year = Integer.parseInt(dateParts[0]);
+                    int month = Integer.parseInt(dateParts[1]);
+                    int day = Integer.parseInt(dateParts[2]);
+                    cal.set(year, month - 1, day);
+                }
                 cal.set(Calendar.HOUR_OF_DAY, hour);
                 cal.set(Calendar.MINUTE, minute);
                 cal.set(Calendar.SECOND, 0);
                 cal.set(Calendar.MILLISECOND, 0);
                 if (cal.getTimeInMillis() <= System.currentTimeMillis() + 5000) {
+                    if (!startDateKey.isEmpty() && !repeatUntilDone) continue;
                     cal.add(Calendar.DAY_OF_YEAR, 1);
                 }
 
