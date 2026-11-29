@@ -36,7 +36,6 @@ public final class SmsAnnouncementPolicy {
         if (isBankOrFinancialSms(s + " " + a, b)) return false;
         String important = p.getString("sms_important_senders", "");
         if (containsEntry(important, s) || containsEntry(important, a)) return true;
-        if (p.getBoolean("sms_filter_operator_promotions", true) && isOperatorPromotion(s + " " + a, b)) return false;
         return true;
     }
 
@@ -133,6 +132,16 @@ public final class SmsAnnouncementPolicy {
             return true;
         }
         return containsAny(bodyText, "رمز پویا\nرمز دوم\nرمز یکبار مصرف\nرمز یک بار مصرف\ncvv2\nمانده حساب\nموجودی حساب");
+    }
+
+    /** True for operator and common commercial/promotional SMS; caller must ask before speaking. */
+    public static boolean isPromotionalSms(String sender, String body) {
+        String senderText = normalize(sender);
+        String bodyText = normalize(body);
+        if (bodyText.isEmpty()) return false;
+        if (isOperatorPromotion(senderText, bodyText)) return true;
+        return containsAny(bodyText,
+                "تخفیف ویژه\nپیشنهاد ویژه\nجشنواره فروش\nفروش ویژه\nکد تخفیف\nهدیه رایگان\nبرنده شدید\nقرعه کشی\nخرید کنید\nهمین حالا خرید\nفرصت محدود\nثبت نام کنید\nاشتراک رایگان\nتمدید اشتراک\nارسال رایگان\nفقط امروز\nفروش اقساطی\nتبلیغات\nتبلیغاتی\nمحصول جدید\nپیشنهاد می کنیم\nپیشنهاد می‌کنیم");
     }
 
     private static boolean isOperatorPromotion(String sender, String body) {
