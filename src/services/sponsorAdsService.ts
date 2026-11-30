@@ -82,6 +82,7 @@ export const DEFAULT_AD_DURATION_SECONDS = 10;
 
 const WALLET_STORAGE_KEY = 'hamseda_coin_wallet_v1';
 const WALLET_TOKEN_STORAGE_KEY = 'hamseda_coin_wallet_token_v1';
+const WALLET_RECOVERY_PENDING_KEY = 'hamseda_coin_wallet_recovery_pending_v1';
 
 export const COIN_COSTS: Record<CoinGatedFeatureKey, {cost: number; label: string}> = {
   ai_morning_message: {cost: 5, label: 'تولید پیام روز هوشمند'},
@@ -144,6 +145,7 @@ export interface WalletSnapshot {
   totalAdsWatched: number;
   adQuota?: AdQuotaStatus;
   claimedSocialMissions?: string[];
+  recoveryPending?: boolean;
 }
 
 export class SponsorAdCooldownError extends Error {
@@ -267,6 +269,27 @@ export function writeWalletSnapshot(next: WalletSnapshot): void {
   }
 }
 
+function isWalletRecoveryPending(): boolean {
+  try {
+    return localStorage.getItem(WALLET_RECOVERY_PENDING_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+function setWalletRecoveryPending(pending: boolean): void {
+  try {
+    if (pending) localStorage.setItem(WALLET_RECOVERY_PENDING_KEY, 'true');
+    else localStorage.removeItem(WALLET_RECOVERY_PENDING_KEY);
+  } catch {
+    // The server remains authoritative if local storage is unavailable.
+  }
+}
+
+function walletRecoveryError(): string {
+  return 'موجودی قبلی با پاسخ سرور اختلاف دارد؛ برای جلوگیری از کم‌شدن یا مصرف اشتباه سکه‌ها، عملیات کیف پول موقتاً متوقف شده است.';
+}
+
 function readWalletToken(): string {
   try {
     return localStorage.getItem(WALLET_TOKEN_STORAGE_KEY) || '';
@@ -292,6 +315,7 @@ async function getFirebaseAuthToken(): Promise<string> {
 
 export async function syncWalletWithServer(): Promise<WalletSnapshot | null> {
   try {
+    const localWallet = readWalletSnapshot();
     const idToken = await getFirebaseAuthToken();
     const res = await fetch(apiUrl('/api/wallet/bootstrap'), {
       method: 'POST',
@@ -305,9 +329,20 @@ export async function syncWalletWithServer(): Promise<WalletSnapshot | null> {
     if (!res.ok || parsed.isHtml || !parsed.data?.wallet || !parsed.data?.walletToken) {
       return null;
     }
+    const serverWallet = parsed.data.wallet;
+    // Never silently replace a substantial locally saved balance with a fresh
+    // starter wallet. Keep it visible but lock coin operations until reconciled.
+    if (
+      serverWallet.coins <= STARTER_COINS + DAILY_BONUS_COINS &&
+      localWallet.coins > serverWallet.coins + 50
+    ) {
+      setWalletRecoveryPending(true);
+      return {...localWallet, recoveryPending: true};
+    }
+    setWalletRecoveryPending(false);
     writeWalletToken(parsed.data.walletToken);
-    writeWalletSnapshot(parsed.data.wallet);
-    return parsed.data.wallet;
+    writeWalletSnapshot(serverWallet);
+    return serverWallet;
   } catch {
     return null;
   }
@@ -318,6 +353,7 @@ export async function spendCoinsOnServer(feature: CoinGatedFeatureKey): Promise<
   wallet?: WalletSnapshot;
   error?: string;
 }> {
+  if (isWalletRecoveryPending()) return {ok: false, error: walletRecoveryError()};
   const idToken = await getFirebaseAuthToken();
   const res = await fetch(apiUrl('/api/wallet/spend'), {
     method: 'POST',
@@ -387,6 +423,8 @@ export async function getCoinProtectedHeaders(feature: CoinGatedFeatureKey): Pro
 }
 
 export async function startSponsorAdSession(adId: string): Promise<{
+  if (isWalletRecoveryPending()) throw new Error(walletRecoveryError());
+
   sessionToken: string;
   rewardCoins: number;
   durationSeconds: number;
@@ -434,6 +472,8 @@ export async function startSponsorAdSession(adId: string): Promise<{
 }
 
 export async function claimSponsorAdSession(sessionToken: string): Promise<{
+  if (isWalletRecoveryPending()) throw new Error(walletRecoveryError());
+
   wallet: WalletSnapshot;
   earnedCoins: number;
 }> {
@@ -475,6 +515,8 @@ export async function claimSponsorAdSession(sessionToken: string): Promise<{
 }
 
 export async function startSocialMissionSession(missionId: SocialSponsorMissionId): Promise<{
+  if (isWalletRecoveryPending()) throw new Error(walletRecoveryError());
+
   missionToken: string;
   missionId: SocialSponsorMissionId;
   rewardCoins: number;
@@ -516,6 +558,8 @@ export async function startSocialMissionSession(missionId: SocialSponsorMissionI
 }
 
 export async function claimSocialMissionSession(missionToken: string): Promise<{
+  if (isWalletRecoveryPending()) throw new Error(walletRecoveryError());
+
   wallet: WalletSnapshot;
   earnedCoins: number;
   missionId: SocialSponsorMissionId;
