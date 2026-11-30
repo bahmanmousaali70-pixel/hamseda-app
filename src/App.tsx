@@ -2892,9 +2892,14 @@ export default function App() {
               setTodaySubSection(section);
               setActiveTab('today');
             }}
-            onTriggerMedia={(tab, query) =>
-              setAssistantMediaTrigger({tab, query, nonce: Date.now()})
-            }
+            onTriggerMedia={(tab, query) => {
+              if (tab === 'stop') {
+                // Stop immediately even when the Night/Media tab is not mounted.
+                mediaPlayer.stopMusicPlayback();
+                mediaPlayer.stopRadioPlayback();
+              }
+              setAssistantMediaTrigger({tab, query, nonce: Date.now()});
+            }}
             onAddGoalTitle={(title) =>
               handleAddGoal({
                 title,
