@@ -193,9 +193,14 @@ export function useBackgroundScheduler(params: {
 
         for (const item of schedules) {
           if (!item.enabled) continue;
-          if (item.lastTriggeredDate === todayKey) continue;
-          if (!matchesDayFilter(item.days, now)) continue;
-          if (item.time !== currentHm) continue;
+          if (item.oneTimeAt && item.lastTriggeredDate) continue;
+          if (!item.oneTimeAt && item.lastTriggeredDate === todayKey) continue;
+          if (item.oneTimeAt) {
+            if (now.getTime() < item.oneTimeAt) continue;
+          } else {
+            if (!matchesDayFilter(item.days, now)) continue;
+            if (item.time !== currentHm) continue;
+          }
 
           const lockKey = `${item.id}::${todayKey}`;
           if (dispatchedTodayKeys.has(lockKey)) continue;
