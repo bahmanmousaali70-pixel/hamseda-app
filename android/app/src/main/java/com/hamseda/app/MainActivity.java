@@ -51,6 +51,13 @@ public class MainActivity extends BridgeActivity {
             if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.O) return;
             if (getBridge() == null || getBridge().getWebView() == null) return;
             final WebView webView = getBridge().getWebView();
+            // Voice-triggered playback starts after an asynchronous station lookup.
+            // Allow HTML media playback in the Android WebView without a second tap.
+            try {
+                webView.getSettings().setMediaPlaybackRequiresUserGesture(false);
+            } catch (Exception mediaSettingsError) {
+                Log.w(TAG, "Could not relax WebView media playback gesture requirement", mediaSettingsError);
+            }
             final WebViewClient delegate = webView.getWebViewClient();
             webView.setWebViewClient(new WebViewClient() {
                 @Override
