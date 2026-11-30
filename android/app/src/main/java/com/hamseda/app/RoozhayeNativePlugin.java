@@ -40,6 +40,7 @@ import android.speech.SpeechRecognizer;
 import android.telecom.TelecomManager;
 import android.telephony.SmsManager;
 import android.util.Base64;
+import android.view.KeyEvent;
 import android.webkit.URLUtil;
 
 import org.json.JSONArray;
@@ -1829,6 +1830,28 @@ public class RoozhayeNativePlugin extends Plugin {
         JSObject ret = new JSObject();
         ret.put("ok", true);
         call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void stopExternalMediaPlayback(PluginCall call) {
+        try {
+            AudioManager audioManager = (AudioManager) getContext().getSystemService(Context.AUDIO_SERVICE);
+            if (audioManager != null) {
+                long eventTime = android.os.SystemClock.uptimeMillis();
+                audioManager.dispatchMediaKeyEvent(new KeyEvent(eventTime, eventTime,
+                        KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_STOP, 0));
+                audioManager.dispatchMediaKeyEvent(new KeyEvent(eventTime, eventTime,
+                        KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_STOP, 0));
+            }
+            JSObject ret = new JSObject();
+            ret.put("ok", true);
+            call.resolve(ret);
+        } catch (Exception error) {
+            JSObject ret = new JSObject();
+            ret.put("ok", false);
+            ret.put("message", "کنترل پخش‌کنندهٔ خارجی در این دستگاه در دسترس نیست.");
+            call.resolve(ret);
+        }
     }
 
     @PluginMethod
