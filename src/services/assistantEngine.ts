@@ -1,4 +1,4 @@
-import {formatJalaliFull, toPersianDigits} from '../data/persianLibrary';
+import {addDaysKey, formatJalaliFull, getTodayKey, toPersianDigits} from '../data/persianLibrary';
 import type {
   AppSettings,
   AppTab,
@@ -224,6 +224,47 @@ export function parseOfflineAssistantCommand(
   const commandRaw = wake.matched ? wake.command : rawTranscript.trim();
   const norm = persianDigitsToAscii(normalizeAssistantText(commandRaw));
   if (!norm) return null;
+
+  // Multi-step local command: create a dated goal/reminder and add shopping items.
+  // Split only when the second clause has an explicit shopping-list action, so
+  // conjunctions inside item names (e.g. «شیر و نان») remain intact.
+  const asciiCommand = persianDigitsToAscii(commandRaw);
+  const compoundShopping = asciiCommand.match(
+    /^(.*?)\s+و\s+(.+?)\s+(?:رو|را)\s*(?:هم\s*)?(?:به|توی|در)\s*(?:لیست خرید|سبد خرید)\s*(?:اضافه کن|بذار|بگذار|ثبت کن)\s*$/i
+  );
+  if (compoundShopping) {
+    const firstClause = compoundShopping[1].trim();
+    const reminderMatch = firstClause.match(
+      /^(?:برای\s+)?(امروز|فردا)\s+ساعت\s+(\d{1,2})(?::(\d{1,2}))?\s*(صبح|بعدازظهر|عصر|شب)\s+یادآوری\s+کن\s*(?:که\s*)?(.+)$/i
+    );
+    if (reminderMatch) {
+      let hour = Number(reminderMatch[2]);
+      const minute = Number(reminderMatch[3] || 0);
+      const period = reminderMatch[4];
+      if (period !== 'صبح' && hour < 12) hour += 12;
+      if (period === 'صبح' && hour === 12) hour = 0;
+      const title = reminderMatch[5].trim().replace(/[.!؟]+$/, '');
+      const shoppingTitles = compoundShopping[2]
+        .split(/\s*(?:،|,|\s+و\s+)\s*/)
+        .map((item) => item.trim())
+        .filter((item) => item.length >= 2);
+      if (title && shoppingTitles.length > 0 && hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59) {
+        return {
+          action: 'execute_batch',
+          batchOperations: [
+            {
+              type: 'add_goal',
+              title,
+              dateKey: addDaysKey(getTodayKey(), reminderMatch[1] === 'فردا' ? 1 : 0),
+              reminderTime: `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`,
+            },
+            {type: 'add_shopping_items', titles: shoppingTitles},
+          ],
+          replyText: 'دو کار شناسایی شد؛ در حال ثبت و بررسی جداگانه هر دو مورد هستم.',
+        };
+      }
+    }
+  }
 
   // Cancellation always wins while a sensitive operation is pending.
   if (ctx.pendingIntent && /^(لغو(ش)? کن|لغو|کنسل(ش)? کن|کنسل|بی ?خیال|بیخیال|ولش کن|نفرست|زنگ نزن|تماس نگیر|پشیمون شدم|انصراف|نه|خیر)$/.test(norm)) {
