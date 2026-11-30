@@ -217,12 +217,13 @@ function normalizeSpokenReminderTimes(input: string): string {
   };
   const compoundHours: Record<string, number> = {
     'بیست و یک': 21, 'بیست و دو': 22, 'بیست و سه': 23,
+    'بیست ویک': 21, 'بیست ودو': 22, 'بیست وسه': 23,
     'بیست‌ویک': 21, 'بیست‌ودو': 22, 'بیست‌وسه': 23,
   };
   return input.replace(
-    /(^|[\\s‌])ساعت[\\s‌]+(بیست[\\s‌]*و[\\s‌]*(?:یک|دو|سه)|بیست‌(?:و)?(?:یک|دو|سه)|یک|یه|دو|سه|چهار|پنج|شش|شیش|هفت|هشت|نه|ده|یازده|دوازده|سیزده|چهارده|پانزده|شانزده|هفده|هجده|هیجده|نوزده|بیست)(?=$|[\\s‌])/g,
+    /(^|[\s‌])ساعت[\s‌]+(بیست[\s‌]*و[\s‌]*(?:یک|دو|سه)|بیست‌(?:و)?(?:یک|دو|سه)|یک|یه|دو|سه|چهار|پنج|شش|شیش|هفت|هشت|نه|ده|یازده|دوازده|سیزده|چهارده|پانزده|شانزده|هفده|هجده|هیجده|نوزده|بیست)(?=$|[\s‌])/g,
     (_match, prefix: string, spoken: string) => {
-      const key = spoken.replace(/[\\s‌]+/g, ' ').trim();
+      const key = spoken.replace(/[\s‌]+/g, ' ').trim();
       return `${prefix}ساعت ${compoundHours[key] ?? spokenHours[key]}`;
     }
   );
@@ -230,7 +231,7 @@ function normalizeSpokenReminderTimes(input: string): string {
 
 function parseReminderBatch(rawTranscript: string): AssistantBatchOperation[] | null {
   const raw = normalizeSpokenReminderTimes(persianDigitsToAscii(rawTranscript));
-  const startPattern = /(?:برای\\s*)?(?:(امروز|فردا|امشب)\\s+)?ساعت\\s*(\\d{1,2})(?::(\\d{1,2}))?(?:\\s+(صبح|بعدازظهر|عصر|شب))?(?:\\s+(امروز|امشب|فردا))?(?:\\s*(یادآوری\\s*کن|یادآورم\\s*کن|یادم\\s*بنداز|زمان\\s*(?:بزار|بذار|بگذار)|یادآوری\\s*(?:بزار|بذار|بگذار)))?\\s*(?:که\\s*)?/gi;
+  const startPattern = /(?:برای\s*)?(?:(امروز|فردا|امشب)\s+)?ساعت\s*(\d{1,2})(?::(\d{1,2}))?(?:\s+(صبح|بعدازظهر|عصر|شب))?(?:\s+(امروز|امشب|فردا))?(?:\s*(یادآوری\s*کن|یادآورم\s*کن|یادم\s*بنداز|زمان\s*(?:بزار|بذار|بگذار)|یادآوری\s*(?:بزار|بذار|بگذار)))?\s*(?:که\s*)?/gi;
   const matches = Array.from(raw.matchAll(startPattern));
   if (matches.length === 0) return null;
   // The first time phrase must explicitly request a reminder; later time phrases
