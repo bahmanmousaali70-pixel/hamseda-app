@@ -25,7 +25,10 @@ export interface PendingAssistantIntent {
     | 'awaiting_sms_recipient'
     | 'awaiting_sms_confirmation'
     | 'awaiting_call_confirmation'
-    | 'awaiting_search_query';
+    | 'awaiting_search_query'
+    | 'awaiting_music_source'
+    | 'awaiting_music_query';
+  musicSource?: 'internal' | 'device';
   targetName?: string;
   targetPhone?: string;
   smsBody?: string;
@@ -229,6 +232,23 @@ export function parseOfflineAssistantCommand(
       : ctx.pendingIntent.type === 'awaiting_search_query'
         ? 'باشه، جستجو لغو شد.'
         : 'باشه، پیامک لغو شد و هیچ پیامی ارسال نمی‌شه.'};
+  }
+  if (ctx.pendingIntent?.type === 'awaiting_music_source') {
+    if (norm.includes('رادیو')) return {action: 'play_radio', query: 'iran', replyText: 'رادیو را باز می‌کنم و پخش را شروع می‌کنم.'};
+    if (/^(1|یک|اول|اولی|رفیقو|داخل رفیقو|داخل برنامه|برنامه رفیقو)$/.test(norm)) {
+      return {action: 'ask_music_query', query: 'internal', replyText: 'چه آهنگی پخش کنم؟ اسم آهنگ یا خواننده را بگو.'};
+    }
+    if (/^(2|دو|دوم|دومی|گوشی|از گوشی|آهنگ های گوشی|موزیک های گوشی)$/.test(norm)) {
+      return {action: 'ask_music_query', query: 'device', replyText: 'اسم آهنگی را که در گوشی داری بگو تا پیدایش کنم.'};
+    }
+    return {action: 'answer', replyText: 'برای پخش داخل رفیقو عدد یک و برای پخش آهنگ‌های گوشی عدد دو را بگو. برای رادیو هم بگو «رادیو».'};
+  }
+  if (ctx.pendingIntent?.type === 'awaiting_music_query') {
+    if (norm.includes('رادیو')) return {action: 'play_radio', query: 'iran', replyText: 'رادیو را باز می‌کنم و پخش را شروع می‌کنم.'};
+    if (!commandRaw.trim()) return {action: 'answer', replyText: 'اسم آهنگ یا خواننده را بگو.'};
+    return ctx.pendingIntent.musicSource === 'device'
+      ? {action: 'play_device_music', query: commandRaw.trim(), replyText: `آهنگ «${commandRaw.trim()}» را در فایل‌های صوتی گوشی جستجو می‌کنم.`}
+      : {action: 'play_music', query: commandRaw.trim(), replyText: `آهنگ «${commandRaw.trim()}» را در رفیقو جستجو و پخش می‌کنم.`};
   }
   if (ctx.pendingIntent?.type === 'awaiting_sms_confirmation') {
     if (/^(تایید|تأیید|بله|آره|اره|درسته|درست است|ارسال کن|بفرست|اوکی|باشه|تایید ارسال پیامک|تأیید ارسال پیامک|تایید و ارسال|تأیید و ارسال)$/.test(norm)) {
@@ -659,6 +679,10 @@ export function parseOfflineAssistantCommand(
       action: 'stop_audio',
       replyText: 'پخش صدا متوقف شد.',
     };
+  }
+
+  if (/^(لطفا )?(یه |یک )?(اهنگ|موزیک|موسیقی)( رو)? (پخش کن|بذار|بگذار|پخش)$/.test(norm)) {
+    return {action: 'ask_music_source', replyText: 'از کجا پخش کنم؟ از داخل برنامه رفیقو عدد یک، از آهنگ‌های گوشی عدد دو؛ برای رادیو هم بگو رادیو.'};
   }
 
   if (norm.includes('رادیو') && /(بذار|بگذار|پخش|باز|گوش)/.test(norm)) {
