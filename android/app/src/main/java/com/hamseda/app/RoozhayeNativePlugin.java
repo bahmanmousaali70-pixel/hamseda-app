@@ -1191,6 +1191,54 @@ public class RoozhayeNativePlugin extends Plugin {
         }
     }
 
+    private static String normalizeAppSearchText(String value) {
+        if (value == null) return "";
+        return value.toLowerCase(Locale.ROOT)
+                .replace("ي", "ی")
+                .replace("ك", "ک")
+                .replace("‌", "")
+                .replaceAll("[^\\p{L}\\p{N}]", "");
+    }
+
+    // Lightweight Persian-to-Latin transliteration lets spoken Persian app
+    // names match launch labels that Android exposes only in English.
+    private static String transliteratePersianAppName(String value) {
+        if (value == null) return "";
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < value.length(); i++) {
+            char ch = value.charAt(i);
+            switch (ch) {
+                case 'ا': case 'آ': out.append('a'); break;
+                case 'ب': out.append('b'); break;
+                case 'پ': out.append('p'); break;
+                case 'ت': case 'ط': out.append('t'); break;
+                case 'ث': case 'س': case 'ص': out.append('s'); break;
+                case 'ج': out.append('j'); break;
+                case 'چ': out.append("ch"); break;
+                case 'ح': case 'ه': out.append('h'); break;
+                case 'خ': out.append("kh"); break;
+                case 'د': out.append('d'); break;
+                case 'ذ': case 'ز': case 'ض': case 'ظ': out.append('z'); break;
+                case 'ر': out.append('r'); break;
+                case 'ژ': out.append("zh"); break;
+                case 'ش': out.append("sh"); break;
+                case 'ع': case 'ء': out.append('a'); break;
+                case 'غ': case 'ق': out.append("gh"); break;
+                case 'ف': out.append('f'); break;
+                case 'ک': out.append('k'); break;
+                case 'گ': out.append('g'); break;
+                case 'ل': out.append('l'); break;
+                case 'م': out.append('m'); break;
+                case 'ن': out.append('n'); break;
+                case 'و': out.append('o'); break;
+                case 'ی': out.append('i'); break;
+                default:
+                    if (Character.isLetterOrDigit(ch)) out.append(Character.toLowerCase(ch));
+            }
+        }
+        return out.toString();
+    }
+
     private boolean launchInstalledAppByQuery(Context ctx, String rawQuery) {
         if (rawQuery == null || rawQuery.trim().isEmpty()) return false;
         String q = rawQuery.trim().toLowerCase()
@@ -1285,19 +1333,36 @@ public class RoozhayeNativePlugin extends Plugin {
         Intent mainIntent = new Intent(Intent.ACTION_MAIN, null);
         mainIntent.addCategory(Intent.CATEGORY_LAUNCHER);
         List<ResolveInfo> apps = pm.queryIntentActivities(mainIntent, 0);
+        String queryNormalized = normalizeAppSearchText(q);
+        String queryLatin = transliteratePersianAppName(queryNormalized);
+        if (queryNormalized.length() < 2) return false;
+
+        ResolveInfo bestMatch = null;
+        int bestScore = 0;
         for (ResolveInfo ri : apps) {
-            String pkg = ri.activityInfo != null ? ri.activityInfo.packageName : "";
+            if (ri.activityInfo == null) continue;
+            String pkg = ri.activityInfo.packageName != null ? ri.activityInfo.packageName : "";
             CharSequence labelCs = ri.loadLabel(pm);
-            String label = labelCs != null ? labelCs.toString().toLowerCase().replace("ي", "ی").replace("ك", "ک") : "";
-            for (String kw : keywords) {
-                if ((!label.isEmpty() && label.contains(kw)) || (!pkg.isEmpty() && pkg.toLowerCase().contains(kw))) {
-                    Intent launch = pm.getLaunchIntentForPackage(pkg);
-                    if (launch != null) {
-                        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                        ctx.startActivity(launch);
-                        return true;
-                    }
-                }
+            String label = labelCs != null ? labelCs.toString() : "";
+            String labelNormalized = normalizeAppSearchText(label);
+            String packageNormalized = normalizeAppSearchText(pkg);
+            String labelLatin = transliteratePersianAppName(labelNormalized);
+            int score = 0;
+            if (labelNormalized.equals(queryNormalized) || labelLatin.equals(queryLatin)) score = 100;
+            else if (labelNormalized.contains(queryNormalized) || labelLatin.contains(queryLatin)) score = 85;
+            else if (queryNormalized.contains(labelNormalized) && labelNormalized.length() >= 3) score = 70;
+            else if (packageNormalized.contains(queryNormalized) || packageNormalized.contains(queryLatin)) score = 60;
+            if (score > bestScore) {
+                bestScore = score;
+                bestMatch = ri;
+            }
+        }
+        if (bestMatch != null && bestScore >= 60) {
+            Intent launch = pm.getLaunchIntentForPackage(bestMatch.activityInfo.packageName);
+            if (launch != null) {
+                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                ctx.startActivity(launch);
+                return true;
             }
         }
         return false;
