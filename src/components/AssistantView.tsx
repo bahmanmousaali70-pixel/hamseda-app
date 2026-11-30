@@ -456,7 +456,7 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
           if (result.batchOperations?.length) {
             const batchOutcome = await onExecuteAssistantBatch(result.batchOperations);
             finalReply = batchOutcome.failed === 0
-              ? `هر دو بخش فرمان با موفقیت ثبت و ذخیره شدند. (${batchOutcome.succeeded} عملیات)`
+              ? `${batchOutcome.succeeded} عملیات با موفقیت ثبت و ذخیره شد.`
               : `نتیجه اجرای فرمان: ${batchOutcome.succeeded} عملیات موفق و ${batchOutcome.failed} عملیات ناموفق بود. لطفاً بخش ناموفق را جداگانه بررسی کنیم.`;
           } else {
             finalReply = 'فرمان چندمرحله‌ای تشخیص داده شد، اما عملیات قابل اجرایی از آن استخراج نشد؛ چیزی ثبت نشد.';
