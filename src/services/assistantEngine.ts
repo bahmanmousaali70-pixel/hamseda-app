@@ -218,6 +218,8 @@ function parseReminderBatch(rawTranscript: string): AssistantBatchOperation[] | 
 
   const operations: AssistantBatchOperation[] = [];
   const now = new Date();
+  let previousPeriod = '';
+  let previousDayToken = '';
   for (let index = 0; index < matches.length; index += 1) {
     const match = matches[index];
     const start = (match.index ?? 0) + match[0].length;
@@ -231,8 +233,10 @@ function parseReminderBatch(rawTranscript: string): AssistantBatchOperation[] | 
 
     let hour = Number(match[2]);
     const minute = Number(match[3] || 0);
-    const period = match[4] || '';
-    const dayToken = match[1] || match[5] || '';
+    const period = match[4] || previousPeriod;
+    const dayToken = match[1] || match[5] || previousDayToken;
+    previousPeriod = period;
+    previousDayToken = dayToken;
     if (period !== 'صبح' && hour < 12 && (period === 'بعدازظهر' || period === 'عصر' || period === 'شب' || dayToken === 'امشب')) {
       hour += 12;
     }
