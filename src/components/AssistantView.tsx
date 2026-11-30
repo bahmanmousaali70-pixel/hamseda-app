@@ -268,6 +268,8 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
   const [textInput, setTextInput] = useState('');
   const [isBusy, setIsBusy] = useState(false);
   const [isListeningOnce, setIsListeningOnce] = useState(false);
+  const [conversationMode, setConversationMode] = useState(false);
+  const conversationModeRef = useRef(false);
   const [isWakeListening, setIsWakeListening] = useState(false);
   const [wakeStatus, setWakeStatus] = useState<WakeWordStatusNative>({
     enabled: false,
@@ -765,7 +767,9 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
       } finally {
         manualListenRef.current = false;
         setIsListeningOnce(false);
-        if (wakeLoopEnabled) window.setTimeout(() => void startNativeWakeWordService(assistantName), 1200);
+        if (wakeLoopEnabled && !conversationModeRef.current) {
+          window.setTimeout(() => void startNativeWakeWordService(assistantName), 1200);
+        }
       }
       return;
     }
@@ -809,6 +813,39 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
       onStatusToast('امکان فعال‌سازی میکروفون مرورگر نبود.');
     }
   };
+
+  const handleToggleConversationMode = async () => {
+    if (conversationModeRef.current) {
+      conversationModeRef.current = false;
+      setConversationMode(false);
+      manualListenRef.current = false;
+      await stopListeningNative();
+      webRecRef.current?.stop();
+      setIsListeningOnce(false);
+      if (wakeLoopEnabled) {
+        await startNativeWakeWordService(assistantName);
+      }
+      onStatusToast('مکالمه پیوسته متوقف شد.');
+      return;
+    }
+
+    if (isSpeaking) onStopSpeech();
+    if (wakeLoopEnabled) await stopNativeWakeWordService();
+    conversationModeRef.current = true;
+    setConversationMode(true);
+    onStatusToast('مکالمه پیوسته روشن شد؛ بعد از هر پاسخ، دوباره گوش می‌دهم و لازم نیست نام رفیقو را تکرار کنی.');
+  };
+
+  // In foreground conversation mode, reopen the Persian recognizer after each
+  // completed turn. The current turn is processed and spoken before listening
+  // starts again; background wake-word listening remains a separate setting.
+  useEffect(() => {
+    if (!conversationMode || isBusy || isListeningOnce || isSpeaking || isRecordingAudio) return;
+    const timer = window.setTimeout(() => {
+      if (conversationModeRef.current) void handleListenOnce();
+    }, 700);
+    return () => window.clearTimeout(timer);
+  }, [conversationMode, isBusy, isListeningOnce, isSpeaking, isRecordingAudio]);
 
   const handleSaveAssistantName = (e: React.FormEvent) => {
     e.preventDefault();
@@ -934,6 +971,19 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
                   ? 'در حال گوش دادن... (برای توقف بزنید)'
                   : `صحبت با ${assistantName}`}
               </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void handleToggleConversationMode()}
+              className={`min-h-[52px] px-4 py-3 rounded-xl font-bold text-sm flex items-center gap-2 transition-colors cursor-pointer ${
+                conversationMode
+                  ? 'bg-amber-600 hover:bg-amber-700 text-white'
+                  : 'border border-emerald-700 bg-emerald-50 hover:bg-emerald-100 text-emerald-900 dark:border-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-200'
+              }`}
+            >
+              {conversationMode ? <MicOff className="w-5 h-5" /> : <Mic className="w-5 h-5" />}
+              <span>{conversationMode ? 'پایان مکالمه پیوسته' : 'مکالمه پیوسته؛ بدون تکرار نام'}</span>
             </button>
 
             {isSpeaking && (
