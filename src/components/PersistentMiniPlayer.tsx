@@ -29,8 +29,9 @@ export const PersistentMiniPlayer: React.FC<PersistentMiniPlayerProps> = ({
     : 0;
 
   const stopPlayback = () => {
-    if (isRadio) player.stopRadioPlayback();
-    else player.stopMusicPlayback();
+    // Close the shared mini player and release either media element.
+    player.stopMusicPlayback();
+    player.stopRadioPlayback();
   };
 
   return (
