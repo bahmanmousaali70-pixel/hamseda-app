@@ -133,16 +133,19 @@ const firebaseAppletConfig: FirebaseAppletConfig = (() => {
 // A random per-process key invalidates every signed wallet token after a
 // Cloud Run cold start. Prefer a dedicated stable secret; use the existing
 // server-only Gemini API key as a stable fallback for already configured hosts.
-const configuredWalletSecret =
-  process.env.WALLET_SIGNING_SECRET?.trim() ||
-  (process.env.GEMINI_API_KEY?.trim() && process.env.GEMINI_API_KEY.trim() !== 'MY_GEMINI_API_KEY'
+const explicitWalletSecret = process.env.WALLET_SIGNING_SECRET?.trim() || '';
+const fallbackServerSecret =
+  process.env.GEMINI_API_KEY?.trim() && process.env.GEMINI_API_KEY.trim() !== 'MY_GEMINI_API_KEY'
     ? process.env.GEMINI_API_KEY.trim()
-    : '');
-const WALLET_HMAC_KEY: Buffer | null = configuredWalletSecret
-  ? crypto.createHash('sha256').update('refigho-wallet-signing-v1:', 'utf8').update(configuredWalletSecret, 'utf8').digest()
-  : process.env.NODE_ENV === 'production'
-    ? null
-    : crypto.randomBytes(32);
+    : '';
+const WALLET_HMAC_KEY: Buffer | null = explicitWalletSecret
+  // Preserve the exact historical key derivation when this secret is already configured.
+  ? Buffer.from(explicitWalletSecret, 'utf8')
+  : fallbackServerSecret
+    ? crypto.createHash('sha256').update('refigho-wallet-signing-v1:', 'utf8').update(fallbackServerSecret, 'utf8').digest()
+    : process.env.NODE_ENV === 'production'
+      ? null
+      : crypto.randomBytes(32);
 
 const walletSigningGuard: express.RequestHandler = (_req, res, next) => {
   if (!WALLET_HMAC_KEY) {
