@@ -860,7 +860,7 @@ export function parseOfflineAssistantCommand(
   }
 
   const bareMusicRequest = norm
-    .replace(/^(لطفا|میشه|می شه|می‌شه)\s+/, '')
+    .replace(/^(?:(?:لطفا|لطفاً|میشه|می شه|می‌شه|برام|برای من)\s+)+/, '')
     .replace(/\s+(لطفا|لطفاً)$/, '')
     .replace(/^(یه|یک)\s+/, '');
   if (/^(اهنگ|موزیک|موسیقی)(?: (رو|را))? (?:پخش کن|پخش بکن|بذار|بزار|بگذار|بزن|پخش)$/.test(bareMusicRequest) ||
