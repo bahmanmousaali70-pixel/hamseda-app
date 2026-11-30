@@ -494,9 +494,12 @@ public class CallAnnouncerService extends Service {
         boolean isCall = intent != null && intent.getBooleanExtra(EXTRA_IS_CALL, false);
         boolean forceOffline = isCall || (intent != null && intent.getBooleanExtra(EXTRA_FORCE_OFFLINE, false));
 
+        // SMS announcements use the private local-only path. Never expose their body
+        // in the foreground-service notification while audio is being prepared or played.
+        boolean privateAnnouncement = forceOffline && !isCall;
         Notification notification = new NotificationCompat.Builder(this, CHANNEL_ID)
-                .setContentTitle(title != null ? title : "رفیقو")
-                .setContentText(text)
+                .setContentTitle(privateAnnouncement ? "رفیقو در حال خواندن پیامک" : (title != null ? title : "رفیقو"))
+                .setContentText(privateAnnouncement ? "محتوای پیام خصوصی نمایش داده نمی‌شود" : text)
                 .setSmallIcon(R.drawable.ic_stat_rmz)
                 .setPriority(NotificationCompat.PRIORITY_LOW)
                 .build();
@@ -899,8 +902,8 @@ public class CallAnnouncerService extends Service {
             Notification notif = new NotificationCompat.Builder(context, CHANNEL_ID)
                     .setSmallIcon(R.drawable.ic_stat_rmz)
                     .setContentTitle(title != null ? title : "رفیقو")
-                    .setContentText(body + " (برای صدای روان، اینترنت/فیلترشکن را بررسی کنید)")
-                    .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
+                     .setContentText("خواندن صوتی انجام نشد؛ موتور گفتار فارسی را در تنظیمات بررسی کن.")
+                    .setStyle(new NotificationCompat.BigTextStyle().bigText("محتوای پیام خصوصی در اعلان نمایش داده نمی‌شود."))
                     .setPriority(NotificationCompat.PRIORITY_HIGH)
                     .setAutoCancel(true)
                     .setContentIntent(pi)
