@@ -378,6 +378,7 @@ jobs:
             refigho.apk.patch
             refigho-web-full.zip
             refigho-web-delta.zip
+            refigho-web-delta-1.0.866.zip
           overwrite_files: true
           fail_on_unmatched_files: true
 
