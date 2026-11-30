@@ -37,11 +37,12 @@ public final class ApkDeltaPatcher {
                         int n = (int)Math.min(oldBuf.length, left);
                         readFully(diff, diffBuf, n);
                         Arrays.fill(oldBuf, 0, n, (byte)0);
-                        if (oldPos < 0) throw new IOException("Negative base offset");
-                        if (oldPos < old.length()) {
-                            old.seek(oldPos);
-                            int available = (int)Math.min(n, old.length() - oldPos);
-                            old.readFully(oldBuf, 0, available);
+                        long sourceStart = Math.max(0L, oldPos);
+                        int destinationStart = (int)Math.min(n, Math.max(0L, -oldPos));
+                        if (sourceStart < old.length() && destinationStart < n) {
+                            old.seek(sourceStart);
+                            int available = (int)Math.min(n - destinationStart, old.length() - sourceStart);
+                            old.readFully(oldBuf, destinationStart, available);
                         }
                         for (int i=0;i<n;i++) diffBuf[i] = (byte)(diffBuf[i] + oldBuf[i]);
                         out.write(diffBuf, 0, n);
