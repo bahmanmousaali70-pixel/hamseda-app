@@ -5,6 +5,7 @@ import android.graphics.Bitmap;
 import android.net.Uri;
 import android.util.Log;
 import android.view.ViewGroup;
+import android.widget.Toast;
 import android.os.Bundle;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebResourceError;
@@ -199,8 +200,30 @@ public class MainActivity extends BridgeActivity {
     public void onResume() {
         super.onResume();
         foregroundActive = true;
+        announceInstalledApkUpdateIfConfirmed();
         // Recheck whenever the user returns to Refigho instead of waiting for the periodic window.
         scheduleImmediateUpdateCheck();
+    }
+
+    private void announceInstalledApkUpdateIfConfirmed() {
+        try {
+            android.content.SharedPreferences state = getSharedPreferences("refigho_apk_update_state", MODE_PRIVATE);
+            String pendingTag = state.getString("pending_install_tag", "");
+            if (pendingTag == null || !pendingTag.startsWith("dev-v")) return;
+            String targetVersion = pendingTag.substring("dev-v".length());
+            String installedVersion = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+            if (targetVersion.equals(installedVersion)) {
+                state.edit()
+                    .remove("pending_install_tag")
+                    .remove("prepared_tag")
+                    .remove("prepared_apk")
+                    .apply();
+                androidx.core.app.NotificationManagerCompat.from(this).cancel(8042);
+                Toast.makeText(this, "رفیقو با موفقیت به نسخه " + targetVersion + " به‌روزرسانی شد.", Toast.LENGTH_LONG).show();
+            }
+        } catch (Exception error) {
+            Log.w(TAG, "Could not verify installed Refigho update", error);
+        }
     }
 
     @Override
