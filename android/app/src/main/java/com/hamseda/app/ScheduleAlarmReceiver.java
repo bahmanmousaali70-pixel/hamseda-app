@@ -17,6 +17,7 @@ import java.util.Locale;
 
 public class ScheduleAlarmReceiver extends BroadcastReceiver {
     public static final String CHANNEL_ID = "rmz_schedule_alarm_channel";
+    public static final String ACTION_STOP_SPEECH = "com.refigho.app.SCHEDULE_STOP_SPEECH";
 
     private static String getTodayKey() {
         Calendar cal = Calendar.getInstance();
@@ -32,6 +33,14 @@ public class ScheduleAlarmReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context context, Intent intent) {
         if (intent == null) return;
+
+        if (ACTION_STOP_SPEECH.equals(intent.getAction())) {
+            CallAnnouncerService.stopActive(context.getApplicationContext());
+            int notificationId = intent.getIntExtra("notification_id", 0);
+            NotificationManager manager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (manager != null && notificationId != 0) manager.cancel(notificationId);
+            return;
+        }
 
         String scheduleId = intent.getStringExtra("schedule_id");
         String title = intent.getStringExtra("title");
@@ -147,6 +156,17 @@ public class ScheduleAlarmReceiver extends BroadcastReceiver {
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
         );
 
+        int notificationId = Math.abs(id.hashCode());
+        Intent stopIntent = new Intent(context, ScheduleAlarmReceiver.class);
+        stopIntent.setAction(ACTION_STOP_SPEECH);
+        stopIntent.putExtra("notification_id", notificationId);
+        PendingIntent stopPi = PendingIntent.getBroadcast(
+                context,
+                id.hashCode() ^ 0x5f3759df,
+                stopIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+        );
+
         NotificationCompat.Builder builder = new NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_rmz)
                 .setContentTitle(title != null ? title : "رفیقو")
@@ -154,13 +174,14 @@ public class ScheduleAlarmReceiver extends BroadcastReceiver {
                 .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setCategory(NotificationCompat.CATEGORY_ALARM)
-                .setAutoCancel(true)
+                .setAutoCancel(false)
+                .addAction(R.drawable.ic_stat_rmz, "توقف صدا", stopPi)
                 .setContentIntent(pi);
 
         if (fullScreen) {
             builder.setFullScreenIntent(pi, true);
         }
 
-        nm.notify(Math.abs(id.hashCode()), builder.build());
+        nm.notify(notificationId, builder.build());
     }
 }
