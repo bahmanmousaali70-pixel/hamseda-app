@@ -712,6 +712,10 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
         await new Promise((resolve) => window.setTimeout(resolve, 500));
         const res = await listenOncePersianNative();
         if (res.permissionRequired) {
+          if (conversationModeRef.current) {
+            conversationModeRef.current = false;
+            setConversationMode(false);
+          }
           onStatusToast('لطفاً مجوز میکروفون را برای استفاده از دستیار صوتی تایید کنید.');
         } else if (res.ok && (res.transcripts?.length || res.transcript?.trim())) {
           // Android returns N-best Persian hypotheses. Prefer the hypothesis that
@@ -763,6 +767,10 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
           onStatusToast('صدایی واضح دریافت نشد؛ دوباره دکمه صحبت را بزنید یا دستور را تایپ کنید.');
         }
       } catch {
+        if (conversationModeRef.current) {
+          conversationModeRef.current = false;
+          setConversationMode(false);
+        }
         onStatusToast('ارتباط با میکروفون برقرار نشد؛ دوباره تلاش کن.');
       } finally {
         manualListenRef.current = false;
@@ -781,6 +789,10 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
     };
     const SpeechRec = win.SpeechRecognition || win.webkitSpeechRecognition;
     if (!SpeechRec) {
+      if (conversationModeRef.current) {
+        conversationModeRef.current = false;
+        setConversationMode(false);
+      }
       onStatusToast('مرورگر این دستگاه تشخیص گفتار وب ندارد؛ می‌توانید دستور را در کادر پایین تایپ کنید یا در APK صحبت کنید.');
       return;
     }
@@ -802,6 +814,10 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
       };
       rec.onerror = () => {
         setIsListeningOnce(false);
+        if (conversationModeRef.current) {
+          conversationModeRef.current = false;
+          setConversationMode(false);
+        }
         onStatusToast('صدایی از میکروفون مرورگر دریافت نشد؛ دستور را تایپ یا مجوز میکروفون را بررسی کنید.');
       };
       rec.onend = () => {
@@ -958,7 +974,7 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
             <button
               type="button"
               onClick={handleListenOnce}
-              disabled={isBusy}
+              disabled={isBusy || conversationMode}
               className={`min-h-[52px] px-6 py-3 rounded-xl font-bold text-sm flex items-center gap-2.5 transition-colors cursor-pointer ${
                 isListeningOnce
                   ? 'bg-amber-600 hover:bg-amber-700 text-white'
