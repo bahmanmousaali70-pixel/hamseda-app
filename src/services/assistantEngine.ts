@@ -919,6 +919,50 @@ export async function processAssistantUtterance(
     return localMatch;
   }
 
+  const rawQueryForWeb = cleanedUtterance || rawTranscript.trim();
+  const forceLiveSearch = ctx.pendingIntent?.type === 'awaiting_search_query';
+  const isExplicitWebOrInfoQuery =
+    forceLiveSearch ||
+    /(جستجو|سرچ|تو اینترنت|در اینترنت|توی اینترنت|در گوگل|تو گوگل|تو وب|وب گردی|آب و هوا|اب و هوا|هواشناسی|دمای هوا|قیمت دلار|قیمت طلا|قیمت سکه|قیمت ارز|نرخ ارز|اخبار|خبر امروز|نتیجه بازی|جست و جو|دستور پخت|طرز تهیه|مواد لازم|چیست|کیست|چند است|چقدر است|چطور|کجاست|تاریخچه|معنی|ترجمه)/.test(
+      normalizedRequest
+    );
+
+  // Explicit internet searches on Android use the native, direct search path.
+  // They are free and must not wait for Firebase authentication or coin receipts.
+  if (isNativeAndroid() && isExplicitWebOrInfoQuery) {
+    const nativeSearch = await searchWebNative(rawQueryForWeb);
+    if (nativeSearch.offline) {
+      return {
+        action: 'answer',
+        replyText: 'در این لحظه گوشی به وای‌فای یا اینترنت همراه متصل نیست. لطفاً اینترنت گوشی را روشن کنید و دوباره بپرسید.',
+      };
+    }
+    if (nativeSearch.needsQuery) {
+      return {
+        action: 'web_search',
+        query: '',
+        replyText: 'حتماً، درباره چه موضوعی در اینترنت جستجو کنم؟',
+      };
+    }
+    if (nativeSearch.ok && nativeSearch.replyText) {
+      return {
+        action: 'web_search',
+        query: nativeSearch.query || rawQueryForWeb,
+        replyText: nativeSearch.replyText,
+        links: nativeSearch.links && nativeSearch.links.length > 0 ? nativeSearch.links : undefined,
+      };
+    }
+    return {
+      action: 'web_search',
+      query: rawQueryForWeb,
+      replyText: `جستجوی مستقیم در حال حاضر پاسخ نداد؛ لینک جستجوی «${rawQueryForWeb}» در گوگل آماده است.`,
+      links: [{
+        title: `جستجوی «${rawQueryForWeb}» در گوگل`,
+        url: `https://www.google.com/search?q=${encodeURIComponent(rawQueryForWeb)}`,
+      }],
+    };
+  }
+
   // Do not trust the browser's online flag as the sole gate for cloud requests.
   // Android WebView can report offline while the configured API is reachable.
   // Try the real API; the catch below runs direct on-device Android web search
@@ -934,8 +978,6 @@ export async function processAssistantUtterance(
     }
   }
 
-  const rawQueryForWeb = cleanedUtterance || rawTranscript.trim();
-  const forceLiveSearch = ctx.pendingIntent?.type === 'awaiting_search_query';
   const effectiveUtterance =
     forceLiveSearch && !/(جستجو|سرچ|اینترنت|گوگل)/.test(normalizedRequest)
       ? `در اینترنت جستجو کن درباره ${rawQueryForWeb}`
@@ -1038,11 +1080,6 @@ export async function processAssistantUtterance(
     return result;
   } catch (err) {
     const fallbackText = (cleanedUtterance || rawTranscript.trim()).trim();
-    const isExplicitWebOrInfoQuery =
-      forceLiveSearch ||
-      /(جستجو|سرچ|تو اینترنت|در اینترنت|توی اینترنت|در گوگل|تو گوگل|تو وب|وب گردی|آب و هوا|اب و هوا|هواشناسی|دمای هوا|قیمت دلار|قیمت طلا|قیمت سکه|قیمت ارز|نرخ ارز|اخبار|خبر امروز|نتیجه بازی|جست و جو|دستور پخت|طرز تهیه|مواد لازم|چیست|کیست|چند است|چقدر است|چطور|کجاست|تاریخچه|معنی|ترجمه)/.test(
-        normalizedRequest
-      );
     const isSmallTalkOnly =
       /^(سلام|درود|صبح بخیر|صبحت بخیر|عصر بخیر|شب بخیر|خوبی|حالت چطوره|چه خبر|اسم تو چیه|اسمت چیه|تو کی هستی|خودتو معرفی کن|من کیم|اسم من چیه|منو می شناسی|منو میشناسی|ممنون|مرسی|دمت گرم|تشکر|یادت هست|یادته|درباره چی حرف می زدیم|چی گفتم|چه کارهایی می تونی|چیکار می تونی|چه قابلیت|چه امکاناتی)/.test(
         normalizedRequest
