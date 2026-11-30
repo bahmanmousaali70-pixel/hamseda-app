@@ -104,7 +104,14 @@ function getAlphaAiClient(): GoogleGenAI | null {
 
 app.get('/api/health', (_req, res) => {
   const hasKey = Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'MY_GEMINI_API_KEY');
-  res.json({ok: true, aiReady: hasKey});
+  res.json({
+    ok: true,
+    aiReady: hasKey,
+    walletSigningReady: Boolean(WALLET_HMAC_KEY),
+    walletSigningSource: process.env.WALLET_SIGNING_SECRET?.trim()
+      ? 'dedicated-secret'
+      : hasKey ? 'server-gemini-secret' : 'missing',
+  });
 });
 
 // ---- Authoritative Coin Wallet & 10s Sponsor Ad Session Security Engine ----
@@ -123,9 +130,29 @@ const firebaseAppletConfig: FirebaseAppletConfig = (() => {
   }
 })();
 
-const WALLET_HMAC_KEY: Buffer = process.env.WALLET_SIGNING_SECRET?.trim()
-  ? Buffer.from(process.env.WALLET_SIGNING_SECRET.trim(), 'utf8')
-  : crypto.randomBytes(32);
+// A random per-process key invalidates every signed wallet token after a
+// Cloud Run cold start. Prefer a dedicated stable secret; use the existing
+// server-only Gemini API key as a stable fallback for already configured hosts.
+const configuredWalletSecret =
+  process.env.WALLET_SIGNING_SECRET?.trim() ||
+  (process.env.GEMINI_API_KEY?.trim() && process.env.GEMINI_API_KEY.trim() !== 'MY_GEMINI_API_KEY'
+    ? process.env.GEMINI_API_KEY.trim()
+    : '');
+const WALLET_HMAC_KEY: Buffer | null = configuredWalletSecret
+  ? crypto.createHash('sha256').update('refigho-wallet-signing-v1:', 'utf8').update(configuredWalletSecret, 'utf8').digest()
+  : process.env.NODE_ENV === 'production'
+    ? null
+    : crypto.randomBytes(32);
+
+const walletSigningGuard: express.RequestHandler = (_req, res, next) => {
+  if (!WALLET_HMAC_KEY) {
+    res.status(503).json({
+      error: 'کلید امن کیف پول روی سرور تنظیم نشده است؛ موجودی برای جلوگیری از بازنشانی ناخواسته تغییر داده نشد.',
+    });
+    return;
+  }
+  next();
+};
 
 const SERVER_STARTER_COINS = 50;
 const SERVER_DAILY_BONUS_COINS = 10;
@@ -236,13 +263,14 @@ const socialSessionsMap = new Map<string, SocialMissionSessionRecord>();
 const validSpendReceipts = new Map<string, SpendReceiptRecord>();
 
 function signHmacPayload(payload: object): string {
+  if (!WALLET_HMAC_KEY) throw new Error('Wallet signing is not configured.');
   const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
   const sig = crypto.createHmac('sha256', WALLET_HMAC_KEY).update(encoded).digest('base64url');
   return `${encoded}.${sig}`;
 }
 
 function verifyHmacPayload<T>(token: unknown): T | null {
-  if (typeof token !== 'string' || !token.includes('.')) return null;
+  if (!WALLET_HMAC_KEY || typeof token !== 'string' || !token.includes('.')) return null;
   const parts = token.split('.');
   if (parts.length !== 2) return null;
   const [encoded, sig] = parts;
@@ -589,7 +617,7 @@ async function consumeCoinReceipt(
   return {ok: true, uid: caller.uid};
 }
 
-app.post('/api/wallet/bootstrap', async (req, res) => {
+app.post('/api/wallet/bootstrap', walletSigningGuard, async (req, res) => {
   const caller = await verifyFirebaseCaller(req);
   if (!caller) {
     res.status(401).json({error: 'احراز هویت دستگاه انجام نشده است.'});
@@ -600,7 +628,7 @@ app.post('/api/wallet/bootstrap', async (req, res) => {
   res.json(buildWalletResponse(caller.uid, state));
 });
 
-app.post('/api/wallet/spend', async (req, res) => {
+app.post('/api/wallet/spend', walletSigningGuard, async (req, res) => {
   const caller = await verifyFirebaseCaller(req);
   if (!caller) {
     res.status(401).json({error: 'احراز هویت دستگاه انجام نشده است.'});
@@ -643,7 +671,7 @@ app.post('/api/wallet/spend', async (req, res) => {
   });
 });
 
-app.post('/api/ads/session/start', async (req, res) => {
+app.post('/api/ads/session/start', walletSigningGuard, async (req, res) => {
   const caller = await verifyFirebaseCaller(req);
   if (!caller) {
     res.status(401).json({error: 'برای شروع تایمر حامی، ورود دستگاه لازم است.'});
@@ -710,7 +738,7 @@ app.post('/api/ads/session/start', async (req, res) => {
   res.json({sessionToken, rewardCoins, durationSeconds, adQuota});
 });
 
-app.post('/api/ads/session/claim', async (req, res) => {
+app.post('/api/ads/session/claim', walletSigningGuard, async (req, res) => {
   const caller = await verifyFirebaseCaller(req);
   if (!caller) {
     res.status(401).json({error: 'احراز هویت دستگاه تایید نشد.'});
@@ -768,7 +796,7 @@ app.post('/api/ads/session/claim', async (req, res) => {
   });
 });
 
-app.post('/api/social-missions/start', async (req, res) => {
+app.post('/api/social-missions/start', walletSigningGuard, async (req, res) => {
   const caller = await verifyFirebaseCaller(req);
   if (!caller) {
     res.status(401).json({error: 'برای دریافت پاداش عضویت، ورود دستگاه لازم است.'});
@@ -827,7 +855,7 @@ app.post('/api/social-missions/start', async (req, res) => {
   });
 });
 
-app.post('/api/social-missions/claim', async (req, res) => {
+app.post('/api/social-missions/claim', walletSigningGuard, async (req, res) => {
   const caller = await verifyFirebaseCaller(req);
   if (!caller) {
     res.status(401).json({error: 'احراز هویت دستگاه تایید نشد.'});
