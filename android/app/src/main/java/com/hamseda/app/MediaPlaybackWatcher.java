@@ -27,8 +27,7 @@ public class MediaPlaybackWatcher extends NotificationListenerService {
             "com.soundcloud.android",
             "com.amazon.mp3",
             "com.sec.android.app.music",
-            "com.miui.player",
-            "org.telegram.messenger"
+            "com.miui.player"
     ));
 
     public static boolean shouldDeferSmsForVideo(Context context) {
