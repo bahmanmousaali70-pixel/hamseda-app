@@ -385,7 +385,7 @@ export function parseOfflineAssistantCommand(
     if (reminderOperations && reminderOperations.length === 0) {
       return {
         action: 'answer',
-        replyText: 'ساعتی که گفتی برای امروز گذشته است. لطفاً یک زمان آینده بگو تا یادآوری را درست ثبت کنم.',
+        replyText: /ساعت/.test(commandRaw) ? 'زمانی که گفتی قابل ثبت نیست یا گذشته است. لطفاً یک ساعت آینده و متن یادآوری را بگو.' : 'حتماً؛ برای چه ساعتی و چه کاری یادآوری بگذارم؟',
       };
     }
   }
@@ -404,7 +404,7 @@ export function parseOfflineAssistantCommand(
     if (reminderOperations && reminderOperations.length === 0) {
       return {
         action: 'answer',
-        replyText: 'ساعتی که گفتی برای امروز گذشته است. لطفاً یک زمان آینده بگو تا یادآوری را درست ثبت کنم.',
+        replyText: /ساعت/.test(commandRaw) ? 'زمانی که گفتی قابل ثبت نیست یا گذشته است. لطفاً یک ساعت آینده و متن یادآوری را بگو.' : 'حتماً؛ برای چه ساعتی و چه کاری یادآوری بگذارم؟',
       };
     }
   }
