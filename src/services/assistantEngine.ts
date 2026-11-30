@@ -239,7 +239,7 @@ export function parseOfflineAssistantCommand(
       return {action: 'ask_music_query', query: 'internal', replyText: 'چه آهنگی پخش کنم؟ اسم آهنگ یا خواننده را بگو.'};
     }
     if (/^(2|دو|دوم|دومی|گوشی|از گوشی|آهنگ های گوشی|موزیک های گوشی)$/.test(norm)) {
-      return {action: 'ask_music_query', query: 'device', replyText: 'اسم آهنگی را که در گوشی داری بگو تا پیدایش کنم.'};
+      return {action: 'ask_music_query', query: 'device', replyText: 'چه آهنگی پخش کنم؟ اسمش را بگو؛ بعد فهرست فایل‌های صوتی گوشی را باز می‌کنم تا انتخابش کنی.'};
     }
     return {action: 'answer', replyText: 'برای پخش داخل رفیقو عدد یک و برای پخش آهنگ‌های گوشی عدد دو را بگو. برای رادیو هم بگو «رادیو».'};
   }
@@ -685,7 +685,7 @@ export function parseOfflineAssistantCommand(
     return {action: 'ask_music_source', replyText: 'از کجا پخش کنم؟ از داخل برنامه رفیقو عدد یک، از آهنگ‌های گوشی عدد دو؛ برای رادیو هم بگو رادیو.'};
   }
 
-  if (norm.includes('رادیو') && /(بذار|بگذار|پخش|باز|گوش)/.test(norm)) {
+  if (norm === 'رادیو' || (norm.includes('رادیو') && /(بذار|بگذار|پخش|باز|گوش)/.test(norm))) {
     let query = commandRaw.replace(/^(لطفا|لطفاً)\s+/,'').replace(/(رو|را)?\s*(پخش کن|بذار|بگذار|باز کن|گوش بده|پخش)$/,'').trim();
     if (!query || /^(رادیو|رادیوها)$/.test(normalizeAssistantText(query))) query = 'iran';
     else if (/(جهان|خارجی|بین المللی)/.test(norm)) query = 'world';
