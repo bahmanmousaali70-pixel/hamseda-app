@@ -39,6 +39,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
@@ -54,6 +55,7 @@ public class WakeWordForegroundService extends Service {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ExecutorService modelExecutor = Executors.newSingleThreadExecutor();
     private final ExecutorService wakeSpeechExecutor = Executors.newSingleThreadExecutor();
+    private final AtomicBoolean recoveryScheduled = new AtomicBoolean(false);
     private volatile boolean stopping = false;
     private volatile boolean awaitingCommand = false;
     private volatile boolean modelLoading = false;
@@ -478,7 +480,8 @@ public class WakeWordForegroundService extends Service {
                 }
                 @Override public void onPartialResult(String hypothesis) {}
                 @Override public void onError(Exception e) {
-                    handler.postDelayed(() -> recoverContinuousRecognition(), 1200);
+                    android.util.Log.w("RefighoWakeWord", "Continuous recognition error; scheduling one recovery", e);
+                    scheduleContinuousRecognitionRecovery(1200L);
                 }
                 @Override public void onTimeout() {}
             });
@@ -488,7 +491,7 @@ public class WakeWordForegroundService extends Service {
         } catch (Exception e) {
             setWakeState(this, "error", "شروع شنود پیوسته ناموفق بود؛ دوباره تلاش می‌کنم.");
             updateNotification("شروع شنود پیوسته ناموفق بود؛ دوباره تلاش می‌کنم.");
-            handler.postDelayed(() -> recoverContinuousRecognition(), 2500);
+            scheduleContinuousRecognitionRecovery(2500L);
         }
     }
 
@@ -663,20 +666,35 @@ public class WakeWordForegroundService extends Service {
         updateNotification("رفیقو · فرمان دریافت شد؛ برای اجرا وارد دستیار شو.");
     }
 
+    private void scheduleContinuousRecognitionRecovery(long delayMillis) {
+        if (stopping || !recoveryScheduled.compareAndSet(false, true)) return;
+        handler.postDelayed(() -> {
+            recoveryScheduled.set(false);
+            recoverContinuousRecognition();
+        }, delayMillis);
+    }
+
     private void recoverContinuousRecognition() {
         if (stopping || model == null) return;
-        try {
-            if (speechService != null) {
-                speechService.cancel();
-                speechService.shutdown();
-                speechService = null;
+        android.util.Log.i("RefighoWakeWord", "Recovering continuous recognition after microphone/engine callback");
+        SpeechService oldSpeechService = speechService;
+        speechService = null;
+        if (oldSpeechService != null) {
+            try { oldSpeechService.cancel(); } catch (Exception error) {
+                android.util.Log.w("RefighoWakeWord", "SpeechService cancel failed", error);
             }
-            if (recognizer != null) {
-                recognizer.close();
-                recognizer = null;
+            try { oldSpeechService.shutdown(); } catch (Exception error) {
+                android.util.Log.w("RefighoWakeWord", "SpeechService shutdown failed", error);
             }
-        } catch (Exception ignored) {}
-        startContinuousRecognition();
+        }
+        Recognizer oldRecognizer = recognizer;
+        recognizer = null;
+        if (oldRecognizer != null) {
+            try { oldRecognizer.close(); } catch (Exception error) {
+                android.util.Log.w("RefighoWakeWord", "Recognizer close failed", error);
+            }
+        }
+        if (!stopping) startContinuousRecognition();
     }
 
     private void deleteRecursively(File file) {
@@ -689,6 +707,8 @@ public class WakeWordForegroundService extends Service {
 
     @Override public void onDestroy() {
         stopping = true;
+        recoveryScheduled.set(false);
+        handler.removeCallbacksAndMessages(null);
         modelExecutor.shutdownNow();
         wakeSpeechExecutor.shutdownNow();
         try {
