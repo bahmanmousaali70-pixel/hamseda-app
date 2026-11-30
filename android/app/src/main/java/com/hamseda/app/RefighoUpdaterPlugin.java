@@ -133,9 +133,48 @@ public class RefighoUpdaterPlugin extends Plugin {
     private String currentWebVersion(Context context) throws Exception {
         String activePath = getBridge() == null ? null : getBridge().getServerBasePath();
         String binaryVersion = context.getPackageManager().getPackageInfo(context.getPackageName(), 0).versionName;
-        if (activePath == null || activePath.trim().isEmpty()) return binaryVersion;
-        String stored = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("web_version", "");
-        return stored != null && !stored.isEmpty() ? stored : binaryVersion;
+        SharedPreferences updatePrefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        String stored = updatePrefs.getString("web_version", "");
+
+        // An APK update carries a fresh bundled web app, but Android preserves app
+        // preferences and the old Capacitor serverBasePath across package updates.
+        // If that override is older than the installed APK, it is stale: clear it
+        // before building a delta so both the version check and copied base files
+        // refer to the same bundled web content.
+        boolean hasActiveDirectory = activePath != null && !activePath.trim().isEmpty()
+            && new File(activePath).isDirectory();
+        if (hasActiveDirectory && (stored == null || stored.trim().isEmpty()
+                || compareVersionStrings(stored, binaryVersion) < 0)) {
+            if (getBridge() != null) getBridge().setServerBasePath(null);
+            context.getSharedPreferences(WEB_PREFS, Context.MODE_PRIVATE).edit()
+                .remove(SERVER_PATH_KEY).apply();
+            updatePrefs.edit().remove("web_version").apply();
+            return binaryVersion;
+        }
+        if (hasActiveDirectory) return stored;
+        if (activePath != null && !activePath.trim().isEmpty()) {
+            if (getBridge() != null) getBridge().setServerBasePath(null);
+            context.getSharedPreferences(WEB_PREFS, Context.MODE_PRIVATE).edit()
+                .remove(SERVER_PATH_KEY).apply();
+            updatePrefs.edit().remove("web_version").apply();
+        }
+        return binaryVersion;
+    }
+
+    private int compareVersionStrings(String left, String right) {
+        String[] a = left.split("\\\\.");
+        String[] b = right.split("\\\\.");
+        for (int i = 0; i < Math.max(a.length, b.length); i++) {
+            int av = i < a.length ? parseVersionPart(a[i]) : 0;
+            int bv = i < b.length ? parseVersionPart(b[i]) : 0;
+            if (av != bv) return Integer.compare(av, bv);
+        }
+        return 0;
+    }
+
+    private int parseVersionPart(String value) {
+        try { return Integer.parseInt(value.replaceAll("[^0-9].*$", "")); }
+        catch (Exception ignored) { return 0; }
     }
 
     private boolean isAllowedUrl(String value) {
