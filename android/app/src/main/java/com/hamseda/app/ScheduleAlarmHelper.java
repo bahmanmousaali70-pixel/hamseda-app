@@ -58,6 +58,7 @@ public class ScheduleAlarmHelper {
                 intent.putExtra("title", item.optString("title", "رفیقو"));
                 intent.putExtra("spoken_text", item.optString("spokenText", ""));
                 intent.putExtra("days", item.optString("days", "daily"));
+                intent.putExtra("one_time_at", item.optLong("oneTimeAt", 0L));
                 intent.putExtra("is_male", "male".equals(item.optString("voiceGender", "female")));
                 intent.putExtra("voice_name", item.optString("voiceName", ""));
                 intent.putExtra("auto_open", item.optBoolean("autoOpen", false));
@@ -80,6 +81,10 @@ public class ScheduleAlarmHelper {
                 int hour = Integer.parseInt(parts[0]);
                 int minute = Integer.parseInt(parts[1]);
 
+                long oneTimeAt = item.optLong("oneTimeAt", 0L);
+                boolean oneTime = oneTimeAt > 0L;
+                if (oneTime && prefs.getBoolean("one_time_fired_" + id, false)) continue;
+
                 Calendar cal = Calendar.getInstance();
                 cal.set(Calendar.HOUR_OF_DAY, hour);
                 cal.set(Calendar.MINUTE, minute);
@@ -89,7 +94,8 @@ public class ScheduleAlarmHelper {
                     cal.add(Calendar.DAY_OF_YEAR, 1);
                 }
 
-                long triggerAt = cal.getTimeInMillis();
+                long triggerAt = oneTime ? oneTimeAt : cal.getTimeInMillis();
+                if (triggerAt <= System.currentTimeMillis() + 5000) continue;
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     if (alarmManager.canScheduleExactAlarms()) {
                         alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi);
