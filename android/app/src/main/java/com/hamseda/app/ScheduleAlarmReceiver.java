@@ -186,7 +186,6 @@ public class ScheduleAlarmReceiver extends BroadcastReceiver {
                 .setSmallIcon(R.drawable.ic_stat_rmz)
                 .setContentTitle(title != null ? title : "رفیقو")
                 .setContentText(body != null ? body : "زمان یادآور روزانه فرا رسید")
-                .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setCategory(NotificationCompat.CATEGORY_ALARM)
                 .setAutoCancel(false)
