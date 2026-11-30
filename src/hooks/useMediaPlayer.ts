@@ -7,6 +7,47 @@ export type RadioCategory = 'iran' | 'world' | 'chill' | 'persian_music' | 'cust
 
 const RADIO_STORAGE_KEY = 'rmz_radio_stations_v1';
 
+// Defense in depth: block political/religious broadcasters in both fresh API
+// results and legacy stations restored from local storage.
+const BLOCKED_RADIO_TERMS = [
+  'ایران اینترنشنال', 'iran international', 'iranintl',
+  'رادیو پارسا', 'radio parsa', 'parsa radio',
+  'رادیو فردا', 'radio farda', 'radiofarda',
+  'رادیو مجاهد', 'radio mojahed', 'radio mujahed',
+  'زن زندگی آزادی', 'زن، زندگی، آزادی', 'woman life freedom',
+  'رادیو زن زندگی آزادی', 'radio zan zendegi azadi',
+  'بی بی سی فارسی', 'bbc persian', 'رادیو زمانه', 'radio zamaneh',
+  'سیاسی', 'political', 'politics', 'اخبار سیاسی',
+  'مذهبی', 'religious', 'religion', 'منبر', 'مداحی', 'نوحه', 'قرآن', 'قرائت',
+];
+
+function normalizeRadioFilterText(value: unknown): string {
+  return String(value ?? '')
+    .toLocaleLowerCase('fa')
+    .replace(/[\\u200b-\\u200f\\u202a-\\u202e\\ufeff]/g, ' ')
+    .replace(/[\\u064A\\u0649]/g, '\\u06CC')
+    .replace(/[\\u0643]/g, '\\u06A9')
+    .replace(/[\\u064B-\\u065F\\u0670\\u0640]/g, '')
+    .replace(/[^\\p{L}\\p{N}]+/gu, ' ')
+    .trim()
+    .replace(/\\s+/g, ' ');
+}
+
+function isBlockedRadioStation(station: Partial<MusicTrack>): boolean {
+  const searchable = normalizeRadioFilterText([
+    station.id, station.title, station.artist, station.tags, station.country,
+    station.streamUrl, station.externalUrl,
+  ].filter(Boolean).join(' '));
+  return BLOCKED_RADIO_TERMS.some((term) => {
+    const normalized = normalizeRadioFilterText(term);
+    return normalized.length > 0 && ` ${searchable} `.includes(` ${normalized} `);
+  });
+}
+
+function filterAllowedRadioStations(stations: MusicTrack[]): MusicTrack[] {
+  return stations.filter((station) => !isBlockedRadioStation(station));
+}
+
 function openExternalSafe(url: string): void {
   try {
     const parsed = new URL(url);
@@ -93,7 +134,9 @@ export function useMediaPlayer(opts: {
   const [radioStations, setRadioStations] = useState<MusicTrack[]>(() => {
     try {
       const raw = localStorage.getItem(RADIO_STORAGE_KEY);
-      return raw ? (JSON.parse(raw) as MusicTrack[]) : [];
+      if (!raw) return [];
+      const parsed = JSON.parse(raw) as MusicTrack[];
+      return Array.isArray(parsed) ? filterAllowedRadioStations(parsed) : [];
     } catch {
       return [];
     }
@@ -575,7 +618,7 @@ export function useMediaPlayer(opts: {
         }
         const data = parsed.data;
         if (!res.ok) throw new Error(data.error || 'خطا در دریافت رادیوها');
-        const list = Array.isArray(data.stations) ? data.stations : [];
+        const list = filterAllowedRadioStations(Array.isArray(data.stations) ? data.stations : []);
         stopRadioPlayback();
         setCurrentRadioIndex(-1);
         setRadioStations(list);
