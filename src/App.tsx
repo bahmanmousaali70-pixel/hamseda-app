@@ -1360,7 +1360,7 @@ export default function App() {
   const effectiveSchedules = useMemo<ScheduledAnnouncement[]>(() => {
     const today = getTodayKey();
     const goalSchedules: ScheduledAnnouncement[] = goals
-      .filter((g) => g.dateKey === today && !g.completed && g.reminderTime && /^\d{2}:\d{2}$/.test(g.reminderTime))
+      .filter((g) => !g.completed && g.reminderTime && /^\d{2}:\d{2}$/.test(g.reminderTime) && (g.reminderAt ? g.reminderAt > Date.now() : g.dateKey === today))
       .map((g) => {
         const id = `goal-rem-${g.id}`;
         const scopeWord = g.scope === 'work' ? 'کاری' : 'خانه';
@@ -1382,6 +1382,7 @@ export default function App() {
           customText: `یادآور برنامه برای ${ownerWord}: ${g.title}`,
           days: 'daily',
           lastTriggeredDate: triggeredAutoMap[id],
+          oneTimeAt: g.reminderAt,
         };
       });
 
@@ -2210,6 +2211,7 @@ export default function App() {
             dateKey: operation.dateKey,
             createdAt: now + index,
             reminderTime: operation.reminderTime,
+            reminderAt: operation.reminderAt,
           });
         } else if (operation.type === 'add_shopping_items') {
           operation.titles.forEach((title, itemIndex) => {
