@@ -79,7 +79,7 @@ export const ReminderCenter: React.FC<ReminderCenterProps> = ({
             یادآورهای رفیقو
           </h2>
           <p className="mt-1 text-xs leading-6 text-slate-500 dark:text-slate-400">
-            یادآورهای روزانه را اینجا بساز و زمان، گوینده و فعال بودنشان را مدیریت کن.
+            یادآورهای دستی و یادآورهایی را که با گفتار رفیقو می‌سازی، اینجا ببین و مدیریت کن.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -107,10 +107,10 @@ export const ReminderCenter: React.FC<ReminderCenterProps> = ({
               <div className="min-w-0">
                 <div className="flex flex-wrap gap-2 text-[11px]">
                   <span className="px-2 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300">{TOPIC_LABELS[item.topic]}</span>
-                  <span className="text-slate-500 dark:text-slate-400">{DAYS_LABELS[item.days]}</span>
+                  <span className="text-slate-500 dark:text-slate-400">{item.oneTimeAt ? 'یک‌بار' : DAYS_LABELS[item.days]}</span>
                 </div>
                 <h3 className="mt-1.5 text-sm font-bold text-slate-900 dark:text-white">{item.title}</h3>
-                {item.customText && <p className="mt-1 text-xs text-slate-500 dark:text-slate-300 line-clamp-2">{item.customText}</p>}
+                {item.customText && <p className="mt-1 text-xs text-slate-500 dark:text-slate-300 line-clamp-2">{item.customText}</p>}{item.oneTimeAt && <p className="mt-1 text-[11px] text-emerald-700 dark:text-emerald-300">زمان: {toPersianDigits(new Date(item.oneTimeAt).toLocaleString('fa-IR'))}</p>}
               </div>
               <button type="button" onClick={() => onToggleSchedule(item.id)}
                 className={`min-h-[40px] min-w-[64px] px-3 rounded-xl text-xs font-semibold ${item.enabled ? 'bg-emerald-700 text-white' : 'bg-slate-200 dark:bg-emerald-950 text-slate-700 dark:text-slate-300'}`}>
