@@ -2,6 +2,7 @@ import {addDaysKey, formatJalaliFull, getTodayKey, toPersianDigits} from '../dat
 import type {
   AppSettings,
   AppTab,
+  AssistantBatchOperation,
   AssistantCommandResult,
   CallerContact,
   DeviceOwner,
@@ -206,6 +207,58 @@ function extractCallTarget(command: string): string {
     .trim();
 }
 
+function parseReminderBatch(rawTranscript: string): AssistantBatchOperation[] | null {
+  const raw = persianDigitsToAscii(rawTranscript);
+  const startPattern = /(?:برای\\s*)?(?:(امروز|فردا)\\s+)?ساعت\\s*(\\d{1,2})(?::(\\d{1,2}))?\\s*(صبح|بعدازظهر|عصر|شب)?\\s*(امروز|امشب|فردا)?\\s*(?:یادآوری\\s*کن|یادآورم\\s*کن|یادم\\s*بنداز|زمان\\s*(?:بذار|بگذار)|یادآوری\\s*(?:بذار|بگذار))\\s*(?:که\\s*)?/gi;
+  const matches = Array.from(raw.matchAll(startPattern));
+  if (matches.length === 0) return null;
+
+  const operations: AssistantBatchOperation[] = [];
+  const now = new Date();
+  for (let index = 0; index < matches.length; index += 1) {
+    const match = matches[index];
+    const start = (match.index ?? 0) + match[0].length;
+    const end = index + 1 < matches.length ? (matches[index + 1].index ?? raw.length) : raw.length;
+    const title = raw.slice(start, end)
+      .replace(/^\\s*(?:و|بعدش|همچنین)\\s*/, '')
+      .replace(/\\s+(?:و|بعدش|همچنین)\\s*$/, '')
+      .replace(/[.!؟،,;]+$/, '')
+      .trim();
+    if (!title) return null;
+
+    let hour = Number(match[2]);
+    const minute = Number(match[3] || 0);
+    const period = match[4] || '';
+    const dayToken = match[1] || match[5] || '';
+    if (period !== 'صبح' && hour < 12 && (period === 'بعدازظهر' || period === 'عصر' || period === 'شب' || dayToken === 'امشب')) {
+      hour += 12;
+    }
+    if (period === 'صبح' && hour === 12) hour = 0;
+    if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return null;
+
+    const target = new Date(now);
+    const dayOffset = dayToken === 'فردا' ? 1 : 0;
+    target.setDate(target.getDate() + dayOffset);
+    target.setHours(hour, minute, 0, 0);
+    if (!dayToken && target.getTime() <= now.getTime()) {
+      target.setDate(target.getDate() + 1);
+    } else if (dayToken !== 'فردا' && target.getTime() <= now.getTime()) {
+      return [];
+    }
+
+    const effectiveOffset = Math.round((new Date(target.getFullYear(), target.getMonth(), target.getDate()).getTime()
+      - new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()) / 86400000);
+    operations.push({
+      type: 'add_goal',
+      title,
+      dateKey: addDaysKey(getTodayKey(), effectiveOffset),
+      reminderTime: `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`,
+      reminderAt: target.getTime(),
+    });
+  }
+  return operations;
+}
+
 export function parseOfflineAssistantCommand(
   rawTranscript: string,
   ctx: AssistantEngineContext
@@ -269,6 +322,25 @@ export function parseOfflineAssistantCommand(
           replyText: 'دو کار شناسایی شد؛ در حال ثبت و بررسی جداگانه هر دو مورد هستم.',
         };
       }
+    }
+  }
+
+  // Explicit reminder language must win over the generic Android alarm route.
+  // This supports one or several time-based reminders in a single spoken sentence.
+  if (!compoundShopping) {
+    const reminderOperations = parseReminderBatch(commandRaw);
+    if (reminderOperations?.length) {
+      return {
+        action: 'execute_batch',
+        batchOperations: reminderOperations,
+        replyText: `${reminderOperations.length} یادآوری شناسایی شد؛ در حال ثبت جداگانه آن‌ها هستم.`,
+      };
+    }
+    if (reminderOperations && reminderOperations.length === 0) {
+      return {
+        action: 'answer',
+        replyText: 'ساعتی که گفتی برای امروز گذشته است. لطفاً یک زمان آینده بگو تا یادآوری را درست ثبت کنم.',
+      };
     }
   }
 
