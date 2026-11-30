@@ -96,8 +96,9 @@ export const UpdateCenter: React.FC = () => {
           <Bell className="w-5 h-5 text-emerald-800 dark:text-amber-300"/>
           <div><b className="text-sm">مرکز به‌روزرسانی رفیقو</b><p className="text-[11px] text-slate-500">نسخه فعلی: {current}</p></div>
         </div>
-        <button onClick={() => void check()} disabled={busy || installing} className="rounded-lg p-2 hover:bg-white/70 dark:hover:bg-black/20" aria-label="بررسی مجدد">
+        <button onClick={() => void check()} disabled={busy || installing} className="inline-flex items-center gap-2 rounded-lg border border-emerald-300 dark:border-emerald-800 px-3 py-2 text-xs font-bold hover:bg-white/70 dark:hover:bg-black/20 disabled:opacity-60" aria-label="بررسی به‌روزرسانی">
           <RefreshCw className={'w-4 h-4 ' + (busy ? 'animate-spin' : '')}/>
+          بررسی به‌روزرسانی
         </button>
       </div>
       {busy && <p className="text-xs text-slate-500">در حال بررسی نسخه جدید…</p>}
