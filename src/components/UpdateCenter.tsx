@@ -80,7 +80,8 @@ export const UpdateCenter: React.FC = () => {
         baseVersion: update.baseVersion,
       }, setProgress);
     } catch (cause) {
-      if (!cancelled) setError(cause instanceof Error ? cause.message : 'نصب بسته به‌روزرسانی ناموفق بود.');
+      const message = cause instanceof Error ? cause.message : 'نصب بسته به‌روزرسانی ناموفق بود.';
+      if (!cancelled && !message.includes('متوقف شد')) setError(message);
     } finally {
       setInstalling(false);
     }
@@ -132,7 +133,7 @@ export const UpdateCenter: React.FC = () => {
         </div>
       )}
       {!busy && checked && !update && (
-        <p className="text-xs text-slate-600 dark:text-slate-300 flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-700"/> {release ? 'رفیقو به‌روز است.' : 'هنوز بسته به‌روزرسانی سازگار منتشر نشده است.'}</p>
+        <p className="text-xs text-slate-600 dark:text-slate-300 flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-700"/> {release ? 'برای نسخه فعلی، دلتا با نسخه پایه سازگار پیدا نشد؛ بسته کامل خودکار دانلود نمی‌شود.' : 'هنوز بسته به‌روزرسانی منتشر نشده است.'}</p>
       )}
       {error && <p className="text-xs text-rose-600">{error}</p>}
       <div className="flex items-start gap-2 rounded-xl bg-white/60 dark:bg-black/10 p-3">
