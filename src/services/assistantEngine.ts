@@ -250,7 +250,7 @@ function parseReminderBatch(rawTranscript: string): AssistantBatchOperation[] | 
   const stripReminderWords = (value: string) => value
     .replace(/(?:لطفاً|لطفا|میشه|می\s*شه|رفیق(?:و)?|یادآور(?:ی)?|یادم\s*بنداز|یادآوری\s*کن|یادآورم\s*کن|زمان)\s*(?:(?:رو|را)\s*)?(?:بذار|بزار|بگذار|کنید|کن|تنظیم\s*کن|ثبت\s*کن|بساز|ایجاد\s*کن)?/gi, ' ')
     .replace(/(?:امروز|فردا|امشب|بامداد)\s*/g, ' ')
-    .replace(/\bبرو\b/g, ' ')
+    .replace(/(^|[\s‌])برو(?=[\s‌]|$)/g, '$1 '),
     .replace(/\s+که\s+/g, ' ')
     .replace(/^\s*(?:که|برای|و|بعدش|همچنین)\s*/, '')
     .replace(/\s+(?:و|بعدش|همچنین)\s*$/, '')
