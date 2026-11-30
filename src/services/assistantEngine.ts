@@ -333,7 +333,7 @@ export function parseOfflineAssistantCommand(
     // before the shopping-list clause; the generic parser handles date inheritance.
     const reminderOperations = parseReminderBatch(firstClause);
     const shoppingTitles = compoundShopping[2]
-      .split(/\\s*(?:،|,|\\s+و\\s+)\\s*/)
+      .split(/\s*(?:،|,|\s+و\s+)\s*/)
       .map((item) => item.trim())
       .filter((item) => item.length >= 2);
     if (reminderOperations?.length && shoppingTitles.length > 0) {
