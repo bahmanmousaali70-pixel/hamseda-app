@@ -497,8 +497,8 @@ export function parseOfflineAssistantCommand(
   // the curated knownApps list above.
   if (!matchedApp) {
     const genericOpenAppMatch =
-      norm.match(/^(?:(?:لطفا|لطفاً)\\s+)?(?:(?:برام|برای من)\\s+)?(?:(?:برنامه|اپلیکیشن|اپ)\\s+)?(.+?)\\s+(?:(?:رو|را)\\s+)?(?:باز کن|بازش کن|اجرا کن|بیار بالا|بیارش بالا)$/) ||
-      norm.match(/^(?:(?:لطفا|لطفاً)\\s+)?(?:(?:برام|برای من)\\s+)?(?:باز کن|اجرا کن|برو تو|برو توی|برو داخل)\\s+(.+)$/);
+      norm.match(/^(?:(?:لطفا|لطفاً)\s+)?(?:(?:برام|برای من)\s+)?(?:(?:برنامه|اپلیکیشن|اپ)\s+)?(.+?)\s+(?:(?:رو|را)\s+)?(?:باز کن|بازش کن|اجرا کن|بیار بالا|بیارش بالا)$/) ||
+      norm.match(/^(?:(?:لطفا|لطفاً)\s+)?(?:(?:برام|برای من)\s+)?(?:باز کن|اجرا کن|برو تو|برو توی|برو داخل)\s+(.+)$/);
     const targetName = genericOpenAppMatch?.[1]?.trim();
     if (targetName && targetName.length <= 80 && !/(تب |بخش |صفحه وب|لینک )/.test(targetName)) {
       return {
