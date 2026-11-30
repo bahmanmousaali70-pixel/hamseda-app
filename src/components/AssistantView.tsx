@@ -165,6 +165,9 @@ const ACTION_LABELS: Partial<Record<AssistantActionType, string>> = {
   open_tab: 'تغییر بخش برنامه',
   play_radio: 'رادیو زنده',
   play_music: 'موزیک شبانه',
+  ask_music_source: 'انتخاب محل پخش موسیقی',
+  ask_music_query: 'انتخاب آهنگ',
+  play_device_music: 'پخش آهنگ‌های گوشی',
   play_podcast: 'جستجوی پادکست',
   stop_audio: 'توقف پخش',
   add_goal: 'افزودن هدف امروز',
@@ -208,6 +211,7 @@ const NATIVE_DEVICE_ACTIONS = new Set<AssistantActionType>([
   'record_video',
   'record_audio_start',
   'record_audio_stop',
+  'play_device_music',
 ]);
 
 function nowTimeClock(): string {
@@ -426,6 +430,10 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
           }
         } else if (result.action === 'web_search' && !result.query?.trim()) {
           setPendingIntent({type: 'awaiting_search_query'});
+        } else if (result.action === 'ask_music_source') {
+          setPendingIntent({type: 'awaiting_music_source'});
+        } else if (result.action === 'ask_music_query') {
+          setPendingIntent({type: 'awaiting_music_query', musicSource: result.query === 'device' ? 'device' : 'internal'});
         } else {
           setPendingIntent(null);
         }
