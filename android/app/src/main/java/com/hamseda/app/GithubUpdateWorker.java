@@ -122,13 +122,35 @@ public class GithubUpdateWorker extends Worker {
             NotificationManager nm=context.getSystemService(NotificationManager.class);
             if(nm!=null)nm.createNotificationChannel(ch);
         }
+
+        android.content.SharedPreferences state=context.getSharedPreferences("refigho_apk_update_state",Context.MODE_PRIVATE);
+        state.edit()
+            .putString("prepared_tag",tag)
+            .putString("prepared_apk",apk.getAbsolutePath())
+            .putString("pending_install_tag",tag)
+            .apply();
+
+        Uri uri=FileProvider.getUriForFile(context,context.getPackageName()+".fileprovider",apk);
+        Intent install=new Intent(Intent.ACTION_VIEW);
+        install.setDataAndType(uri,"application/vnd.android.package-archive");
+        install.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_GRANT_READ_URI_PERMISSION);
+
+        // If Refigho is visible, open Android's installer directly. The user still
+        // confirms installation in Android, but never needs to tap the notification.
+        if(MainActivity.isInForeground()){
+            try{
+                context.startActivity(install);
+                NotificationManagerCompat.from(context).cancel(8042);
+                announceUpdateReadyOnce(context,tag);
+                return;
+            }catch(Exception launchError){
+                android.util.Log.w("RefighoUpdater","Could not open installer from foreground; falling back to notification",launchError);
+            }
+        }
+
         boolean canNotify = Build.VERSION.SDK_INT < 33 ||
             ContextCompat.checkSelfPermission(context,Manifest.permission.POST_NOTIFICATIONS)==PackageManager.PERMISSION_GRANTED;
         if (canNotify) {
-            Uri uri=FileProvider.getUriForFile(context,context.getPackageName()+".fileprovider",apk);
-            Intent install=new Intent(Intent.ACTION_VIEW);
-            install.setDataAndType(uri,"application/vnd.android.package-archive");
-            install.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_GRANT_READ_URI_PERMISSION);
             PendingIntent pending=PendingIntent.getActivity(context,8042,install,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
             NotificationCompat.Builder b=new NotificationCompat.Builder(context,CHANNEL_ID)
               .setSmallIcon(com.refigho.app.R.mipmap.ic_launcher)
@@ -140,10 +162,8 @@ public class GithubUpdateWorker extends Worker {
         } else {
             android.util.Log.w("RefighoUpdater","Notification permission is not granted; update is ready but no notification can be shown");
         }
-        context.getSharedPreferences("refigho_apk_update_state",Context.MODE_PRIVATE).edit().putString("prepared_tag",tag).putString("prepared_apk",apk.getAbsolutePath()).apply();
         announceUpdateReadyOnce(context,tag);
     }
-
 
     private void announceUpdateReadyOnce(Context context,String tag) {
         android.content.SharedPreferences state=context.getSharedPreferences("refigho_apk_update_state",Context.MODE_PRIVATE);
@@ -158,7 +178,7 @@ public class GithubUpdateWorker extends Worker {
             CallAnnouncerService.announce(
                 context.getApplicationContext(),
                 "به‌روزرسانی رفیقو",
-                "رفیق، به‌روزرسانی جدید آماده هست؛ بزن روی پیام بالا.",
+                "رفیق، بسته به‌روزرسانی آماده است؛ صفحه نصب اندروید را تأیید کن.",
                 voiceName,
                 isMale,
                 1,
