@@ -24,13 +24,13 @@ const BLOCKED_RADIO_TERMS = [
 function normalizeRadioFilterText(value: unknown): string {
   return String(value ?? '')
     .toLocaleLowerCase('fa')
-    .replace(/[\\u200b-\\u200f\\u202a-\\u202e\\ufeff]/g, ' ')
-    .replace(/[\\u064A\\u0649]/g, '\\u06CC')
-    .replace(/[\\u0643]/g, '\\u06A9')
-    .replace(/[\\u064B-\\u065F\\u0670\\u0640]/g, '')
-    .replace(/[^\\p{L}\\p{N}]+/gu, ' ')
+    .replace(/[\u200b-\u200f\u202a-\u202e\ufeff]/g, ' ')
+    .replace(/[\u064A\u0649]/g, '\u06CC')
+    .replace(/[\u0643]/g, '\u06A9')
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim()
-    .replace(/\\s+/g, ' ');
+    .replace(/\s+/g, ' ');
 }
 
 function isBlockedRadioStation(station: Partial<MusicTrack>): boolean {
