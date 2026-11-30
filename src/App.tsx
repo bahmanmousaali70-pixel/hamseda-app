@@ -15,6 +15,7 @@ import {SyncSettingsView} from './components/SyncSettingsView';
 import {TodayView} from './components/TodayView';
 import {TopBar} from './components/TopBar';
 import {VoiceLibraryView} from './components/VoiceLibraryView';
+import {UpdateCenter} from './components/UpdateCenter';
 import {DARK_THEME_IDS, getThemeMeta, normalizeThemeId} from './data/themes';
 import {
   addDaysKey,
@@ -3060,6 +3061,9 @@ export default function App() {
             onOpenXiaomiOtherPermissions={handleOpenXiaomiOtherPermissions}
             onStatusToast={showToast}
           />
+          <div className="mt-4">
+            <UpdateCenter />
+          </div>
         )}
 
         {(activeTab === 'tariffs' || activeTab === 'admin') && (
