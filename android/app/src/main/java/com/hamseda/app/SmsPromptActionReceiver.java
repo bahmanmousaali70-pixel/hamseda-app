@@ -8,6 +8,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Build;
+import android.widget.RemoteViews;
 
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
@@ -41,18 +42,35 @@ public class SmsPromptActionReceiver extends BroadcastReceiver {
         PendingIntent skip = actionIntent(context, ACTION_SKIP, sender, senderName, body);
         PendingIntent block = actionIntent(context, ACTION_BLOCK, sender, senderName, body);
 
+        // Render the three choices in the compact notification itself. Standard Android
+        // action buttons are often hidden until a notification is expanded (notably on
+        // Android 12+ and several OEM skins), which made the prompt look like plain text.
+        RemoteViews compactView = new RemoteViews(context.getPackageName(), R.layout.notification_sms_prompt);
+        compactView.setTextViewText(R.id.sms_prompt_title, "رفیقو: پیام جدید داری");
+        compactView.setOnClickPendingIntent(R.id.sms_prompt_read, read);
+        compactView.setOnClickPendingIntent(R.id.sms_prompt_skip, skip);
+        compactView.setOnClickPendingIntent(R.id.sms_prompt_block, block);
+
+        RemoteViews expandedView = new RemoteViews(context.getPackageName(), R.layout.notification_sms_prompt);
+        expandedView.setTextViewText(R.id.sms_prompt_title,
+                "پیام جدید از " + (senderName == null || senderName.trim().isEmpty() ? "فرستنده ناشناس" : senderName));
+        expandedView.setOnClickPendingIntent(R.id.sms_prompt_read, read);
+        expandedView.setOnClickPendingIntent(R.id.sms_prompt_skip, skip);
+        expandedView.setOnClickPendingIntent(R.id.sms_prompt_block, block);
+
         NotificationCompat.Builder builder = new NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_rmz)
                 .setContentTitle("رفیقو: پیام جدید داری")
-                .setContentText("ویدیو قطع نمی‌شود. دوست داری پیام را بخوانم؟")
-                .setStyle(new NotificationCompat.BigTextStyle()
-                        .bigText("در حال تماشای ویدیو هستی؛ پخش ویدیو بدون وقفه ادامه دارد. انتخاب کن با این پیام چه کار کنم."))
+                .setContentText("ویدیو قطع نمی‌شود؛ یکی از گزینه‌ها را انتخاب کن")
+                .setCustomContentView(compactView)
+                .setCustomBigContentView(expandedView)
+                .setStyle(new NotificationCompat.DecoratedCustomViewStyle())
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setCategory(NotificationCompat.CATEGORY_MESSAGE)
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                 .setAutoCancel(true)
-                .addAction(0, "نه، نخون", skip)
                 .addAction(0, "آره، بخون", read)
+                .addAction(0, "نه، نخون", skip)
                 .addAction(0, "مسدود کن", block);
 
         try {
