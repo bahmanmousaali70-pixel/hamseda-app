@@ -1241,6 +1241,23 @@ export default function App() {
     [settings.defaultVoice, settings.speechRate, refreshClips, showToast]
   );
 
+  // Explain the setup guide aloud once on the first launch, after the welcome greeting.
+  useEffect(() => {
+    if (!onboardingOpen) return;
+    try {
+      if (localStorage.getItem('refigho_setup_intro_spoken_v1') === '1') return;
+      localStorage.setItem('refigho_setup_intro_spoken_v1', '1');
+    } catch {
+      // Continue with the spoken introduction if storage is unavailable.
+    }
+
+    const intro = 'رفیق عزیز، برای اینکه بتوانم قابلیت‌هایی را که از من می‌خواهی درست و کامل انجام بدهم، لازم است چند تنظیم و مجوز را با راهنمایی خودت فعال کنیم. هر مجوز برای یک قابلیت مشخص است؛ مثلاً کمک می‌کند تماس‌ها، پیام‌ها یا اجرای برنامه در پس‌زمینه را، در صورت انتخاب و اجازه تو، مدیریت کنم. این مراحل را به‌ترتیب انجام بده. اول من را دستیار پیش‌فرض گوشی انتخاب کن، بعد مجوزهای لازم را یکی‌یکی بررسی و تأیید کن. اگر هر مرحله چند پنجره مجوز داشت، همه موارد موردنیازت را تأیید کن و در صورت لزوم همان دکمه را دوباره بزن. هر زمان هم نخواستی، می‌توانی مجوزها را از تنظیمات گوشی تغییر بدهی.';
+    const timer = window.setTimeout(() => {
+      void handleSpeakText(intro, 'معرفی راهنمای راه‌اندازی رفیقو', 'custom');
+    }, settings.autoOpenMorning ? 7000 : 1200);
+    return () => window.clearTimeout(timer);
+  }, [handleSpeakText, onboardingOpen, settings.autoOpenMorning]);
+
   // One friendly, randomized spoken welcome per app session, using the user's current voice.
   useEffect(() => {
     if (!settings.autoOpenMorning) return;
