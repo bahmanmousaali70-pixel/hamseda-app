@@ -209,7 +209,7 @@ function extractCallTarget(command: string): string {
 
 function parseReminderBatch(rawTranscript: string): AssistantBatchOperation[] | null {
   const raw = persianDigitsToAscii(rawTranscript);
-  const startPattern = /(?:برای\\s*)?(?:(امروز|فردا)\\s+)?ساعت\\s*(\\d{1,2})(?::(\\d{1,2}))?\\s*(صبح|بعدازظهر|عصر|شب)?\\s*(امروز|امشب|فردا)?\\s*(?:یادآوری\\s*کن|یادآورم\\s*کن|یادم\\s*بنداز|زمان\\s*(?:بذار|بگذار)|یادآوری\\s*(?:بذار|بگذار))\\s*(?:که\\s*)?/gi;
+  const startPattern = /(?:برای\s*)?(?:(امروز|فردا)\s+)?ساعت\s*(\d{1,2})(?::(\d{1,2}))?\s*(صبح|بعدازظهر|عصر|شب)?\s*(امروز|امشب|فردا)?\s*(?:یادآوری\s*کن|یادآورم\s*کن|یادم\s*بنداز|زمان\s*(?:بذار|بگذار)|یادآوری\s*(?:بذار|بگذار))\s*(?:که\s*)?/gi;
   const matches = Array.from(raw.matchAll(startPattern));
   if (matches.length === 0) return null;
 
@@ -220,8 +220,8 @@ function parseReminderBatch(rawTranscript: string): AssistantBatchOperation[] | 
     const start = (match.index ?? 0) + match[0].length;
     const end = index + 1 < matches.length ? (matches[index + 1].index ?? raw.length) : raw.length;
     const title = raw.slice(start, end)
-      .replace(/^\\s*(?:و|بعدش|همچنین)\\s*/, '')
-      .replace(/\\s+(?:و|بعدش|همچنین)\\s*$/, '')
+      .replace(/^\s*(?:و|بعدش|همچنین)\s*/, '')
+      .replace(/\s+(?:و|بعدش|همچنین)\s*$/, '')
       .replace(/[.!؟،,;]+$/, '')
       .trim();
     if (!title) return null;
@@ -237,17 +237,15 @@ function parseReminderBatch(rawTranscript: string): AssistantBatchOperation[] | 
     if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return null;
 
     const target = new Date(now);
-    const dayOffset = dayToken === 'فردا' ? 1 : 0;
-    target.setDate(target.getDate() + dayOffset);
+    let effectiveOffset = dayToken === 'فردا' ? 1 : 0;
+    target.setDate(target.getDate() + effectiveOffset);
     target.setHours(hour, minute, 0, 0);
     if (!dayToken && target.getTime() <= now.getTime()) {
+      effectiveOffset = 1;
       target.setDate(target.getDate() + 1);
     } else if (dayToken !== 'فردا' && target.getTime() <= now.getTime()) {
       return [];
     }
-
-    const effectiveOffset = Math.round((new Date(target.getFullYear(), target.getMonth(), target.getDate()).getTime()
-      - new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()) / 86400000);
     operations.push({
       type: 'add_goal',
       title,
