@@ -295,7 +295,7 @@ jobs:
           PY
           fi
           test -f refigho.apk.patch || : > refigho.apk.patch
-          ls -lh refigho.apk update-manifest.json refigho.apk.patch
+          ls -lh "$APK" update-manifest.json refigho.apk.patch
 
       - name: Rename APK for easy installation
         run: cp android/app/build/outputs/apk/release/app-release.apk refigho.apk
