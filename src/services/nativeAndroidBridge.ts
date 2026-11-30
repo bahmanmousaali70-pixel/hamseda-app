@@ -89,6 +89,7 @@ interface RoozhayeNativePlugin {
   wasScheduleFiredNatively(options: {scheduleId: string; todayKey: string}): Promise<{fired: boolean}>;
   markScheduleFiredNatively(options: {scheduleId: string; todayKey: string}): Promise<{ok: boolean}>;
   stopNativeAudio(): Promise<{ok: boolean}>;
+  stopExternalMediaPlayback(): Promise<{ok: boolean}>;
   saveBackupJson(options: {
     filename: string;
     content: string;
@@ -375,6 +376,15 @@ export async function stopNativeAudio(): Promise<void> {
     await RoozhayeNative.stopNativeAudio();
   } catch {
     // ignore
+  }
+}
+
+export async function stopExternalMediaPlaybackNative(): Promise<void> {
+  if (!isNativeAndroid()) return;
+  try {
+    await RoozhayeNative.stopExternalMediaPlayback();
+  } catch {
+    // Best-effort: some Android media apps do not expose a controllable session.
   }
 }
 
