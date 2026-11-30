@@ -22,6 +22,7 @@ export interface GoalItem {
   dateKey: string;
   createdAt: number;
   reminderTime?: string;
+  reminderAt?: number;
   reminderVoice?: VoiceName;
 }
 
@@ -95,6 +96,7 @@ export interface ScheduledAnnouncement {
   customText?: string;
   days: 'daily' | 'weekdays' | 'weekends';
   lastTriggeredDate?: string;
+  oneTimeAt?: number;
 }
 
 export type ShoppingCategory = 'grocery' | 'home' | 'health' | 'note';
@@ -389,7 +391,7 @@ export type AssistantActionType =
   | 'daily_english';
 
 export type AssistantBatchOperation =
-  | {type: 'add_goal'; title: string; dateKey: string; reminderTime: string}
+  | {type: 'add_goal'; title: string; dateKey: string; reminderTime: string; reminderAt: number}
   | {type: 'add_shopping_items'; titles: string[]};
 
 export interface AssistantCommandResult {
