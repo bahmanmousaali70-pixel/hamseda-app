@@ -37,9 +37,9 @@ public class SmsPromptActionReceiver extends BroadcastReceiver {
             manager.createNotificationChannel(channel);
         }
 
-        Intent read = actionIntent(context, ACTION_READ, sender, senderName, body);
-        Intent skip = actionIntent(context, ACTION_SKIP, sender, senderName, body);
-        Intent block = actionIntent(context, ACTION_BLOCK, sender, senderName, body);
+        PendingIntent read = actionIntent(context, ACTION_READ, sender, senderName, body);
+        PendingIntent skip = actionIntent(context, ACTION_SKIP, sender, senderName, body);
+        PendingIntent block = actionIntent(context, ACTION_BLOCK, sender, senderName, body);
 
         NotificationCompat.Builder builder = new NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_rmz)
