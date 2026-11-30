@@ -274,7 +274,7 @@ jobs:
             'fullAsset':'refigho.apk'
           }
           if not use_patch and patch.exists(): patch.unlink()
-          Path('update-manifest.json').write_text(json.dumps(data,ensure_ascii=False,indent=2)+'\\n')
+          Path('update-manifest.json').write_text(json.dumps(data,ensure_ascii=False,indent=2)+'\n')
           print(json.dumps({k:v for k,v in data.items() if k not in ('baseSha256','targetSha256','patchSha256')},indent=2))
           PY
           else
@@ -285,7 +285,7 @@ jobs:
           with p.open('rb') as f:
               for b in iter(lambda:f.read(1024*1024),b''): h.update(b)
           d={'format':'refigho-apk-delta-v1','packageName':'com.refigho.app','baseVersion':'','baseSha256':'','targetVersion':sys.argv[2],'targetVersionCode':int(os.environ['GITHUB_RUN_NUMBER']),'targetSha256':h.hexdigest(),'targetSize':p.stat().st_size,'mode':'full','patchAsset':'','patchSha256':'','patchSize':0,'fullAsset':'refigho.apk'}
-          Path('update-manifest.json').write_text(json.dumps(d,ensure_ascii=False,indent=2)+'\\n')
+          Path('update-manifest.json').write_text(json.dumps(d,ensure_ascii=False,indent=2)+'\n')
           PY
           fi
           test -f refigho.apk.patch || : > refigho.apk.patch
