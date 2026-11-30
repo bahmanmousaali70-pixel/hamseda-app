@@ -13,7 +13,9 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import androidx.work.ExistingPeriodicWorkPolicy;
+import androidx.work.ExistingWorkPolicy;
 import androidx.work.PeriodicWorkRequest;
+import androidx.work.OneTimeWorkRequest;
 import androidx.work.WorkManager;
 import java.util.Locale;
 import java.util.concurrent.TimeUnit;
@@ -40,10 +42,17 @@ public class MainActivity extends BridgeActivity {
             requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 7103);
         }
         installSafeExternalUrlInterceptor();
-        PeriodicWorkRequest updateCheck = new PeriodicWorkRequest.Builder(GithubUpdateWorker.class, 12, TimeUnit.HOURS).build();
+        PeriodicWorkRequest updateCheck = new PeriodicWorkRequest.Builder(
+                GithubUpdateWorker.class, 30, TimeUnit.MINUTES).build();
         WorkManager.getInstance(getApplicationContext()).enqueueUniquePeriodicWork(
-                "hamseda-github-update-check", ExistingPeriodicWorkPolicy.KEEP, updateCheck);
-        WorkManager.getInstance(getApplicationContext()).enqueue(new androidx.work.OneTimeWorkRequest.Builder(GithubUpdateWorker.class).build());
+                "hamseda-github-update-check", ExistingPeriodicWorkPolicy.REPLACE, updateCheck);
+        scheduleImmediateUpdateCheck();
+    }
+
+    private void scheduleImmediateUpdateCheck() {
+        OneTimeWorkRequest request = new OneTimeWorkRequest.Builder(GithubUpdateWorker.class).build();
+        WorkManager.getInstance(getApplicationContext()).enqueueUniqueWork(
+                "refigho-foreground-update-check", ExistingWorkPolicy.KEEP, request);
     }
 
     private void installSafeExternalUrlInterceptor() {
@@ -188,6 +197,8 @@ public class MainActivity extends BridgeActivity {
     public void onResume() {
         super.onResume();
         foregroundActive = true;
+        // Recheck whenever the user returns to Refigho instead of waiting for the periodic window.
+        scheduleImmediateUpdateCheck();
     }
 
     @Override
