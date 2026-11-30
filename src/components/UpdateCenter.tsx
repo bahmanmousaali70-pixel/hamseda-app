@@ -1,36 +1,131 @@
-import React,{useCallback,useEffect,useState} from 'react';
-import {Bell,CheckCircle2,Download,RefreshCw} from 'lucide-react';
-type Release={tag_name:string;html_url:string;body?:string;assets?:{name:string;browser_download_url:string;size:number}[];prerelease:boolean;created_at:string};
-const REPO='bahmanmousaali70-pixel/hamseda-app';
-function version(s:string){const m=s.match(/(\d+)\.(\d+)\.(\d+)/);return m?m.slice(1).map(Number):[0,0,0];}
-function newer(a:string,b:string){const x=version(a),y=version(b);for(let i=0;i<3;i++){if(x[i]!==y[i])return x[i]>y[i];}return false;}
-export const UpdateCenter:React.FC=()=>{
- const [release,setRelease]=useState<Release|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[checked,setChecked]=useState(false),[permission,setPermission]=useState(typeof Notification!=='undefined'?Notification.permission:'unsupported');
- const current=document.querySelector('meta[name="app-version"]')?.getAttribute('content')||'0.0.0';
- const check=useCallback(async()=>{
-  setBusy(true);setError('');
-  try{
-   const res=await fetch('https://api.github.com/repos/'+REPO+'/releases?per_page=15',{headers:{Accept:'application/vnd.github+json'}});
-   if(!res.ok)throw new Error('دریافت نسخه‌ها از GitHub ممکن نشد.');
-   const releases=await res.json() as Release[];
-   const latest=releases.find(x=>x.prerelease&&x.tag_name.startsWith('dev-v')&&x.assets?.some(a=>a.name.endsWith('.apk')));
-   setRelease(latest||null);setChecked(true);
-   if(latest&&newer(latest.tag_name,current)&&typeof Notification!=='undefined'&&Notification.permission==='granted'){
-    const last=localStorage.getItem('hamseda_notified_release');
-    if(last!==latest.tag_name){new Notification('نسخه جدید رفیقو آماده است',{body:'برای مشاهده و دریافت به‌روزرسانی وارد برنامه شوید.'});localStorage.setItem('hamseda_notified_release',latest.tag_name);}
-   }
-  }catch(e){setError(e instanceof Error?e.message:'خطا در بررسی نسخه');}
-  finally{setBusy(false);}
- },[current]);
- useEffect(()=>{const last=Number(localStorage.getItem('hamseda_update_check_at')||0);if(Date.now()-last>6*60*60*1000){void check();localStorage.setItem('hamseda_update_check_at',String(Date.now()));}},[check]);
- const askPermission=async()=>{if(typeof Notification==='undefined'){setPermission('unsupported');return;}const p=await Notification.requestPermission();setPermission(p);};
- const asset=release?.assets?.find(a=>a.name.endsWith('.apk'));
- const available=Boolean(release&&newer(release.tag_name,current)&&asset);
- return <section className="rounded-2xl border border-emerald-200 dark:border-emerald-900 bg-emerald-50/70 dark:bg-emerald-950/30 p-4 space-y-3" dir="rtl">
-  <div className="flex items-center justify-between gap-3"><div className="flex items-center gap-2"><Bell className="w-5 h-5 text-emerald-800 dark:text-amber-300"/><div><b className="text-sm">مرکز به‌روزرسانی رفیقو</b><p className="text-[11px] text-slate-500">نسخه نصب‌شده: {current}</p></div></div><button onClick={()=>void check()} disabled={busy} className="rounded-lg p-2 hover:bg-white/70 dark:hover:bg-black/20" aria-label="بررسی مجدد"><RefreshCw className={'w-4 h-4 '+(busy?'animate-spin':'')}/></button></div>
-  {busy?<p className="text-xs text-slate-500">در حال بررسی نسخه جدید…</p>:available?<div className="space-y-2"><p className="text-sm font-bold text-emerald-800 dark:text-emerald-200">نسخه جدید {release?.tag_name.replace('dev-v','')} آماده دریافت است.</p><a className="inline-flex items-center gap-2 rounded-xl bg-emerald-800 text-white px-4 py-2.5 text-sm font-bold" href={asset?.browser_download_url} target="_blank" rel="noreferrer"><Download className="w-4 h-4"/> دریافت فایل به‌روزرسانی</a><p className="text-[11px] text-slate-500">پس از دانلود، فایل APK را باز کنید و نصب را تأیید کنید. نسخه جدید باید با همان امضای نسخه قبلی منتشر شده باشد.</p></div>:checked?<p className="text-xs text-slate-600 dark:text-slate-300 flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-700"/> {release?'رفیقو به‌روز است.':'هنوز نسخه آزمایشی جدیدی منتشر نشده است.'}</p>:null}
-  {error&&<p className="text-xs text-rose-600">{error}</p>}
-  <div className="flex flex-wrap items-center gap-3"><button onClick={()=>void askPermission()} className="text-xs underline underline-offset-4 text-emerald-800 dark:text-emerald-200">فعال‌کردن اعلان مرورگر</button><span className="text-[10px] text-slate-500">{permission==='granted'?'اعلان مرورگر فعال است':permission==='denied'?'اعلان مرورگر مسدود شده':'اعلان فقط در محیط‌های پشتیبانی‌شده در دسترس است'}</span></div>
-  <p className="text-[10px] text-slate-500">بررسی خودکار هنگام بازبودن برنامه و ورود به این بخش انجام می‌شود؛ اعلان پس‌زمینه در حالت بسته‌بودن برنامه هنوز به سرویس Push/FCM نیاز دارد. APK کامل دریافت می‌شود و وصله چندمگابایتی کد اندروید در این مرحله فعال نیست.</p>
- </section>;
+import React, {useCallback, useEffect, useMemo, useState} from 'react';
+import {Capacitor} from '@capacitor/core';
+import {Bell, CheckCircle2, Download, RefreshCw, ShieldCheck} from 'lucide-react';
+import {installRefighoWebUpdate, isNativeUpdaterAvailable, type WebUpdateMode} from '../services/nativeUpdater';
+
+type ReleaseAsset = {name: string; browser_download_url: string; size: number};
+type Release = {tag_name: string; html_url: string; body?: string; assets?: ReleaseAsset[]; prerelease: boolean; created_at: string};
+const REPO = 'bahmanmousaali70-pixel/hamseda-app';
+
+function versionParts(value: string): number[] {
+  const match = value.match(/(\d+)\.(\d+)\.(\d+)/);
+  return match ? match.slice(1).map(Number) : [0, 0, 0];
+}
+function compareVersions(a: string, b: string): number {
+  const x = versionParts(a), y = versionParts(b);
+  for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i] ? 1 : -1;
+  return 0;
+}
+function bodyValue(body: string, key: string): string {
+  const match = body.match(new RegExp('^' + key + ':\\s*(.+)$', 'im'));
+  return match?.[1]?.trim() || '';
+}
+
+export const UpdateCenter: React.FC = () => {
+  const [release, setRelease] = useState<Release | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [installing, setInstalling] = useState(false);
+  const [error, setError] = useState('');
+  const [checked, setChecked] = useState(false);
+  const current = document.querySelector('meta[name="app-version"]')?.getAttribute('content') || '0.0.0';
+  const native = isNativeUpdaterAvailable();
+
+  const check = useCallback(async () => {
+    setBusy(true); setError('');
+    try {
+      const response = await fetch('https://api.github.com/repos/' + REPO + '/releases?per_page=20', {
+        headers: {Accept: 'application/vnd.github+json'},
+        cache: 'no-store',
+      });
+      if (!response.ok) throw new Error('دریافت اطلاعات نسخه جدید از سرور ممکن نشد.');
+      const releases = await response.json() as Release[];
+      const latest = releases.find(item =>
+        item.prerelease && item.tag_name.startsWith('dev-v') &&
+        item.assets?.some(asset => asset.name === 'refigho-web-full.zip') &&
+        item.assets?.some(asset => asset.name === 'refigho-web-delta.zip')
+      );
+      setRelease(latest || null);
+      setChecked(true);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'خطا در بررسی به‌روزرسانی');
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+
+  useEffect(() => { void check(); }, [check]);
+
+  const update = useMemo(() => {
+    if (!release || compareVersions(release.tag_name.replace(/^dev-v/, ''), current) <= 0) return null;
+    const body = release.body || '';
+    const baseVersion = bodyValue(body, 'Web delta base');
+    const deltaSha = bodyValue(body, 'Web delta SHA-256');
+    const fullSha = bodyValue(body, 'Web full SHA-256');
+    const delta = release.assets?.find(asset => asset.name === 'refigho-web-delta.zip');
+    const full = release.assets?.find(asset => asset.name === 'refigho-web-full.zip');
+    if (baseVersion === current && /^[a-f0-9]{64}$/i.test(deltaSha) && delta) {
+      return {asset: delta, sha256: deltaSha, mode: 'delta' as WebUpdateMode, baseVersion};
+    }
+    if (full && /^[a-f0-9]{64}$/i.test(fullSha)) {
+      return {asset: full, sha256: fullSha, mode: 'full' as WebUpdateMode, baseVersion: ''};
+    }
+    return null;
+  }, [release, current]);
+
+  const install = async () => {
+    if (!update || !release) return;
+    setInstalling(true); setError('');
+    try {
+      await installRefighoWebUpdate({
+        url: update.asset.browser_download_url,
+        sha256: update.sha256,
+        version: release.tag_name.replace(/^dev-v/, ''),
+        mode: update.mode,
+        baseVersion: update.baseVersion,
+      });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'نصب بسته به‌روزرسانی ناموفق بود.');
+      setInstalling(false);
+    }
+  };
+
+  const apk = release?.assets?.find(asset => asset.name.endsWith('.apk'));
+  return (
+    <section className="rounded-2xl border border-emerald-200 dark:border-emerald-900 bg-emerald-50/70 dark:bg-emerald-950/30 p-4 space-y-3" dir="rtl">
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <Bell className="w-5 h-5 text-emerald-800 dark:text-amber-300"/>
+          <div><b className="text-sm">مرکز به‌روزرسانی رفیقو</b><p className="text-[11px] text-slate-500">نسخه فعلی: {current}</p></div>
+        </div>
+        <button onClick={() => void check()} disabled={busy || installing} className="rounded-lg p-2 hover:bg-white/70 dark:hover:bg-black/20" aria-label="بررسی مجدد">
+          <RefreshCw className={'w-4 h-4 ' + (busy ? 'animate-spin' : '')}/>
+        </button>
+      </div>
+      {busy && <p className="text-xs text-slate-500">در حال بررسی نسخه جدید…</p>}
+      {!busy && update && (
+        <div className="space-y-2">
+          <p className="text-sm font-bold text-emerald-800 dark:text-emerald-200">بسته به‌روزرسانی {release?.tag_name.replace('dev-v', '')} آماده است.</p>
+          <p className="text-xs text-slate-600 dark:text-slate-300">{update.mode === 'delta' ? 'فقط فایل‌های تغییرکرده دریافت می‌شوند.' : 'برای هماهنگ‌شدن نسخه‌ها، بسته کامل محتوای برنامه دریافت می‌شود.'}</p>
+          {native ? (
+            <button onClick={() => void install()} disabled={installing} className="inline-flex items-center gap-2 rounded-xl bg-emerald-800 text-white px-4 py-2.5 text-sm font-bold disabled:opacity-60">
+              <Download className="w-4 h-4"/>{installing ? 'در حال دریافت و اعمال…' : 'دریافت و نصب به‌روزرسانی'}
+            </button>
+          ) : (
+            <a className="inline-flex items-center gap-2 rounded-xl bg-emerald-800 text-white px-4 py-2.5 text-sm font-bold" href={release?.html_url} target="_blank" rel="noreferrer">
+              <Download className="w-4 h-4"/> مشاهده نسخه
+            </a>
+          )}
+        </div>
+      )}
+      {!busy && checked && !update && (
+        <p className="text-xs text-slate-600 dark:text-slate-300 flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-700"/> {release ? 'رفیقو به‌روز است.' : 'هنوز بسته به‌روزرسانی سازگار منتشر نشده است.'}</p>
+      )}
+      {error && <p className="text-xs text-rose-600">{error}</p>}
+      <div className="flex items-start gap-2 rounded-xl bg-white/60 dark:bg-black/10 p-3">
+        <ShieldCheck className="w-4 h-4 mt-0.5 shrink-0 text-emerald-700"/>
+        <p className="text-[11px] text-slate-600 dark:text-slate-300">بسته قبل از اعمال با SHA-256 بررسی می‌شود و نسخه قبلی اطلاعات شخصی را حفظ می‌کند. تغییرات رابط و منطق وب به‌صورت بسته افزایشی می‌آیند؛ تغییرات کد بومی اندروید، مجوزها و سرویس‌ها همچنان به APK کامل نیاز دارند.</p>
+      </div>
+      {apk && <p className="text-[10px] text-slate-500">برای تغییرات بومی اندروید، APK کامل همین نسخه در <a className="underline" href={release?.html_url} target="_blank" rel="noreferrer">صفحه انتشار</a> قرار می‌گیرد.</p>}
+    </section>
+  );
 };

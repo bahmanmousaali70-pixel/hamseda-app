@@ -107,6 +107,90 @@ jobs:
           VITE_APP_VERSION="$APP_VERSION" npm run build
           npx cap sync android
 
+      - name: Create full and differential web update bundles
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import os, json, hashlib, shutil, subprocess, zipfile
+          from pathlib import Path
+          version = os.environ["APP_VERSION"]
+          repo = "bahmanmousaali70-pixel/hamseda-app"
+          root = Path("dist")
+          work = Path("/tmp/refigho-update")
+          work.mkdir(parents=True, exist_ok=True)
+          full_dir = work / "full"
+          full_dir.mkdir()
+          files = []
+          for p in sorted(root.rglob("*")):
+              if p.is_file():
+                  rel = p.relative_to(root).as_posix()
+                  digest = hashlib.sha256(p.read_bytes()).hexdigest()
+                  files.append({"path": rel, "sha256": digest})
+                  (full_dir / rel).parent.mkdir(parents=True, exist_ok=True)
+                  shutil.copy2(p, full_dir / rel)
+          full_manifest = {"type":"full","version":version,"files":files,"deleted":[]}
+          (full_dir / "__refigho_update_manifest.json").write_text(json.dumps(full_manifest, ensure_ascii=False), encoding="utf-8")
+          with zipfile.ZipFile("refigho-web-full.zip","w",zipfile.ZIP_DEFLATED,compresslevel=9) as z:
+              for p in sorted(full_dir.rglob("*")):
+                  if p.is_file(): z.write(p,p.relative_to(full_dir).as_posix())
+          base_version = ""
+          previous_zip = work / "previous-full.zip"
+          try:
+              raw = subprocess.check_output(["gh","api",f"repos/{repo}/releases?per_page=30"], text=True)
+              releases = json.loads(raw)
+              previous = next((r for r in releases if r.get("prerelease") and any(a.get("name")=="refigho-web-full.zip" for a in r.get("assets",[]))), None)
+              if previous:
+                  base_version = previous.get("tag_name","").removeprefix("dev-v")
+                  asset = next(a for a in previous["assets"] if a["name"]=="refigho-web-full.zip")
+                  subprocess.check_call(["gh","api",asset["url"],"-H","Accept: application/octet-stream"], stdout=open(previous_zip,"wb"))
+          except Exception as e:
+              print("No usable previous web bundle; this release will use a full fallback:", e)
+          delta_dir = work / "delta"
+          delta_dir.mkdir()
+          changed = []
+          deleted = []
+          if previous_zip.exists() and base_version:
+              old_dir = work / "old"
+              old_dir.mkdir()
+              with zipfile.ZipFile(previous_zip) as z: z.extractall(old_dir)
+              old_manifest_path = old_dir / "__refigho_update_manifest.json"
+              if old_manifest_path.exists(): old_manifest_path.unlink()
+              old_files = {p.relative_to(old_dir).as_posix(): p for p in old_dir.rglob("*") if p.is_file()}
+              new_files = {p.relative_to(root).as_posix(): p for p in root.rglob("*") if p.is_file()}
+              for rel,p in new_files.items():
+                  if rel not in old_files or hashlib.sha256(p.read_bytes()).digest()!=hashlib.sha256(old_files[rel].read_bytes()).digest():
+                      changed.append({"path":rel,"sha256":hashlib.sha256(p.read_bytes()).hexdigest()})
+                      (delta_dir/rel).parent.mkdir(parents=True,exist_ok=True)
+                      shutil.copy2(p,delta_dir/rel)
+              deleted = sorted(set(old_files)-set(new_files))
+              delta_manifest = {"type":"delta","version":version,"baseVersion":base_version,"files":changed,"deleted":deleted}
+          else:
+              for p in sorted(root.rglob("*")):
+                  if p.is_file():
+                      rel=p.relative_to(root).as_posix()
+                      changed.append({"path":rel,"sha256":hashlib.sha256(p.read_bytes()).hexdigest()})
+                      (delta_dir/rel).parent.mkdir(parents=True,exist_ok=True)
+                      shutil.copy2(p,delta_dir/rel)
+              delta_manifest = {"type":"full","version":version,"files":changed,"deleted":[]}
+          (delta_dir/"__refigho_update_manifest.json").write_text(json.dumps(delta_manifest,ensure_ascii=False),encoding="utf-8")
+          with zipfile.ZipFile("refigho-web-delta.zip","w",zipfile.ZIP_DEFLATED,compresslevel=9) as z:
+              for p in sorted(delta_dir.rglob("*")):
+                  if p.is_file(): z.write(p,p.relative_to(delta_dir).as_posix())
+          def sha(p): return hashlib.sha256(Path(p).read_bytes()).hexdigest()
+          notes = [
+            f"نسخه آزمایشی رفیقو {version}",
+            "",
+            f"Web delta base: {base_version or 'none'}",
+            f"Web delta SHA-256: {sha('refigho-web-delta.zip')}",
+            f"Web full SHA-256: {sha('refigho-web-full.zip')}",
+            "",
+            "بسته افزایشی فقط فایل‌های تغییرکرده را دارد؛ بسته کامل برای دستگاه‌هایی است که نسخه پایه را رد کرده‌اند."
+          ]
+          Path("release-notes.md").write_text("\n".join(notes),encoding="utf-8")
+          print("Created OTA bundles:", Path("refigho-web-delta.zip").stat().st_size, Path("refigho-web-full.zip").stat().st_size)
+          PY
+
       - name: Build Signed Release APK
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -164,7 +248,11 @@ jobs:
           body: نسخه آزمایشی شاخه توسعه رفیقو (${{ github.ref_name }}). فایل حاصله را مستقیم بدون نیاز به استخراج ZIP نصب کنید.
           prerelease: true
           make_latest: false
-          files: refigho.apk
+          body_path: release-notes.md
+          files: |
+            refigho.apk
+            refigho-web-full.zip
+            refigho-web-delta.zip
           overwrite_files: true
           fail_on_unmatched_files: true
 
