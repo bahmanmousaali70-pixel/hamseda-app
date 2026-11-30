@@ -209,9 +209,12 @@ function extractCallTarget(command: string): string {
 
 function parseReminderBatch(rawTranscript: string): AssistantBatchOperation[] | null {
   const raw = persianDigitsToAscii(rawTranscript);
-  const startPattern = /(?:برای\s*)?(?:(امروز|فردا)\s+)?ساعت\s*(\d{1,2})(?::(\d{1,2}))?(?:\s+(صبح|بعدازظهر|عصر|شب))?(?:\s+(امروز|امشب|فردا))?\s*(?:یادآوری\s*کن|یادآورم\s*کن|یادم\s*بنداز|زمان\s*(?:بزار|بذار|بگذار)|یادآوری\s*(?:بذار|بگذار))\s*(?:که\s*)?/gi;
+  const startPattern = /(?:برای\s*)?(?:(امروز|فردا)\s+)?ساعت\s*(\d{1,2})(?::(\d{1,2}))?(?:\s+(صبح|بعدازظهر|عصر|شب))?(?:\s+(امروز|امشب|فردا))?(?:\s*(یادآوری\s*کن|یادآورم\s*کن|یادم\s*بنداز|زمان\s*(?:بزار|بذار|بگذار)|یادآوری\s*(?:بزار|بذار|بگذار)))?\s*(?:که\s*)?/gi;
   const matches = Array.from(raw.matchAll(startPattern));
   if (matches.length === 0) return null;
+  // The first time phrase must explicitly request a reminder; later time phrases
+  // in the same sentence can inherit that instruction.
+  if (!matches[0][6]) return null;
 
   const operations: AssistantBatchOperation[] = [];
   const now = new Date();
