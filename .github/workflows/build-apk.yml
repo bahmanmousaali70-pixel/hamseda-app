@@ -244,7 +244,7 @@ jobs:
           digest=hashlib.sha256(out.read_bytes()).hexdigest()
           notes=Path("release-notes.md")
           with notes.open("a",encoding="utf-8") as f:
-              f.write(f"\\nWeb delta 866 SHA-256: {digest}\\n")
+              f.write(f"\nWeb delta 866 SHA-256: {digest}\n")
           print(f"Created exact-base delta {base_version}: {out.stat().st_size} bytes, {len(changed)} changed files, {len(deleted)} deletions")
           PY
 
