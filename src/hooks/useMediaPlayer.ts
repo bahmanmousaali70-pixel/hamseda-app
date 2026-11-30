@@ -580,10 +580,17 @@ export function useMediaPlayer(opts: {
         setCurrentRadioIndex(-1);
         setRadioStations(list);
         setRadioNotice(data.notice || '');
-        if (data.notice) {
+        if (list.length > 0) {
+          // A voice request means the user asked to listen, not merely browse.
+          // Start the first valid station immediately after the search completes.
+          startRadioAtIndex(0, list);
+          if (data.notice) {
+            onStatusToast(data.notice);
+          } else {
+            onStatusToast(`${toPersianDigits(list.length)} ایستگاه پیدا شد؛ پخش رادیو شروع شد.`);
+          }
+        } else if (data.notice) {
           onStatusToast(data.notice);
-        } else if (list.length > 0) {
-          onStatusToast(`${toPersianDigits(list.length)} ایستگاه رادیویی زنده آماده پخش شد.`);
         } else {
           onStatusToast('ایستگاهی با این عبارت پیدا نشد؛ دسته‌بندی دیگری را امتحان کنید.');
         }
@@ -593,7 +600,7 @@ export function useMediaPlayer(opts: {
         setRadioBusy(false);
       }
     },
-    [isOnline, stopRadioPlayback, onStatusToast]
+    [isOnline, stopRadioPlayback, startRadioAtIndex, onStatusToast]
   );
 
   const handleMusicError = useCallback(() => {
