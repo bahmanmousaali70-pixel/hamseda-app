@@ -388,7 +388,8 @@ export type AssistantActionType =
   | 'add_expense'
   | 'daily_briefing'
   | 'open_drive_mode'
-  | 'daily_english';
+  | 'daily_english'
+  | 'execute_batch';
 
 export type AssistantBatchOperation =
   | {type: 'add_goal'; title: string; dateKey: string; reminderTime: string; reminderAt: number}
