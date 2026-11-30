@@ -257,6 +257,12 @@ export function parseOfflineAssistantCommand(
               title,
               dateKey: addDaysKey(getTodayKey(), reminderMatch[1] === 'فردا' ? 1 : 0),
               reminderTime: `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`,
+              reminderAt: (() => {
+                const target = new Date();
+                target.setDate(target.getDate() + (reminderMatch[1] === 'فردا' ? 1 : 0));
+                target.setHours(hour, minute, 0, 0);
+                return target.getTime();
+              })(),
             },
             {type: 'add_shopping_items', titles: shoppingTitles},
           ],
