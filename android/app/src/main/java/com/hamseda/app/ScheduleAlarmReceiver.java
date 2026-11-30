@@ -9,6 +9,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Build;
 import android.provider.Settings;
+import android.widget.RemoteViews;
 
 import androidx.core.app.NotificationCompat;
 
@@ -167,7 +168,21 @@ public class ScheduleAlarmReceiver extends BroadcastReceiver {
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
         );
 
+        RemoteViews compactView = new RemoteViews(context.getPackageName(), R.layout.notification_reminder);
+        compactView.setTextViewText(R.id.reminder_prompt_title, title != null ? title : "رفیقو؛ زمان یادآوری رسیده");
+        compactView.setTextViewText(R.id.reminder_prompt_subtitle, body != null ? body : "برای قطع صدا، دکمه زیر را بزن");
+        compactView.setOnClickPendingIntent(R.id.reminder_prompt_stop, stopPi);
+
+        RemoteViews expandedView = new RemoteViews(context.getPackageName(), R.layout.notification_reminder);
+        expandedView.setTextViewText(R.id.reminder_prompt_title, title != null ? title : "رفیقو؛ زمان یادآوری رسیده");
+        expandedView.setTextViewText(R.id.reminder_prompt_subtitle, body != null ? body : "برای قطع صدا، دکمه زیر را بزن");
+        expandedView.setOnClickPendingIntent(R.id.reminder_prompt_stop, stopPi);
+
         NotificationCompat.Builder builder = new NotificationCompat.Builder(context, CHANNEL_ID)
+                .setCustomContentView(compactView)
+                .setCustomBigContentView(expandedView)
+                .setCustomHeadsUpContentView(compactView)
+                .setStyle(new NotificationCompat.DecoratedCustomViewStyle())
                 .setSmallIcon(R.drawable.ic_stat_rmz)
                 .setContentTitle(title != null ? title : "رفیقو")
                 .setContentText(body != null ? body : "زمان یادآور روزانه فرا رسید")
