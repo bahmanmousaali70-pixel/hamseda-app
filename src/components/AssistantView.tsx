@@ -78,7 +78,7 @@ interface ChatMessage {
   id: string;
   sender: 'user' | 'assistant';
   text: string;
-  action?: AssistantActionType;
+  action?: AssistantActionType | 'execute_batch';
   links?: GroundingLink[];
   downloadUrl?: string;
   downloadTitle?: string;
