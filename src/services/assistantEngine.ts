@@ -236,18 +236,22 @@ function normalizeSpokenReminderTimes(input: string): string {
 }
 
 function parseReminderBatch(rawTranscript: string): AssistantBatchOperation[] | null {
-  const raw = normalizeSpokenReminderTimes(persianDigitsToAscii(rawTranscript));
+  // Persian on-device ASR can hear «یادآور» as «جانور». Repair only when followed by a reminder verb.
+  const raw = normalizeSpokenReminderTimes(persianDigitsToAscii(rawTranscript))
+    .replace(/(^|[\s‌])جانور(?=\s*(?:(?:رو|را)\s*)?(?:بذار|بزار|بگذار))/gi, '$1یادآور');
   const reminderIntent = /(?:یادآور(?:ی)?|یادم\s*بنداز|زمان)\s*(?:(?:رو|را)\s*)?(?:بذار|بزار|بگذار|کن|کنید|تنظیم\s*کن|ثبت\s*کن|بساز|ایجاد\s*کن)|(?:یادآوری\s*کن|یادآورم\s*کن)/i;
   if (!reminderIntent.test(raw)) return null;
 
   // Accept both time-first and reminder-first colloquial Persian phrasing.
-  const startPattern = /(?:برای\s*)?(?:(امروز|فردا|امشب)\s+)?(?:برای\s*)?ساعت\s*(\d{1,2})(?::(\d{1,2}))?(?:\s+(صبح|بعدازظهر|عصر|شب))?(?:\s+(امروز|امشب|فردا))?/gi;
+  const startPattern = /(?:برای\s*)?(?:(امروز|فردا|امشب)\s+)?(?:برای\s*)?ساعت\s*(\d{1,2})(?::(\d{1,2}))?(?:\s+(بامداد|صبح|بعدازظهر|عصر|شب))?(?:\s+(امروز|امشب|فردا))?/gi;
   const matches = Array.from(raw.matchAll(startPattern));
   if (matches.length === 0) return [];
 
   const stripReminderWords = (value: string) => value
     .replace(/(?:لطفاً|لطفا|میشه|می\s*شه|رفیق(?:و)?|یادآور(?:ی)?|یادم\s*بنداز|یادآوری\s*کن|یادآورم\s*کن|زمان)\s*(?:(?:رو|را)\s*)?(?:بذار|بزار|بگذار|کنید|کن|تنظیم\s*کن|ثبت\s*کن|بساز|ایجاد\s*کن)?/gi, ' ')
-    .replace(/(?:امروز|فردا|امشب)\s*/g, ' ')
+    .replace(/(?:امروز|فردا|امشب|بامداد)\s*/g, ' ')
+    .replace(/\bبرو\b/g, ' ')
+    .replace(/\s+که\s+/g, ' ')
     .replace(/^\s*(?:که|برای|و|بعدش|همچنین)\s*/, '')
     .replace(/\s+(?:و|بعدش|همچنین)\s*$/, '')
     .replace(/[.!؟،,;]+/g, ' ')
@@ -281,7 +285,7 @@ function parseReminderBatch(rawTranscript: string): AssistantBatchOperation[] | 
     } else if (period !== 'صبح' && hour < 12 && (period === 'بعدازظهر' || period === 'عصر' || period === 'شب' || dayToken === 'امشب')) {
       hour += 12;
     }
-    if (period === 'صبح' && hour === 12) hour = 0;
+    if ((period === 'صبح' || period === 'بامداد') && hour === 12) hour = 0;
     if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return [];
 
     const target = new Date(now);
