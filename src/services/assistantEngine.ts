@@ -486,7 +486,7 @@ export function parseOfflineAssistantCommand(
     return {action: 'close_app', targetName: matchedApp, query: matchedApp,
       replyText: `از ${matchedApp} خارج می‌شوم و به صفحه اصلی برمی‌گردم.`};
   }
-  if (matchedApp && /(باز کن|بازش کن|اجرا کن|بیار بالا|برو تو|برو داخل|بزن تو|برو توی|برو داخلش|بیارش بالا)/.test(norm) && !/(تب |بخش )/.test(norm)) {
+  if (matchedApp && /(باز کن(?:ید)?|بازش کن(?:ید)?|اجرا کن(?:ید)?|بیار بالا|بیاور بالا|بیارش بالا|برو تو|برو داخل|بزن تو|برو توی|برو داخلش)/.test(norm) && !/(تب |بخش )/.test(norm)) {
     return {action: matchedApp === 'دوربین' ? 'take_photo' : 'open_app',
       targetName: matchedApp, query: matchedApp,
       replyText: matchedApp === 'دوربین' ? 'دوربین را باز می‌کنم.' : `در حال باز کردن «${matchedApp}» هستم.`};
@@ -497,8 +497,8 @@ export function parseOfflineAssistantCommand(
   // the curated knownApps list above.
   if (!matchedApp) {
     const genericOpenAppMatch =
-      norm.match(/^(?:(?:لطفا|لطفاً)\s+)?(?:(?:برام|برای من)\s+)?(?:(?:برنامه|اپلیکیشن|اپ)\s+)?(.+?)\s+(?:(?:رو|را)\s+)?(?:باز کن|بازش کن|اجرا کن|بیار بالا|بیارش بالا)$/) ||
-      norm.match(/^(?:(?:لطفا|لطفاً)\s+)?(?:(?:برام|برای من)\s+)?(?:باز کن|اجرا کن|برو تو|برو توی|برو داخل)\s+(.+)$/);
+      norm.match(/^(?:(?:لطفا|لطفاً)\s+)?(?:(?:برام|برای من)\s+)?(?:(?:برنامه|اپلیکیشن|اپ)\s+)?(.+?)\s+(?:(?:رو|را)\s+)?(?:(?:برام|برای من)\s+)?(?:باز کن(?:ید)?|بازش کن(?:ید)?|اجرا کن(?:ید)?|بیار بالا|بیاور بالا|بیارش بالا|باز نمایید|بازش نمایید)$/) ||
+      norm.match(/^(?:(?:لطفا|لطفاً)\s+)?(?:(?:برام|برای من)\s+)?(?:باز کن(?:ید)?|اجرا کن(?:ید)?|برو تو|برو توی|برو داخل|برو داخلش)\s+(.+)$/);
     const targetName = genericOpenAppMatch?.[1]?.trim();
     if (targetName && targetName.length <= 80 && !/(تب |بخش |صفحه وب|لینک )/.test(targetName)) {
       return {
