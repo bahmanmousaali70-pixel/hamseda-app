@@ -471,11 +471,10 @@ export async function startSponsorAdSession(adId: string): Promise<{
 }
 
 export async function claimSponsorAdSession(sessionToken: string): Promise<{
-  if (isWalletRecoveryPending()) throw new Error(walletRecoveryError());
-
   wallet: WalletSnapshot;
   earnedCoins: number;
 }> {
+  if (isWalletRecoveryPending()) throw new Error(walletRecoveryError());
   const idToken = await getFirebaseAuthToken();
   const res = await fetch(apiUrl('/api/ads/session/claim'), {
     method: 'POST',
