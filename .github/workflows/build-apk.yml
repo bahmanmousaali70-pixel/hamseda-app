@@ -307,7 +307,7 @@ jobs:
           path: refigho.apk
 
       - name: Publish Development APK to GitHub Pre-release
-        if: github.ref != 'refs/heads/main' && github.ref != 'refs/heads/master'
+        if: github.ref == 'refs/heads/feature/refigho-audit-fixes'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: dev-v${{ env.APP_VERSION }}
