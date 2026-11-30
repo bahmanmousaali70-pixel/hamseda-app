@@ -237,12 +237,22 @@ function normalizeSpokenReminderTimes(input: string): string {
 
 function parseReminderBatch(rawTranscript: string): AssistantBatchOperation[] | null {
   const raw = normalizeSpokenReminderTimes(persianDigitsToAscii(rawTranscript));
-  const startPattern = /(?:برای\s*)?(?:(امروز|فردا|امشب)\s+)?ساعت\s*(\d{1,2})(?::(\d{1,2}))?(?:\s+(صبح|بعدازظهر|عصر|شب))?(?:\s+(امروز|امشب|فردا))?(?:\s*(یادآوری\s*کن|یادآورم\s*کن|یادم\s*بنداز|زمان\s*(?:بزار|بذار|بگذار)|یادآوری\s*(?:بزار|بذار|بگذار)))?\s*(?:که\s*)?/gi;
+  const reminderIntent = /(?:یادآور(?:ی)?|یادم\s*بنداز|زمان)\s*(?:(?:رو|را)\s*)?(?:بذار|بزار|بگذار|کن|کنید|تنظیم\s*کن|ثبت\s*کن|بساز|ایجاد\s*کن)|(?:یادآوری\s*کن|یادآورم\s*کن)/i;
+  if (!reminderIntent.test(raw)) return null;
+
+  // Accept both time-first and reminder-first colloquial Persian phrasing.
+  const startPattern = /(?:برای\s*)?(?:(امروز|فردا|امشب)\s+)?(?:برای\s*)?ساعت\s*(\d{1,2})(?::(\d{1,2}))?(?:\s+(صبح|بعدازظهر|عصر|شب))?(?:\s+(امروز|امشب|فردا))?/gi;
   const matches = Array.from(raw.matchAll(startPattern));
-  if (matches.length === 0) return null;
-  // The first time phrase must explicitly request a reminder; later time phrases
-  // in the same sentence can inherit that instruction.
-  if (!matches[0][6]) return null;
+  if (matches.length === 0) return [];
+
+  const stripReminderWords = (value: string) => value
+    .replace(/(?:لطفاً|لطفا|میشه|می\s*شه|رفیق(?:و)?|یادآور(?:ی)?|یادم\s*بنداز|یادآوری\s*کن|یادآورم\s*کن|زمان)\s*(?:(?:رو|را)\s*)?(?:بذار|بزار|بگذار|کنید|کن|تنظیم\s*کن|ثبت\s*کن|بساز|ایجاد\s*کن)?/gi, ' ')
+    .replace(/(?:امروز|فردا|امشب)\s*/g, ' ')
+    .replace(/^\s*(?:که|برای|و|بعدش|همچنین)\s*/, '')
+    .replace(/\s+(?:و|بعدش|همچنین)\s*$/, '')
+    .replace(/[.!؟،,;]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 
   const operations: AssistantBatchOperation[] = [];
   const now = new Date();
@@ -250,14 +260,13 @@ function parseReminderBatch(rawTranscript: string): AssistantBatchOperation[] | 
   let previousDayToken = '';
   for (let index = 0; index < matches.length; index += 1) {
     const match = matches[index];
-    const start = (match.index ?? 0) + match[0].length;
-    const end = index + 1 < matches.length ? (matches[index + 1].index ?? raw.length) : raw.length;
-    const title = raw.slice(start, end)
-      .replace(/^\s*(?:و|بعدش|همچنین)\s*/, '')
-      .replace(/\s+(?:و|بعدش|همچنین)\s*$/, '')
-      .replace(/[.!؟،,;]+$/, '')
-      .trim();
-    if (!title) return null;
+    const matchStart = match.index ?? 0;
+    const matchEnd = matchStart + match[0].length;
+    const segmentEnd = index + 1 < matches.length ? (matches[index + 1].index ?? raw.length) : raw.length;
+    const prefix = index === 0 ? raw.slice(0, matchStart) : '';
+    const suffix = raw.slice(matchEnd, segmentEnd);
+    const title = stripReminderWords(prefix + ' ' + suffix);
+    if (!title) return [];
 
     let hour = Number(match[2]);
     const minute = Number(match[3] || 0);
@@ -266,8 +275,6 @@ function parseReminderBatch(rawTranscript: string): AssistantBatchOperation[] | 
     previousPeriod = period;
     previousDayToken = dayToken;
     let effectiveOffset = dayToken === 'فردا' ? 1 : 0;
-    // In Persian colloquial speech, «امشب ساعت دوازده» means midnight
-    // at the end of tonight (00:00 tomorrow), not noon or hour 24 today.
     if (hour === 12 && (dayToken === 'امشب' || period === 'شب')) {
       hour = 0;
       effectiveOffset = 1;
@@ -275,7 +282,7 @@ function parseReminderBatch(rawTranscript: string): AssistantBatchOperation[] | 
       hour += 12;
     }
     if (period === 'صبح' && hour === 12) hour = 0;
-    if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return null;
+    if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return [];
 
     const target = new Date(now);
     target.setDate(target.getDate() + effectiveOffset);
@@ -290,13 +297,12 @@ function parseReminderBatch(rawTranscript: string): AssistantBatchOperation[] | 
       type: 'add_goal',
       title,
       dateKey: addDaysKey(getTodayKey(), effectiveOffset),
-      reminderTime: `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`,
+      reminderTime: String(hour).padStart(2, '0') + ':' + String(minute).padStart(2, '0'),
       reminderAt: target.getTime(),
     });
   }
   return operations;
 }
-
 export function parseOfflineAssistantCommand(
   rawTranscript: string,
   ctx: AssistantEngineContext
