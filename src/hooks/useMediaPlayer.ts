@@ -2,6 +2,7 @@ import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {toPersianDigits} from '../data/persianLibrary';
 import {apiUrl, safeReadJsonResponse} from '../services/apiConfig';
 import type {MusicTrack} from '../types/app';
+import {stopExternalMediaPlaybackNative} from '../services/nativeAndroidBridge';
 
 export type RadioCategory = 'iran' | 'world' | 'chill' | 'persian_music' | 'custom';
 
@@ -253,6 +254,7 @@ export function useMediaPlayer(opts: {
   }, [clearRadioTimers]);
 
   const stopMusicPlayback = useCallback(() => {
+    void stopExternalMediaPlaybackNative();
     const el = musicAudioRef.current;
     if (el) {
       el.pause();
@@ -268,6 +270,7 @@ export function useMediaPlayer(opts: {
   }, []);
 
   const stopRadioPlayback = useCallback(() => {
+    void stopExternalMediaPlaybackNative();
     userStoppedRadioRef.current = true;
     clearRadioTimers();
     radioReconnectAttemptsRef.current = 0;
