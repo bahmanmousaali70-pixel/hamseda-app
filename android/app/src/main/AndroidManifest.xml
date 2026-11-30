@@ -130,6 +130,16 @@
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
 
+        <service
+            android:name=".MediaPlaybackWatcher"
+            android:label="رفیقو؛ تشخیص پخش ویدیو"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
         <receiver
             android:name=".IncomingCallReceiver"
             android:enabled="true"
@@ -148,6 +158,11 @@
                 <action android:name="android.provider.Telephony.SMS_RECEIVED" />
             </intent-filter>
         </receiver>
+
+        <receiver
+            android:name=".SmsPromptActionReceiver"
+            android:enabled="true"
+            android:exported="false" />
 
         <receiver
             android:name=".ScheduleAlarmReceiver"
