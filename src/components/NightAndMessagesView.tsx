@@ -371,9 +371,11 @@ export const NightAndMessagesView: React.FC<NightAndMessagesViewProps> = ({
           ? data.tracks.filter((t) => !t.isLiveStream && t.source !== 'radio' && Boolean(t.streamUrl))
           : [];
         if (list.length > 0) {
-          onStatusToast(`${toPersianDigits(list.length)} قطعه موسیقی پیدا شد — روی هر کدام بزنید تا پخش شود.`);
-          stopMusicPlayback();
-          resetMusicIndex();
+          // A spoken "play this music" request should begin playback, not stop at search results.
+          // Pass the fresh result list directly because React state from onSaveNightResult
+          // has not necessarily propagated to the persistent player yet.
+          startMusicAtIndex(0, list);
+          onStatusToast(`${toPersianDigits(list.length)} قطعه موسیقی پیدا شد؛ پخش اولین نتیجه شروع شد.`);
         } else if ((data.links?.length ?? 0) > 0) {
           onStatusToast(`${toPersianDigits(data.links.length)} صفحه دانلود و پخش موسیقی پیدا شد.`);
           stopMusicPlayback();
