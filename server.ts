@@ -459,6 +459,7 @@ interface ApiRateLimitBucket {
 }
 
 const apiRateLimitBuckets = new Map<string, ApiRateLimitBucket>();
+let lastRateLimitCleanupAt = 0;
 
 function createApiRateLimiter(scope: string, maxRequests: number, windowMs: number): express.RequestHandler {
   return (req, res, next) => {
@@ -481,14 +482,18 @@ function createApiRateLimiter(scope: string, maxRequests: number, windowMs: numb
     bucket.count += 1;
     apiRateLimitBuckets.set(key, bucket);
 
-    if (apiRateLimitBuckets.size > 5000) {
+    if (apiRateLimitBuckets.size > 5000 && now - lastRateLimitCleanupAt >= 60_000) {
+      lastRateLimitCleanupAt = now;
       for (const [existingKey, existingBucket] of apiRateLimitBuckets) {
         if (existingBucket.resetAt <= now) apiRateLimitBuckets.delete(existingKey);
       }
-      while (apiRateLimitBuckets.size > 10000) {
-        const oldestKey = apiRateLimitBuckets.keys().next().value;
-        if (!oldestKey) break;
-        apiRateLimitBuckets.delete(oldestKey);
+    }
+    if (apiRateLimitBuckets.size > 10000) {
+      let entriesToEvict = apiRateLimitBuckets.size - 9000;
+      for (const existingKey of apiRateLimitBuckets.keys()) {
+        apiRateLimitBuckets.delete(existingKey);
+        entriesToEvict -= 1;
+        if (entriesToEvict <= 0) break;
       }
     }
 
