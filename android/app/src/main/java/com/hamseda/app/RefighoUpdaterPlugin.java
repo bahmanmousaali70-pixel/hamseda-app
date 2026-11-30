@@ -51,6 +51,7 @@ public class RefighoUpdaterPlugin extends Plugin {
                 if (!work.mkdirs()) throw new IOException("Cannot create staging directory");
                 File archive = new File(work, "update.zip");
                 downloadAndVerify(url, archive, sha);
+                if (cancelRequested) throw new IOException("DOWNLOAD_CANCELLED");
                 File unpacked = new File(work, "unpacked");
                 if (!unpacked.mkdirs()) throw new IOException("Cannot create extraction directory");
                 unzipSafely(archive, unpacked);
@@ -88,6 +89,7 @@ public class RefighoUpdaterPlugin extends Plugin {
                 File index = new File(payload, "index.html");
                 if (!index.isFile() || index.length() == 0) throw new IOException("index.html is missing from update");
 
+                if (cancelRequested) throw new IOException("DOWNLOAD_CANCELLED");
                 File destination = new File(root, version);
                 if (destination.exists()) deleteRecursively(destination);
                 if (!payload.renameTo(destination)) {
