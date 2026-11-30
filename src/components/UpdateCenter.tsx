@@ -1,5 +1,4 @@
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
-import {Capacitor} from '@capacitor/core';
 import {Bell, CheckCircle2, Download, RefreshCw, ShieldCheck} from 'lucide-react';
 import {installRefighoWebUpdate, isNativeUpdaterAvailable, type WebUpdateMode} from '../services/nativeUpdater';
 
