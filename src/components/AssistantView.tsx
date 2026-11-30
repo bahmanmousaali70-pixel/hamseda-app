@@ -78,7 +78,7 @@ interface ChatMessage {
   id: string;
   sender: 'user' | 'assistant';
   text: string;
-  action?: AssistantActionType | 'execute_batch';
+  action?: AssistantActionType;
   links?: GroundingLink[];
   downloadUrl?: string;
   downloadTitle?: string;
@@ -178,6 +178,7 @@ const ACTION_LABELS: Partial<Record<AssistantActionType, string>> = {
   daily_briefing: 'گزارش هوشمند ۳۰ ثانیه‌ای',
   daily_english: 'مرور ۵ عبارت انگلیسی',
   open_drive_mode: 'حالت ایمن رانندگی',
+  execute_batch: 'اجرای چند فرمان',
 };
 
 const NATIVE_DEVICE_ACTIONS = new Set<AssistantActionType>([
