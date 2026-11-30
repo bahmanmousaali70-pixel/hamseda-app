@@ -31,7 +31,7 @@ public final class ApkDeltaPatcher {
                 long oldPos = 0, newPos = 0;
                 while (newPos < newSize) {
                     long add = readLong(ctrl), copy = readLong(ctrl), seek = readLong(ctrl);
-                    if (add < 0 || copy < 0 || add + copy > newSize - newPos) throw new IOException("Invalid control tuple");
+                    if (add < 0 || copy < 0 || add > newSize - newPos || copy > newSize - newPos - add) throw new IOException("Invalid control tuple");
                     long left = add;
                     while (left > 0) {
                         int n = (int)Math.min(oldBuf.length, left);
