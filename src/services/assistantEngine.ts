@@ -328,6 +328,27 @@ export function parseOfflineAssistantCommand(
         };
       }
     }
+
+    // Also accept colloquial reminder phrasing such as «برای ساعت ۱۰ امشب زمان بزار»
+    // before the shopping-list clause; the generic parser handles date inheritance.
+    const reminderOperations = parseReminderBatch(firstClause);
+    const shoppingTitles = compoundShopping[2]
+      .split(/\\s*(?:،|,|\\s+و\\s+)\\s*/)
+      .map((item) => item.trim())
+      .filter((item) => item.length >= 2);
+    if (reminderOperations?.length && shoppingTitles.length > 0) {
+      return {
+        action: 'execute_batch',
+        batchOperations: [...reminderOperations, {type: 'add_shopping_items', titles: shoppingTitles}],
+        replyText: `${reminderOperations.length + 1} عملیات شناسایی شد؛ در حال ثبت جداگانه آن‌ها هستم.`,
+      };
+    }
+    if (reminderOperations && reminderOperations.length === 0) {
+      return {
+        action: 'answer',
+        replyText: 'ساعتی که گفتی برای امروز گذشته است. لطفاً یک زمان آینده بگو تا یادآوری را درست ثبت کنم.',
+      };
+    }
   }
 
   // Explicit reminder language must win over the generic Android alarm route.
