@@ -214,6 +214,10 @@ jobs:
           done
           exit 1
 
+      - name: Run native APK delta patcher unit tests
+        working-directory: android
+        run: ./gradlew testReleaseUnitTest --no-daemon
+
       - name: Verify Release APK signature and package metadata
         run: |
           APK="android/app/build/outputs/apk/release/app-release.apk"
@@ -250,6 +254,8 @@ jobs:
           fi
           if [ -n "$BASE_APK" ] && [ -s "$BASE_APK" ]; then
             bsdiff "$BASE_APK" "$APK" refigho.apk.patch
+            bspatch "$BASE_APK" /tmp/refigho-apk-delta/reconstructed.apk refigho.apk.patch
+            cmp "$APK" /tmp/refigho-apk-delta/reconstructed.apk
             python3 - "$BASE_APK" "$APK" "$BASE_VERSION" "$APP_VERSION" <<'PY'
           import hashlib,json,os,sys
           from pathlib import Path
