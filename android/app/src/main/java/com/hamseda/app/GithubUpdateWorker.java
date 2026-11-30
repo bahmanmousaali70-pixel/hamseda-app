@@ -70,6 +70,16 @@ public class GithubUpdateWorker extends Worker {
                !context.getPackageName().equals(manifest.optString("packageName","")) ||
                !targetVersion.equals(manifest.optString("targetVersion",""))) throw new IOException("Invalid update manifest");
 
+            android.content.SharedPreferences updatePrefs=context.getSharedPreferences("refigho_apk_update_state",Context.MODE_PRIVATE);
+            String preparedPath=updatePrefs.getString("prepared_apk","");
+            if(tag.equals(updatePrefs.getString("prepared_tag","")) && !preparedPath.isEmpty()){
+                File prepared=new File(preparedPath);
+                if(prepared.isFile()){
+                    try{ verifyTarget(context,prepared,manifest); showInstallNotification(context,prepared,targetVersion,tag); return Result.success(); }
+                    catch(Exception stale){ android.util.Log.w("RefighoUpdater","Previously prepared APK is no longer valid",stale); }
+                }
+            }
+
             File readyApk=null;
             String mode=manifest.optString("mode","full");
             if("bsdiff".equals(mode)){
@@ -125,7 +135,7 @@ public class GithubUpdateWorker extends Worker {
           .setStyle(new NotificationCompat.BigTextStyle().bigText("بسته به‌روزرسانی بررسی و آماده شد. برای نصب نسخه "+version+" لمس کن. اطلاعات برنامه حفظ می‌شود."))
           .setContentIntent(pending).setAutoCancel(true).setPriority(NotificationCompat.PRIORITY_DEFAULT);
         NotificationManagerCompat.from(context).notify(8042,b.build());
-        context.getSharedPreferences("refigho_apk_update_state",Context.MODE_PRIVATE).edit().putString("prepared_tag",tag).apply();
+        context.getSharedPreferences("refigho_apk_update_state",Context.MODE_PRIVATE).edit().putString("prepared_tag",tag).putString("prepared_apk",apk.getAbsolutePath()).apply();
     }
 
     private void verifyTarget(Context context,File apk,JSONObject m)throws Exception{
