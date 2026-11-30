@@ -61,7 +61,7 @@ export const UpdateCenter: React.FC = () => {
     const body = release.body || '';
     const baseVersion = bodyValue(body, 'Web delta base');
     const deltaSha = bodyValue(body, 'Web delta SHA-256');
-    const compatibleBase = current.replace(/\\D/g, '');
+    const compatibleBase = current.replace(/\D/g, '');
     const compatibleDelta = release.assets?.find(asset => asset.name === 'refigho-web-delta-' + current + '.zip');
     const compatibleSha = bodyValue(body, 'Web delta ' + compatibleBase + ' SHA-256');
     const delta = baseVersion === current
