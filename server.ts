@@ -1,10 +1,8 @@
 import 'dotenv/config';
-import {execFile} from 'child_process';
 import crypto from 'crypto';
 import express from 'express';
 import fs from 'fs';
 import http from 'http';
-import os from 'os';
 import path from 'path';
 import {fileURLToPath} from 'url';
 import {Readable} from 'stream';
@@ -15,9 +13,38 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
+// Cloud Run terminates the external connection before forwarding one trusted proxy hop.
+app.set('trust proxy', 1);
 app.use(express.json({limit: '2mb'}));
+
+const allowedCorsOrigins = new Set([
+  'https://localhost',
+  'capacitor://localhost',
+  'https://hamseda-app-518643423697.europe-west2.run.app',
+]);
+
+function isAllowedCorsOrigin(origin: string): boolean {
+  if (allowedCorsOrigins.has(origin)) return true;
+  if (process.env.NODE_ENV === 'production') return false;
+  try {
+    const parsed = new URL(origin);
+    const isLocalhost = parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1' || parsed.hostname === '[::1]';
+    return isLocalhost && (parsed.protocol === 'http:' || parsed.protocol === 'https:');
+  } catch {
+    return false;
+  }
+}
+
 app.use('/api', (req, res, next) => {
-  res.setHeader('Access-Control-Allow-Origin', req.headers.origin || '*');
+  const origin = req.headers.origin;
+  if (typeof origin === 'string') {
+    if (!isAllowedCorsOrigin(origin)) {
+      res.status(403).json({error: 'مبدأ درخواست مجاز نیست.'});
+      return;
+    }
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+  }
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Wallet-Token, X-Coin-Receipt');
   if (req.method === 'OPTIONS') {
@@ -426,6 +453,61 @@ async function verifyFirebaseCaller(req: express.Request): Promise<{uid: string;
   }
 }
 
+interface ApiRateLimitBucket {
+  count: number;
+  resetAt: number;
+}
+
+const apiRateLimitBuckets = new Map<string, ApiRateLimitBucket>();
+
+function createApiRateLimiter(scope: string, maxRequests: number, windowMs: number): express.RequestHandler {
+  return (req, res, next) => {
+    const now = Date.now();
+    const identity = req.ip || req.socket.remoteAddress || 'unknown';
+    const key = `${scope}:ip:${identity}`;
+    let bucket = apiRateLimitBuckets.get(key);
+
+    if (!bucket || bucket.resetAt <= now) {
+      bucket = {count: 0, resetAt: now + windowMs};
+    }
+
+    if (bucket.count >= maxRequests) {
+      const retryAfterSeconds = Math.max(1, Math.ceil((bucket.resetAt - now) / 1000));
+      res.setHeader('Retry-After', String(retryAfterSeconds));
+      res.status(429).json({error: 'تعداد درخواست‌ها بیش از حد مجاز است؛ کمی بعد دوباره تلاش کنید.'});
+      return;
+    }
+
+    bucket.count += 1;
+    apiRateLimitBuckets.set(key, bucket);
+
+    if (apiRateLimitBuckets.size > 5000) {
+      for (const [existingKey, existingBucket] of apiRateLimitBuckets) {
+        if (existingBucket.resetAt <= now) apiRateLimitBuckets.delete(existingKey);
+      }
+      while (apiRateLimitBuckets.size > 10000) {
+        const oldestKey = apiRateLimitBuckets.keys().next().value;
+        if (!oldestKey) break;
+        apiRateLimitBuckets.delete(oldestKey);
+      }
+    }
+
+    next();
+  };
+}
+
+const ttsRateLimit = createApiRateLimiter('tts', 20, 60_000);
+const morningMessageRateLimit = createApiRateLimiter('morning-message', 6, 60_000);
+const assistantCommandRateLimit = createApiRateLimiter('assistant-command', 20, 60_000);
+const podcastSearchRateLimit = createApiRateLimiter('podcast-search', 15, 60_000);
+const callerPronounceRateLimit = createApiRateLimiter('caller-pronounce', 10, 60_000);
+const specialMessageRateLimit = createApiRateLimiter('special-message', 6, 60_000);
+const batchPhoneticRateLimit = createApiRateLimiter('batch-phonetic', 12, 60_000);
+const radioStationsRateLimit = createApiRateLimiter('radio-stations', 20, 60_000);
+const nightDiscoverRateLimit = createApiRateLimiter('night-discover', 8, 60_000);
+const summarizeTextRateLimit = createApiRateLimiter('summarize-text', 10, 60_000);
+const audioProxyRateLimit = createApiRateLimiter('audio-proxy', 30, 60_000);
+
 async function fetchAuthoritativeAdFromFirestore(
   adId: string,
   idToken: string
@@ -790,7 +872,7 @@ app.post('/api/social-missions/claim', async (req, res) => {
   });
 });
 
-app.post('/api/morning-message', async (req, res) => {
+app.post('/api/morning-message', morningMessageRateLimit, async (req, res) => {
   const coinCheck = await consumeCoinReceipt(req, ['ai_morning_message']);
   if (!coinCheck.ok) {
     res.status(coinCheck.status).json({error: coinCheck.error});
@@ -1416,7 +1498,7 @@ function runWithTtsPacing<T>(task: () => Promise<T>): Promise<T> {
   return scheduled;
 }
 
-app.post('/api/tts', async (req, res) => {
+app.post('/api/tts', ttsRateLimit, async (req, res) => {
   const text = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
   if (!text) {
     res.status(400).json({error: 'متن برای تبدیل به گفتار ارسال نشده است.'});
@@ -1582,7 +1664,7 @@ app.post('/api/tts', async (req, res) => {
   }
 });
 
-app.post('/api/tts-stream', async (req, res) => {
+app.post('/api/tts-stream', ttsRateLimit, async (req, res) => {
   const text = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
   if (!text) {
     res.status(400).json({error: 'متن برای تبدیل به گفتار ارسال نشده است.'});
@@ -1783,7 +1865,7 @@ app.post('/api/tts-stream', async (req, res) => {
   }
 });
 
-app.post('/api/caller-pronounce', async (req, res) => {
+app.post('/api/caller-pronounce', callerPronounceRateLimit, async (req, res) => {
   const coinCheck = await consumeCoinReceipt(req, ['ai_phonetic']);
   if (!coinCheck.ok) {
     res.status(coinCheck.status).json({error: coinCheck.error});
@@ -1831,7 +1913,7 @@ app.post('/api/caller-pronounce', async (req, res) => {
   }
 });
 
-app.post('/api/special-message', async (req, res) => {
+app.post('/api/special-message', specialMessageRateLimit, async (req, res) => {
   const coinCheck = await consumeCoinReceipt(req, ['ai_special_message']);
   if (!coinCheck.ok) {
     res.status(coinCheck.status).json({error: coinCheck.error});
@@ -1890,7 +1972,7 @@ ${details ? `نکات یا خاطرات دلخواه برای اشاره در م
   }
 });
 
-app.post('/api/batch-phonetic', async (req, res) => {
+app.post('/api/batch-phonetic', batchPhoneticRateLimit, async (req, res) => {
   const rawNames = Array.isArray(req.body?.names) ? (req.body.names as unknown[]) : [];
   const cleanNames = Array.from(
     new Set(
@@ -2709,7 +2791,7 @@ async function fetchPlayableMusicPlaylist(moodOrGenre: string, _ai: GoogleGenAI 
   const finalTracks = strictlyMatched.length > 0 ? strictlyMatched : tracks.filter((t) => Boolean(t.streamUrl));
   return {tracks: finalTracks.slice(0, 35), links: iranian.links};
 }
-app.post('/api/radio-stations', async (req, res) => {
+app.post('/api/radio-stations', radioStationsRateLimit, async (req, res) => {
   const category = typeof req.body?.category === 'string' ? req.body.category : 'iran';
   const rawQuery = typeof req.body?.query === 'string' ? req.body.query.trim() : '';
 
@@ -2876,7 +2958,7 @@ app.post('/api/radio-stations', async (req, res) => {
   }
 });
 
-app.get('/api/audio-proxy', async (req, res) => {
+app.get('/api/audio-proxy', audioProxyRateLimit, async (req, res) => {
   const target = typeof req.query?.url === 'string' ? req.query.url : '';
   const parsedUrl = isSafePublicAudioUrl(target);
   if (!parsedUrl) {
@@ -2903,14 +2985,51 @@ app.get('/api/audio-proxy', async (req, res) => {
     if (typeof req.headers.range === 'string') {
       reqHeaders.Range = req.headers.range;
     }
-    const upstream = await fetch(parsedUrl.href, {
-      headers: reqHeaders,
-      redirect: 'follow',
-      signal: controller.signal,
-    });
+    let currentUrl = parsedUrl;
+    let upstream: Response | null = null;
+    const redirectStatuses = new Set([301, 302, 303, 307, 308]);
+
+    for (let redirectCount = 0; redirectCount <= 5; redirectCount++) {
+      const checkedUrl = isSafePublicAudioUrl(currentUrl.href);
+      if (!checkedUrl) {
+        res.status(502).json({error: 'نشانی تغییرمسیر صوتی امن نیست.'});
+        return;
+      }
+
+      upstream = await fetch(checkedUrl.href, {
+        headers: reqHeaders,
+        redirect: 'manual',
+        signal: controller.signal,
+      });
+
+      if (!redirectStatuses.has(upstream.status)) break;
+
+      const location = upstream.headers.get('location');
+      await upstream.body?.cancel().catch(() => {});
+      if (!location || redirectCount === 5) {
+        res.status(502).json({error: 'تعداد تغییرمسیرهای منبع صوتی بیش از حد مجاز است.'});
+        return;
+      }
+
+      let redirectedUrl: URL;
+      try {
+        redirectedUrl = new URL(location, checkedUrl);
+      } catch {
+        res.status(502).json({error: 'نشانی تغییرمسیر منبع صوتی نامعتبر است.'});
+        return;
+      }
+
+      const safeRedirectUrl = isSafePublicAudioUrl(redirectedUrl.href);
+      if (!safeRedirectUrl) {
+        res.status(502).json({error: 'تغییرمسیر منبع صوتی به نشانی غیرمجاز مسدود شد.'});
+        return;
+      }
+      currentUrl = safeRedirectUrl;
+    }
+
     clearTimeout(connectTimer);
 
-    if ((!upstream.ok && upstream.status !== 206) || !upstream.body) {
+    if (!upstream || (!upstream.ok && upstream.status !== 206) || !upstream.body) {
       res.status(502).json({error: 'پخش جریان صوتی در دسترس نیست.'});
       return;
     }
@@ -2940,7 +3059,7 @@ app.get('/api/audio-proxy', async (req, res) => {
   }
 });
 
-app.post('/api/night-discover', async (req, res) => {
+app.post('/api/night-discover', nightDiscoverRateLimit, async (req, res) => {
   const mode = req.body?.mode === 'music' ? 'music' : 'movies';
   const expectedFeature = mode === 'music' ? 'ai_music_discover' : 'ai_movies_discover';
   const coinCheck = await consumeCoinReceipt(req, [expectedFeature]);
@@ -3083,7 +3202,7 @@ app.post('/api/night-discover', async (req, res) => {
 
 
 
-app.post('/api/podcast-search', async (req, res) => {
+app.post('/api/podcast-search', podcastSearchRateLimit, async (req, res) => {
   const query = typeof req.body?.query === 'string' ? req.body.query.trim().slice(0, 180) : '';
   if (!query) {
     res.status(400).json({error: 'نام یا موضوع پادکست را وارد کنید.'});
@@ -4064,7 +4183,7 @@ app.get('/api/quick-weather', async (req, res) => {
   }
 });
 
-app.post('/api/assistant-command', async (req, res) => {
+app.post('/api/assistant-command', assistantCommandRateLimit, async (req, res) => {
   const coinCheck = await consumeCoinReceipt(req, ['ai_assistant_online']);
   if (!coinCheck.ok) {
     res.status(coinCheck.status).json({error: coinCheck.error});
@@ -4536,7 +4655,7 @@ ${sourceText}`,
   }
 });
 
-app.post('/api/summarize-text', async (req, res) => {
+app.post('/api/summarize-text', summarizeTextRateLimit, async (req, res) => {
   const text = typeof req.body?.text === 'string' ? req.body.text.trim().slice(0, 20000) : '';
   if (text.length < 30) {
     res.status(400).json({error: 'لطفاً متن طولانی‌تری برای خلاصه‌سازی وارد کنید (حداقل ۳۰ کاراکتر).'});
@@ -4646,39 +4765,6 @@ ${text}`;
       offlineFallback: true,
     });
   }
-});
-
-app.get('/api/download-source-zip', (_req, res) => {
-  const outZip = path.join(os.tmpdir(), `hamseda-app-upgrade-${Date.now()}.zip`);
-  const pyScript = [
-    'import os, sys, zipfile',
-    'root, out_zip = sys.argv[1], sys.argv[2]',
-    'skip_dirs = {".git", "node_modules", "dist", "dev-dist", ".aistudio", "workspace", ".gradle", "build"}',
-    'skip_files = {".env", ".env.local"}',
-    'with zipfile.ZipFile(out_zip, "w", zipfile.ZIP_DEFLATED) as zf:',
-    '  for dirpath, dirnames, filenames in os.walk(root):',
-    '    dirnames[:] = [d for d in dirnames if d not in skip_dirs]',
-    '    for fn in filenames:',
-    '      if fn in skip_files or (fn.startswith(".env.") and fn != ".env.example") or fn.endswith(".zip"):',
-    '        continue',
-    '      full = os.path.join(dirpath, fn)',
-    '      rel = os.path.relpath(full, root)',
-    '      zf.write(full, rel)',
-  ].join('\n');
-
-  execFile('python3', ['-c', pyScript, __dirname, outZip], {timeout: 30000}, (err) => {
-    if (err || !fs.existsSync(outZip)) {
-      console.error('Source zip generation error:', err);
-      res.status(500).json({error: 'امکان ساخت فایل زیپ سورس پروژه نبود.'});
-      return;
-    }
-    res.download(outZip, 'hamseda-app-upgrade.zip', (dlErr) => {
-      fs.unlink(outZip, () => {});
-      if (dlErr && !res.headersSent) {
-        res.status(500).end();
-      }
-    });
-  });
 });
 
 app.all('/api/*', (_req, res) => {
