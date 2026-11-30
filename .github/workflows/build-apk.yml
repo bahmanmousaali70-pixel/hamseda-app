@@ -191,6 +191,63 @@ jobs:
           print("Created OTA bundles:", Path("refigho-web-delta.zip").stat().st_size, Path("refigho-web-full.zip").stat().st_size)
           PY
 
+      - name: Create compatibility delta for installed base 1.0.866
+        if: github.ref == 'refs/heads/feature/refigho-audit-fixes'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import json, hashlib, shutil, subprocess, zipfile
+          from pathlib import Path
+          base_version = "1.0.866"
+          repo = "bahmanmousaali70-pixel/hamseda-app"
+          release = json.loads(subprocess.check_output(["gh","api",f"repos/{repo}/releases/tags/dev-v{base_version}"], text=True))
+          asset = next((a for a in release.get("assets",[]) if a.get("name") == "refigho-web-full.zip"), None)
+          if not asset:
+              raise SystemExit(f"Missing full web bundle for base {base_version}; refusing to create an unsafe delta")
+          base_zip = Path("/tmp/refigho-base-1.0.866.zip")
+          with base_zip.open("wb") as out:
+              subprocess.check_call(["gh","api",asset["url"],"-H","Accept: application/octet-stream"], stdout=out)
+          base_dir = Path("/tmp/refigho-base-1.0.866")
+          delta_dir = Path("/tmp/refigho-delta-1.0.866")
+          shutil.rmtree(base_dir, ignore_errors=True)
+          shutil.rmtree(delta_dir, ignore_errors=True)
+          base_dir.mkdir(parents=True)
+          delta_dir.mkdir(parents=True)
+          with zipfile.ZipFile(base_zip) as z:
+              z.extractall(base_dir)
+          manifest_path = base_dir / "__refigho_update_manifest.json"
+          if not manifest_path.is_file():
+              raise SystemExit("Base bundle has no integrity manifest; refusing to create delta")
+          base_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+          if base_manifest.get("version") != base_version or base_manifest.get("type") != "full":
+              raise SystemExit("Base bundle manifest does not match 1.0.866")
+          manifest_path.unlink()
+          old = {p.relative_to(base_dir).as_posix():p for p in base_dir.rglob("*") if p.is_file()}
+          root = Path("dist")
+          new = {p.relative_to(root).as_posix():p for p in root.rglob("*") if p.is_file()}
+          changed=[]
+          for rel,p in sorted(new.items()):
+              digest=hashlib.sha256(p.read_bytes()).hexdigest()
+              if rel not in old or hashlib.sha256(old[rel].read_bytes()).hexdigest()!=digest:
+                  changed.append({"path":rel,"sha256":digest})
+                  target=delta_dir/rel
+                  target.parent.mkdir(parents=True,exist_ok=True)
+                  shutil.copy2(p,target)
+          deleted=sorted(set(old)-set(new))
+          delta_manifest={"type":"delta","version":__import__("os").environ["APP_VERSION"],"baseVersion":base_version,"files":changed,"deleted":deleted}
+          (delta_dir/"__refigho_update_manifest.json").write_text(json.dumps(delta_manifest,ensure_ascii=False),encoding="utf-8")
+          out=Path("refigho-web-delta-1.0.866.zip")
+          with zipfile.ZipFile(out,"w",zipfile.ZIP_DEFLATED,compresslevel=9) as z:
+              for p in sorted(delta_dir.rglob("*")):
+                  if p.is_file(): z.write(p,p.relative_to(delta_dir).as_posix())
+          digest=hashlib.sha256(out.read_bytes()).hexdigest()
+          notes=Path("release-notes.md")
+          with notes.open("a",encoding="utf-8") as f:
+              f.write(f"\\nWeb delta 866 SHA-256: {digest}\\n")
+          print(f"Created exact-base delta {base_version}: {out.stat().st_size} bytes, {len(changed)} changed files, {len(deleted)} deletions")
+          PY
+
       - name: Build Signed Release APK
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
