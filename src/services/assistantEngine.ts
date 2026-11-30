@@ -209,7 +209,7 @@ function extractCallTarget(command: string): string {
 
 function parseReminderBatch(rawTranscript: string): AssistantBatchOperation[] | null {
   const raw = persianDigitsToAscii(rawTranscript);
-  const startPattern = /(?:برای\s*)?(?:(امروز|فردا)\s+)?ساعت\s*(\d{1,2})(?::(\d{1,2}))?(?:\s+(صبح|بعدازظهر|عصر|شب))?(?:\s+(امروز|امشب|فردا))?\s*(?:یادآوری\s*کن|یادآورم\s*کن|یادم\s*بنداز|زمان\s*(?:بذار|بگذار)|یادآوری\s*(?:بذار|بگذار))\s*(?:که\s*)?/gi;
+  const startPattern = /(?:برای\s*)?(?:(امروز|فردا)\s+)?ساعت\s*(\d{1,2})(?::(\d{1,2}))?(?:\s+(صبح|بعدازظهر|عصر|شب))?(?:\s+(امروز|امشب|فردا))?\s*(?:یادآوری\s*کن|یادآورم\s*کن|یادم\s*بنداز|زمان\s*(?:بزار|بذار|بگذار)|یادآوری\s*(?:بذار|بگذار))\s*(?:که\s*)?/gi;
   const matches = Array.from(raw.matchAll(startPattern));
   if (matches.length === 0) return null;
 
