@@ -469,12 +469,17 @@ public class RoozhayeNativePlugin extends Plugin {
                 final Recognizer boundRec = voskRec;
                 final SpeechService boundService = voskService;
                 final String[] lastPartial = new String[]{""};
+                final StringBuilder completedSegments = new StringBuilder();
 
                 Runnable cleanupTimeout = () -> {
                     if (settled.compareAndSet(false, true)) {
                         clearVoskReferencesIfCurrent(boundService, boundRec, boundModel);
                         asyncCleanupVosk(boundService, boundRec, boundModel);
-                        String text = lastPartial[0].trim();
+                        String text = completedSegments.toString().trim();
+                        String partial = lastPartial[0].trim();
+                        if (!partial.isEmpty() && !text.endsWith(partial)) {
+                            text = (text + " " + partial).trim();
+                        }
                         JSObject ret = new JSObject();
                         ret.put("ok", !text.isEmpty());
                         ret.put("offlineEngine", "vosk");
@@ -503,14 +508,25 @@ public class RoozhayeNativePlugin extends Plugin {
                     @Override public void onResult(String hypothesis) {
                         String text = extractVoskField(hypothesis, "text");
                         if (text.isEmpty()) return;
-                        finishWithTranscript(text);
+                        // Vosk can emit several final segments when the speaker pauses.
+                        // Keep listening and append each segment instead of returning only
+                        // the first clause of a longer, multi-command utterance.
+                        if (completedSegments.length() == 0 || !completedSegments.toString().endsWith(text)) {
+                            if (completedSegments.length() > 0) completedSegments.append(" ");
+                            completedSegments.append(text);
+                        }
+                        lastPartial[0] = "";
                     }
 
                     @Override public void onFinalResult(String hypothesis) {
                         String text = extractVoskField(hypothesis, "text");
-                        if (text.isEmpty()) text = lastPartial[0].trim();
-                        if (!text.isEmpty()) {
-                            finishWithTranscript(text);
+                        String completed = completedSegments.toString().trim();
+                        if (!text.isEmpty() && !completed.endsWith(text)) {
+                            completed = (completed + " " + text).trim();
+                        }
+                        if (completed.isEmpty()) completed = lastPartial[0].trim();
+                        if (!completed.isEmpty()) {
+                            finishWithTranscript(completed);
                         } else if (settled.compareAndSet(false, true)) {
                             mainHandler.removeCallbacks(cleanupTimeout);
                             clearVoskReferencesIfCurrent(boundService, boundRec, boundModel);
@@ -537,7 +553,7 @@ public class RoozhayeNativePlugin extends Plugin {
                     }
 
                     @Override public void onTimeout() {
-                        cleanupTimeout.run();
+                        // Let onFinalResult deliver the accumulated utterance.
                     }
 
                     private void finishWithTranscript(String transcript) {
@@ -559,7 +575,8 @@ public class RoozhayeNativePlugin extends Plugin {
                 if (!started) {
                     throw new IllegalStateException("میکروفون در دسترس نیست.");
                 }
-                mainHandler.postDelayed(cleanupTimeout, 11000L);
+                // Allow long Persian commands with natural pauses between clauses.
+                mainHandler.postDelayed(cleanupTimeout, 30000L);
             } catch (Exception e) {
                 clearVoskReferencesIfCurrent(voskService, voskRec, voskModel);
                 asyncCleanupVosk(voskService, voskRec, voskModel);
