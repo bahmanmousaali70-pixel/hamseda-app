@@ -699,6 +699,13 @@ public class RoozhayeNativePlugin extends Plugin {
         JSObject ret = new JSObject();
         try {
             switch (action) {
+                case "play_device_music": {
+                    Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                    picker.addCategory(Intent.CATEGORY_OPENABLE);
+                    picker.setType("audio/*");
+                    startActivityForResult(call, picker, "handleLocalMusicPickResult");
+                    return;
+                }
                 case "make_call": {
                     if (!call.getBoolean("confirmed", false)) {
                         ret.put("ok", false);
@@ -1923,6 +1930,36 @@ public class RoozhayeNativePlugin extends Plugin {
             JSObject ret = new JSObject();
             ret.put("ok", false);
             ret.put("error", "امکان باز کردن انتخابگر فایل وجود نداشت.");
+            call.resolve(ret);
+        }
+    }
+
+    @ActivityCallback
+    private void handleLocalMusicPickResult(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        if (result == null || result.getResultCode() != Activity.RESULT_OK || result.getData() == null || result.getData().getData() == null) {
+            JSObject ret = new JSObject();
+            ret.put("ok", false);
+            ret.put("cancelled", true);
+            ret.put("message", "انتخاب آهنگ لغو شد.");
+            call.resolve(ret);
+            return;
+        }
+        Uri audioUri = result.getData().getData();
+        try {
+            Intent playIntent = new Intent(Intent.ACTION_VIEW);
+            String mimeType = getContext().getContentResolver().getType(audioUri);
+            playIntent.setDataAndType(audioUri, mimeType != null ? mimeType : "audio/*");
+            playIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(Intent.createChooser(playIntent, "پخش آهنگ با"));
+            JSObject ret = new JSObject();
+            ret.put("ok", true);
+            ret.put("message", "آهنگ انتخاب‌شده با پخش‌کنندهٔ گوشی باز شد.");
+            call.resolve(ret);
+        } catch (Exception ex) {
+            JSObject ret = new JSObject();
+            ret.put("ok", false);
+            ret.put("message", "پخش‌کننده‌ای برای این فایل صوتی پیدا نشد.");
             call.resolve(ret);
         }
     }
