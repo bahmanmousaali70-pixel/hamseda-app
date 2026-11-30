@@ -122,20 +122,49 @@ public class GithubUpdateWorker extends Worker {
             NotificationManager nm=context.getSystemService(NotificationManager.class);
             if(nm!=null)nm.createNotificationChannel(ch);
         }
-        if(Build.VERSION.SDK_INT>=33 && ContextCompat.checkSelfPermission(context,Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)return;
-        Uri uri=FileProvider.getUriForFile(context,context.getPackageName()+".fileprovider",apk);
-        Intent install=new Intent(Intent.ACTION_VIEW);
-        install.setDataAndType(uri,"application/vnd.android.package-archive");
-        install.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        PendingIntent pending=PendingIntent.getActivity(context,8042,install,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
-        NotificationCompat.Builder b=new NotificationCompat.Builder(context,CHANNEL_ID)
-          .setSmallIcon(com.refigho.app.R.mipmap.ic_launcher)
-          .setContentTitle("به‌روزرسانی رفیقو آماده است")
-          .setContentText("نسخه "+version+" آماده نصب است؛ برای ادامه لمس کن.")
-          .setStyle(new NotificationCompat.BigTextStyle().bigText("بسته به‌روزرسانی بررسی و آماده شد. برای نصب نسخه "+version+" لمس کن. اطلاعات برنامه حفظ می‌شود."))
-          .setContentIntent(pending).setAutoCancel(true).setPriority(NotificationCompat.PRIORITY_DEFAULT);
-        NotificationManagerCompat.from(context).notify(8042,b.build());
+        boolean canNotify = Build.VERSION.SDK_INT < 33 ||
+            ContextCompat.checkSelfPermission(context,Manifest.permission.POST_NOTIFICATIONS)==PackageManager.PERMISSION_GRANTED;
+        if (canNotify) {
+            Uri uri=FileProvider.getUriForFile(context,context.getPackageName()+".fileprovider",apk);
+            Intent install=new Intent(Intent.ACTION_VIEW);
+            install.setDataAndType(uri,"application/vnd.android.package-archive");
+            install.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            PendingIntent pending=PendingIntent.getActivity(context,8042,install,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+            NotificationCompat.Builder b=new NotificationCompat.Builder(context,CHANNEL_ID)
+              .setSmallIcon(com.refigho.app.R.mipmap.ic_launcher)
+              .setContentTitle("به‌روزرسانی رفیقو آماده است")
+              .setContentText("نسخه "+version+" آماده نصب است؛ برای ادامه لمس کن.")
+              .setStyle(new NotificationCompat.BigTextStyle().bigText("بسته به‌روزرسانی بررسی و آماده شد. برای نصب نسخه "+version+" لمس کن. اطلاعات برنامه حفظ می‌شود."))
+              .setContentIntent(pending).setAutoCancel(true).setPriority(NotificationCompat.PRIORITY_DEFAULT);
+            NotificationManagerCompat.from(context).notify(8042,b.build());
+        } else {
+            android.util.Log.w("RefighoUpdater","Notification permission is not granted; update is ready but no notification can be shown");
+        }
         context.getSharedPreferences("refigho_apk_update_state",Context.MODE_PRIVATE).edit().putString("prepared_tag",tag).putString("prepared_apk",apk.getAbsolutePath()).apply();
+        announceUpdateReadyOnce(context,tag);
+    }
+
+
+    private void announceUpdateReadyOnce(Context context,String tag) {
+        android.content.SharedPreferences state=context.getSharedPreferences("refigho_apk_update_state",Context.MODE_PRIVATE);
+        if(tag.equals(state.getString("spoken_ready_tag",""))) return;
+        android.content.SharedPreferences voicePrefs=context.getSharedPreferences("rmz_native_prefs",Context.MODE_PRIVATE);
+        boolean isMale="male".equals(voicePrefs.getString("default_voice_gender","female"));
+        String voiceName=voicePrefs.getString("default_voice_name",isMale?"Charon":"Kore");
+        if(voiceName==null || voiceName.trim().isEmpty()) voiceName=isMale?"Charon":"Kore";
+        try {
+            CallAnnouncerService.announcePrivate(
+                context.getApplicationContext(),
+                "به‌روزرسانی رفیقو",
+                "رفیق، به‌روزرسانی جدید آماده هست؛ بزن روی پیام بالا.",
+                voiceName,
+                isMale,
+                1
+            );
+            state.edit().putString("spoken_ready_tag",tag).apply();
+        } catch(Exception error) {
+            android.util.Log.w("RefighoUpdater","Could not announce update readiness",error);
+        }
     }
 
     private void verifyTarget(Context context,File apk,JSONObject m)throws Exception{
