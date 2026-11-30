@@ -42,8 +42,10 @@ public class MainActivity extends BridgeActivity {
             requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 7103);
         }
         installSafeExternalUrlInterceptor();
+        // WorkManager enforces a 15-minute minimum for periodic work.
+        // This is the fastest battery-conscious periodic polling Android permits here.
         PeriodicWorkRequest updateCheck = new PeriodicWorkRequest.Builder(
-                GithubUpdateWorker.class, 30, TimeUnit.MINUTES).build();
+                GithubUpdateWorker.class, 15, TimeUnit.MINUTES).build();
         WorkManager.getInstance(getApplicationContext()).enqueueUniquePeriodicWork(
                 "hamseda-github-update-check", ExistingPeriodicWorkPolicy.REPLACE, updateCheck);
         scheduleImmediateUpdateCheck();
