@@ -40,6 +40,7 @@ public class ScheduleAlarmReceiver extends BroadcastReceiver {
         boolean isMale = intent.getBooleanExtra("is_male", false);
         String voiceName = intent.getStringExtra("voice_name");
         boolean autoOpen = intent.getBooleanExtra("auto_open", false);
+        long oneTimeAt = intent.getLongExtra("one_time_at", 0L);
 
         SharedPreferences prefs = context.getSharedPreferences("rmz_native_prefs", Context.MODE_PRIVATE);
         boolean allowAutoOpen = autoOpen && prefs.getBoolean("auto_open_morning_enabled", true);
@@ -57,10 +58,13 @@ public class ScheduleAlarmReceiver extends BroadcastReceiver {
                 ScheduleAlarmHelper.rescheduleAll(context);
                 return;
             }
-            prefs.edit()
+            SharedPreferences.Editor firedEditor = prefs.edit()
                     .putString(firedKey, todayKey)
-                    .putLong("fired_ms_" + todayKey + "_" + safeId, now)
-                    .commit();
+                    .putLong("fired_ms_" + todayKey + "_" + safeId, now);
+            if (oneTimeAt > 0L) {
+                firedEditor.putBoolean("one_time_fired_" + safeId, true);
+            }
+            firedEditor.commit();
 
             postHighPriorityNotification(
                     context,
