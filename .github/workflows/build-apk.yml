@@ -245,7 +245,6 @@ jobs:
         with:
           tag_name: dev-v${{ env.APP_VERSION }}
           name: رفیقو - نسخه آزمایشی ${{ env.APP_VERSION }}
-          body: نسخه آزمایشی شاخه توسعه رفیقو (${{ github.ref_name }}). فایل حاصله را مستقیم بدون نیاز به استخراج ZIP نصب کنید.
           prerelease: true
           make_latest: false
           body_path: release-notes.md
