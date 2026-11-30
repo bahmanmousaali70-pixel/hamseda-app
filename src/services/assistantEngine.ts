@@ -1088,13 +1088,18 @@ export async function processAssistantUtterance(
     };
   }
 
-  // Try deterministic fast parser first (works both online and offline)
+  // Keep deterministic device actions local, but let ordinary conversation reach
+  // the conversational model instead of being trapped by canned offline replies.
   const localMatch = parseOfflineAssistantCommand(rawTranscript, ctx);
-  if (localMatch) {
-    // Handle case where user said "پیامک بده" without naming recipient yet
-    if (localMatch.action === 'ask_sms_body' && !localMatch.targetPhone && !localMatch.targetName) {
-      return localMatch;
-    }
+  const isConversationalTurn =
+    /^(سلام|درود|صبح بخیر|صبحت بخیر|عصر بخیر|شب بخیر|خوبی|حالت چطوره|چه خبر|اسم تو چیه|اسمت چیه|تو کی هستی|خودتو معرفی کن|من کیم|اسم من چیه|منو می شناسی|منو میشناسی|ممنون|مرسی|دمت گرم|تشکر|یادت هست|یادته|درباره چی حرف می زدیم|چی گفتم|چه کارهایی می تونی|چیکار می تونی|چه قابلیت|چه امکاناتی)/.test(
+      normalizedRequest
+    );
+  if (
+    localMatch &&
+    !(localMatch.action === 'answer' && !ctx.pendingIntent && isConversationalTurn)
+  ) {
+    // Keep confirmation prompts and deterministic answers for pending local flows.
     return localMatch;
   }
 
@@ -1264,9 +1269,10 @@ export async function processAssistantUtterance(
         normalizedRequest
       );
 
-    // On Android APK, query the internet directly from Java (Open-Meteo, Wikipedia,
-    // DuckDuckGo + clickable Google link) without depending on AI Studio auth cookies.
-    if (isNativeAndroid() && (isExplicitWebOrInfoQuery || (!isSmallTalkOnly && fallbackText.length >= 3))) {
+    // Only explicit information requests may fall back to web search. A failed
+    // command/chat request must never turn ordinary conversation or a missed
+    // device command (for example, "رادیو رو روشن کن") into an unrelated search.
+    if (isNativeAndroid() && isExplicitWebOrInfoQuery) {
       const nativeSearch = await searchWebNative(fallbackText);
       if (nativeSearch.offline) {
         return {
