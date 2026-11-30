@@ -2193,70 +2193,84 @@ export default function App() {
   const handleExecuteAssistantBatch = useCallback(
     async (operations: AssistantBatchOperation[]): Promise<{succeeded: number; failed: number}> => {
       const now = Date.now();
-      const newGoals: GoalItem[] = [];
+      const newSchedules: ScheduledAnnouncement[] = [];
       const newShoppingItems: ShoppingItem[] = [];
+      let failed = 0;
 
       operations.forEach((operation, index) => {
-        if (operation.type === 'add_goal' && operation.title.trim()) {
-          const hour = Number(operation.reminderTime.slice(0, 2));
-          newGoals.push({
-            id: `g-batch-${now}-${index}`,
-            title: operation.title.trim(),
-            owner: deviceOwner === 'zari' ? 'zari' : 'man',
-            scope: 'home',
-            category: 'purpose',
-            timeBlock: hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening',
-            priority: 'normal',
-            completed: false,
-            dateKey: operation.dateKey,
-            createdAt: now + index,
-            reminderTime: operation.reminderTime,
-            reminderAt: operation.reminderAt,
+        if (operation.type === 'add_goal') {
+          const title = operation.title.trim();
+          const timeIsValid = /^([01]\\d|2[0-3]):[0-5]\\d$/.test(operation.reminderTime);
+          const reminderAt = Number(operation.reminderAt);
+          // A spoken reminder belongs in Reminder Center, not only in today's goals.
+          // Never report success for malformed or already-past reminders.
+          if (!title || !timeIsValid || !Number.isFinite(reminderAt) || reminderAt <= now) {
+            failed += 1;
+            return;
+          }
+          newSchedules.push({
+            id: `voice-rem-${now}-${index}`,
+            title,
+            topic: 'custom',
+            time: operation.reminderTime,
+            enabled: true,
+            voiceName: settings.defaultVoice,
+            customText: title,
+            days: 'daily',
+            oneTimeAt: reminderAt,
           });
         } else if (operation.type === 'add_shopping_items') {
-          operation.titles.forEach((title, itemIndex) => {
-            const cleaned = title.trim();
-            if (!cleaned) return;
+          const validTitles = operation.titles.map((title) => title.trim()).filter(Boolean);
+          if (validTitles.length === 0) {
+            failed += 1;
+            return;
+          }
+          validTitles.forEach((title, itemIndex) => {
             newShoppingItems.push({
               id: `sh-batch-${now}-${index}-${itemIndex}`,
-              title: cleaned,
+              title,
               category: 'grocery',
               checked: false,
               createdAt: now + index + itemIndex,
             });
           });
+        } else {
+          failed += 1;
         }
       });
 
-      if (newGoals.length + newShoppingItems.length === 0) {
-        return {succeeded: 0, failed: operations.length};
+      const succeeded = newSchedules.length + newShoppingItems.length;
+      if (succeeded === 0) {
+        return {succeeded: 0, failed: Math.max(failed, operations.length)};
       }
 
-      const nextGoals = [...newGoals, ...goals];
+      const nextSchedules = [...newSchedules, ...schedules];
       const nextShoppingItems = [...newShoppingItems, ...shoppingItems];
       try {
-        localStorage.setItem(STORAGE_KEYS.goals, JSON.stringify(nextGoals));
+        localStorage.setItem(STORAGE_KEYS.schedules, JSON.stringify(nextSchedules));
         localStorage.setItem(STORAGE_KEYS.shopping, JSON.stringify(nextShoppingItems));
-        const storedGoals = JSON.parse(localStorage.getItem(STORAGE_KEYS.goals) || '[]') as GoalItem[];
+        const storedSchedules = JSON.parse(localStorage.getItem(STORAGE_KEYS.schedules) || '[]') as ScheduledAnnouncement[];
         const storedShopping = JSON.parse(localStorage.getItem(STORAGE_KEYS.shopping) || '[]') as ShoppingItem[];
-        const goalsVerified = newGoals.every((item) => storedGoals.some((stored) => stored.id === item.id));
+        const schedulesVerified = newSchedules.every((item) =>
+          storedSchedules.some((stored) => stored.id === item.id && stored.oneTimeAt === item.oneTimeAt)
+        );
         const shoppingVerified = newShoppingItems.every((item) => storedShopping.some((stored) => stored.id === item.id));
-        if (!goalsVerified || !shoppingVerified) {
+        if (!schedulesVerified || !shoppingVerified) {
           return {succeeded: 0, failed: operations.length};
         }
       } catch {
         return {succeeded: 0, failed: operations.length};
       }
 
-      setGoals(nextGoals);
+      setSchedules(nextSchedules);
       setShoppingItems(nextShoppingItems);
       if (spaceInfo && isCloudSpaceHydrated(spaceInfo.spaceId)) {
-        newGoals.forEach((item) => pushGoalToCloud(spaceInfo.spaceId, item).catch(() => {}));
+        newSchedules.forEach((item) => pushScheduleToCloud(spaceInfo.spaceId, item).catch(() => {}));
         newShoppingItems.forEach((item) => pushShoppingToCloud(spaceInfo.spaceId, item).catch(() => {}));
       }
-      return {succeeded: operations.length, failed: 0};
+      return {succeeded, failed};
     },
-    [deviceOwner, goals, shoppingItems, spaceInfo]
+    [settings.defaultVoice, schedules, shoppingItems, spaceInfo]
   );
 
   const handleDeleteExpense = (id: string) => {
