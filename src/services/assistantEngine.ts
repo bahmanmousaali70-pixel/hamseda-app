@@ -868,15 +868,19 @@ export function parseOfflineAssistantCommand(
     return {action: 'ask_music_source', replyText: 'از کجا پخش کنم؟ از داخل برنامه رفیقو عدد یک، از آهنگ‌های گوشی عدد دو؛ برای رادیو هم بگو رادیو.'};
   }
 
-  if (norm === 'رادیو' || (norm.includes('رادیو') && /(بذار|بگذار|پخش|باز|گوش)/.test(norm))) {
-    let query = commandRaw.replace(/^(لطفا|لطفاً)\s+/,'').replace(/(رو|را)?\s*(پخش کن|بذار|بگذار|باز کن|گوش بده|پخش)$/,'').trim();
-    if (!query || /^(رادیو|رادیوها)$/.test(normalizeAssistantText(query)) || /(ایران|ایرانی|داخلی|فارسی)/.test(norm)) query = 'iran';
-    else if (/(جهان|خارجی|بین المللی)/.test(norm)) query = 'world';
+  // Radio is a local media command. Persian speakers commonly say «روشن کن»،
+  // «راه بنداز» or «فعال کن» rather than «پخش کن»; keep all these variants
+  // out of the cloud/coin-gated assistant path.
+  const radioActivationVerb = /(روشن(?:ش)?\s*کن|فعال(?:ش)?\s*کن|راه\s*بنداز|راه\s*انداز|شروع(?:ش)?\s*کن|بذار|بزار|بگذار|پخش(?:ش)?\s*کن|باز(?:ش)?\s*کن|گوش\s*بده|روشن|فعال)/.test(norm);
+  if (norm === 'رادیو' || (norm.includes('رادیو') && radioActivationVerb)) {
+    let query = 'iran';
+    if (/(جهان|خارجی|بین المللی)/.test(norm)) query = 'world';
     else if (/(ارام|لایت|پیانو)/.test(norm)) query = 'chill';
+    else if (/(خبر|خبری)/.test(norm)) query = 'news';
     return {
       action: 'play_radio',
       query,
-      replyText: 'ایستگاه رادیویی را جستجو و آماده پخش می‌کنم.',
+      replyText: 'چشم، رادیو را روشن می‌کنم و ایستگاه‌های قابل پخش را می‌آورم.',
     };
   }
 
