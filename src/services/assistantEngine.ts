@@ -220,12 +220,18 @@ function normalizeSpokenReminderTimes(input: string): string {
     'بیست ویک': 21, 'بیست ودو': 22, 'بیست وسه': 23,
     'بیست‌ویک': 21, 'بیست‌ودو': 22, 'بیست‌وسه': 23,
   };
-  return input.replace(
+  const withNumericHours = input.replace(
     /(^|[\s‌])ساعت[\s‌]+(بیست[\s‌]*و[\s‌]*(?:یک|دو|سه)|بیست‌(?:و)?(?:یک|دو|سه)|یک|یه|دو|سه|چهار|پنج|شش|شیش|هفت|هشت|نه|ده|یازده|دوازده|سیزده|چهارده|پانزده|شانزده|هفده|هجده|هیجده|نوزده|بیست)(?=$|[\s‌])/g,
     (_match, prefix: string, spoken: string) => {
       const key = spoken.replace(/[\s‌]+/g, ' ').trim();
       return `${prefix}ساعت ${compoundHours[key] ?? spokenHours[key]}`;
     }
+  );
+  // Common spoken minute forms: «ساعت ده و نیم» and «ساعت ده و ربع».
+  return withNumericHours.replace(
+    /(^|[\s‌])ساعت\s*(\d{1,2})\s+و\s+(نیم|ربع)(?=$|[\s‌])/g,
+    (_match, prefix: string, hour: string, fraction: string) =>
+      `${prefix}ساعت ${hour}:${fraction === 'نیم' ? '30' : '15'}`
   );
 }
 
