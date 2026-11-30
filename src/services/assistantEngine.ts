@@ -492,6 +492,25 @@ export function parseOfflineAssistantCommand(
       replyText: matchedApp === 'دوربین' ? 'دوربین را باز می‌کنم.' : `در حال باز کردن «${matchedApp}» هستم.`};
   }
 
+  // Any installed app name can be routed to Android's package-manager lookup.
+  // This keeps app-launch commands local and free, even when the app is not in
+  // the curated knownApps list above.
+  if (!matchedApp) {
+    const genericOpenAppMatch =
+      norm.match(/^(?:(?:لطفا|لطفاً)\\s+)?(?:(?:برام|برای من)\\s+)?(?:(?:برنامه|اپلیکیشن|اپ)\\s+)?(.+?)\\s+(?:(?:رو|را)\\s+)?(?:باز کن|بازش کن|اجرا کن|بیار بالا|بیارش بالا)$/) ||
+      norm.match(/^(?:(?:لطفا|لطفاً)\\s+)?(?:(?:برام|برای من)\\s+)?(?:باز کن|اجرا کن|برو تو|برو توی|برو داخل)\\s+(.+)$/);
+    const targetName = genericOpenAppMatch?.[1]?.trim();
+    if (targetName && targetName.length <= 80 && !/(تب |بخش |صفحه وب|لینک )/.test(targetName)) {
+      return {
+        action: 'open_app',
+        targetName,
+        query: targetName,
+        replyText: `در حال باز کردن «${targetName}» هستم.`,
+      };
+    }
+  }
+
+
 
   // 5. Ringer / Silent / Vibrate / Normal
   if (/(سایلنت|حالت سکوت|گوشی رو بی صدا|گوشی را بی صدا|ساکت کن گوشی)/.test(norm)) {
