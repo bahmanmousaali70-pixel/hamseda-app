@@ -139,7 +139,7 @@ jobs:
           try:
               raw = subprocess.check_output(["gh","api",f"repos/{repo}/releases?per_page=30"], text=True)
               releases = json.loads(raw)
-              previous = next((r for r in releases if r.get("prerelease") and any(a.get("name")=="refigho-web-full.zip" for a in r.get("assets",[]))), None)
+              previous = next((r for r in releases if r.get("tag_name")=="dev-v1.0.801" and any(a.get("name")=="refigho-web-full.zip" for a in r.get("assets",[]))), None)
               if previous:
                   base_version = previous.get("tag_name","").removeprefix("dev-v")
                   asset = next(a for a in previous["assets"] if a["name"]=="refigho-web-full.zip")
@@ -242,7 +242,7 @@ jobs:
           sudo apt-get install -y bsdiff
           APK="android/app/build/outputs/apk/release/app-release.apk"
           mkdir -p /tmp/refigho-apk-delta
-          BASE_TAG="$(gh release list --limit 50 --json tagName,isPrerelease --jq '.[] | select(.isPrerelease == true) | .tagName' | grep '^dev-v' | grep -v "^dev-v${APP_VERSION}$" | head -n 1 || true)"
+          BASE_TAG="dev-v1.0.801"
           BASE_APK=""
           BASE_VERSION=""
           if [ -n "$BASE_TAG" ]; then
