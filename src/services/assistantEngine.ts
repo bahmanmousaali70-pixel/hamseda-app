@@ -222,7 +222,7 @@ export function parseOfflineAssistantCommand(
   }
 
   const commandRaw = wake.matched ? wake.command : rawTranscript.trim();
-  const norm = normalizeAssistantText(commandRaw);
+  const norm = persianDigitsToAscii(normalizeAssistantText(commandRaw));
   if (!norm) return null;
 
   // Cancellation always wins while a sensitive operation is pending.
@@ -235,10 +235,10 @@ export function parseOfflineAssistantCommand(
   }
   if (ctx.pendingIntent?.type === 'awaiting_music_source') {
     if (norm.includes('رادیو')) return {action: 'play_radio', query: 'iran', replyText: 'رادیو را باز می‌کنم و پخش را شروع می‌کنم.'};
-    if (/^(1|یک|اول|اولی|رفیقو|داخل رفیقو|داخل برنامه|برنامه رفیقو)$/.test(norm)) {
+    if (/^(1|یک|اول|اولی)$/.test(norm) || /(رفیقو|داخل برنامه|داخل رفیقو)/.test(norm)) {
       return {action: 'ask_music_query', query: 'internal', replyText: 'چه آهنگی پخش کنم؟ اسم آهنگ یا خواننده را بگو.'};
     }
-    if (/^(2|دو|دوم|دومی|گوشی|از گوشی|آهنگ های گوشی|موزیک های گوشی)$/.test(norm)) {
+    if (/^(2|دو|دوم|دومی)$/.test(norm) || /(گوشی|موبایل|تلفن همراه)/.test(norm)) {
       return {action: 'ask_music_query', query: 'device', replyText: 'چه آهنگی پخش کنم؟ اسمش را بگو؛ بعد فهرست فایل‌های صوتی گوشی را باز می‌کنم تا انتخابش کنی.'};
     }
     return {action: 'answer', replyText: 'برای پخش داخل رفیقو عدد یک و برای پخش آهنگ‌های گوشی عدد دو را بگو. برای رادیو هم بگو «رادیو».'};
@@ -681,7 +681,12 @@ export function parseOfflineAssistantCommand(
     };
   }
 
-  if (/^(لطفا )?(یه |یک )?(اهنگ|موزیک|موسیقی)( رو)? (پخش کن|بذار|بگذار|پخش)$/.test(norm)) {
+  const bareMusicRequest = norm
+    .replace(/^(لطفا|میشه|می شه|می‌شه)\s+/, '')
+    .replace(/\s+(لطفا|لطفاً)$/, '')
+    .replace(/^(یه|یک)\s+/, '');
+  if (/^(اهنگ|موزیک|موسیقی)(?: (رو|را))? (?:پخش کن|پخش بکن|بذار|بزار|بگذار|بزن|پخش)$/.test(bareMusicRequest) ||
+      /^(اهنگ|موزیک|موسیقی) (میخوام|می خوام|می‌خوام)$/.test(bareMusicRequest)) {
     return {action: 'ask_music_source', replyText: 'از کجا پخش کنم؟ از داخل برنامه رفیقو عدد یک، از آهنگ‌های گوشی عدد دو؛ برای رادیو هم بگو رادیو.'};
   }
 
