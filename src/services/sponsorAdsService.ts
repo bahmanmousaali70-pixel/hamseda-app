@@ -423,13 +423,12 @@ export async function getCoinProtectedHeaders(feature: CoinGatedFeatureKey): Pro
 }
 
 export async function startSponsorAdSession(adId: string): Promise<{
-  if (isWalletRecoveryPending()) throw new Error(walletRecoveryError());
-
   sessionToken: string;
   rewardCoins: number;
   durationSeconds: number;
   adQuota?: AdQuotaStatus;
 }> {
+  if (isWalletRecoveryPending()) throw new Error(walletRecoveryError());
   const idToken = await getFirebaseAuthToken();
   const res = await fetch(apiUrl('/api/ads/session/start'), {
     method: 'POST',
@@ -515,13 +514,12 @@ export async function claimSponsorAdSession(sessionToken: string): Promise<{
 }
 
 export async function startSocialMissionSession(missionId: SocialSponsorMissionId): Promise<{
-  if (isWalletRecoveryPending()) throw new Error(walletRecoveryError());
-
   missionToken: string;
   missionId: SocialSponsorMissionId;
   rewardCoins: number;
   minAwaySeconds: number;
 }> {
+  if (isWalletRecoveryPending()) throw new Error(walletRecoveryError());
   const idToken = await getFirebaseAuthToken();
   const res = await fetch(apiUrl('/api/social-missions/start'), {
     method: 'POST',
@@ -558,12 +556,11 @@ export async function startSocialMissionSession(missionId: SocialSponsorMissionI
 }
 
 export async function claimSocialMissionSession(missionToken: string): Promise<{
-  if (isWalletRecoveryPending()) throw new Error(walletRecoveryError());
-
   wallet: WalletSnapshot;
   earnedCoins: number;
   missionId: SocialSponsorMissionId;
 }> {
+  if (isWalletRecoveryPending()) throw new Error(walletRecoveryError());
   const idToken = await getFirebaseAuthToken();
   const res = await fetch(apiUrl('/api/social-missions/claim'), {
     method: 'POST',
