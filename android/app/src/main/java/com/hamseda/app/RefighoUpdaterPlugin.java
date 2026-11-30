@@ -115,9 +115,11 @@ public class RefighoUpdaterPlugin extends Plugin {
     }
 
     private String currentWebVersion(Context context) throws Exception {
+        String activePath = getBridge() == null ? null : getBridge().getServerBasePath();
+        String binaryVersion = context.getPackageManager().getPackageInfo(context.getPackageName(), 0).versionName;
+        if (activePath == null || activePath.trim().isEmpty()) return binaryVersion;
         String stored = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("web_version", "");
-        if (stored != null && !stored.isEmpty()) return stored;
-        return context.getPackageManager().getPackageInfo(context.getPackageName(), 0).versionName;
+        return stored != null && !stored.isEmpty() ? stored : binaryVersion;
     }
 
     private boolean isAllowedUrl(String value) {
