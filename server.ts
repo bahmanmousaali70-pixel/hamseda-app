@@ -20,6 +20,7 @@ app.use(express.json({limit: '2mb'}));
 const allowedCorsOrigins = new Set([
   'https://localhost',
   'capacitor://localhost',
+  'https://refigho.ai.studio',
   'https://hamseda-app-518643423697.europe-west2.run.app',
 ]);
 
