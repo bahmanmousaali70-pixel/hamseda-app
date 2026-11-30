@@ -1755,14 +1755,20 @@ export default function App() {
 
   const handleOpenGuideStep = async (step: number) => {
     if (step === 1) {
-      await handleRequestNativePermissions();
+      const result = await openAssistantSettingsNative();
+      showToast(result.ok
+        ? 'تنظیمات دستیار گوشی باز شد؛ رفیقو را انتخاب و تأیید کنید. سپس به مرحله دوم برگردید.'
+        : (result.message || 'باز کردن تنظیمات دستیار ممکن نشد.'));
       return;
     }
     if (step === 2) {
-      const result = await openAssistantSettingsNative();
-      showToast(result.ok
-        ? 'تنظیمات دستیار گوشی باز شد؛ رفیقو را در بخش دستیار دیجیتال انتخاب کنید.'
-        : (result.message || 'باز کردن تنظیمات دستیار ممکن نشد.'));
+      const updated = await requestNativePermissionsAndMiuiSetup();
+      if (updated) {
+        setNativeCaps(updated);
+        showToast('درخواست مجوزها انجام شد. اگر اندروید هنوز مجوز دیگری نشان می‌دهد، پس از بازگشت دوباره همین مرحله را بزنید.');
+      } else {
+        showToast('درخواست مجوزها فقط در نسخه اندروید (APK) در دسترس است.');
+      }
       return;
     }
     if (step === 3) {
