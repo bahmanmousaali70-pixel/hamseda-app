@@ -207,9 +207,30 @@ function extractCallTarget(command: string): string {
     .trim();
 }
 
+function normalizeSpokenReminderTimes(input: string): string {
+  const spokenHours: Record<string, number> = {
+    'یک': 1, 'یه': 1, 'دو': 2, 'سه': 3, 'چهار': 4, 'پنج': 5,
+    'شش': 6, 'شیش': 6, 'هفت': 7, 'هشت': 8, 'نه': 9, 'ده': 10,
+    'یازده': 11, 'دوازده': 12, 'سیزده': 13, 'چهارده': 14,
+    'پانزده': 15, 'شانزده': 16, 'هفده': 17, 'هجده': 18,
+    'هیجده': 18, 'نوزده': 19, 'بیست': 20,
+  };
+  const compoundHours: Record<string, number> = {
+    'بیست و یک': 21, 'بیست و دو': 22, 'بیست و سه': 23,
+    'بیست‌ویک': 21, 'بیست‌ودو': 22, 'بیست‌وسه': 23,
+  };
+  return input.replace(
+    /(^|[\\s‌])ساعت[\\s‌]+(بیست[\\s‌]*و[\\s‌]*(?:یک|دو|سه)|بیست‌(?:و)?(?:یک|دو|سه)|یک|یه|دو|سه|چهار|پنج|شش|شیش|هفت|هشت|نه|ده|یازده|دوازده|سیزده|چهارده|پانزده|شانزده|هفده|هجده|هیجده|نوزده|بیست)(?=$|[\\s‌])/g,
+    (_match, prefix: string, spoken: string) => {
+      const key = spoken.replace(/[\\s‌]+/g, ' ').trim();
+      return `${prefix}ساعت ${compoundHours[key] ?? spokenHours[key]}`;
+    }
+  );
+}
+
 function parseReminderBatch(rawTranscript: string): AssistantBatchOperation[] | null {
-  const raw = persianDigitsToAscii(rawTranscript);
-  const startPattern = /(?:برای\s*)?(?:(امروز|فردا)\s+)?ساعت\s*(\d{1,2})(?::(\d{1,2}))?(?:\s+(صبح|بعدازظهر|عصر|شب))?(?:\s+(امروز|امشب|فردا))?(?:\s*(یادآوری\s*کن|یادآورم\s*کن|یادم\s*بنداز|زمان\s*(?:بزار|بذار|بگذار)|یادآوری\s*(?:بزار|بذار|بگذار)))?\s*(?:که\s*)?/gi;
+  const raw = normalizeSpokenReminderTimes(persianDigitsToAscii(rawTranscript));
+  const startPattern = /(?:برای\\s*)?(?:(امروز|فردا|امشب)\\s+)?ساعت\\s*(\\d{1,2})(?::(\\d{1,2}))?(?:\\s+(صبح|بعدازظهر|عصر|شب))?(?:\\s+(امروز|امشب|فردا))?(?:\\s*(یادآوری\\s*کن|یادآورم\\s*کن|یادم\\s*بنداز|زمان\\s*(?:بزار|بذار|بگذار)|یادآوری\\s*(?:بزار|بذار|بگذار)))?\\s*(?:که\\s*)?/gi;
   const matches = Array.from(raw.matchAll(startPattern));
   if (matches.length === 0) return null;
   // The first time phrase must explicitly request a reminder; later time phrases
@@ -237,14 +258,19 @@ function parseReminderBatch(rawTranscript: string): AssistantBatchOperation[] | 
     const dayToken = match[1] || match[5] || previousDayToken;
     previousPeriod = period;
     previousDayToken = dayToken;
-    if (period !== 'صبح' && hour < 12 && (period === 'بعدازظهر' || period === 'عصر' || period === 'شب' || dayToken === 'امشب')) {
+    let effectiveOffset = dayToken === 'فردا' ? 1 : 0;
+    // In Persian colloquial speech, «امشب ساعت دوازده» means midnight
+    // at the end of tonight (00:00 tomorrow), not noon or hour 24 today.
+    if (hour === 12 && (dayToken === 'امشب' || period === 'شب')) {
+      hour = 0;
+      effectiveOffset = 1;
+    } else if (period !== 'صبح' && hour < 12 && (period === 'بعدازظهر' || period === 'عصر' || period === 'شب' || dayToken === 'امشب')) {
       hour += 12;
     }
     if (period === 'صبح' && hour === 12) hour = 0;
     if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return null;
 
     const target = new Date(now);
-    let effectiveOffset = dayToken === 'فردا' ? 1 : 0;
     target.setDate(target.getDate() + effectiveOffset);
     target.setHours(hour, minute, 0, 0);
     if (!dayToken && target.getTime() <= now.getTime()) {
