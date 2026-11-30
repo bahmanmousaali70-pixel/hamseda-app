@@ -153,13 +153,16 @@ public class GithubUpdateWorker extends Worker {
         String voiceName=voicePrefs.getString("default_voice_name",isMale?"Charon":"Kore");
         if(voiceName==null || voiceName.trim().isEmpty()) voiceName=isMale?"Charon":"Kore";
         try {
-            CallAnnouncerService.announcePrivate(
+            // Update announcements are not private SMS: use the user's selected voice
+            // through the normal online-first speech path, with the service's offline fallback.
+            CallAnnouncerService.announce(
                 context.getApplicationContext(),
                 "به‌روزرسانی رفیقو",
                 "رفیق، به‌روزرسانی جدید آماده هست؛ بزن روی پیام بالا.",
                 voiceName,
                 isMale,
-                1
+                1,
+                false
             );
             state.edit().putString("spoken_ready_tag",tag).apply();
         } catch(Exception error) {
