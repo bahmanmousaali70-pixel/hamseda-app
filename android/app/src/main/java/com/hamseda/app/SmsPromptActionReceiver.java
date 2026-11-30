@@ -61,19 +61,14 @@ public class SmsPromptActionReceiver extends BroadcastReceiver {
         }
     }
 
-    private static Intent actionIntent(Context context, String action,
-                                       String sender, String senderName, String body) {
+    private static PendingIntent actionIntent(Context context, String action,
+                                               String sender, String senderName, String body) {
         Intent intent = new Intent(context, SmsPromptActionReceiver.class);
         intent.setAction(action);
         intent.putExtra(EXTRA_SENDER, sender);
         intent.putExtra(EXTRA_NAME, senderName);
         intent.putExtra(EXTRA_BODY, body);
-        int requestCode = action.hashCode();
-        return intent;
-    }
-
-    private static PendingIntent pending(Context context, Intent intent, int requestCode) {
-        return PendingIntent.getBroadcast(context, requestCode, intent,
+        return PendingIntent.getBroadcast(context, action.hashCode(), intent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
