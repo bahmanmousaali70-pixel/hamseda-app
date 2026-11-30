@@ -162,8 +162,8 @@ public class RefighoUpdaterPlugin extends Plugin {
     }
 
     private int compareVersionStrings(String left, String right) {
-        String[] a = left.split("\\\\.");
-        String[] b = right.split("\\\\.");
+        String[] a = left.split("\\.");
+        String[] b = right.split("\\.");
         for (int i = 0; i < Math.max(a.length, b.length); i++) {
             int av = i < a.length ? parseVersionPart(a[i]) : 0;
             int bv = i < b.length ? parseVersionPart(b[i]) : 0;
