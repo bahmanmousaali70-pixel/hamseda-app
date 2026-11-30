@@ -3,6 +3,8 @@ package com.refigho.app;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.net.Uri;
+import android.util.Log;
+import android.view.ViewGroup;
 import android.os.Bundle;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebResourceError;
@@ -18,7 +20,9 @@ import java.util.concurrent.TimeUnit;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
+    private static final String TAG = "RefighoMainActivity";
     private static volatile boolean foregroundActive = false;
+    private boolean rendererRecoveryScheduled = false;
 
     public static boolean isInForeground() {
         return foregroundActive;
@@ -26,6 +30,7 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        rendererRecoveryScheduled = false;
         registerPlugin(RoozhayeNativePlugin.class);
         registerPlugin(NativeAuthDiagnosticsPlugin.class);
         registerPlugin(RefighoPushPlugin.class);
@@ -87,7 +92,27 @@ public class MainActivity extends BridgeActivity {
 
                 @Override
                 public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
-                    return delegate != null ? delegate.onRenderProcessGone(view, detail) : super.onRenderProcessGone(view, detail);
+                    boolean didCrash = detail != null && detail.didCrash();
+                    Log.e(TAG, "WebView renderer terminated; didCrash=" + didCrash
+                            + ", priorityAtExit=" + (detail == null ? -1 : detail.rendererPriorityAtExit()));
+                    if (!rendererRecoveryScheduled) {
+                        rendererRecoveryScheduled = true;
+                        runOnUiThread(() -> {
+                            try {
+                                if (view != null && view.getParent() instanceof ViewGroup) {
+                                    ((ViewGroup) view.getParent()).removeView(view);
+                                }
+                                if (view != null) view.destroy();
+                            } catch (Exception cleanupError) {
+                                Log.w(TAG, "Could not fully dispose terminated WebView", cleanupError);
+                            }
+                            if (!isFinishing() && !isDestroyed()) {
+                                Log.w(TAG, "Recreating activity after WebView renderer termination");
+                                recreate();
+                            }
+                        });
+                    }
+                    return true;
                 }
             });
         } catch (Exception ignored) {
