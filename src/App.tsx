@@ -1096,6 +1096,9 @@ export default function App() {
         if (active && srvWallet) {
           walletRef.current = srvWallet;
           setWallet(srvWallet);
+          if (srvWallet.recoveryPending) {
+            showToast('موجودی ذخیره‌شده با سرور اختلاف دارد؛ سکه‌ها را فعلاً نگه داشتیم و تا بررسی امن، مصرف یا دریافت پاداش متوقف است.');
+          }
         }
       });
       try {
