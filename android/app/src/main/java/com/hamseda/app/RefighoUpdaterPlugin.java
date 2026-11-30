@@ -26,6 +26,8 @@ public class RefighoUpdaterPlugin extends Plugin {
     private static final String SERVER_PATH_KEY = "serverBasePath";
     private static final long MAX_ARCHIVE_BYTES = 220L * 1024L * 1024L;
     private static final int MAX_ENTRIES = 20000;
+    private volatile HttpURLConnection activeConnection;
+    private volatile boolean cancelRequested = false;
 
     @PluginMethod
     public void installBundle(PluginCall call) {
@@ -38,6 +40,7 @@ public class RefighoUpdaterPlugin extends Plugin {
             call.reject("اطلاعات بسته به‌روزرسانی معتبر نیست.", "INVALID_UPDATE");
             return;
         }
+        cancelRequested = false;
         new Thread(() -> {
             File work = null;
             try {
@@ -64,7 +67,7 @@ public class RefighoUpdaterPlugin extends Plugin {
                 } else {
                     String installed = currentWebVersion(context);
                     if (!baseVersion.equals(installed) || !baseVersion.equals(manifest.optString("baseVersion", ""))) {
-                        throw new IOException("نسخه پایه با برنامه نصب‌شده هماهنگ نیست؛ بسته کامل لازم است.");
+                        throw new IOException("نسخه پایه دلتا با محتوای نصب‌شده سازگار نیست؛ بسته کامل دانلود نشد.");
                     }
                     String activePath = getBridge().getServerBasePath();
                     if (activePath != null && !activePath.trim().isEmpty() && new File(activePath).isDirectory()) {
@@ -107,11 +110,22 @@ public class RefighoUpdaterPlugin extends Plugin {
                     if (getBridge() != null && getBridge().getWebView() != null) getBridge().getWebView().reload();
                 }, 650);
             } catch (Exception error) {
-                call.reject("به‌روزرسانی اعمال نشد: " + (error.getMessage() == null ? "خطای ناشناخته" : error.getMessage()), "UPDATE_FAILED", error);
+                String message = error.getMessage() == null ? "خطای ناشناخته" : error.getMessage();
+                if (cancelRequested) call.reject("دانلود به درخواست شما متوقف شد.", "DOWNLOAD_CANCELLED");
+                else call.reject("به‌روزرسانی اعمال نشد: " + message, "UPDATE_FAILED", error);
             } finally {
+                activeConnection = null;
                 if (work != null) deleteRecursively(work);
             }
         }, "RefighoUpdater").start();
+    }
+
+    @PluginMethod
+    public void cancelDownload(PluginCall call) {
+        cancelRequested = true;
+        HttpURLConnection connection = activeConnection;
+        if (connection != null) connection.disconnect();
+        call.resolve();
     }
 
     private String currentWebVersion(Context context) throws Exception {
@@ -135,11 +149,13 @@ public class RefighoUpdaterPlugin extends Plugin {
     private void downloadAndVerify(String source, File target, String expected) throws Exception {
         String current = source;
         HttpURLConnection c = null;
-        long total = 0;
+        long received = 0;
         try {
             for (int hop = 0; hop < 8; hop++) {
+                if (cancelRequested) throw new IOException("DOWNLOAD_CANCELLED");
                 if (!isAllowedUrl(current)) throw new IOException("Update redirect host is not allowed");
                 c = (HttpURLConnection) new URL(current).openConnection();
+                activeConnection = c;
                 c.setInstanceFollowRedirects(false);
                 c.setConnectTimeout(20000);
                 c.setReadTimeout(120000);
@@ -147,27 +163,45 @@ public class RefighoUpdaterPlugin extends Plugin {
                 int code = c.getResponseCode();
                 if (code >= 300 && code < 400) {
                     String loc = c.getHeaderField("Location");
-                    c.disconnect(); c = null;
+                    c.disconnect(); c = null; activeConnection = null;
                     if (loc == null) throw new IOException("Invalid download redirect");
                     current = new URL(new URL(current), loc).toString();
                     continue;
                 }
                 if (code != 200) throw new IOException("Download failed with HTTP " + code);
+                long contentLength = c.getContentLengthLong();
+                notifyDownloadProgress(0, contentLength);
                 MessageDigest digest = MessageDigest.getInstance("SHA-256");
                 try (InputStream in = c.getInputStream(); FileOutputStream out = new FileOutputStream(target)) {
                     byte[] buffer = new byte[65536]; int n;
                     while ((n = in.read(buffer)) != -1) {
-                        total += n;
-                        if (total > MAX_ARCHIVE_BYTES) throw new IOException("Update archive is too large");
+                        if (cancelRequested) throw new IOException("DOWNLOAD_CANCELLED");
+                        received += n;
+                        if (received > MAX_ARCHIVE_BYTES) throw new IOException("Update archive is too large");
                         digest.update(buffer, 0, n); out.write(buffer, 0, n);
+                        notifyDownloadProgress(received, contentLength);
                     }
                 }
+                if (cancelRequested) throw new IOException("DOWNLOAD_CANCELLED");
                 String actual = toHex(digest.digest());
                 if (!actual.equals(expected)) throw new IOException("SHA-256 verification failed");
+                notifyDownloadProgress(received, contentLength > 0 ? contentLength : received);
                 return;
             }
             throw new IOException("Too many redirects");
-        } finally { if (c != null) c.disconnect(); }
+        } finally {
+            activeConnection = null;
+            if (c != null) c.disconnect();
+            if (cancelRequested) target.delete();
+        }
+    }
+
+    private void notifyDownloadProgress(long received, long total) {
+        com.getcapacitor.JSObject data = new com.getcapacitor.JSObject();
+        data.put("received", received);
+        data.put("total", total);
+        data.put("percent", total > 0 ? Math.min(100, (int) ((received * 100L) / total)) : -1);
+        notifyListeners("downloadProgress", data);
     }
 
     private void unzipSafely(File zip, File outDir) throws Exception {
