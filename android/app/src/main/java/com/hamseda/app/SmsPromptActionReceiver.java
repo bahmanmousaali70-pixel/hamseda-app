@@ -123,19 +123,17 @@ public class SmsPromptActionReceiver extends BroadcastReceiver {
                 android.widget.Toast.makeText(context, "متن پیامک برای خواندن در دسترس نیست.", android.widget.Toast.LENGTH_LONG).show();
                 return;
             }
-            boolean fallbackMale = "male".equals(prefs.getString("default_voice_gender", "female"));
-            String voiceName = CallAnnouncerService.resolveVoiceName(context, null, fallbackMale);
-            boolean isMale = CallAnnouncerService.isMaleVoice(voiceName, fallbackMale);
+            // Match the exact voice preference and speech route used by ordinary incoming SMS.
+            boolean isMale = "male".equals(prefs.getString("default_voice_gender", "female"));
+            String voiceName = prefs.getString("default_voice_name", isMale ? "Charon" : "Kore");
             String spoken = SmsAnnouncementPolicy.buildSpokenAnnouncement(
                     context, name, body, "پیامک جدید");
             if (spoken == null || spoken.trim().isEmpty()) {
                 android.widget.Toast.makeText(context, "متن قابل خواندنی در پیامک پیدا نشد.", android.widget.Toast.LENGTH_LONG).show();
                 return;
             }
-            // Explicit user action starts the local-only speech path; the SMS body is never sent
-            // to the remote TTS endpoint and the selected local voice/gender is preserved.
             CallAnnouncerService.announcePrivate(
-                    context.getApplicationContext(), "رفیقو در حال خواندن پیامک", spoken, voiceName, isMale, 1);
+                    context.getApplicationContext(), "پیامک جدید", spoken, voiceName, isMale, 1);
         }
     }
 }
