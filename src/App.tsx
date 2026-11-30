@@ -143,6 +143,7 @@ import {
 import type {
   AppSettings,
   AppTab,
+  AssistantBatchOperation,
   AudioLibraryEntry,
   BillReminderItem,
   CallerContact,
@@ -2188,6 +2189,74 @@ export default function App() {
     }
   };
 
+  const handleExecuteAssistantBatch = useCallback(
+    async (operations: AssistantBatchOperation[]): Promise<{succeeded: number; failed: number}> => {
+      const now = Date.now();
+      const newGoals: GoalItem[] = [];
+      const newShoppingItems: ShoppingItem[] = [];
+
+      operations.forEach((operation, index) => {
+        if (operation.type === 'add_goal' && operation.title.trim()) {
+          const hour = Number(operation.reminderTime.slice(0, 2));
+          newGoals.push({
+            id: `g-batch-${now}-${index}`,
+            title: operation.title.trim(),
+            owner: deviceOwner === 'zari' ? 'zari' : 'man',
+            scope: 'home',
+            category: 'purpose',
+            timeBlock: hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening',
+            priority: 'normal',
+            completed: false,
+            dateKey: operation.dateKey,
+            createdAt: now + index,
+            reminderTime: operation.reminderTime,
+          });
+        } else if (operation.type === 'add_shopping_items') {
+          operation.titles.forEach((title, itemIndex) => {
+            const cleaned = title.trim();
+            if (!cleaned) return;
+            newShoppingItems.push({
+              id: `sh-batch-${now}-${index}-${itemIndex}`,
+              title: cleaned,
+              category: 'grocery',
+              checked: false,
+              createdAt: now + index + itemIndex,
+            });
+          });
+        }
+      });
+
+      if (newGoals.length + newShoppingItems.length === 0) {
+        return {succeeded: 0, failed: operations.length};
+      }
+
+      const nextGoals = [...newGoals, ...goals];
+      const nextShoppingItems = [...newShoppingItems, ...shoppingItems];
+      try {
+        localStorage.setItem(STORAGE_KEYS.goals, JSON.stringify(nextGoals));
+        localStorage.setItem(STORAGE_KEYS.shopping, JSON.stringify(nextShoppingItems));
+        const storedGoals = JSON.parse(localStorage.getItem(STORAGE_KEYS.goals) || '[]') as GoalItem[];
+        const storedShopping = JSON.parse(localStorage.getItem(STORAGE_KEYS.shopping) || '[]') as ShoppingItem[];
+        const goalsVerified = newGoals.every((item) => storedGoals.some((stored) => stored.id === item.id));
+        const shoppingVerified = newShoppingItems.every((item) => storedShopping.some((stored) => stored.id === item.id));
+        if (!goalsVerified || !shoppingVerified) {
+          return {succeeded: 0, failed: operations.length};
+        }
+      } catch {
+        return {succeeded: 0, failed: operations.length};
+      }
+
+      setGoals(nextGoals);
+      setShoppingItems(nextShoppingItems);
+      if (spaceInfo && isCloudSpaceHydrated(spaceInfo.spaceId)) {
+        newGoals.forEach((item) => pushGoalToCloud(spaceInfo.spaceId, item).catch(() => {}));
+        newShoppingItems.forEach((item) => pushShoppingToCloud(spaceInfo.spaceId, item).catch(() => {}));
+      }
+      return {succeeded: operations.length, failed: 0};
+    },
+    [deviceOwner, goals, shoppingItems, spaceInfo]
+  );
+
   const handleDeleteExpense = (id: string) => {
     setExpenses((prev) => prev.filter((e) => e.id !== id));
     if (spaceInfo && isCloudSpaceHydrated(spaceInfo.spaceId)) {
@@ -2917,6 +2986,7 @@ export default function App() {
               })
             }
             onAddShoppingItems={handleAddShoppingItems}
+            onExecuteAssistantBatch={handleExecuteAssistantBatch}
             onAddExpenseEntry={(title, amount, category: ExpenseCategory) =>
               handleAddExpense({
                 title,
