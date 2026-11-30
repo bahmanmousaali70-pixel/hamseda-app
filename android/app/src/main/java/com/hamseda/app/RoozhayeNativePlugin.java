@@ -1252,7 +1252,10 @@ public class RoozhayeNativePlugin extends Plugin {
         keywords.add(q);
         List<String> preferredPackages = new ArrayList<>();
 
-        if (q.contains("تلگرام") || q.contains("telegram")) {
+        if (q.contains("چت جی پی تی") || q.contains("چت جی‌پی‌تی") || q.contains("chatgpt") || q.contains("chat gpt") || q.contains("openai")) {
+            keywords.add("chatgpt");
+            preferredPackages.add("com.openai.chatgpt");
+        } else if (q.contains("تلگرام") || q.contains("telegram")) {
             keywords.add("telegram");
             preferredPackages.add("org.telegram.messenger");
             preferredPackages.add("org.telegram.plus");
