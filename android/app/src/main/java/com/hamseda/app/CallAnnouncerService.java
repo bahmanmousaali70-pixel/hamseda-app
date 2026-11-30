@@ -151,15 +151,25 @@ public class CallAnnouncerService extends Service {
 
     private static boolean isPhoneCallActive(Context context) {
         SharedPreferences prefs = context.getSharedPreferences("rmz_native_prefs", Context.MODE_PRIVATE);
-        if (prefs.getBoolean("phone_call_active", false)) return true;
+        boolean storedActive = prefs.getBoolean("phone_call_active", false);
         try {
             TelephonyManager tm = (TelephonyManager) context.getSystemService(Context.TELEPHONY_SERVICE);
-            return tm != null && tm.getCallState() == TelephonyManager.CALL_STATE_OFFHOOK;
+            if (tm != null) {
+                int callState = tm.getCallState();
+                boolean actuallyActive = callState != TelephonyManager.CALL_STATE_IDLE;
+                // PHONE_STATE broadcasts can occasionally be missed by OEM battery managers.
+                // Treat the live telephony state as authoritative so a stale flag cannot
+                // silently hold a user-requested SMS read in the deferred queue forever.
+                if (!actuallyActive && storedActive) {
+                    prefs.edit().putBoolean("phone_call_active", false).apply();
+                }
+                return actuallyActive;
+            }
         } catch (SecurityException ignored) {
-            return prefs.getBoolean("phone_call_active", false);
+            // Fall back to the last broadcast state when Android withholds call-state access.
         } catch (Exception ignored) {
-            return prefs.getBoolean("phone_call_active", false);
         }
+        return storedActive;
     }
 
     private static synchronized void deferSpeechUntilCallEnds(Context context, String title, String text) {
