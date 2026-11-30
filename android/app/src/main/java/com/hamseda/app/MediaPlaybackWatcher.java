@@ -2,7 +2,7 @@ package com.refigho.app;
 
 import android.content.ComponentName;
 import android.content.Context;
-import android.media.MediaSessionManager;
+import android.media.session.MediaSessionManager;
 import android.media.session.MediaController;
 import android.media.session.PlaybackState;
 import android.service.notification.NotificationListenerService;
@@ -48,15 +48,10 @@ public class MediaPlaybackWatcher extends NotificationListenerService {
                 String packageName = controller.getPackageName();
                 if (packageName == null) return true;
                 String normalized = packageName.toLowerCase(Locale.ROOT);
-                if (!AUDIO_PACKAGES.contains(normalized)) {
-                    // Instagram, YouTube, video players, browsers and unknown media apps
-                    // must never have their video interrupted by an SMS announcement.
-                    return true;
-                }
+                if (!AUDIO_PACKAGES.contains(normalized)) return true;
             }
             return false;
         } catch (SecurityException | IllegalStateException ignored) {
-            // If media-session access is unavailable, do not risk interrupting active media.
             try {
                 android.media.AudioManager audio =
                         (android.media.AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
