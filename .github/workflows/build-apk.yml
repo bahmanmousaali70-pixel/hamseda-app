@@ -230,6 +230,66 @@ jobs:
           printf '%s\\n' "$NORMALIZED_ACTUAL" | grep -Fqi "$NORMALIZED_EXPECTED" || { echo "APK certificate fingerprint does not match the saved Refigho upload key"; exit 1; }
           ls -lh "$APK"
 
+      - name: Create native APK delta and update manifest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bsdiff
+          APK="android/app/build/outputs/apk/release/app-release.apk"
+          mkdir -p /tmp/refigho-apk-delta
+          BASE_TAG="$(gh release list --limit 50 --json tagName,isPrerelease --jq '.[] | select(.isPrerelease == true) | .tagName' | grep '^dev-v' | grep -v "^dev-v${APP_VERSION}$" | head -n 1 || true)"
+          BASE_APK=""
+          BASE_VERSION=""
+          if [ -n "$BASE_TAG" ]; then
+            mkdir -p /tmp/refigho-apk-delta/base
+            if gh release download "$BASE_TAG" --pattern refigho.apk --dir /tmp/refigho-apk-delta/base; then
+              BASE_APK="/tmp/refigho-apk-delta/base/refigho.apk"
+              BASE_VERSION="${BASE_TAG#dev-v}"
+            fi
+          fi
+          if [ -n "$BASE_APK" ] && [ -s "$BASE_APK" ]; then
+            bsdiff "$BASE_APK" "$APK" refigho.apk.patch
+            python3 - "$BASE_APK" "$APK" "$BASE_VERSION" "$APP_VERSION" <<'PY'
+          import hashlib,json,os,sys
+          from pathlib import Path
+          base,target,base_version,target_version=map(str,sys.argv[1:])
+          def sha(p):
+              h=hashlib.sha256()
+              with open(p,'rb') as f:
+                  for b in iter(lambda:f.read(1024*1024),b''): h.update(b)
+              return h.hexdigest()
+          patch=Path('refigho.apk.patch')
+          target_size=Path(target).stat().st_size
+          use_patch=patch.is_file() and patch.stat().st_size < target_size
+          data={
+            'format':'refigho-apk-delta-v1','packageName':'com.refigho.app',
+            'baseVersion':base_version,'baseSha256':sha(base),
+            'targetVersion':target_version,'targetVersionCode':int(os.environ['GITHUB_RUN_NUMBER']),
+            'targetSha256':sha(target),'targetSize':target_size,
+            'mode':'bsdiff' if use_patch else 'full',
+            'patchAsset':'refigho.apk.patch' if use_patch else '',
+            'patchSha256':sha(patch) if use_patch else '',
+            'patchSize':patch.stat().st_size if use_patch else 0,
+            'fullAsset':'refigho.apk'
+          }
+          if not use_patch and patch.exists(): patch.unlink()
+          Path('update-manifest.json').write_text(json.dumps(data,ensure_ascii=False,indent=2)+'\\n')
+          print(json.dumps({k:v for k,v in data.items() if k not in ('baseSha256','targetSha256','patchSha256')},indent=2))
+          PY
+          else
+            python3 - "$APK" "$APP_VERSION" <<'PY'
+          import hashlib,json,os,sys
+          from pathlib import Path
+          p=Path(sys.argv[1]); h=hashlib.sha256()
+          with p.open('rb') as f:
+              for b in iter(lambda:f.read(1024*1024),b''): h.update(b)
+          d={'format':'refigho-apk-delta-v1','packageName':'com.refigho.app','baseVersion':'','baseSha256':'','targetVersion':sys.argv[2],'targetVersionCode':int(os.environ['GITHUB_RUN_NUMBER']),'targetSha256':h.hexdigest(),'targetSize':p.stat().st_size,'mode':'full','patchAsset':'','patchSha256':'','patchSize':0,'fullAsset':'refigho.apk'}
+          Path('update-manifest.json').write_text(json.dumps(d,ensure_ascii=False,indent=2)+'\\n')
+          PY
+          fi
+          ls -lh refigho.apk update-manifest.json refigho.apk.patch 2>/dev/null || true
+
       - name: Rename APK for easy installation
         run: cp android/app/build/outputs/apk/release/app-release.apk refigho.apk
 
@@ -250,6 +310,8 @@ jobs:
           body_path: release-notes.md
           files: |
             refigho.apk
+            update-manifest.json
+            refigho.apk.patch
             refigho-web-full.zip
             refigho-web-delta.zip
           overwrite_files: true
