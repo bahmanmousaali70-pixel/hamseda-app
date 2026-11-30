@@ -22,7 +22,7 @@ public class RefighoPushPlugin extends Plugin {
                 return;
             }
 
-            FirebaseMessaging.getInstance(apps.get(0)).getToken()
+            FirebaseMessaging.getInstance().getToken()
                 .addOnSuccessListener(token -> {
                     if (token == null || token.trim().isEmpty()) {
                         call.reject("Firebase returned an empty push token", "EMPTY_PUSH_TOKEN");
