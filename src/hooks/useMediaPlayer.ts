@@ -261,6 +261,7 @@ export function useMediaPlayer(opts: {
     }
     setIsMusicPlaying(false);
     setIsMusicLoading(false);
+    setCurrentMusicIndex(-1);
     setMusicTimeSec(0);
     setMusicDurationSec(0);
     setSleepRemainingSec(null);
@@ -278,6 +279,7 @@ export function useMediaPlayer(opts: {
     }
     setIsRadioPlaying(false);
     setIsRadioLoading(false);
+    setCurrentRadioIndex(-1);
     setSleepRemainingSec(null);
   }, [clearRadioTimers]);
 
@@ -313,7 +315,7 @@ export function useMediaPlayer(opts: {
       const el = musicAudioRef.current;
       if (!el) return;
 
-      pauseRadioOnly();
+      stopRadioPlayback();
       const alreadyProxied = track.streamUrl.startsWith('/api/audio-proxy');
       const resolvedSrc = track.streamUrl.startsWith('/api/') ? apiUrl(track.streamUrl) : track.streamUrl;
 
@@ -358,7 +360,7 @@ export function useMediaPlayer(opts: {
           }
         });
     },
-    [tracks, pauseRadioOnly, sleepMinutes, sleepRemainingSec, onStatusToast]
+    [tracks, stopRadioPlayback, sleepMinutes, sleepRemainingSec, onStatusToast]
   );
 
   const startRadioAtIndex = useCallback(
@@ -371,7 +373,7 @@ export function useMediaPlayer(opts: {
       userStoppedRadioRef.current = false;
       clearRadioTimers();
       radioReconnectAttemptsRef.current = 0;
-      pauseMusicOnly();
+      stopMusicPlayback();
 
       const alreadyProxied = station.streamUrl.startsWith('/api/audio-proxy');
       const resolvedSrc = station.streamUrl.startsWith('/api/') ? apiUrl(station.streamUrl) : station.streamUrl;
@@ -413,7 +415,7 @@ export function useMediaPlayer(opts: {
           }
         });
     },
-    [radioStations, clearRadioTimers, pauseMusicOnly, sleepMinutes, sleepRemainingSec, onStatusToast]
+    [radioStations, clearRadioTimers, stopMusicPlayback, sleepMinutes, sleepRemainingSec, onStatusToast]
   );
 
   const attemptLiveRadioReconnect = useCallback(
