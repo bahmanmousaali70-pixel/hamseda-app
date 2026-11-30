@@ -288,7 +288,8 @@ jobs:
           Path('update-manifest.json').write_text(json.dumps(d,ensure_ascii=False,indent=2)+'\\n')
           PY
           fi
-          ls -lh refigho.apk update-manifest.json refigho.apk.patch 2>/dev/null || true
+          test -f refigho.apk.patch || : > refigho.apk.patch
+          ls -lh refigho.apk update-manifest.json refigho.apk.patch
 
       - name: Rename APK for easy installation
         run: cp android/app/build/outputs/apk/release/app-release.apk refigho.apk
