@@ -123,7 +123,7 @@ export const UpdateCenter: React.FC = () => {
       {error && <p className="text-xs text-rose-600">{error}</p>}
       <div className="flex items-start gap-2 rounded-xl bg-white/60 dark:bg-black/10 p-3">
         <ShieldCheck className="w-4 h-4 mt-0.5 shrink-0 text-emerald-700"/>
-        <p className="text-[11px] text-slate-600 dark:text-slate-300">بسته قبل از اعمال با SHA-256 بررسی می‌شود و نسخه قبلی اطلاعات شخصی را حفظ می‌کند. تغییرات رابط و منطق وب به‌صورت بسته افزایشی می‌آیند؛ تغییرات کد بومی اندروید، مجوزها و سرویس‌ها همچنان به APK کامل نیاز دارند.</p>
+        <p className="text-[11px] text-slate-600 dark:text-slate-300">پیش از اعمال، بسته با SHA-256 اعتبارسنجی می‌شود و تنظیمات و اطلاعات شخصی شما حفظ می‌ماند. تغییرات رابط و منطق وب با بسته افزایشی دریافت می‌شوند؛ تغییرات کد بومی اندروید، مجوزها و سرویس‌ها همچنان به APK کامل نیاز دارند.</p>
       </div>
       {apk && <p className="text-[10px] text-slate-500">برای تغییرات بومی اندروید، APK کامل همین نسخه در <a className="underline" href={release?.html_url} target="_blank" rel="noreferrer">صفحه انتشار</a> قرار می‌گیرد.</p>}
     </section>
