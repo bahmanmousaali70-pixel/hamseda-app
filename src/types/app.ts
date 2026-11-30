@@ -388,9 +388,14 @@ export type AssistantActionType =
   | 'open_drive_mode'
   | 'daily_english';
 
+export type AssistantBatchOperation =
+  | {type: 'add_goal'; title: string; dateKey: string; reminderTime: string}
+  | {type: 'add_shopping_items'; titles: string[]};
+
 export interface AssistantCommandResult {
-  action: AssistantActionType;
+  action: AssistantActionType | 'execute_batch';
   replyText: string;
+  batchOperations?: AssistantBatchOperation[];
   targetName?: string;
   targetPhone?: string;
   smsBody?: string;
