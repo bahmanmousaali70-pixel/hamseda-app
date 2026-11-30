@@ -57,6 +57,7 @@ import type {
   AppSettings,
   AppTab,
   AssistantActionType,
+  AssistantBatchOperation,
   CallerContact,
   CoinGatedFeatureKey,
   DeviceOwner,
@@ -106,6 +107,7 @@ interface AssistantViewProps {
   onTriggerMedia: (tab: 'tracks' | 'radio' | 'podcasts' | 'stop', query?: string) => void;
   onAddGoalTitle: (title: string) => void;
   onAddShoppingItems: (titles: string[], category?: ShoppingCategory, note?: string) => void;
+  onExecuteAssistantBatch: (operations: AssistantBatchOperation[]) => Promise<{succeeded: number; failed: number}>;
   onAddExpenseEntry: (title: string, amount: number, category: ExpenseCategory) => void;
   onBuildDailyBriefing: (mode: 'morning' | 'evening') => Promise<string>;
   onSpeakDailyEnglish?: () => void;
@@ -243,6 +245,7 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
   onTriggerMedia,
   onAddGoalTitle,
   onAddShoppingItems,
+  onExecuteAssistantBatch,
   onAddExpenseEntry,
   onBuildDailyBriefing,
   onSpeakDailyEnglish,
@@ -447,8 +450,18 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
           finalReply = `با ${result.targetName} به شماره ${result.targetPhone} تماس بگیرم؟ اگر درست است بگو تأیید؛ برای انصراف بگو لغو کن.`;
         }
 
+        // Execute verified multi-step local operations as one ordered batch.
+        if (result.action === 'execute_batch') {
+          if (result.batchOperations?.length) {
+            const batchOutcome = await onExecuteAssistantBatch(result.batchOperations);
+            finalReply = batchOutcome.failed === 0
+              ? `هر دو بخش فرمان با موفقیت ثبت و ذخیره شدند. (${batchOutcome.succeeded} عملیات)`
+              : `نتیجه اجرای فرمان: ${batchOutcome.succeeded} عملیات موفق و ${batchOutcome.failed} عملیات ناموفق بود. لطفاً بخش ناموفق را جداگانه بررسی کنیم.`;
+          } else {
+            finalReply = 'فرمان چندمرحله‌ای تشخیص داده شد، اما عملیات قابل اجرایی از آن استخراج نشد؛ چیزی ثبت نشد.';
+          }
         // Execute Android Hardware/OS Action if applicable
-        if (NATIVE_DEVICE_ACTIONS.has(result.action) && !(result.action === 'send_sms' && pendingIntent?.type !== 'awaiting_sms_confirmation') && !(result.action === 'make_call' && pendingIntent?.type !== 'awaiting_call_confirmation')) {
+        } else if (NATIVE_DEVICE_ACTIONS.has(result.action) && !(result.action === 'send_sms' && pendingIntent?.type !== 'awaiting_sms_confirmation') && !(result.action === 'make_call' && pendingIntent?.type !== 'awaiting_call_confirmation')) {
           const shouldSkipAutoDownloadIfSearch =
             result.action === 'download_url' && !result.downloadUrl?.trim();
 
@@ -570,6 +583,7 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
       onAddExpenseEntry,
       onAddGoalTitle,
       onAddShoppingItems,
+      onExecuteAssistantBatch,
       onBuildDailyBriefing,
       onOpenDriveMode,
       onOpenTab,
