@@ -1150,6 +1150,18 @@ export async function processAssistantUtterance(
     return localMatch;
   }
 
+  // Never send a likely reminder command to the paid conversational endpoint.
+  // If local parsing could not resolve its time/title, ask for clarification for free.
+  const soundsLikeReminderRequest =
+    /(?:یاد\\s*آور|جانور|یادم\\s*بنداز|یادآوری|زمان)\\s*(?:(?:رو|را)\\s*)?(?:بذار|بزار|بگذار|کن|ثبت|تنظیم)/i.test(normalizedRequest) ||
+    /(?:بذار|بزار|بگذار)\\s+.*(?:یاد\\s*آور|یادآوری|جانور)/i.test(normalizedRequest);
+  if (soundsLikeReminderRequest) {
+    return {
+      action: 'answer',
+      replyText: 'حتماً، یادآوری را رایگان ثبت می‌کنم. فقط ساعت و کاری را که باید یادت بندازم، واضح‌تر بگو.',
+    };
+  }
+
   const rawQueryForWeb = cleanedUtterance || rawTranscript.trim();
   const forceLiveSearch = ctx.pendingIntent?.type === 'awaiting_search_query';
   const isExplicitWebOrInfoQuery =
