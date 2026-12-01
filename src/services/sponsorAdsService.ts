@@ -352,8 +352,9 @@ export async function spendCoinsOnServer(feature: CoinGatedFeatureKey): Promise<
   ok: boolean;
   wallet?: WalletSnapshot;
   error?: string;
+  status?: number;
 }> {
-  if (isWalletRecoveryPending()) return {ok: false, error: walletRecoveryError()};
+  if (isWalletRecoveryPending()) return {ok: false, status: 409, error: walletRecoveryError()};
   const idToken = await getFirebaseAuthToken();
   const res = await fetch(apiUrl('/api/wallet/spend'), {
     method: 'POST',
@@ -389,6 +390,7 @@ export async function spendCoinsOnServer(feature: CoinGatedFeatureKey): Promise<
       ok: false,
       wallet: parsed.data.wallet,
       error: parsed.data.error,
+      status: res.status,
     };
   }
 
