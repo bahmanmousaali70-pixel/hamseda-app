@@ -229,8 +229,22 @@ function normalizeSpokenReminderTimes(input: string): string {
       return `${prefix}ساعت ${compoundHours[key] ?? spokenHours[key]}`;
     }
   );
+  // Convert explicit spoken minute values, e.g. «ساعت ده و پنج دقیقه».
+  const spokenMinutes: Record<string, string> = {
+    'یک': '01', 'یه': '01', 'دو': '02', 'سه': '03', 'چهار': '04', 'پنج': '05',
+    'شش': '06', 'شیش': '06', 'هفت': '07', 'هشت': '08', 'نه': '09', 'ده': '10',
+    'یازده': '11', 'دوازده': '12', 'سیزده': '13', 'چهارده': '14', 'پانزده': '15',
+    'شانزده': '16', 'هفده': '17', 'هجده': '18', 'هیجده': '18', 'نوزده': '19', 'بیست': '20',
+  };
+  const withSpokenMinutes = withNumericHours.replace(
+    /(^|[\s‌])ساعت\s*(\d{1,2})\s+و\s+(\d{1,2}|یک|یه|دو|سه|چهار|پنج|شش|شیش|هفت|هشت|نه|ده|یازده|دوازده|سیزده|چهارده|پانزده|شانزده|هفده|هجده|هیجده|نوزده|بیست)\s+دقیقه(?=$|[\s‌])/g,
+    (_match, prefix: string, hour: string, spoken: string) => {
+      const minute = spokenMinutes[spoken] || String(Number(spoken)).padStart(2, '0');
+      return `${prefix}ساعت ${hour}:${minute}`;
+    }
+  );
   // Common spoken minute forms: «ساعت ده و نیم» and «ساعت ده و ربع».
-  return withNumericHours.replace(
+  return withSpokenMinutes.replace(
     /(^|[\s‌])ساعت\s*(\d{1,2})\s+و\s+(نیم|ربع)(?=$|[\s‌])/g,
     (_match, prefix: string, hour: string, fraction: string) =>
       `${prefix}ساعت ${hour}:${fraction === 'نیم' ? '30' : '15'}`
