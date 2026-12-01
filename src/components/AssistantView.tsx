@@ -107,7 +107,7 @@ interface AssistantViewProps {
   onTriggerMedia: (tab: 'tracks' | 'radio' | 'podcasts' | 'stop', query?: string) => void;
   onAddGoalTitle: (title: string) => void;
   onAddShoppingItems: (titles: string[], category?: ShoppingCategory, note?: string) => void;
-  onExecuteAssistantBatch: (operations: AssistantBatchOperation[]) => Promise<{succeeded: number; failed: number}>;
+  onExecuteAssistantBatch: (operations: AssistantBatchOperation[]) => Promise<{succeeded: number; failed: number; reason?: string}>;
   onAddExpenseEntry: (title: string, amount: number, category: ExpenseCategory) => void;
   onBuildDailyBriefing: (mode: 'morning' | 'evening') => Promise<string>;
   onSpeakDailyEnglish?: () => void;
@@ -483,7 +483,7 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
                 finalReply = `${toPersianDigits(batchOutcome.succeeded)} عملیات با موفقیت ثبت و ذخیره شد.`;
               }
             } else {
-              finalReply = `نتیجه اجرای فرمان: ${toPersianDigits(batchOutcome.succeeded)} عملیات موفق و ${toPersianDigits(batchOutcome.failed)} عملیات ناموفق بود. لطفاً بخش ناموفق را جداگانه بررسی کنیم.`;
+              finalReply = `نتیجه اجرای فرمان: ${toPersianDigits(batchOutcome.succeeded)} عملیات موفق و ${toPersianDigits(batchOutcome.failed)} عملیات ناموفق بود.${batchOutcome.reason ? ` (${batchOutcome.reason})` : ''} لطفاً بخش ناموفق را جداگانه بررسی کنیم.`;
             }
           } else {
             finalReply = 'فرمان چندمرحله‌ای تشخیص داده شد، اما عملیات قابل اجرایی از آن استخراج نشد؛ چیزی ثبت نشد.';

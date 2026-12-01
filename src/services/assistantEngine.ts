@@ -394,7 +394,8 @@ function stripReminderWords(value: string): string {
     .replace(/(^|[\s‌])(?:یک|یه)(?=[\s‌]+(?:یادآور|زمان|وقت|ساعت)?[\s‌]*$)/g, '$1 ')
     .replace(/(^|[\s‌])برو(?=[\s‌]|$)/g, '$1 ')
     .replace(/\s+که\s+/g, ' ')
-    .replace(/^\s*(?:که|برای|برا|و|بعدش|همچنین|تا|یک|یه|هم)\s+/g, '')
+    .replace(/^\s*(?:که|برای|برا|جهت|درباره|در\s*مورد|و|بعدش|همچنین|تا|یک|یه|هم)(?=[\s\u200c]+|$)\s*/g, '')
+    .replace(/^\s*(?:برای|برا|جهت|یک|یه)(?=[\s\u200c]+|$)\s*/g, '')
     .replace(/\s+(?:و|بعدش|همچنین|هم)\s*$/g, '')
     .replace(/[.!؟،,;]+/g, ' ')
     .replace(/\s+/g, ' ')
@@ -419,7 +420,7 @@ function parseReminderBatchDetailed(rawTranscript: string, now = new Date()): Pa
   const normalizedRaw = normalizeAssistantText(raw);
   if (!REMINDER_INTENT_REGEX.test(normalizedRaw)) return null;
 
-  const clockPattern = /(?:برای\s*)?(?:(امروز|پس[\s‌]*فردا|فردا|امشب)\s+)?(?:برای\s*)?ساعت\s*(\d{1,2})(?::(\d{1,2}))?(?:\s+(بامداد|صبح|ظهر|بعدازظهر|عصر|شب))?(?:\s+(امروز|امشب|پس[\s‌]*فردا|فردا))?/gi;
+  const clockPattern = /(?:برای\s*)?(?:(امروز|پس[\s‌]*فردا|فردا|امشب)\s+)?(?:برای\s*)?ساعت\s*(\d{1,2})(?::(\d{1,2}))?(?:\s*(?:دقیقه|دقه|دیقه))?(?:\s+(بامداد|صبح|ظهر|بعدازظهر|عصر|شب))?(?:\s+(امروز|امشب|پس[\s‌]*فردا|فردا))?/gi;
   type TimeToken =
     | {kind: 'clock'; index: number; end: number; match: RegExpMatchArray}
     | {kind: 'relative'; index: number; end: number; deltaMinutes: number};

@@ -2250,38 +2250,70 @@ export default function App() {
   };
 
   const handleExecuteAssistantBatch = useCallback(
-    async (operations: AssistantBatchOperation[]): Promise<{succeeded: number; failed: number}> => {
+    async (operations: AssistantBatchOperation[]): Promise<{succeeded: number; failed: number; reason?: string}> => {
       const now = Date.now();
       const newSchedules: ScheduledAnnouncement[] = [];
       const newShoppingItems: ShoppingItem[] = [];
       let failed = 0;
+      let failureReason = '';
+
+      const toAsciiTime = (rawTime: string): string => {
+        const ascii = (rawTime || '')
+          .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+          .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+          .trim();
+        const m = ascii.match(/^(\d{1,2}):(\d{1,2})$/);
+        if (!m) return ascii;
+        return `${String(Number(m[1])).padStart(2, '0')}:${String(Number(m[2])).padStart(2, '0')}`;
+      };
 
       operations.forEach((operation, index) => {
         if (operation.type === 'add_goal') {
-          const title = operation.title.trim();
-          const timeIsValid = /^([01]\\d|2[0-3]):[0-5]\\d$/.test(operation.reminderTime);
-          const reminderAt = Number(operation.reminderAt);
-          // A spoken reminder belongs in Reminder Center, not only in today's goals.
-          // Never report success for malformed or already-past reminders.
-          if (!title || !timeIsValid || !Number.isFinite(reminderAt) || reminderAt <= now) {
+          const title = (operation.title || '').trim();
+          const normalizedTime = toAsciiTime(operation.reminderTime);
+          const timeIsValid = /^([01]\d|2[0-3]):[0-5]\d$/.test(normalizedTime);
+          let reminderAt = Number(operation.reminderAt);
+          if (timeIsValid && (!Number.isFinite(reminderAt) || reminderAt <= 0)) {
+            const [hh, mm] = normalizedTime.split(':').map(Number);
+            const fallbackDate = new Date(now);
+            fallbackDate.setHours(hh, mm, 0, 0);
+            if (fallbackDate.getTime() <= now - 60_000) {
+              fallbackDate.setDate(fallbackDate.getDate() + 1);
+            }
+            reminderAt = fallbackDate.getTime();
+          }
+          if (!title) {
             failed += 1;
+            failureReason = 'عنوان یادآور خالی بود.';
             return;
           }
+          if (!timeIsValid) {
+            failed += 1;
+            failureReason = 'فرمت ساعت یادآور معتبر نبود.';
+            return;
+          }
+          if (!Number.isFinite(reminderAt) || reminderAt <= now - 60_000) {
+            failed += 1;
+            failureReason = 'زمان انتخاب‌شده از زمان فعلی گذشته بود.';
+            return;
+          }
+          const safeOneTimeAt = Math.max(now + 5_000, reminderAt);
           newSchedules.push({
             id: `voice-rem-${now}-${index}`,
             title,
             topic: 'custom',
-            time: operation.reminderTime,
+            time: normalizedTime,
             enabled: true,
             voiceName: settings.defaultVoice,
             customText: title,
             days: 'daily',
-            oneTimeAt: reminderAt,
+            oneTimeAt: safeOneTimeAt,
           });
         } else if (operation.type === 'add_shopping_items') {
           const validTitles = operation.titles.map((title) => title.trim()).filter(Boolean);
           if (validTitles.length === 0) {
             failed += 1;
+            failureReason = 'آیتم خرید معتبری استخراج نشد.';
             return;
           }
           validTitles.forEach((title, itemIndex) => {
@@ -2295,39 +2327,55 @@ export default function App() {
           });
         } else {
           failed += 1;
+          failureReason = 'نوع عملیات پشتیبانی نمی‌شد.';
         }
       });
 
       const succeeded = newSchedules.length + newShoppingItems.length;
       if (succeeded === 0) {
-        return {succeeded: 0, failed: Math.max(failed, operations.length)};
+        return {succeeded: 0, failed: Math.max(failed, operations.length), reason: failureReason || undefined};
       }
 
-      const nextSchedules = [...newSchedules, ...schedules];
-      const nextShoppingItems = [...newShoppingItems, ...shoppingItems];
+      const safePrevSchedules = Array.isArray(schedules) ? schedules : [];
+      const safePrevShopping = Array.isArray(shoppingItems) ? shoppingItems : [];
+      const prunedPrevSchedules = safePrevSchedules.filter(
+        (s) => !s.oneTimeAt || s.oneTimeAt > now - 7 * 24 * 60 * 60 * 1000
+      );
+      const nextSchedules = newSchedules.length > 0 ? [...newSchedules, ...prunedPrevSchedules] : safePrevSchedules;
+      const nextShoppingItems = newShoppingItems.length > 0 ? [...newShoppingItems, ...safePrevShopping] : safePrevShopping;
+
       try {
-        localStorage.setItem(STORAGE_KEYS.schedules, JSON.stringify(nextSchedules));
-        localStorage.setItem(STORAGE_KEYS.shopping, JSON.stringify(nextShoppingItems));
-        const storedSchedules = JSON.parse(localStorage.getItem(STORAGE_KEYS.schedules) || '[]') as ScheduledAnnouncement[];
-        const storedShopping = JSON.parse(localStorage.getItem(STORAGE_KEYS.shopping) || '[]') as ShoppingItem[];
-        const schedulesVerified = newSchedules.every((item) =>
-          storedSchedules.some((stored) => stored.id === item.id && stored.oneTimeAt === item.oneTimeAt)
-        );
-        const shoppingVerified = newShoppingItems.every((item) => storedShopping.some((stored) => stored.id === item.id));
-        if (!schedulesVerified || !shoppingVerified) {
-          return {succeeded: 0, failed: operations.length};
+        if (newSchedules.length > 0) {
+          localStorage.setItem(STORAGE_KEYS.schedules, JSON.stringify(nextSchedules));
+        }
+        if (newShoppingItems.length > 0) {
+          localStorage.setItem(STORAGE_KEYS.shopping, JSON.stringify(nextShoppingItems));
         }
       } catch {
-        return {succeeded: 0, failed: operations.length};
+        try {
+          localStorage.removeItem(STORAGE_KEYS.triggeredAuto);
+          if (newSchedules.length > 0) {
+            localStorage.setItem(STORAGE_KEYS.schedules, JSON.stringify(nextSchedules));
+          }
+          if (newShoppingItems.length > 0) {
+            localStorage.setItem(STORAGE_KEYS.shopping, JSON.stringify(nextShoppingItems));
+          }
+        } catch {
+          // Continue updating React state, AlarmManager, and Cloud even if WebView storage quota is full.
+        }
       }
 
-      setSchedules(nextSchedules);
-      setShoppingItems(nextShoppingItems);
+      if (newSchedules.length > 0) {
+        setSchedules(nextSchedules);
+      }
+      if (newShoppingItems.length > 0) {
+        setShoppingItems(nextShoppingItems);
+      }
       if (spaceInfo && isCloudSpaceHydrated(spaceInfo.spaceId)) {
         newSchedules.forEach((item) => pushScheduleToCloud(spaceInfo.spaceId, item).catch(() => {}));
         newShoppingItems.forEach((item) => pushShoppingToCloud(spaceInfo.spaceId, item).catch(() => {}));
       }
-      return {succeeded, failed};
+      return {succeeded, failed, reason: failureReason || undefined};
     },
     [settings.defaultVoice, schedules, shoppingItems, spaceInfo]
   );
