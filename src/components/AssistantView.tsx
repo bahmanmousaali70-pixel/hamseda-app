@@ -436,6 +436,8 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
           }
         } else if (result.action === 'web_search' && !result.query?.trim()) {
           setPendingIntent({type: 'awaiting_search_query'});
+        } else if (result.action === 'ask_reminder_time') {
+          setPendingIntent({type: 'awaiting_reminder_time', reminderTitle: result.reminderTitle || 'یادآوری'});
         } else if (result.action === 'ask_music_source') {
           setPendingIntent({type: 'awaiting_music_source'});
         } else if (result.action === 'ask_music_query') {
