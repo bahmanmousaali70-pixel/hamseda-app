@@ -28,11 +28,13 @@ export interface PendingAssistantIntent {
     | 'awaiting_call_confirmation'
     | 'awaiting_search_query'
     | 'awaiting_music_source'
-    | 'awaiting_music_query';
+    | 'awaiting_music_query'
+    | 'awaiting_reminder_time';
   musicSource?: 'internal' | 'device';
   targetName?: string;
   targetPhone?: string;
   smsBody?: string;
+  reminderTitle?: string;
 }
 
 export interface AssistantEngineContext {
