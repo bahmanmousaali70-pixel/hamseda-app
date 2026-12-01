@@ -1,15 +1,23 @@
 package com.refigho.app;
 
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
+import android.net.Uri;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.Settings;
+import androidx.core.content.FileProvider;
+import androidx.work.ExistingWorkPolicy;
+import androidx.work.OneTimeWorkRequest;
+import androidx.work.WorkInfo;
+import androidx.work.WorkManager;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.Bridge;
-import com.getcapacitor.plugin.WebView;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import java.io.*;
@@ -97,11 +105,10 @@ public class RefighoUpdaterPlugin extends Plugin {
                     if (!destination.isDirectory()) throw new IOException("Cannot finalize update");
                 }
 
-                String path = destination.getAbsolutePath();
-                getBridge().setServerBasePath(path);
+                final String path = destination.getAbsolutePath();
                 SharedPreferences webPrefs = context.getSharedPreferences(WEB_PREFS, Context.MODE_PRIVATE);
-                webPrefs.edit().putString(SERVER_PATH_KEY, path).apply();
-                context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("web_version", version).apply();
+                webPrefs.edit().putString(SERVER_PATH_KEY, path).commit();
+                context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("web_version", version).commit();
 
                 com.getcapacitor.JSObject result = new com.getcapacitor.JSObject();
                 result.put("version", version);
@@ -109,8 +116,18 @@ public class RefighoUpdaterPlugin extends Plugin {
                 result.put("path", path);
                 call.resolve(result);
                 new Handler(Looper.getMainLooper()).postDelayed(() -> {
-                    if (getBridge() != null && getBridge().getWebView() != null) getBridge().getWebView().reload();
-                }, 650);
+                    try {
+                        Bridge bridge = getBridge();
+                        if (bridge != null) {
+                            if (bridge.getWebView() != null) {
+                                bridge.getWebView().clearCache(true);
+                            }
+                            // setServerBasePath updates localServer.hostFiles(path) and loads bridge appUrl once.
+                            bridge.setServerBasePath(path);
+                        }
+                    } catch (Exception ignored) {
+                    }
+                }, 250);
             } catch (Exception error) {
                 String message = error.getMessage() == null ? "خطای ناشناخته" : error.getMessage();
                 if (cancelRequested) call.reject("دانلود به درخواست شما متوقف شد.", "DOWNLOAD_CANCELLED");
@@ -150,6 +167,134 @@ public class RefighoUpdaterPlugin extends Plugin {
         call.resolve();
     }
 
+    @PluginMethod
+    public void getApkUpdateStatus(PluginCall call) {
+        try {
+            Context context = getContext();
+            String binaryVersion = context.getPackageManager()
+                    .getPackageInfo(context.getPackageName(), 0).versionName;
+            SharedPreferences state = context.getSharedPreferences("refigho_apk_update_state", Context.MODE_PRIVATE);
+            String preparedTag = state.getString("prepared_tag", "");
+            String preparedPath = state.getString("prepared_apk", "");
+            String preparedVersion = preparedTag.startsWith("dev-v")
+                    ? preparedTag.substring("dev-v".length())
+                    : preparedTag;
+            File preparedFile = preparedPath != null && !preparedPath.trim().isEmpty() ? new File(preparedPath) : null;
+            boolean preparedReady = preparedFile != null
+                    && preparedFile.isFile()
+                    && preparedFile.length() > 0
+                    && !preparedVersion.isEmpty()
+                    && compareVersionStrings(preparedVersion, binaryVersion == null ? "0.0.0" : binaryVersion) > 0;
+            boolean canInstallPackages = Build.VERSION.SDK_INT < Build.VERSION_CODES.O
+                    || context.getPackageManager().canRequestPackageInstalls();
+            boolean workerActive = false;
+            try {
+                List<WorkInfo> infos = WorkManager.getInstance(context.getApplicationContext())
+                        .getWorkInfosForUniqueWork("refigho-foreground-update-check")
+                        .get();
+                if (infos != null) {
+                    for (WorkInfo info : infos) {
+                        if (info.getState() == WorkInfo.State.RUNNING || info.getState() == WorkInfo.State.ENQUEUED) {
+                            workerActive = true;
+                            break;
+                        }
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+            com.getcapacitor.JSObject res = new com.getcapacitor.JSObject();
+            res.put("binaryVersion", binaryVersion == null ? "0.0.0" : binaryVersion);
+            res.put("preparedTag", preparedTag);
+            res.put("preparedVersion", preparedVersion);
+            res.put("preparedReady", preparedReady);
+            res.put("canRequestPackageInstalls", canInstallPackages);
+            res.put("workerActive", workerActive);
+            call.resolve(res);
+        } catch (Exception error) {
+            call.reject("بررسی وضعیت نصب اصلی APK ناموفق بود.", "APK_STATUS_ERROR", error);
+        }
+    }
+
+    @PluginMethod
+    public void installOrCheckApkUpdate(PluginCall call) {
+        try {
+            Context context = getContext();
+            String binaryVersion = context.getPackageManager()
+                    .getPackageInfo(context.getPackageName(), 0).versionName;
+            SharedPreferences state = context.getSharedPreferences("refigho_apk_update_state", Context.MODE_PRIVATE);
+            String preparedTag = state.getString("prepared_tag", "");
+            String preparedPath = state.getString("prepared_apk", "");
+            String preparedVersion = preparedTag.startsWith("dev-v")
+                    ? preparedTag.substring("dev-v".length())
+                    : preparedTag;
+            File preparedFile = preparedPath != null && !preparedPath.trim().isEmpty() ? new File(preparedPath) : null;
+            boolean preparedReady = preparedFile != null
+                    && preparedFile.isFile()
+                    && preparedFile.length() > 0
+                    && !preparedVersion.isEmpty()
+                    && compareVersionStrings(preparedVersion, binaryVersion == null ? "0.0.0" : binaryVersion) > 0;
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.getPackageManager().canRequestPackageInstalls()) {
+                if (!preparedReady) {
+                    OneTimeWorkRequest bgRequest = new OneTimeWorkRequest.Builder(GithubUpdateWorker.class).build();
+                    WorkManager.getInstance(context.getApplicationContext()).enqueueUniqueWork(
+                            "refigho-foreground-update-check",
+                            ExistingWorkPolicy.REPLACE,
+                            bgRequest
+                    );
+                }
+                Intent permIntent = new Intent(
+                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:" + context.getPackageName())
+                );
+                permIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                if (getActivity() != null) {
+                    getActivity().startActivity(permIntent);
+                } else {
+                    context.startActivity(permIntent);
+                }
+                com.getcapacitor.JSObject res = new com.getcapacitor.JSObject();
+                res.put("action", "permission_required");
+                res.put("preparedReady", preparedReady);
+                res.put("preparedVersion", preparedVersion);
+                call.resolve(res);
+                return;
+            }
+
+            if (preparedReady) {
+                Uri uri = FileProvider.getUriForFile(context, context.getPackageName() + ".fileprovider", preparedFile);
+                Intent install = new Intent(Intent.ACTION_VIEW);
+                install.setDataAndType(uri, "application/vnd.android.package-archive");
+                install.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                if (getActivity() != null) {
+                    getActivity().startActivity(install);
+                } else {
+                    context.startActivity(install);
+                }
+                com.getcapacitor.JSObject res = new com.getcapacitor.JSObject();
+                res.put("action", "installer_opened");
+                res.put("preparedReady", true);
+                res.put("preparedVersion", preparedVersion);
+                call.resolve(res);
+                return;
+            }
+
+            OneTimeWorkRequest request = new OneTimeWorkRequest.Builder(GithubUpdateWorker.class).build();
+            WorkManager.getInstance(context.getApplicationContext()).enqueueUniqueWork(
+                    "refigho-foreground-update-check",
+                    ExistingWorkPolicy.REPLACE,
+                    request
+            );
+            com.getcapacitor.JSObject res = new com.getcapacitor.JSObject();
+            res.put("action", "checking");
+            res.put("preparedReady", false);
+            res.put("preparedVersion", preparedVersion);
+            call.resolve(res);
+        } catch (Exception error) {
+            call.reject("شروع به‌روزرسانی اصلی APK ناموفق بود: " + error.getMessage(), "APK_INSTALL_ERROR", error);
+        }
+    }
+
     private String currentWebVersion(Context context) throws Exception {
         String activePath = getBridge() == null ? null : getBridge().getServerBasePath();
         String binaryVersion = context.getPackageManager().getPackageInfo(context.getPackageName(), 0).versionName;
@@ -161,22 +306,37 @@ public class RefighoUpdaterPlugin extends Plugin {
         // If that override is older than the installed APK, it is stale: clear it
         // before building a delta so both the version check and copied base files
         // refer to the same bundled web content.
-        boolean hasActiveDirectory = activePath != null && !activePath.trim().isEmpty()
-            && new File(activePath).isDirectory();
+        // Capacitor sets basePath to "public" when hosting bundled APK assets.
+        // Only an absolute filesystem path represents an applied OTA web bundle override.
+        boolean isFileOverride = activePath != null && !activePath.trim().isEmpty()
+            && !"public".equals(activePath) && new File(activePath).isAbsolute();
+        boolean hasActiveDirectory = isFileOverride && new File(activePath).isDirectory();
         if (hasActiveDirectory && (stored == null || stored.trim().isEmpty()
                 || compareVersionStrings(stored, binaryVersion) < 0)) {
-            if (getBridge() != null) getBridge().setServerBasePath(null);
             context.getSharedPreferences(WEB_PREFS, Context.MODE_PRIVATE).edit()
-                .remove(SERVER_PATH_KEY).apply();
-            updatePrefs.edit().remove("web_version").apply();
+                .remove(SERVER_PATH_KEY).commit();
+            updatePrefs.edit().remove("web_version").commit();
+            new Handler(Looper.getMainLooper()).post(() -> {
+                try {
+                    if (getBridge() != null) getBridge().setServerAssetPath("public");
+                } catch (Exception ignored) {
+                }
+            });
             return binaryVersion;
         }
         if (hasActiveDirectory) return stored;
-        if (activePath != null && !activePath.trim().isEmpty()) {
-            if (getBridge() != null) getBridge().setServerBasePath(null);
+        if (isFileOverride) {
             context.getSharedPreferences(WEB_PREFS, Context.MODE_PRIVATE).edit()
-                .remove(SERVER_PATH_KEY).apply();
-            updatePrefs.edit().remove("web_version").apply();
+                .remove(SERVER_PATH_KEY).commit();
+            updatePrefs.edit().remove("web_version").commit();
+            new Handler(Looper.getMainLooper()).post(() -> {
+                try {
+                    if (getBridge() != null) getBridge().setServerAssetPath("public");
+                } catch (Exception ignored) {
+                }
+            });
+        } else if (stored != null && !stored.trim().isEmpty()) {
+            updatePrefs.edit().remove("web_version").commit();
         }
         return binaryVersion;
     }

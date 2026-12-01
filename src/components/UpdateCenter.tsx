@@ -2,13 +2,17 @@ import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {Bell, CheckCircle2, Download, RefreshCw, ShieldCheck, Square} from 'lucide-react';
 import {
   cancelRefighoWebUpdate,
+  clearWebServiceWorkersAndCaches,
   compareVersions,
   findLatestWebUpdateRelease,
+  getApkUpdateStatusNative,
   getRefighoWebUpdateStatus,
+  installOrCheckApkUpdateNative,
   installRefighoWebUpdate,
   isNativeUpdaterAvailable,
   normalizeAppVersion,
   resolveWebUpdateCandidate,
+  type ApkUpdateStatus,
   type GitHubReleaseItem,
   type UpdateProgress,
   type WebUpdateMode,
@@ -32,24 +36,40 @@ export const UpdateCenter: React.FC = () => {
   const [error, setError] = useState('');
   const [installedVersion, setInstalledVersion] = useState('');
   const [checked, setChecked] = useState(false);
+  const [apkStatus, setApkStatus] = useState<ApkUpdateStatus | null>(null);
+  const [apkBusy, setApkBusy] = useState(false);
+  const [apkHint, setApkHint] = useState('');
   const native = isNativeUpdaterAvailable();
 
   const check = useCallback(async () => {
     setBusy(true);
     setError('');
     try {
-      const [status, response] = await Promise.all([
+      const [status, nativeApkStatus, response] = await Promise.all([
         getRefighoWebUpdateStatus(),
+        getApkUpdateStatusNative(),
         fetch('https://api.github.com/repos/' + REPO + '/releases?per_page=25', {
           headers: {Accept: 'application/vnd.github+json'},
           cache: 'no-store',
         }),
       ]);
 
-      if (status?.installedVersion) {
+      const metaVer = readMetaAppVersion();
+      if (status?.hasWebOverride && status.installedVersion) {
         const nativeVer = normalizeAppVersion(status.installedVersion);
-        if (nativeVer !== '0.0.0') setCurrent(nativeVer);
+        if (metaVer !== '0.0.0' && compareVersions(nativeVer, metaVer) > 0) {
+          // Bundle is staged on disk but WebView hadn't loaded it yet; clear SW/cache & display real loaded version.
+          await clearWebServiceWorkersAndCaches();
+          setCurrent(metaVer);
+        } else if (nativeVer !== '0.0.0') {
+          setCurrent(nativeVer);
+        }
+      } else if (metaVer !== '0.0.0') {
+        setCurrent(metaVer);
+      } else if (status?.binaryVersion) {
+        setCurrent(normalizeAppVersion(status.binaryVersion));
       }
+      setApkStatus(nativeApkStatus);
 
       if (!response.ok) throw new Error('دریافت اطلاعات نسخه جدید از سرور ممکن نشد.');
       const releases = (await response.json()) as GitHubReleaseItem[];
@@ -88,6 +108,7 @@ export const UpdateCenter: React.FC = () => {
     setError('');
     try {
       const targetVersion = release.tag_name.replace(/^dev-v/, '');
+      await clearWebServiceWorkersAndCaches();
       await installRefighoWebUpdate(
         {
           url: candidate.asset.browser_download_url,
@@ -98,8 +119,15 @@ export const UpdateCenter: React.FC = () => {
         },
         setProgress
       );
+      await clearWebServiceWorkersAndCaches();
       setInstalledVersion(targetVersion);
-      setCurrent(targetVersion);
+      window.setTimeout(() => {
+        try {
+          window.location.replace(`${window.location.origin}/?v=${encodeURIComponent(targetVersion)}&t=${Date.now()}`);
+        } catch {
+          window.location.reload();
+        }
+      }, 950);
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : 'نصب بسته به‌روزرسانی ناموفق بود.';
       if (!cancelled && !message.includes('متوقف شد')) setError(message);
@@ -127,7 +155,10 @@ export const UpdateCenter: React.FC = () => {
           <Bell className="w-5 h-5 text-emerald-800 dark:text-amber-300" />
           <div>
             <b className="text-sm">مرکز به‌روزرسانی رفیقو</b>
-            <p className="text-[11px] text-slate-500">نسخه فعلی نصب‌شده: {current}</p>
+            <p className="text-[11px] text-slate-500">
+              نسخه وب فعال: {current}
+              {apkStatus?.binaryVersion ? ` · نسخه اصلی APK: ${normalizeAppVersion(apkStatus.binaryVersion)}` : ''}
+            </p>
           </div>
         </div>
         <button
@@ -147,7 +178,7 @@ export const UpdateCenter: React.FC = () => {
       {installedVersion && (
         <div className="rounded-xl border border-emerald-400/50 bg-emerald-600/15 px-3.5 py-2.5 text-xs font-bold text-emerald-900 dark:text-emerald-200 flex items-center gap-2">
           <CheckCircle2 className="w-4 h-4 shrink-0" />
-          <span>به‌روزرسانی به نسخه {installedVersion} با موفقیت نصب شد؛ برنامه در حال بارگذاری مجدد است…</span>
+          <span>بسته وب نسخه {installedVersion} آماده شد؛ در حال پاک‌سازی کش و اجرای نسخه جدید…</span>
         </div>
       )}
 
@@ -247,7 +278,84 @@ export const UpdateCenter: React.FC = () => {
           پیش از اعمال، بسته با SHA-256 اعتبارسنجی می‌شود و تنظیمات و اطلاعات شخصی شما حفظ می‌ماند. تغییرات رابط و منطق وب با بسته افزایشی دریافت می‌شوند؛ تغییرات کد بومی اندروید، مجوزها و سرویس‌ها همچنان به APK کامل نیاز دارند.
         </p>
       </div>
-      {apk && (
+      {native && release && apkStatus && compareVersions(latestVersion, normalizeAppVersion(apkStatus.binaryVersion)) > 0 && (
+        <div className="rounded-xl border border-amber-300/70 dark:border-amber-800/70 bg-amber-50/80 dark:bg-amber-950/30 p-3 space-y-2">
+          <div className="text-xs font-bold text-amber-950 dark:text-amber-200">
+            {apkStatus.preparedReady
+              ? `فایل نصب اصلی اندروید (نسخه ${apkStatus.preparedVersion}) آماده است`
+              : `به‌روزرسانی اصلی برنامه اندروید (نسخه ${latestVersion}) موجود است`}
+          </div>
+          <p className="text-[11px] leading-5 text-slate-600 dark:text-slate-300">
+            برای اعمال تغییرات سرویس‌های اندروید، اعلان‌ها و به‌روزشدن شماره نسخه اصلی برنامه، باید نصب اصلی APK را تأیید کنید.
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={apkBusy}
+              onClick={async () => {
+                setApkBusy(true);
+                setApkHint('');
+                setError('');
+                try {
+                  const res = await installOrCheckApkUpdateNative();
+                  if (res?.action === 'permission_required') {
+                    setApkHint('لطفاً مجوز «نصب از منابع ناشناس» را برای رفیقو روشن کنید و دوباره همین دکمه را بزنید.');
+                  } else if (res?.action === 'installer_opened') {
+                    setApkHint(`صفحه نصب اندروید برای نسخه ${res.preparedVersion} باز شد.`);
+                  } else {
+                    setApkHint('در حال دانلود و آماده‌سازی فایل نصب اصلی APK... لطفاً چند لحظه منتظر بمانید.');
+                    let attempts = 0;
+                    const poll = async () => {
+                      attempts += 1;
+                      const st = await getApkUpdateStatusNative();
+                      if (st) setApkStatus(st);
+                      if (st?.preparedReady) {
+                        setApkBusy(false);
+                        setApkHint(`نسخه ${st.preparedVersion} آماده است؛ صفحه نصب اندروید باز می‌شود.`);
+                        await installOrCheckApkUpdateNative().catch(() => {});
+                        return;
+                      }
+                      if (attempts < 40 && st?.workerActive) {
+                        window.setTimeout(() => void poll(), 3000);
+                      } else {
+                        setApkBusy(false);
+                        if (!st?.preparedReady) {
+                          setApkHint('دانلود در پس‌زمینه ادامه دارد؛ به محض آماده‌شدن اعلان یا صفحه نصب نمایش داده می‌شود.');
+                        }
+                      }
+                    };
+                    window.setTimeout(() => void poll(), 2500);
+                    return;
+                  }
+                } catch (e) {
+                  setError(e instanceof Error ? e.message : 'خطا در شروع نصب اصلی APK');
+                }
+                setApkBusy(false);
+              }}
+              className="inline-flex items-center gap-2 rounded-xl bg-amber-600 hover:bg-amber-700 disabled:opacity-60 text-white px-4 py-2 text-xs font-bold cursor-pointer"
+            >
+              <Download className="w-4 h-4" />
+              {apkBusy
+                ? 'در حال آماده‌سازی نصب اصلی…'
+                : apkStatus.preparedReady
+                  ? `باز کردن نصب اصلی نسخه ${apkStatus.preparedVersion}`
+                  : `دریافت و نصب اصلی APK (${latestVersion})`}
+            </button>
+            {apk && (
+              <a
+                className="text-[11px] underline text-slate-600 dark:text-slate-300"
+                href={release?.html_url}
+                target="_blank"
+                rel="noreferrer"
+              >
+                دانلود مستقیم از صفحه انتشار
+              </a>
+            )}
+          </div>
+          {apkHint && <p className="text-[11px] font-medium text-amber-900 dark:text-amber-200">{apkHint}</p>}
+        </div>
+      )}
+      {(!native || !apkStatus) && apk && (
         <p className="text-[10px] text-slate-500">
           برای تغییرات بومی اندروید، APK کامل همین نسخه در{' '}
           <a className="underline" href={release?.html_url} target="_blank" rel="noreferrer">

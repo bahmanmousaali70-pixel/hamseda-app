@@ -10,6 +10,21 @@ export type WebUpdateStatus = {
   hasWebOverride: boolean;
 };
 
+export type ApkUpdateStatus = {
+  binaryVersion: string;
+  preparedTag: string;
+  preparedVersion: string;
+  preparedReady: boolean;
+  canRequestPackageInstalls: boolean;
+  workerActive: boolean;
+};
+
+export type ApkInstallTriggerResult = {
+  action: 'installer_opened' | 'checking' | 'permission_required';
+  preparedReady: boolean;
+  preparedVersion: string;
+};
+
 export type ReleaseAsset = {name: string; browser_download_url: string; size: number};
 
 export type GitHubReleaseItem = {
@@ -36,6 +51,8 @@ interface RefighoUpdaterPlugin {
     baseVersion?: string;
   }): Promise<{version: string; mode: WebUpdateMode; path: string}>;
   cancelDownload(): Promise<void>;
+  getApkUpdateStatus(): Promise<ApkUpdateStatus>;
+  installOrCheckApkUpdate(): Promise<ApkInstallTriggerResult>;
   addListener(eventName: 'downloadProgress', listenerFunc: (progress: UpdateProgress) => void): Promise<PluginListenerHandle>;
 }
 
@@ -181,4 +198,33 @@ export async function installRefighoWebUpdate(options: {
 export async function cancelRefighoWebUpdate(): Promise<void> {
   if (!Capacitor.isNativePlatform()) return;
   await RefighoUpdater.cancelDownload();
+}
+
+export async function clearWebServiceWorkersAndCaches(): Promise<void> {
+  try {
+    if ('serviceWorker' in navigator) {
+      const regs = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(regs.map((r) => r.unregister().catch(() => false)));
+    }
+    if ('caches' in window) {
+      const keys = await caches.keys();
+      await Promise.all(keys.map((k) => caches.delete(k).catch(() => false)));
+    }
+  } catch {
+    // ignore WebView cache cleanup errors
+  }
+}
+
+export async function getApkUpdateStatusNative(): Promise<ApkUpdateStatus | null> {
+  if (!Capacitor.isNativePlatform()) return null;
+  try {
+    return await RefighoUpdater.getApkUpdateStatus();
+  } catch {
+    return null;
+  }
+}
+
+export async function installOrCheckApkUpdateNative(): Promise<ApkInstallTriggerResult | null> {
+  if (!Capacitor.isNativePlatform()) return null;
+  return await RefighoUpdater.installOrCheckApkUpdate();
 }
