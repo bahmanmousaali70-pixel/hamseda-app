@@ -641,6 +641,12 @@ export default function App() {
         if (res.ok) {
           return true;
         }
+        // A wallet reconciliation or server/network error is not proof that
+        // the user has run out of coins. Only HTTP 402 may open the reward flow.
+        if (res.status !== 402) {
+          showToast(res.error || 'وضعیت کیف پول از سرور تأیید نشد؛ لطفاً بعداً دوباره تلاش کنید.');
+          return false;
+        }
       } catch (err) {
         showToast(
           err instanceof Error
