@@ -1155,17 +1155,49 @@ export async function processAssistantUtterance(
     };
   }
 
-  // Keep deterministic device actions local, but let ordinary conversation reach
-  // the conversational model instead of being trapped by canned offline replies.
-  const localMatch = parseOfflineAssistantCommand(rawTranscript, ctx);
   const isConversationalTurn =
     /^(سلام|درود|صبح بخیر|صبحت بخیر|عصر بخیر|شب بخیر|خوبی|حالت چطوره|چه خبر|اسم تو چیه|اسمت چیه|تو کی هستی|خودتو معرفی کن|من کیم|اسم من چیه|منو می شناسی|منو میشناسی|ممنون|مرسی|دمت گرم|تشکر|یادت هست|یادته|درباره چی حرف می زدیم|چی گفتم|چه کارهایی می تونی|چیکار می تونی|چه قابلیت|چه امکاناتی)/.test(
       normalizedRequest
     );
-  if (
-    localMatch &&
-    !(localMatch.action === 'answer' && !ctx.pendingIntent && isConversationalTurn)
-  ) {
+
+  // Normal conversation must never enter the paid wallet path. Use the
+  // authenticated chat endpoint directly; if it is unavailable, answer locally.
+  if (!ctx.pendingIntent && isConversationalTurn) {
+    const chatController = new AbortController();
+    const chatTimer = setTimeout(() => chatController.abort(), 18000);
+    try {
+      const chatRes = await fetch(apiUrl('/api/assistant-chat'), {
+        method: 'POST',
+        headers: await getAuthenticatedHeaders(),
+        signal: chatController.signal,
+        body: JSON.stringify({
+          assistantName,
+          selfName,
+          partnerName: getPartnerNameForDevice(ctx.settings, ctx.deviceOwner),
+          userMessage: cleanedUtterance || rawTranscript.trim(),
+          history: (ctx.conversationHistory || []).slice(-12),
+        }),
+      });
+      const chatParsed = await safeReadJsonResponse<{replyText?: string}>(chatRes);
+      const replyText = chatParsed.data?.replyText?.trim();
+      if (chatRes.ok && replyText) {
+        return {action: 'answer', replyText};
+      }
+    } catch (chatError) {
+      console.warn('Free conversational reply unavailable; using local fallback.', chatError);
+    } finally {
+      clearTimeout(chatTimer);
+    }
+    return {
+      action: 'answer',
+      replyText: buildOfflineConversationReply(cleanedUtterance || rawTranscript.trim(), ctx),
+    };
+  }
+
+  // Keep deterministic device actions local, but let ordinary conversation reach
+  // the conversational model instead of being trapped by canned offline replies.
+  const localMatch = parseOfflineAssistantCommand(rawTranscript, ctx);
+  if (localMatch) {
     // Keep confirmation prompts and deterministic answers for pending local flows.
     return localMatch;
   }
