@@ -239,9 +239,9 @@ function normalizeSpokenReminderTimes(input: string): string {
 
 function parseReminderBatch(rawTranscript: string): AssistantBatchOperation[] | null {
   // Persian on-device ASR can hear «یادآور» as «جانور». Repair only when followed by a reminder verb.
-  const raw = normalizeSpokenReminderTimes(persianDigitsToAscii(rawTranscript))
-    .replace(/(^|[\s‌])جانور(?=\s*(?:(?:رو|را)\s*)?(?:بذار|بزار|بگذار))/gi, '$1یادآور');
-  const reminderIntent = /(?:یادآور(?:ی)?|یادم\s*بنداز|زمان).{0,70}?(?:بذار|بزار|بگذار|بدم|بذارم|بزارم|بگذارم|کن|کنید|تنظیم\s*کن|ثبت\s*کن|بساز|ایجاد\s*کن)|(?:یادآوری\s*کن|یادآورم\s*کن)/i;
+  const raw = normalizeSpokenReminderTimes(normalizeAssistantText(persianDigitsToAscii(rawTranscript)))
+    .replace(/(^|[\s‌])جانور(?=\s*(?:(?:رو|را)\s*)?(?:بذار|بزار|بگذار))/gi, '$1یاداور');
+  const reminderIntent = /(?:یاداور(?:ی)?|یادم\s*بنداز|زمان).{0,70}?(?:بذار|بزار|بگذار|بدم|بذارم|بزارم|بگذارم|کن|کنید|تنظیم\s*کن|ثبت\s*کن|بساز|ایجاد\s*کن)|(?:یاداوری\s*کن|یاداورم\s*کن)/i;
   if (!reminderIntent.test(raw)) return null;
 
   // Accept both time-first and reminder-first colloquial Persian phrasing.
@@ -250,7 +250,7 @@ function parseReminderBatch(rawTranscript: string): AssistantBatchOperation[] | 
   if (matches.length === 0) return [];
 
   const stripReminderWords = (value: string) => value
-    .replace(/(?:لطفاً|لطفا|میشه|می\s*شه|رفیق(?:و)?|یادآور(?:ی)?|یادم\s*بنداز|یادآوری\s*کن|یادآورم\s*کن|زمان)/gi, ' ')
+    .replace(/(?:لطفاً|لطفا|میشه|می\s*شه|رفیق(?:و)?|یاداور(?:ی)?|یادم\s*بنداز|یاداوری\s*کن|یاداورم\s*کن|زمان)/gi, ' ')
     .replace(/(?:رو|را)?\s*(?:بذار|بزار|بگذار|بدم|بذارم|بزارم|بگذارم|کنید|کن|تنظیم\s*کن|ثبت\s*کن|بساز|ایجاد\s*کن)/gi, ' ')
     .replace(/(?:امروز|فردا|امشب|بامداد)\s*/g, ' ')
     .replace(/(^|[\s‌])برو(?=[\s‌]|$)/g, '$1 ')
@@ -1205,7 +1205,7 @@ export async function processAssistantUtterance(
   // Never send a likely reminder command to the paid conversational endpoint.
   // If local parsing could not resolve its time/title, ask for clarification for free.
   const soundsLikeReminderRequest =
-    /(?:یاد\s*آور|جانور|یادم\s*بنداز|یادآوری|زمان)/i.test(normalizedRequest) &&
+    /(?:یاد\s*اور|جانور|یادم\s*بنداز|یاداوری|زمان)/i.test(normalizedRequest) &&
     /(?:بذار|بزار|بگذار|بدم|بذارم|بزارم|بگذارم|یادآوری\s*کن|یادآورم\s*کن)/i.test(normalizedRequest);
   if (soundsLikeReminderRequest) {
     return {
