@@ -91,7 +91,7 @@ public class IncomingSmsReceiver extends BroadcastReceiver {
 
         // Never interrupt video playback. Offer explicit read / skip / block choices instead.
         if (MediaPlaybackWatcher.shouldDeferSmsForVideo(context)) {
-            SmsPromptActionReceiver.show(context, originatingAddress, senderName, body);
+            SmsPromptActionReceiver.show(context, originatingAddress, senderName, body, riskWarning);
             return;
         }
 

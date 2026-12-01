@@ -320,7 +320,7 @@ function normalizeSpokenReminderTimes(input: string): string {
 }
 
 const REMINDER_INTENT_REGEX =
-  /(?:یادآور(?:ی)?|یاداور(?:ی)?|یاد\s*آور(?:ی)?|یاد\s*اور(?:ی)?|یادم\s*بنداز|یادمون\s*بنداز|یادم\s*بیار|یادت\s*نره)|(?:زمان).{0,70}?(?:بذار|بزار|بگذار|بدم|بذارم|بزارم|بگذارم|تنظیم\s*کن|ثبت\s*کن|بساز|ایجاد\s*کن)/i;
+  /(?:یادآور(?:ی|ها|های)?|یاداور(?:ی|ها|های)?|یاد\s*آور(?:ی|ها|های)?|یاد\s*اور(?:ی|ها|های)?|یادم\s*بنداز|یادمون\s*بنداز|یادم\s*بیار|یادت\s*نره)|(?:زمان|وقت|تایم|قرار).{0,70}?(?:بذار|بزار|بگذار|بدم|بذارم|بزارم|بگذارم|تنظیم\s*کن|ثبت\s*کن|بساز|ایجاد\s*کن)/i;
 
 const REMINDER_RELATIVE_REGEX = new RegExp(
   '(?:تا\\s+)?(' +
@@ -364,14 +364,22 @@ function stripReminderWords(value: string): string {
   const wbEnd = '(?=$|[\\s\\u200c.!؟،,;])';
   return value
     .replace(new RegExp(`${wbStart}(?:لطفاً|لطفا|میشه|می[\\s‌]*شه|بفرما|برام|برایم|بهم|به\\s+من|رفیق(?:و)?)${wbEnd}`, 'gi'), ' ')
+    // Meta-destination phrases («تو یادآور خودت», «در یادآور رفیقو», «تو یادآورها», «خودت») are never part of the reminder title
     .replace(
       new RegExp(
-        `${wbStart}(?:یادآور(?:ی)?|یاداور(?:ی)?|یاد\\s*آور(?:ی)?|یاد\\s*اور(?:ی)?|یادم\\s*بنداز|یادمون\\s*بنداز|یادم\\s*بیار|یادت\\s*نره|یادآوری\\s*کن|یاداوری\\s*کن|یادآورم\\s*کن|یاداورم\\s*کن)${wbEnd}`,
+        `${wbStart}(?:توی?|در)\\s+(?:یادآور(?:های?)?(?:\\s+(?:خودت|رفیق(?:و)?|برنامه))?|یاداور(?:های?)?(?:\\s+(?:خودت|رفیق(?:و)?|برنامه))?|خودت|خود\\s*برنامه|رفیق(?:و)?|برنامه)${wbEnd}`,
         'gi'
       ),
       ' '
     )
-    .replace(/(^|[\s‌])زمان(?=[\s‌]|$)/gi, '$1 ')
+    .replace(
+      new RegExp(
+        `${wbStart}(?:یادآور(?:ی|ها|های)?|یاداور(?:ی|ها|های)?|یاد\\s*آور(?:ی|ها|های)?|یاد\\s*اور(?:ی|ها|های)?|یادم\\s*بنداز|یادمون\\s*بنداز|یادم\\s*بیار|یادت\\s*نره|یادآوری\\s*کن|یاداوری\\s*کن|یادآورم\\s*کن|یاداورم\\s*کن)${wbEnd}`,
+        'gi'
+      ),
+      ' '
+    )
+    .replace(new RegExp(`${wbStart}(?:زمان|وقت|تایم|قرار|خودت)${wbEnd}`, 'gi'), ' ')
     // Strip setup verbs ONLY on word boundaries (avoid corrupting «کنم», «کنار», «چراغارو», etc.)
     // Also tolerate ASR joining «بذار» + «من» as «بذارمن».
     .replace(
@@ -382,11 +390,11 @@ function stripReminderWords(value: string): string {
       ' '
     )
     .replace(new RegExp(`${wbStart}(?:امروز|پس[\\s‌]*فردا|فردا|امشب|بامداد|بعدازظهر|ظهر|صبح|عصر|شب)${wbEnd}`, 'g'), ' ')
-    .replace(/^\s*من\s+/, '')
-    .replace(/(^|[\s‌])(?:یک|یه)(?=[\s‌]+(?:یادآور|زمان|ساعت)?[\s‌]*$)/g, '$1 ')
+    .replace(new RegExp(`${wbStart}من${wbEnd}`, 'g'), ' ')
+    .replace(/(^|[\s‌])(?:یک|یه)(?=[\s‌]+(?:یادآور|زمان|وقت|ساعت)?[\s‌]*$)/g, '$1 ')
     .replace(/(^|[\s‌])برو(?=[\s‌]|$)/g, '$1 ')
     .replace(/\s+که\s+/g, ' ')
-    .replace(/^\s*(?:که|برای|و|بعدش|همچنین|تا|یک|یه|هم)\s+/g, '')
+    .replace(/^\s*(?:که|برای|برا|و|بعدش|همچنین|تا|یک|یه|هم)\s+/g, '')
     .replace(/\s+(?:و|بعدش|همچنین|هم)\s*$/g, '')
     .replace(/[.!؟،,;]+/g, ' ')
     .replace(/\s+/g, ' ')
@@ -404,6 +412,8 @@ function parseReminderBatchDetailed(rawTranscript: string, now = new Date()): Pa
   // Persian on-device ASR can hear «یادآور» as «جانور». Repair only when followed by a reminder verb.
   const preNormalized = persianDigitsToAscii(rawTranscript)
     .replace(/(^|[\s‌])جانور(?=\s*(?:(?:رو|را)\s*)?(?:بذار|بزار|بگذار))/gi, '$1یادآور')
+    .replace(/(^|[\s‌])یاد[آا]ور\s+بزرگ(?=$|[\s‌])/gi, '$1یادآور بذار')
+    .replace(/(^|[\s‌])برا(?=[\s‌])/g, '$1برای')
     .replace(/پس\s+فردا/g, 'پس‌فردا');
   const raw = normalizeSpokenReminderTimes(preNormalized);
   const normalizedRaw = normalizeAssistantText(raw);
@@ -754,12 +764,27 @@ export function parseOfflineAssistantCommand(
         };
       }
       const extracted = detailed.extractedTitle;
+      if (!extracted && ctx.conversationHistory?.length) {
+        const lastUserWithTime = [...ctx.conversationHistory]
+          .reverse()
+          .find((m) => m.role === 'user' && m.text.trim() !== rawTranscript.trim() && /ساعت|دقیقه|فردا|امروز/.test(m.text));
+        if (lastUserWithTime) {
+          const recovered = parseReminderBatchDetailed(lastUserWithTime.text);
+          if (recovered?.operations.length) {
+            return {
+              action: 'execute_batch',
+              batchOperations: recovered.operations,
+              replyText: `${recovered.operations.length} یادآوری در بخش یادآور رفیقو ثبت شد.`,
+            };
+          }
+        }
+      }
       return {
         action: 'ask_reminder_time',
         reminderTitle: extracted || 'یادآوری',
         replyText: extracted
-          ? `حتماً، یادآور «${extracted}» رایگان است. برای چه روز و ساعتی ثبتش کنم؟`
-          : 'حتماً، یادآوری رایگان است. برای چه روز و ساعتی و چه کاری یادآور بگذارم؟',
+          ? `حتماً، برای یادآور «${extracted}» در یادآور رفیقو، چه روز و ساعتی ثبتش کنم؟`
+          : 'حتماً، یادآورهای رفیقو به‌طور پیش‌فرض در بخش یادآور خود رفیقو ثبت می‌شوند. برای چه ساعتی و چه کاری یادآور بگذارم؟',
       };
     }
   }

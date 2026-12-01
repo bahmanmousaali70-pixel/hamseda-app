@@ -57,6 +57,7 @@ public class CallAnnouncerService extends Service {
     public static final String EXTRA_REPEAT = "repeat_count";
     public static final String EXTRA_IS_CALL = "is_call";
     public static final String EXTRA_FORCE_OFFLINE = "force_offline";
+    public static final String EXTRA_CANCEL_PROMPT_NOTIF_ID = "cancel_prompt_notif_id";
     private static final String DEFAULT_API_BASE = "https://refigho.ai.studio";
 
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -474,6 +475,16 @@ public class CallAnnouncerService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        if (intent != null) {
+            int cancelNotifId = intent.getIntExtra(EXTRA_CANCEL_PROMPT_NOTIF_ID, 0);
+            if (cancelNotifId > 0) {
+                try {
+                    NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+                    if (nm != null) nm.cancel(cancelNotifId);
+                } catch (Exception ignored) {
+                }
+            }
+        }
         String action = intent != null ? intent.getAction() : null;
         if (CallProxyController.ACTION_SPEAK_NOW.equals(action)) {
             CallProxyController.speakNow(this);

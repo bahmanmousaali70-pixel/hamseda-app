@@ -85,6 +85,30 @@ interface RoozhayeNativePlugin {
     filterOperatorPromotions?: boolean;
     skipBankAndOtp?: boolean;
   }): Promise<{ok: boolean; quietUntil?: number}>;
+  getSmsAndCallProtectionPolicy(): Promise<{
+    blockedSenders?: string;
+    blockedEntriesJson?: string;
+    blockedKeywords?: string;
+    importantSenders?: string;
+    quietUntil?: number;
+    summarize?: boolean;
+    filterOperatorPromotions?: boolean;
+    skipBankAndOtp?: boolean;
+    callScamWarningEnabled?: boolean;
+    callWarnUnsaved?: boolean;
+  }>;
+  setCallProtectionPolicy(options: {
+    callScamWarningEnabled: boolean;
+    callWarnUnsaved: boolean;
+  }): Promise<{ok: boolean}>;
+  addBlockedEntry(options: {
+    key: string;
+    label?: string;
+    type?: string;
+  }): Promise<{ok: boolean; blockedSenders?: string; blockedEntriesJson?: string}>;
+  removeBlockedEntry(options: {
+    key: string;
+  }): Promise<{ok: boolean; blockedSenders?: string; blockedEntriesJson?: string}>;
   syncCallers(options: {callersJson: string}): Promise<{count: number}>;
   syncSchedules(options: {schedulesJson: string}): Promise<{count: number}>;
   wasScheduleFiredNatively(options: {scheduleId: string; todayKey: string}): Promise<{fired: boolean}>;
@@ -494,6 +518,228 @@ export async function saveSmsAnnouncementPolicyNative(options: {
   } catch {
     return false;
   }
+}
+
+export interface BlockedSenderEntry {
+  key: string;
+  label: string;
+  type: 'sms' | 'call' | 'manual';
+  blockedAt: number;
+}
+
+export interface NativeProtectionPolicy {
+  blockedSenders: string;
+  blockedEntries: BlockedSenderEntry[];
+  blockedKeywords: string;
+  importantSenders: string;
+  quietUntil: number;
+  summarize: boolean;
+  filterOperatorPromotions: boolean;
+  skipBankAndOtp: boolean;
+  callScamWarningEnabled: boolean;
+  callWarnUnsaved: boolean;
+}
+
+const DEFAULT_BLOCKED_KEYWORDS = 'تبریک برنده شدید\nجایزه رایگان\nخرید شارژ\nوام فوری';
+
+function parseBlockedEntries(rawJson?: string, fallbackText?: string): BlockedSenderEntry[] {
+  const map = new Map<string, BlockedSenderEntry>();
+  if (rawJson) {
+    try {
+      const arr = JSON.parse(rawJson);
+      if (Array.isArray(arr)) {
+        for (const item of arr) {
+          const key = typeof item?.key === 'string' ? item.key.trim() : '';
+          if (!key) continue;
+          const norm = key.toLowerCase();
+          if (!map.has(norm)) {
+            map.set(norm, {
+              key,
+              label: typeof item?.label === 'string' && item.label.trim() ? item.label.trim() : key,
+              type: item?.type === 'call' || item?.type === 'manual' ? item.type : 'sms',
+              blockedAt: typeof item?.blockedAt === 'number' ? item.blockedAt : Date.now(),
+            });
+          }
+        }
+      }
+    } catch {
+      // ignore malformed cache
+    }
+  }
+  if (fallbackText && fallbackText.trim()) {
+    for (const part of fallbackText.split(/[\n,;]+/)) {
+      const key = part.trim();
+      if (!key) continue;
+      const norm = key.toLowerCase();
+      if (!map.has(norm)) {
+        map.set(norm, {
+          key,
+          label: key,
+          type: 'manual',
+          blockedAt: Date.now(),
+        });
+      }
+    }
+  }
+  return Array.from(map.values());
+}
+
+function persistBlockedListCache(blockedSenders: string, blockedEntries: BlockedSenderEntry[]): void {
+  try {
+    localStorage.setItem('rmz_sms_blocked_senders', blockedSenders);
+    localStorage.setItem('rmz_blocked_entries_json', JSON.stringify(blockedEntries));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export async function getSmsAndCallProtectionPolicyNative(): Promise<NativeProtectionPolicy> {
+  const localSenders = (() => {
+    try { return localStorage.getItem('rmz_sms_blocked_senders') ?? ''; } catch { return ''; }
+  })();
+  const localJson = (() => {
+    try { return localStorage.getItem('rmz_blocked_entries_json') ?? '[]'; } catch { return '[]'; }
+  })();
+  const fallback: NativeProtectionPolicy = {
+    blockedSenders: localSenders,
+    blockedEntries: parseBlockedEntries(localJson, localSenders),
+    blockedKeywords: (() => {
+      try { return localStorage.getItem('rmz_sms_blocked_keywords') ?? DEFAULT_BLOCKED_KEYWORDS; } catch { return DEFAULT_BLOCKED_KEYWORDS; }
+    })(),
+    importantSenders: (() => {
+      try { return localStorage.getItem('rmz_sms_important_senders') ?? ''; } catch { return ''; }
+    })(),
+    quietUntil: 0,
+    summarize: (() => {
+      try { return localStorage.getItem('rmz_sms_summarize') !== 'false'; } catch { return true; }
+    })(),
+    filterOperatorPromotions: (() => {
+      try { return localStorage.getItem('rmz_sms_filter_operator_promotions') !== 'false'; } catch { return true; }
+    })(),
+    skipBankAndOtp: (() => {
+      try { return localStorage.getItem('rmz_sms_skip_bank_and_otp') !== 'false'; } catch { return true; }
+    })(),
+    callScamWarningEnabled: (() => {
+      try { return localStorage.getItem('rmz_call_scam_warning_enabled') !== 'false'; } catch { return true; }
+    })(),
+    callWarnUnsaved: (() => {
+      try { return localStorage.getItem('rmz_call_warn_unsaved') !== 'false'; } catch { return true; }
+    })(),
+  };
+
+  if (!isNativeAndroid()) return fallback;
+  try {
+    const res = await RoozhayeNative.getSmsAndCallProtectionPolicy();
+    const blockedSenders = res.blockedSenders ?? '';
+    const blockedEntries = parseBlockedEntries(res.blockedEntriesJson, blockedSenders);
+    const mergedSenders = blockedEntries.map((e) => e.key).join('\n');
+    persistBlockedListCache(mergedSenders, blockedEntries);
+    try {
+      localStorage.setItem('rmz_call_scam_warning_enabled', String(res.callScamWarningEnabled !== false));
+      localStorage.setItem('rmz_call_warn_unsaved', String(res.callWarnUnsaved !== false));
+    } catch {
+      // ignore
+    }
+    return {
+      blockedSenders: mergedSenders,
+      blockedEntries,
+      blockedKeywords: res.blockedKeywords ?? fallback.blockedKeywords,
+      importantSenders: res.importantSenders ?? fallback.importantSenders,
+      quietUntil: Number(res.quietUntil ?? 0),
+      summarize: res.summarize !== false,
+      filterOperatorPromotions: res.filterOperatorPromotions !== false,
+      skipBankAndOtp: res.skipBankAndOtp !== false,
+      callScamWarningEnabled: res.callScamWarningEnabled !== false,
+      callWarnUnsaved: res.callWarnUnsaved !== false,
+    };
+  } catch {
+    return fallback;
+  }
+}
+
+export async function saveCallProtectionPolicyNative(options: {
+  callScamWarningEnabled: boolean;
+  callWarnUnsaved: boolean;
+}): Promise<boolean> {
+  try {
+    localStorage.setItem('rmz_call_scam_warning_enabled', String(options.callScamWarningEnabled));
+    localStorage.setItem('rmz_call_warn_unsaved', String(options.callWarnUnsaved));
+  } catch {
+    // ignore
+  }
+  if (!isNativeAndroid()) return true;
+  try {
+    const res = await RoozhayeNative.setCallProtectionPolicy(options);
+    return Boolean(res.ok);
+  } catch {
+    return false;
+  }
+}
+
+export async function addBlockedEntryNative(options: {
+  key: string;
+  label?: string;
+  type?: 'sms' | 'call' | 'manual';
+}): Promise<{ok: boolean; entries: BlockedSenderEntry[]; blockedSenders: string}> {
+  const cleanKey = options.key.trim();
+  if (!cleanKey) {
+    const cur = await getSmsAndCallProtectionPolicyNative();
+    return {ok: false, entries: cur.blockedEntries, blockedSenders: cur.blockedSenders};
+  }
+  if (isNativeAndroid()) {
+    try {
+      const res = await RoozhayeNative.addBlockedEntry({
+        key: cleanKey,
+        label: options.label?.trim() || cleanKey,
+        type: options.type || 'manual',
+      });
+      const entries = parseBlockedEntries(res.blockedEntriesJson, res.blockedSenders);
+      const blockedSenders = entries.map((e) => e.key).join('\n');
+      persistBlockedListCache(blockedSenders, entries);
+      return {ok: Boolean(res.ok), entries, blockedSenders};
+    } catch {
+      // fall through to web storage fallback
+    }
+  }
+  const current = await getSmsAndCallProtectionPolicyNative();
+  const nextMap = new Map<string, BlockedSenderEntry>();
+  for (const e of current.blockedEntries) nextMap.set(e.key.toLowerCase(), e);
+  nextMap.set(cleanKey.toLowerCase(), {
+    key: cleanKey,
+    label: options.label?.trim() || cleanKey,
+    type: options.type || 'manual',
+    blockedAt: Date.now(),
+  });
+  const entries = Array.from(nextMap.values());
+  const blockedSenders = entries.map((e) => e.key).join('\n');
+  persistBlockedListCache(blockedSenders, entries);
+  return {ok: true, entries, blockedSenders};
+}
+
+export async function removeBlockedEntryNative(
+  key: string
+): Promise<{ok: boolean; entries: BlockedSenderEntry[]; blockedSenders: string}> {
+  const cleanKey = key.trim();
+  if (!cleanKey) {
+    const cur = await getSmsAndCallProtectionPolicyNative();
+    return {ok: false, entries: cur.blockedEntries, blockedSenders: cur.blockedSenders};
+  }
+  if (isNativeAndroid()) {
+    try {
+      const res = await RoozhayeNative.removeBlockedEntry({key: cleanKey});
+      const entries = parseBlockedEntries(res.blockedEntriesJson, res.blockedSenders);
+      const blockedSenders = entries.map((e) => e.key).join('\n');
+      persistBlockedListCache(blockedSenders, entries);
+      return {ok: Boolean(res.ok), entries, blockedSenders};
+    } catch {
+      // fall through
+    }
+  }
+  const current = await getSmsAndCallProtectionPolicyNative();
+  const entries = current.blockedEntries.filter((e) => e.key.toLowerCase() !== cleanKey.toLowerCase());
+  const blockedSenders = entries.map((e) => e.key).join('\n');
+  persistBlockedListCache(blockedSenders, entries);
+  return {ok: true, entries, blockedSenders};
 }
 
 export async function syncCallersToNative(callers: CallerContact[]): Promise<void> {

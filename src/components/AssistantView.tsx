@@ -488,6 +488,34 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
           } else {
             finalReply = 'فرمان چندمرحله‌ای تشخیص داده شد، اما عملیات قابل اجرایی از آن استخراج نشد؛ چیزی ثبت نشد.';
           }
+        // Safety guard: never route a reminder request into Android Clock alarm unless explicitly requested.
+        } else if (
+          result.action === 'set_alarm' &&
+          !/(?:آلارم|الارم|بیدارباش|ساعت\s*زنگ|بیدارم\s*کن)/i.test(cleaned) &&
+          typeof result.alarmHour === 'number'
+        ) {
+          const hh = Math.max(0, Math.min(23, result.alarmHour));
+          const mm = Math.max(0, Math.min(59, result.alarmMinute ?? 0));
+          const nowDate = new Date();
+          const target = new Date(nowDate);
+          target.setHours(hh, mm, 0, 0);
+          if (target.getTime() <= nowDate.getTime()) {
+            target.setDate(target.getDate() + 1);
+          }
+          const dKey = `${target.getFullYear()}-${String(target.getMonth() + 1).padStart(2, '0')}-${String(target.getDate()).padStart(2, '0')}`;
+          const rTime = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+          const cleanTitle =
+            (result.goalTitle || '').trim() ||
+            cleaned.replace(/(?:رفیق(?:و)?|ساعت\s*\d+|امروز|فردا|وقت\s*بذار|بذار|بزار)/g, ' ').replace(/\s+/g, ' ').trim() ||
+            'یادآور دستیار';
+          const outcome = await onExecuteAssistantBatch([
+            {type: 'add_goal', title: cleanTitle, dateKey: dKey, reminderTime: rTime, reminderAt: target.getTime()},
+          ]);
+          if (outcome.succeeded > 0) {
+            finalReply = `یادآور «${cleanTitle}» برای ساعت ${toPersianDigits(rTime)} در بخش یادآور رفیقو ثبت و ذخیره شد.`;
+          } else {
+            finalReply = 'ساعت یادآور معتبر نیست یا گذشته است؛ لطفاً زمان دقیق‌تری بگو.';
+          }
         // Execute Android Hardware/OS Action if applicable
         } else if (NATIVE_DEVICE_ACTIONS.has(result.action) && !(result.action === 'send_sms' && pendingIntent?.type !== 'awaiting_sms_confirmation') && !(result.action === 'make_call' && pendingIntent?.type !== 'awaiting_call_confirmation')) {
           const shouldSkipAutoDownloadIfSearch =
@@ -1242,6 +1270,24 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
                   <strong>در انتظار موضوع جستجو در اینترنت:</strong>{' '}
                   موضوع یا سوال مورد نظرتان را بگویید یا بنویسید تا الان در اینترنت جستجو کنم.
                 </>
+              ) : pendingIntent.type === 'awaiting_reminder_time' ? (
+                <>
+                  <strong>در انتظار زمان یادآور «{pendingIntent.reminderTitle || 'یادآوری'}»:</strong>{' '}
+                  ساعت یا زمان را بگو (مثلاً «۱۰ دقیقه دیگه» یا «فردا ساعت ۹ صبح»).
+                </>
+              ) : pendingIntent.type === 'awaiting_reminder_title' ? (
+                <>
+                  <strong>در انتظار موضوع یادآور (ساعت {toPersianDigits(pendingIntent.pendingReminderSlot?.reminderTime || '')}):</strong>{' '}
+                  چه کاری را در آن زمان یادآوری کنم؟
+                </>
+              ) : pendingIntent.type === 'awaiting_music_source' ? (
+                <>
+                  <strong>انتخاب منبع پخش موزیک:</strong> بگو «داخل رفیقو» یا «آهنگ‌های گوشی».
+                </>
+              ) : pendingIntent.type === 'awaiting_music_query' ? (
+                <>
+                  <strong>در انتظار نام آهنگ یا خواننده:</strong> اسم آهنگ مورد نظرتان را بگو.
+                </>
               ) : (
                 <>
                   <strong>در انتظار نام مخاطب برای پیامک:</strong> نام شخص مورد نظر را بگویید یا بنویسید.
@@ -1272,12 +1318,19 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  const isCall = pendingIntent.type === 'awaiting_call_confirmation';
-                  const isSearch = pendingIntent.type === 'awaiting_search_query';
+                  const pType = pendingIntent.type;
                   setPendingIntent(null);
                   appendMessage(
                     'assistant',
-                    isCall ? 'تماس لغو شد و شماره‌گیری انجام نمی‌شود.' : isSearch ? 'جستجو لغو شد.' : 'ارسال پیامک لغو شد.'
+                    pType === 'awaiting_call_confirmation'
+                      ? 'تماس لغو شد و شماره‌گیری انجام نمی‌شود.'
+                      : pType === 'awaiting_search_query'
+                        ? 'جستجو لغو شد.'
+                        : pType === 'awaiting_reminder_time' || pType === 'awaiting_reminder_title'
+                          ? 'ثبت یادآور لغو شد.'
+                          : pType === 'awaiting_music_source' || pType === 'awaiting_music_query'
+                            ? 'پخش موزیک لغو شد.'
+                            : 'ارسال پیامک لغو شد.'
                   );
                 }}
                 className="min-h-[44px] px-4 rounded-xl border border-amber-400 dark:border-amber-700 text-xs font-semibold text-amber-900 dark:text-amber-200 cursor-pointer shrink-0"
@@ -1286,7 +1339,11 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
                   ? 'لغو تماس'
                   : pendingIntent.type === 'awaiting_search_query'
                     ? 'لغو جستجو'
-                    : 'لغو پیامک'}
+                    : pendingIntent.type === 'awaiting_reminder_time' || pendingIntent.type === 'awaiting_reminder_title'
+                      ? 'لغو یادآور'
+                      : pendingIntent.type === 'awaiting_music_source' || pendingIntent.type === 'awaiting_music_query'
+                        ? 'لغو موزیک'
+                        : 'لغو پیامک'}
               </button>
             </div>
           </div>

@@ -40,6 +40,7 @@ import {
   pickJsonFileNative,
   requestSmsPermissionsOnlyNative,
   saveBackupJsonNative,
+  getSmsAndCallProtectionPolicyNative,
   saveSmsAnnouncementPolicyNative,
   syncServerBaseUrlToNative,
   type NativeCapabilities,
@@ -212,6 +213,20 @@ export const SyncSettingsView: React.FC<SyncSettingsViewProps> = ({
     () => localStorage.getItem('rmz_sms_skip_bank_and_otp') !== 'false'
   );
   const [smsPolicySaving, setSmsPolicySaving] = useState(false);
+
+  useEffect(() => {
+    const hydratePolicy = () => {
+      void getSmsAndCallProtectionPolicyNative().then((policy) => {
+        setSmsBlockedSenders(policy.blockedSenders);
+      });
+    };
+    hydratePolicy();
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') hydratePolicy();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, []);
 
   const [myNameDraft, setMyNameDraft] = useState(settings.myName);
   const [partnerNameDraft, setPartnerNameDraft] = useState(settings.partnerName);
@@ -1017,6 +1032,9 @@ export const SyncSettingsView: React.FC<SyncSettingsViewProps> = ({
               filterOperatorPromotions: smsFilterOperatorPromotions,
               skipBankAndOtp: smsSkipBankAndOtp,
             });
+            if (ok) {
+              await getSmsAndCallProtectionPolicyNative();
+            }
             setSmsPolicySaving(false);
             onStatusToast(ok ? 'تنظیمات فیلتر پیامک روی گوشی ذخیره شد.' : 'ذخیره تنظیمات ناموفق بود؛ نسخه APK اندروید لازم است.');
           }} className="min-h-[44px] px-5 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white text-xs font-semibold cursor-pointer">

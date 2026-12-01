@@ -4295,7 +4295,7 @@ ${compactContacts.length > 0 ? `مخاطبین دفترچه تلفن برای ت
 - open_navigation: مسیریابی و باز کردن نقشه تا یک مکان یا آدرس (نام مقصد در query).
 - flashlight_on / flashlight_off: روشن یا خاموش کردن چراغ قوه گوشی.
 - open_wifi_settings / open_bluetooth_settings / open_mobile_data_settings / open_location_settings: باز کردن پنل سریع وای‌فای، اینترنت همراه، بلوتوث یا GPS.
-- set_alarm / set_timer: تنظیم ساعت بیدارباش (alarmHour, alarmMinute با فرمت ۲۴ ساعته، عنوان در goalTitle) یا تایمر (timerMinutes به دقیقه).
+- set_alarm / set_timer: فقط زمانی که کاربر صراحتاً «آلارم گوشی»، «زنگ بیدارباش»، «ساعت زنگ» یا «بیدارم کن» بخواهد (alarmHour, alarmMinute با فرمت ۲۴ ساعته، عنوان در goalTitle) یا تایمر (timerMinutes به دقیقه). برای هر نوع یادآوری یا «وقت بذار / تایم بذار / یادم بنداز» هرگز set_alarm انتخاب نکن و همیشه از add_goal استفاده کن.
 - brightness_up / brightness_down / brightness_max / brightness_min: کم و زیاد کردن نور صفحه نمایش.
 - tell_time: پرسیدن ساعت یا تاریخ امروز.
 - ask_sms_body: درخواست ارسال پیامک به یک شخص وقتی متن پیامک هنوز گفته نشده.
@@ -4307,7 +4307,7 @@ ${compactContacts.length > 0 ? `مخاطبین دفترچه تلفن برای ت
 - record_audio_start / record_audio_stop: شروع یا توقف ضبط صدا.
 - play_radio / play_music / play_podcast / stop_audio: پخش رادیو زنده، موزیک شبانه، جستجوی پادکست و توقف پخش.
 - open_tab: باز کردن یکی از بخش‌های برنامه (tab: today | assistant | gratitude | night | voice | caller | sync). اگر کاربر بخش‌های داخلی امروز را خواست todaySection را یکی از planner | shopping_meals | finance_bills | health_vault | growth_lab بگذار.
-- add_goal: افزودن یک هدف یا یادآور زمان‌دار جدید (goalTitle پر شود؛ اگر ساعت مشخص دارد reminderTime به قالب HH:MM مثل 21:30 یا اگر زمان نسبی دارد مثل «۱۰ دقیقه دیگه» reminderDelayMinutes عدد دقیقه پر شود).
+- add_goal: تمام یادآورها و درخواست‌های مثل «یادم بنداز»، «یادآور بذار»، «وقت بذار»، «تایم بذار»، «قرار بذار»، «یادت نره» باید پیش‌فرض با این action در یادآور رفیقو ثبت شوند (goalTitle پر شود؛ اگر ساعت مشخص دارد reminderTime به قالب HH:MM مثل 21:30 یا اگر زمان نسبی دارد مثل «۱۰ دقیقه دیگه» reminderDelayMinutes عدد دقیقه پر شود).
 - add_shopping_item: افزودن یک یا چند مورد به لیست خرید خانه (shoppingItems آرایه رشته‌ها پر شود).
 - add_expense: ثبت هزینه روزانه به تومان (expenseTitle عنوان هزینه، expenseAmount مبلغ عدد صحیح به تومان، expenseCategory یکی از food | bills | transport | health | family | other).
 - daily_briefing: گزارش هوشمند ۳۰ ثانیه‌ای صبحگاهی یا جمع‌بندی امشب (briefingMode: morning | evening).

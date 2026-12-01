@@ -112,6 +112,7 @@ import {
   requestAssistantRoleNative,
   requestNativePermissionsAndMiuiSetup,
   saveLearnedPhoneticsNative,
+  getSmsAndCallProtectionPolicyNative,
   saveSmsAnnouncementPolicyNative,
   setDeviceIdentityNative,
   setNativeKeepAliveService,
@@ -1016,28 +1017,37 @@ export default function App() {
     }
   }, [autoAlertShoppingOnAdd]);
 
-  // Check native Android capabilities and sync server URL + default bank SMS privacy policy
+  // Check native Android capabilities, hydrate native blocked list, and sync server URL
   useEffect(() => {
-    getNativeCapabilities().then((caps) => {
+    getNativeCapabilities().then(async (caps) => {
       setNativeCaps(caps);
-      if (caps.isNative && localStorage.getItem('rmz_sms_policy_synced_v2') !== '1') {
-        void saveSmsAnnouncementPolicyNative({
-          blockedSenders: localStorage.getItem('rmz_sms_blocked_senders') ?? '',
-          blockedKeywords: localStorage.getItem('rmz_sms_blocked_keywords') ?? 'تبریک برنده شدید\nجایزه رایگان\nخرید شارژ\nوام فوری',
-          importantSenders: localStorage.getItem('rmz_sms_important_senders') ?? '',
+      if (!caps.isNative) return;
+      const nativePolicy = await getSmsAndCallProtectionPolicyNative();
+      if (localStorage.getItem('rmz_sms_policy_synced_v2') !== '1') {
+        const mergedBlocked = Array.from(
+          new Set(
+            [...(nativePolicy.blockedSenders || '').split(/[\n,;]+/), ...(localStorage.getItem('rmz_sms_blocked_senders') ?? '').split(/[\n,;]+/)]
+              .map((s) => s.trim())
+              .filter(Boolean)
+          )
+        ).join('\n');
+        const ok = await saveSmsAnnouncementPolicyNative({
+          blockedSenders: mergedBlocked,
+          blockedKeywords: localStorage.getItem('rmz_sms_blocked_keywords') ?? nativePolicy.blockedKeywords,
+          importantSenders: localStorage.getItem('rmz_sms_important_senders') ?? nativePolicy.importantSenders,
           quietHours: Number(localStorage.getItem('rmz_sms_quiet_hours') ?? '0'),
           summarize: localStorage.getItem('rmz_sms_summarize') !== 'false',
           filterOperatorPromotions: localStorage.getItem('rmz_sms_filter_operator_promotions') !== 'false',
           skipBankAndOtp: localStorage.getItem('rmz_sms_skip_bank_and_otp') !== 'false',
-        }).then((ok) => {
-          if (ok) localStorage.setItem('rmz_sms_policy_synced_v2', '1');
         });
+        if (ok) localStorage.setItem('rmz_sms_policy_synced_v2', '1');
       }
     });
     syncServerBaseUrlToNative(getCloudApiBaseUrl());
     const onVisibility = () => {
       if (document.visibilityState === 'visible') {
         getNativeCapabilities().then(setNativeCaps);
+        void getSmsAndCallProtectionPolicyNative();
       }
     };
     document.addEventListener('visibilitychange', onVisibility);
