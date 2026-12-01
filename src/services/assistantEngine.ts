@@ -250,7 +250,8 @@ function parseReminderBatch(rawTranscript: string): AssistantBatchOperation[] | 
   if (matches.length === 0) return [];
 
   const stripReminderWords = (value: string) => value
-    .replace(/(?:لطفاً|لطفا|میشه|می\s*شه|رفیق(?:و)?|یادآور(?:ی)?|یادم\s*بنداز|یادآوری\s*کن|یادآورم\s*کن|زمان)\s*(?:(?:رو|را)\s*)?(?:بذار|بزار|بگذار|کنید|کن|تنظیم\s*کن|ثبت\s*کن|بساز|ایجاد\s*کن)?/gi, ' ')
+    .replace(/(?:لطفاً|لطفا|میشه|می\s*شه|رفیق(?:و)?|یادآور(?:ی)?|یادم\s*بنداز|یادآوری\s*کن|یادآورم\s*کن|زمان)/gi, ' ')
+    .replace(/(?:رو|را)?\s*(?:بذار|بزار|بگذار|بدم|بذارم|بزارم|بگذارم|کنید|کن|تنظیم\s*کن|ثبت\s*کن|بساز|ایجاد\s*کن)/gi, ' ')
     .replace(/(?:امروز|فردا|امشب|بامداد)\s*/g, ' ')
     .replace(/(^|[\s‌])برو(?=[\s‌]|$)/g, '$1 ')
     .replace(/\s+که\s+/g, ' ')
@@ -329,7 +330,7 @@ export function parseOfflineAssistantCommand(
   if (!norm) return null;
 
   if (ctx.pendingIntent?.type === 'awaiting_reminder_time' && ctx.pendingIntent.reminderTitle) {
-    const continued = parseReminderBatch(`یادآور ${ctx.pendingIntent.reminderTitle} بذار ${commandRaw}`);
+    const continued = parseReminderBatch(`یادآور بذار ${ctx.pendingIntent.reminderTitle} ${commandRaw}`);
     if (continued?.length) {
       return {action: 'execute_batch', batchOperations: continued, replyText: `${continued.length} یادآوری شناسایی شد؛ در حال ثبت آن هستم.`};
     }
