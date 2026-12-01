@@ -400,6 +400,7 @@ export interface AssistantCommandResult {
   action: AssistantActionType | 'execute_batch';
   replyText: string;
   batchOperations?: AssistantBatchOperation[];
+  reminderTitle?: string;
   targetName?: string;
   targetPhone?: string;
   smsBody?: string;
