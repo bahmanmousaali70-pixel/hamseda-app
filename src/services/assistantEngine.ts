@@ -239,7 +239,7 @@ function parseReminderBatch(rawTranscript: string): AssistantBatchOperation[] | 
   // Persian on-device ASR can hear «یادآور» as «جانور». Repair only when followed by a reminder verb.
   const raw = normalizeSpokenReminderTimes(persianDigitsToAscii(rawTranscript))
     .replace(/(^|[\s‌])جانور(?=\s*(?:(?:رو|را)\s*)?(?:بذار|بزار|بگذار))/gi, '$1یادآور');
-  const reminderIntent = /(?:یادآور(?:ی)?|یادم\s*بنداز|زمان)\s*(?:(?:رو|را)\s*)?(?:بذار|بزار|بگذار|کن|کنید|تنظیم\s*کن|ثبت\s*کن|بساز|ایجاد\s*کن)|(?:یادآوری\s*کن|یادآورم\s*کن)/i;
+  const reminderIntent = /(?:یادآور(?:ی)?|یادم\s*بنداز|زمان).{0,70}?(?:بذار|بزار|بگذار|بدم|بذارم|بزارم|بگذارم|کن|کنید|تنظیم\s*کن|ثبت\s*کن|بساز|ایجاد\s*کن)|(?:یادآوری\s*کن|یادآورم\s*کن)/i;
   if (!reminderIntent.test(raw)) return null;
 
   // Accept both time-first and reminder-first colloquial Persian phrasing.
@@ -326,6 +326,16 @@ export function parseOfflineAssistantCommand(
   const norm = persianDigitsToAscii(normalizeAssistantText(commandRaw));
   if (!norm) return null;
 
+  if (ctx.pendingIntent?.type === 'awaiting_reminder_time' && ctx.pendingIntent.reminderTitle) {
+    const continued = parseReminderBatch(`یادآور ${ctx.pendingIntent.reminderTitle} بذار ${commandRaw}`);
+    if (continued?.length) {
+      return {action: 'execute_batch', batchOperations: continued, replyText: `${continued.length} یادآوری شناسایی شد؛ در حال ثبت آن هستم.`};
+    }
+    if (continued && continued.length === 0) {
+      return {action: 'answer', replyText: 'زمانی که گفتی قابل ثبت نیست یا گذشته است. لطفاً یک زمان آینده مثل «فردا ساعت ۹ صبح» بگو.'};
+    }
+  }
+
   // Multi-step local command: create a dated goal/reminder and add shopping items.
   // Split only when the second clause has an explicit shopping-list action, so
   // conjunctions inside item names (e.g. «شیر و نان») remain intact.
@@ -387,10 +397,17 @@ export function parseOfflineAssistantCommand(
       };
     }
     if (reminderOperations && reminderOperations.length === 0) {
-      return {
-        action: 'answer',
-        replyText: /ساعت/.test(commandRaw) ? 'زمانی که گفتی قابل ثبت نیست یا گذشته است. لطفاً یک ساعت آینده و متن یادآوری را بگو.' : 'حتماً؛ برای چه ساعتی و چه کاری یادآوری بگذارم؟',
-      };
+      const reminderTitle = commandRaw
+        .replace(/(?:لطفاً|لطفا|میشه|می\s*شه|رفیق(?:و)?)/gi, ' ')
+        .replace(/(?:یادآور(?:ی)?|یادم\s*بنداز|یادآوری\s*کن|یادآورم\s*کن|زمان)/gi, ' ')
+        .replace(/(?:رو|را)?\s*(?:بذار|بزار|بگذار|بدم|بذارم|بزارم|بگذارم|کنید|کن|تنظیم\s*کن|ثبت\s*کن|بساز|ایجاد\s*کن)/gi, ' ')
+        .replace(/[.!؟،,;]+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (/ساعت/.test(commandRaw)) {
+        return {action: 'answer', replyText: 'زمانی که گفتی قابل ثبت نیست یا گذشته است. لطفاً یک ساعت آینده و متن یادآوری را بگو.'};
+      }
+      return {action: 'ask_reminder_time', reminderTitle: reminderTitle.length >= 2 ? reminderTitle : 'یادآوری', replyText: `حتماً، یادآوری «${reminderTitle || 'موردی که گفتی'}» رایگان است. برای چه روز و ساعتی؟`};
     }
   }
 
@@ -1153,12 +1170,12 @@ export async function processAssistantUtterance(
   // Never send a likely reminder command to the paid conversational endpoint.
   // If local parsing could not resolve its time/title, ask for clarification for free.
   const soundsLikeReminderRequest =
-    /(?:یاد\\s*آور|جانور|یادم\\s*بنداز|یادآوری|زمان)\\s*(?:(?:رو|را)\\s*)?(?:بذار|بزار|بگذار|کن|ثبت|تنظیم)/i.test(normalizedRequest) ||
-    /(?:بذار|بزار|بگذار)\\s+.*(?:یاد\\s*آور|یادآوری|جانور)/i.test(normalizedRequest);
+    /(?:یاد\s*آور|جانور|یادم\s*بنداز|یادآوری|زمان)/i.test(normalizedRequest) &&
+    /(?:بذار|بزار|بگذار|بدم|بذارم|بزارم|بگذارم|یادآوری\s*کن|یادآورم\s*کن)/i.test(normalizedRequest);
   if (soundsLikeReminderRequest) {
     return {
       action: 'answer',
-      replyText: 'حتماً، یادآوری را رایگان ثبت می‌کنم. فقط ساعت و کاری را که باید یادت بندازم، واضح‌تر بگو.',
+      replyText: 'حتماً، یادآوری رایگان است. برای چه روز و ساعتی ثبتش کنم؟',
     };
   }
 
