@@ -389,6 +389,7 @@ export type AssistantActionType =
   | 'daily_briefing'
   | 'open_drive_mode'
   | 'daily_english'
+  | 'ask_reminder_time'
   | 'execute_batch';
 
 export type AssistantBatchOperation =
