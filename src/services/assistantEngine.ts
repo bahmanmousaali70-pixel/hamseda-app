@@ -222,7 +222,15 @@ function normalizeSpokenReminderTimes(input: string): string {
     'بیست ویک': 21, 'بیست ودو': 22, 'بیست وسه': 23,
     'بیست‌ویک': 21, 'بیست‌ودو': 22, 'بیست‌وسه': 23,
   };
-  const withNumericHours = input.replace(
+  // Also accept a spoken hour without the word «ساعت», e.g. «یازده صبح».
+  const withPeriodHours = input.replace(
+    /(^|[\s‌])(بیست[\s‌]*و[\s‌]*(?:یک|دو|سه)|بیست‌(?:و)?(?:یک|دو|سه)|یک|یه|دو|سه|چهار|پنج|شش|شیش|هفت|هشت|نه|ده|یازده|دوازده|سیزده|چهارده|پانزده|شانزده|هفده|هجده|هیجده|نوزده|بیست)(?=[\s‌]+(?:بامداد|صبح|بعدازظهر|عصر|شب)(?=$|[\s‌]))/g,
+    (_match, prefix: string, spoken: string) => {
+      const key = spoken.replace(/[\s‌]+/g, ' ').trim();
+      return `${prefix}ساعت ${compoundHours[key] ?? spokenHours[key]}`;
+    }
+  );
+  const withNumericHours = withPeriodHours.replace(
     /(^|[\s‌])ساعت[\s‌]+(بیست[\s‌]*و[\s‌]*(?:یک|دو|سه)|بیست‌(?:و)?(?:یک|دو|سه)|یک|یه|دو|سه|چهار|پنج|شش|شیش|هفت|هشت|نه|ده|یازده|دوازده|سیزده|چهارده|پانزده|شانزده|هفده|هجده|هیجده|نوزده|بیست)(?=$|[\s‌])/g,
     (_match, prefix: string, spoken: string) => {
       const key = spoken.replace(/[\s‌]+/g, ' ').trim();
@@ -253,9 +261,10 @@ function normalizeSpokenReminderTimes(input: string): string {
 
 function parseReminderBatch(rawTranscript: string): AssistantBatchOperation[] | null {
   // Persian on-device ASR can hear «یادآور» as «جانور». Repair only when followed by a reminder verb.
-  const normalizedRaw = normalizeAssistantText(persianDigitsToAscii(rawTranscript));
   const raw = normalizeSpokenReminderTimes(persianDigitsToAscii(rawTranscript))
     .replace(/(^|[\s‌])جانور(?=\s*(?:(?:رو|را)\s*)?(?:بذار|بزار|بگذار))/gi, '$1یادآور');
+  // Detect intent only after ASR and spoken-time normalization.
+  const normalizedRaw = normalizeAssistantText(raw);
   const reminderIntent = /(?:یاداور(?:ی)?|یادم\s*بنداز|زمان).{0,70}?(?:بذار|بزار|بگذار|بدم|بذارم|بزارم|بگذارم|کن|کنید|تنظیم\s*کن|ثبت\s*کن|بساز|ایجاد\s*کن)|(?:یاداوری\s*کن|یاداورم\s*کن)/i;
   if (!reminderIntent.test(normalizedRaw)) return null;
 
@@ -268,6 +277,8 @@ function parseReminderBatch(rawTranscript: string): AssistantBatchOperation[] | 
     .replace(/(?:لطفاً|لطفا|میشه|می\s*شه|رفیق(?:و)?|یادآور(?:ی)?|یاداور(?:ی)?|یادم\s*بنداز|یادآوری\s*کن|یاداوری\s*کن|یادآورم\s*کن|یاداورم\s*کن|زمان)/gi, ' ')
     .replace(/(?:رو|را)?\s*(?:بذار|بزار|بگذار|بدم|بذارم|بزارم|بگذارم|کنید|کن|تنظیم\s*کن|ثبت\s*کن|بساز|ایجاد\s*کن)/gi, ' ')
     .replace(/(?:امروز|فردا|امشب|بامداد)\s*/g, ' ')
+    // ASR may join «بذار» and the filler «من» as «بذارمن».
+    .replace(/^\s*من\s+/, '')
     .replace(/(^|[\s‌])برو(?=[\s‌]|$)/g, '$1 ')
     .replace(/\s+که\s+/g, ' ')
     .replace(/^\s*(?:که|برای|و|بعدش|همچنین)\s*/, '')
