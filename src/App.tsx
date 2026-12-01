@@ -537,8 +537,38 @@ export default function App() {
     writeWalletSnapshot(wallet);
   }, [wallet]);
 
+  useEffect(() => {
+    if (!isOnline) return;
+    void syncWalletWithServer().then((srvWallet) => {
+      if (srvWallet) {
+        walletRef.current = srvWallet;
+        setWallet(srvWallet);
+      }
+    });
+  }, [isOnline]);
+
+  useEffect(() => {
+    const onResume = () => {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      void syncWalletWithServer().then((srvWallet) => {
+        if (srvWallet) {
+          walletRef.current = srvWallet;
+          setWallet(srvWallet);
+        }
+      });
+    };
+    document.addEventListener('visibilitychange', onResume);
+    return () => document.removeEventListener('visibilitychange', onResume);
+  }, []);
+
   const openSponsorRewardModal = useCallback(
     async (reasonLabel?: string, requiredCoins?: number) => {
+      void syncWalletWithServer().then((srvWallet) => {
+        if (srvWallet) {
+          walletRef.current = srvWallet;
+          setWallet(srvWallet);
+        }
+      });
       let pool = activeSponsorAds;
       if (pool.length === 0) {
         const fresh = await fetchActiveSponsorAds().catch(() => []);
@@ -1123,7 +1153,21 @@ export default function App() {
           onGoals: (cloudGoals) => { if (isCloudSpaceHydrated(discovered.spaceId)) setGoals(cloudGoals); },
           onHabits: (cloudHabits) => { if (isCloudSpaceHydrated(discovered.spaceId)) setHabits(cloudHabits); },
           onGratitudes: (cloudGratitudes) => { if (isCloudSpaceHydrated(discovered.spaceId)) setGratitudes(cloudGratitudes); },
-          onSchedules: (cloudSchedules) => { if (isCloudSpaceHydrated(discovered.spaceId)) setSchedules(cloudSchedules); },
+          onSchedules: (cloudSchedules) => {
+            if (!isCloudSpaceHydrated(discovered.spaceId)) return;
+            setSchedules((prev) => {
+              const prevOneTimeById = new Map<string, number>();
+              prev.forEach((s) => {
+                if (typeof s.oneTimeAt === 'number' && s.oneTimeAt > 0) {
+                  prevOneTimeById.set(s.id, s.oneTimeAt);
+                }
+              });
+              return cloudSchedules.map((item) => {
+                const preserved = item.oneTimeAt ?? prevOneTimeById.get(item.id);
+                return preserved ? {...item, oneTimeAt: preserved} : item;
+              });
+            });
+          },
           onShopping: (cloudShopping) => { if (isCloudSpaceHydrated(discovered.spaceId)) setShoppingItems(cloudShopping); },
           onExpenses: (cloudExpenses) => { if (isCloudSpaceHydrated(discovered.spaceId)) setExpenses(cloudExpenses); },
           onBills: (cloudBills) => { if (isCloudSpaceHydrated(discovered.spaceId)) setBills(cloudBills); },
@@ -3251,6 +3295,10 @@ export default function App() {
         onOpenTariffs={() => setActiveTab('tariffs')}
         onClose={handleCloseSponsorModal}
         onClaimReward={handleClaimSponsorReward}
+        onWalletSynced={(syncedWallet) => {
+          walletRef.current = syncedWallet;
+          setWallet(syncedWallet);
+        }}
         onSocialRewardClaimed={handleSocialRewardClaimed}
       />
 

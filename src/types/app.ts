@@ -390,6 +390,7 @@ export type AssistantActionType =
   | 'open_drive_mode'
   | 'daily_english'
   | 'ask_reminder_time'
+  | 'ask_reminder_title'
   | 'execute_batch';
 
 export type AssistantBatchOperation =
@@ -401,6 +402,10 @@ export interface AssistantCommandResult {
   replyText: string;
   batchOperations?: AssistantBatchOperation[];
   reminderTitle?: string;
+  reminderDateKey?: string;
+  reminderTime?: string;
+  reminderAt?: number;
+  reminderDelayMinutes?: number;
   targetName?: string;
   targetPhone?: string;
   smsBody?: string;

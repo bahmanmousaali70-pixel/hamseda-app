@@ -4307,7 +4307,7 @@ ${compactContacts.length > 0 ? `مخاطبین دفترچه تلفن برای ت
 - record_audio_start / record_audio_stop: شروع یا توقف ضبط صدا.
 - play_radio / play_music / play_podcast / stop_audio: پخش رادیو زنده، موزیک شبانه، جستجوی پادکست و توقف پخش.
 - open_tab: باز کردن یکی از بخش‌های برنامه (tab: today | assistant | gratitude | night | voice | caller | sync). اگر کاربر بخش‌های داخلی امروز را خواست todaySection را یکی از planner | shopping_meals | finance_bills | health_vault | growth_lab بگذار.
-- add_goal: افزودن یک هدف/یادآور جدید به لیست امروز (goalTitle پر شود).
+- add_goal: افزودن یک هدف یا یادآور زمان‌دار جدید (goalTitle پر شود؛ اگر ساعت مشخص دارد reminderTime به قالب HH:MM مثل 21:30 یا اگر زمان نسبی دارد مثل «۱۰ دقیقه دیگه» reminderDelayMinutes عدد دقیقه پر شود).
 - add_shopping_item: افزودن یک یا چند مورد به لیست خرید خانه (shoppingItems آرایه رشته‌ها پر شود).
 - add_expense: ثبت هزینه روزانه به تومان (expenseTitle عنوان هزینه، expenseAmount مبلغ عدد صحیح به تومان، expenseCategory یکی از food | bills | transport | health | family | other).
 - daily_briefing: گزارش هوشمند ۳۰ ثانیه‌ای صبحگاهی یا جمع‌بندی امشب (briefingMode: morning | evening).
@@ -4382,7 +4382,9 @@ ${compactContacts.length > 0 ? `مخاطبین دفترچه تلفن برای ت
         tab: {type: Type.STRING, description: 'Target app tab id if open_tab'},
         todaySection: {type: Type.STRING, description: 'Sub-section inside today tab: planner | shopping_meals | finance_bills | health_vault | growth_lab'},
         query: {type: Type.STRING, description: 'Search, music, radio, or navigation query'},
-        goalTitle: {type: Type.STRING, description: 'Goal text or alarm label'},
+        goalTitle: {type: Type.STRING, description: 'Goal text, reminder title, or alarm label'},
+        reminderTime: {type: Type.STRING, description: 'Optional 24h HH:MM time when user asks for a reminder'},
+        reminderDelayMinutes: {type: Type.INTEGER, description: 'Optional relative delay in minutes when user says e.g. in 10 minutes'},
         shoppingItems: {type: Type.ARRAY, items: {type: Type.STRING}, description: 'List of items to add to shopping list'},
         expenseTitle: {type: Type.STRING, description: 'Expense title if add_expense'},
         expenseAmount: {type: Type.INTEGER, description: 'Expense amount in Toman if add_expense'},

@@ -28,7 +28,9 @@ import {
   SOCIAL_SPONSOR_MISSIONS,
   type SocialSponsorMissionId,
   type SocialSponsorMissionInfo,
+  SocialAlreadyClaimedError,
   SponsorAdCooldownError,
+  SponsorAdUnavailableError,
   startSocialMissionSession,
   startSponsorAdSession,
   type WalletSnapshot,
@@ -47,6 +49,7 @@ interface SponsorRewardModalProps {
   onClose: () => void;
   onOpenTariffs?: () => void;
   onClaimReward: (result: {earnedCoins: number; adId: string; wallet: WalletSnapshot}) => void;
+  onWalletSynced?: (wallet: WalletSnapshot) => void;
   onSocialRewardClaimed?: (result: {
     earnedCoins: number;
     missionId: SocialSponsorMissionId;
@@ -82,9 +85,12 @@ export const SponsorRewardModal: React.FC<SponsorRewardModalProps> = ({
   onClose,
   onOpenTariffs,
   onClaimReward,
+  onWalletSynced,
   onSocialRewardClaimed,
 }) => {
-  const activeAd = ad ?? HOUSE_SPONSOR_AD;
+  const incomingAd = ad ?? HOUSE_SPONSOR_AD;
+  const [activeAd, setActiveAd] = useState<SponsorAdItem>(incomingAd);
+  const [retryCounter, setRetryCounter] = useState(0);
   const fallbackTotalSeconds = Math.max(5, Math.min(60, Math.round(activeAd.durationSeconds || 10)));
   const fallbackRewardCoins = Math.max(5, Math.round(activeAd.rewardCoins || 30));
 
@@ -105,6 +111,20 @@ export const SponsorRewardModal: React.FC<SponsorRewardModalProps> = ({
     bale_tapnfc: {...INITIAL_SOCIAL_MISSION_STATE},
   });
   const impressionRecordedRef = useRef<string | null>(null);
+  const onWalletSyncedRef = useRef(onWalletSynced);
+  onWalletSyncedRef.current = onWalletSynced;
+  const initialQuotaRef = useRef(adQuota);
+  initialQuotaRef.current = adQuota;
+
+  useEffect(() => {
+    setActiveAd(incomingAd);
+  }, [open, incomingAd.id]);
+
+  useEffect(() => {
+    if (adQuota) {
+      setActiveQuota(adQuota);
+    }
+  }, [adQuota]);
 
   useEffect(() => {
     if (!open) {
@@ -123,15 +143,19 @@ export const SponsorRewardModal: React.FC<SponsorRewardModalProps> = ({
     }
 
     let cancelled = false;
-    setTotalSeconds(fallbackTotalSeconds);
-    setRewardCoins(fallbackRewardCoins);
-    setSecondsLeft(fallbackTotalSeconds);
+    const targetAd = incomingAd;
+    const targetDuration = Math.max(5, Math.min(60, Math.round(targetAd.durationSeconds || 10)));
+    const targetReward = Math.max(5, Math.round(targetAd.rewardCoins || 30));
+
+    setTotalSeconds(targetDuration);
+    setRewardCoins(targetReward);
+    setSecondsLeft(targetDuration);
     setImageBroken(false);
     setSessionToken(null);
     setSessionError(null);
     setCooldownQuota(null);
     setCooldownRemainingMs(0);
-    setActiveQuota(adQuota ?? null);
+    if (initialQuotaRef.current) setActiveQuota(initialQuotaRef.current);
     setIsPausedByBlur(typeof document !== 'undefined' && document.visibilityState !== 'visible');
 
     if (previewOnly) {
@@ -142,9 +166,23 @@ export const SponsorRewardModal: React.FC<SponsorRewardModalProps> = ({
 
     setSessionStarting(true);
 
-    void startSponsorAdSession(activeAd.id)
-      .then((res) => {
+    const startWithFallback = async () => {
+      try {
+        const res = await startSponsorAdSession(targetAd.id);
+        return {res, usedAd: targetAd};
+      } catch (err) {
+        if (err instanceof SponsorAdUnavailableError && targetAd.id !== HOUSE_SPONSOR_AD.id) {
+          const fallbackRes = await startSponsorAdSession(HOUSE_SPONSOR_AD.id);
+          return {res: fallbackRes, usedAd: HOUSE_SPONSOR_AD};
+        }
+        throw err;
+      }
+    };
+
+    void startWithFallback()
+      .then(({res, usedAd}) => {
         if (cancelled) return;
+        setActiveAd(usedAd);
         setSessionToken(res.sessionToken);
         setTotalSeconds(res.durationSeconds);
         setSecondsLeft(res.durationSeconds);
@@ -152,9 +190,12 @@ export const SponsorRewardModal: React.FC<SponsorRewardModalProps> = ({
         if (res.adQuota) {
           setActiveQuota(res.adQuota);
         }
-        if (impressionRecordedRef.current !== activeAd.id) {
-          impressionRecordedRef.current = activeAd.id;
-          void recordSponsorAdImpression(activeAd.id);
+        if (res.wallet) {
+          onWalletSyncedRef.current?.(res.wallet);
+        }
+        if (impressionRecordedRef.current !== usedAd.id) {
+          impressionRecordedRef.current = usedAd.id;
+          void recordSponsorAdImpression(usedAd.id);
         }
       })
       .catch((err) => {
@@ -164,6 +205,7 @@ export const SponsorRewardModal: React.FC<SponsorRewardModalProps> = ({
           setActiveQuota(err.adQuota);
           setCooldownRemainingMs(err.adQuota.remainingMs);
           setSessionError(null);
+          if (err.wallet) onWalletSyncedRef.current?.(err.wallet);
           return;
         }
         setSessionError(err instanceof Error ? err.message : 'برای ثبت امن تایمر و دریافت سکه، اتصال اینترنت لازم است.');
@@ -175,7 +217,7 @@ export const SponsorRewardModal: React.FC<SponsorRewardModalProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [open, activeAd.id, fallbackTotalSeconds, fallbackRewardCoins, adQuota, previewOnly]);
+  }, [open, incomingAd.id, previewOnly, retryCounter]);
 
   useEffect(() => {
     if (!open || !cooldownQuota) return;
@@ -216,9 +258,25 @@ export const SponsorRewardModal: React.FC<SponsorRewardModalProps> = ({
     };
     document.addEventListener('visibilitychange', onVisibility);
     window.addEventListener('blur', onBlur);
+    const socialFallbackTimer = window.setInterval(() => {
+      const nowMs = Date.now();
+      setSocialStates((prev) => {
+        let changed = false;
+        const next = {...prev};
+        (['instagram_tapnfc', 'bale_tapnfc'] as SocialSponsorMissionId[]).forEach((id) => {
+          const startedAt = next[id].startedAtMs;
+          if (startedAt && !next[id].leftAppObserved && nowMs - startedAt >= 4000) {
+            next[id] = {...next[id], leftAppObserved: true};
+            changed = true;
+          }
+        });
+        return changed ? next : prev;
+      });
+    }, 1000);
     return () => {
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('blur', onBlur);
+      window.clearInterval(socialFallbackTimer);
     };
   }, [open]);
 
@@ -295,6 +353,9 @@ export const SponsorRewardModal: React.FC<SponsorRewardModalProps> = ({
         },
       }));
     } catch (err) {
+      if (err instanceof SocialAlreadyClaimedError && err.wallet) {
+        onWalletSyncedRef.current?.(err.wallet);
+      }
       setSocialStates((prev) => ({
         ...prev,
         [mission.id]: {
@@ -332,6 +393,9 @@ export const SponsorRewardModal: React.FC<SponsorRewardModalProps> = ({
         wallet: result.wallet,
       });
     } catch (err) {
+      if (err instanceof SocialAlreadyClaimedError && err.wallet) {
+        onWalletSyncedRef.current?.(err.wallet);
+      }
       setSocialStates((prev) => ({
         ...prev,
         [mission.id]: {
@@ -517,9 +581,18 @@ export const SponsorRewardModal: React.FC<SponsorRewardModalProps> = ({
               </a>
 
               {sessionError && (
-                <div className="rounded-xl border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 px-3.5 py-2.5 text-xs text-rose-800 dark:text-rose-200 flex items-center gap-2">
-                  <AlertCircle className="w-4 h-4 shrink-0" />
-                  <span>{sessionError}</span>
+                <div className="rounded-xl border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 px-3.5 py-2.5 text-xs text-rose-800 dark:text-rose-200 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    <span>{sessionError}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setRetryCounter((n) => n + 1)}
+                    className="px-2.5 py-1 rounded-lg bg-rose-700 text-white text-[11px] font-bold shrink-0 cursor-pointer hover:bg-rose-800"
+                  >
+                    تلاش مجدد
+                  </button>
                 </div>
               )}
 

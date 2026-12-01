@@ -241,7 +241,21 @@ export async function signInAdminWithGoogle(): Promise<User> {
   const provider = new GoogleAuthProvider();
   provider.setCustomParameters({prompt: 'select_account'});
 
-  const res = await signInWithPopup(auth, provider);
+  let res;
+  try {
+    res = await signInWithPopup(auth, provider);
+  } catch (err) {
+    const code = (err as {code?: string})?.code;
+    if (
+      code === 'auth/operation-not-supported-in-this-environment' ||
+      code === 'auth/web-storage-unsupported'
+    ) {
+      throw new Error(
+        'ورود گوگل ادمین در محیط WebView برنامه پشتیبانی نمی‌شود؛ لطفاً برای مدیریت تبلیغات از مرورگر کروم یا دسکتاپ وارد نسخه وب رفیقو شوید.'
+      );
+    }
+    throw err;
+  }
   const signedUser = res.user;
 
   if (!isVerifiedAdminUser(signedUser)) {

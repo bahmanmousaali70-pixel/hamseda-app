@@ -5,7 +5,6 @@ import {
   getDocs,
   increment,
   onSnapshot,
-  orderBy,
   query,
   serverTimestamp,
   setDoc,
@@ -150,10 +149,30 @@ export interface WalletSnapshot {
 
 export class SponsorAdCooldownError extends Error {
   adQuota: AdQuotaStatus;
-  constructor(message: string, adQuota: AdQuotaStatus) {
+  wallet?: WalletSnapshot;
+  constructor(message: string, adQuota: AdQuotaStatus, wallet?: WalletSnapshot) {
     super(message);
     this.name = 'SponsorAdCooldownError';
     this.adQuota = adQuota;
+    this.wallet = wallet;
+  }
+}
+
+export class SocialAlreadyClaimedError extends Error {
+  wallet?: WalletSnapshot;
+  constructor(message: string, wallet?: WalletSnapshot) {
+    super(message);
+    this.name = 'SocialAlreadyClaimedError';
+    this.wallet = wallet;
+  }
+}
+
+export class SponsorAdUnavailableError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = 'SponsorAdUnavailableError';
+    this.status = status;
   }
 }
 
@@ -223,8 +242,17 @@ export function formatSponsorErrorFa(err: unknown, fallback = 'خطا در عم�
   return extracted.length > 220 ? fallback : extracted;
 }
 
+function clearLegacyWalletRecoveryLock(): void {
+  try {
+    localStorage.removeItem(WALLET_RECOVERY_PENDING_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export function readWalletSnapshot(): WalletSnapshot {
   const today = getTodayDateKey();
+  clearLegacyWalletRecoveryLock();
   try {
     const raw = localStorage.getItem(WALLET_STORAGE_KEY);
     if (!raw) {
@@ -262,32 +290,19 @@ export function readWalletSnapshot(): WalletSnapshot {
 }
 
 export function writeWalletSnapshot(next: WalletSnapshot): void {
+  clearLegacyWalletRecoveryLock();
   try {
-    localStorage.setItem(WALLET_STORAGE_KEY, JSON.stringify(next));
+    const clean: WalletSnapshot = {
+      coins: Math.max(0, Math.min(5000, Math.round(next.coins))),
+      lastDailyBonusDate: next.lastDailyBonusDate,
+      totalAdsWatched: Math.max(0, Math.round(next.totalAdsWatched || 0)),
+      ...(next.adQuota ? {adQuota: next.adQuota} : {}),
+      ...(next.claimedSocialMissions ? {claimedSocialMissions: next.claimedSocialMissions} : {}),
+    };
+    localStorage.setItem(WALLET_STORAGE_KEY, JSON.stringify(clean));
   } catch {
     // ignore storage errors
   }
-}
-
-function isWalletRecoveryPending(): boolean {
-  try {
-    return localStorage.getItem(WALLET_RECOVERY_PENDING_KEY) === 'true';
-  } catch {
-    return false;
-  }
-}
-
-function setWalletRecoveryPending(pending: boolean): void {
-  try {
-    if (pending) localStorage.setItem(WALLET_RECOVERY_PENDING_KEY, 'true');
-    else localStorage.removeItem(WALLET_RECOVERY_PENDING_KEY);
-  } catch {
-    // The server remains authoritative if local storage is unavailable.
-  }
-}
-
-function walletRecoveryError(): string {
-  return 'موجودی قبلی با پاسخ سرور اختلاف دارد؛ برای جلوگیری از کم‌شدن یا مصرف اشتباه سکه‌ها، عملیات کیف پول موقتاً متوقف شده است.';
 }
 
 function readWalletToken(): string {
@@ -308,38 +323,51 @@ function writeWalletToken(token: string): void {
   }
 }
 
-async function getFirebaseAuthToken(): Promise<string> {
+async function getFirebaseAuthToken(forceRefresh = false): Promise<string> {
   const user = auth.currentUser ?? (await ensureAnonymousDeviceIdentity());
-  return user.getIdToken();
+  return user.getIdToken(forceRefresh);
 }
 
-export async function syncWalletWithServer(): Promise<WalletSnapshot | null> {
-  try {
-    const localWallet = readWalletSnapshot();
-    const idToken = await getFirebaseAuthToken();
-    const res = await fetch(apiUrl('/api/wallet/bootstrap'), {
+async function fetchAuthorizedWalletPost<T>(
+  endpoint: string,
+  payload: Record<string, unknown>
+): Promise<{res: Response; parsed: {data: T | null; isHtml: boolean}}> {
+  let idToken = await getFirebaseAuthToken(false);
+  let res = await fetch(apiUrl(endpoint), {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${idToken}`,
+    },
+    body: JSON.stringify(payload),
+  });
+  if (res.status === 401) {
+    idToken = await getFirebaseAuthToken(true);
+    res = await fetch(apiUrl(endpoint), {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${idToken}`,
       },
-      body: JSON.stringify({walletToken: readWalletToken()}),
+      body: JSON.stringify(payload),
     });
-    const parsed = await safeReadJsonResponse<{wallet?: WalletSnapshot; walletToken?: string}>(res);
+  }
+  const parsed = await safeReadJsonResponse<T>(res);
+  return {res, parsed};
+}
+
+export async function syncWalletWithServer(): Promise<WalletSnapshot | null> {
+  clearLegacyWalletRecoveryLock();
+  try {
+    const {res, parsed} = await fetchAuthorizedWalletPost<{
+      wallet?: WalletSnapshot;
+      walletToken?: string;
+    }>('/api/wallet/bootstrap', {walletToken: readWalletToken()});
+
     if (!res.ok || parsed.isHtml || !parsed.data?.wallet || !parsed.data?.walletToken) {
       return null;
     }
     const serverWallet = parsed.data.wallet;
-    // Never silently replace a substantial locally saved balance with a fresh
-    // starter wallet. Keep it visible but lock coin operations until reconciled.
-    if (
-      serverWallet.coins <= STARTER_COINS + DAILY_BONUS_COINS &&
-      localWallet.coins > serverWallet.coins + 50
-    ) {
-      setWalletRecoveryPending(true);
-      return {...localWallet, recoveryPending: true};
-    }
-    setWalletRecoveryPending(false);
     writeWalletToken(parsed.data.walletToken);
     writeWalletSnapshot(serverWallet);
     return serverWallet;
@@ -354,25 +382,16 @@ export async function spendCoinsOnServer(feature: CoinGatedFeatureKey): Promise<
   error?: string;
   status?: number;
 }> {
-  if (isWalletRecoveryPending()) return {ok: false, status: 409, error: walletRecoveryError()};
-  const idToken = await getFirebaseAuthToken();
-  const res = await fetch(apiUrl('/api/wallet/spend'), {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${idToken}`,
-    },
-    body: JSON.stringify({
-      feature,
-      walletToken: readWalletToken(),
-    }),
-  });
-  const parsed = await safeReadJsonResponse<{
+  clearLegacyWalletRecoveryLock();
+  const {res, parsed} = await fetchAuthorizedWalletPost<{
     wallet?: WalletSnapshot;
     walletToken?: string;
     spendReceiptToken?: string;
     error?: string;
-  }>(res);
+  }>('/api/wallet/spend', {
+    feature,
+    walletToken: readWalletToken(),
+  });
 
   if (parsed.isHtml || !parsed.data) {
     throw new Error('پاسخ معتبری از سرور کیف پول دریافت نشد.');
@@ -429,21 +448,10 @@ export async function startSponsorAdSession(adId: string): Promise<{
   rewardCoins: number;
   durationSeconds: number;
   adQuota?: AdQuotaStatus;
+  wallet?: WalletSnapshot;
 }> {
-  if (isWalletRecoveryPending()) throw new Error(walletRecoveryError());
-  const idToken = await getFirebaseAuthToken();
-  const res = await fetch(apiUrl('/api/ads/session/start'), {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${idToken}`,
-    },
-    body: JSON.stringify({
-      adId,
-      walletToken: readWalletToken(),
-    }),
-  });
-  const parsed = await safeReadJsonResponse<{
+  clearLegacyWalletRecoveryLock();
+  const {res, parsed} = await fetchAuthorizedWalletPost<{
     code?: string;
     adQuota?: AdQuotaStatus;
     wallet?: WalletSnapshot;
@@ -452,23 +460,33 @@ export async function startSponsorAdSession(adId: string): Promise<{
     rewardCoins?: number;
     durationSeconds?: number;
     error?: string;
-  }>(res);
+  }>('/api/ads/session/start', {
+    adId,
+    walletToken: readWalletToken(),
+  });
+
   if (parsed.data?.walletToken) writeWalletToken(parsed.data.walletToken);
   if (parsed.data?.wallet) writeWalletSnapshot(parsed.data.wallet);
+
   if (res.status === 429 && parsed.data?.code === 'AD_QUOTA_COOLDOWN' && parsed.data.adQuota) {
     throw new SponsorAdCooldownError(
       parsed.data.error || 'سهمیه ۳ ساعته مشاهده تبلیغ شما تکمیل شده است.',
-      parsed.data.adQuota
+      parsed.data.adQuota,
+      parsed.data.wallet
     );
   }
+  if (res.status === 404) {
+    throw new SponsorAdUnavailableError(parsed.data?.error || 'این آگهی فعال نیست یا یافت نشد.', 404);
+  }
   if (parsed.isHtml || !res.ok || !parsed.data?.sessionToken) {
-    throw new Error(parsed.data?.error || 'امکان شروع تایمر امن حامی وجود نداشت.');
+    throw new Error(parsed.data?.error || 'برای شروع تایمر حامی، اتصال اینترنت لازم است.');
   }
   return {
     sessionToken: parsed.data.sessionToken,
     rewardCoins: parsed.data.rewardCoins ?? DEFAULT_AD_REWARD_COINS,
     durationSeconds: parsed.data.durationSeconds ?? DEFAULT_AD_DURATION_SECONDS,
     adQuota: parsed.data.adQuota,
+    wallet: parsed.data.wallet,
   };
 }
 
@@ -476,33 +494,26 @@ export async function claimSponsorAdSession(sessionToken: string): Promise<{
   wallet: WalletSnapshot;
   earnedCoins: number;
 }> {
-  if (isWalletRecoveryPending()) throw new Error(walletRecoveryError());
-  const idToken = await getFirebaseAuthToken();
-  const res = await fetch(apiUrl('/api/ads/session/claim'), {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${idToken}`,
-    },
-    body: JSON.stringify({
-      sessionToken,
-      walletToken: readWalletToken(),
-    }),
-  });
-  const parsed = await safeReadJsonResponse<{
+  clearLegacyWalletRecoveryLock();
+  const {res, parsed} = await fetchAuthorizedWalletPost<{
     code?: string;
     adQuota?: AdQuotaStatus;
     wallet?: WalletSnapshot;
     walletToken?: string;
     earnedCoins?: number;
     error?: string;
-  }>(res);
+  }>('/api/ads/session/claim', {
+    sessionToken,
+    walletToken: readWalletToken(),
+  });
+
   if (parsed.data?.walletToken) writeWalletToken(parsed.data.walletToken);
   if (parsed.data?.wallet) writeWalletSnapshot(parsed.data.wallet);
   if (res.status === 429 && parsed.data?.code === 'AD_QUOTA_COOLDOWN' && parsed.data.adQuota) {
     throw new SponsorAdCooldownError(
       parsed.data.error || 'سهمیه ۳ ساعته مشاهده تبلیغ شما تکمیل شده است.',
-      parsed.data.adQuota
+      parsed.data.adQuota,
+      parsed.data.wallet
     );
   }
   if (parsed.isHtml || !res.ok || !parsed.data?.wallet || !parsed.data?.walletToken) {
@@ -520,20 +531,8 @@ export async function startSocialMissionSession(missionId: SocialSponsorMissionI
   rewardCoins: number;
   minAwaySeconds: number;
 }> {
-  if (isWalletRecoveryPending()) throw new Error(walletRecoveryError());
-  const idToken = await getFirebaseAuthToken();
-  const res = await fetch(apiUrl('/api/social-missions/start'), {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${idToken}`,
-    },
-    body: JSON.stringify({
-      missionId,
-      walletToken: readWalletToken(),
-    }),
-  });
-  const parsed = await safeReadJsonResponse<{
+  clearLegacyWalletRecoveryLock();
+  const {res, parsed} = await fetchAuthorizedWalletPost<{
     code?: string;
     missionToken?: string;
     missionId?: SocialSponsorMissionId;
@@ -542,9 +541,19 @@ export async function startSocialMissionSession(missionId: SocialSponsorMissionI
     wallet?: WalletSnapshot;
     walletToken?: string;
     error?: string;
-  }>(res);
+  }>('/api/social-missions/start', {
+    missionId,
+    walletToken: readWalletToken(),
+  });
+
   if (parsed.data?.walletToken) writeWalletToken(parsed.data.walletToken);
   if (parsed.data?.wallet) writeWalletSnapshot(parsed.data.wallet);
+  if (res.status === 409 && parsed.data?.code === 'SOCIAL_ALREADY_CLAIMED') {
+    throw new SocialAlreadyClaimedError(
+      parsed.data?.error || 'پاداش این ماموریت قبلاً دریافت شده است.',
+      parsed.data?.wallet
+    );
+  }
   if (parsed.isHtml || !res.ok || !parsed.data?.missionToken) {
     throw new Error(parsed.data?.error || 'امکان شروع بررسی عضویت وجود نداشت.');
   }
@@ -561,28 +570,27 @@ export async function claimSocialMissionSession(missionToken: string): Promise<{
   earnedCoins: number;
   missionId: SocialSponsorMissionId;
 }> {
-  if (isWalletRecoveryPending()) throw new Error(walletRecoveryError());
-  const idToken = await getFirebaseAuthToken();
-  const res = await fetch(apiUrl('/api/social-missions/claim'), {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${idToken}`,
-    },
-    body: JSON.stringify({
-      missionToken,
-      walletToken: readWalletToken(),
-    }),
-  });
-  const parsed = await safeReadJsonResponse<{
+  clearLegacyWalletRecoveryLock();
+  const {res, parsed} = await fetchAuthorizedWalletPost<{
+    code?: string;
     wallet?: WalletSnapshot;
     walletToken?: string;
     earnedCoins?: number;
     missionId?: SocialSponsorMissionId;
     error?: string;
-  }>(res);
+  }>('/api/social-missions/claim', {
+    missionToken,
+    walletToken: readWalletToken(),
+  });
+
   if (parsed.data?.walletToken) writeWalletToken(parsed.data.walletToken);
   if (parsed.data?.wallet) writeWalletSnapshot(parsed.data.wallet);
+  if (res.status === 409 && parsed.data?.code === 'SOCIAL_ALREADY_CLAIMED') {
+    throw new SocialAlreadyClaimedError(
+      parsed.data?.error || 'پاداش این ماموریت قبلاً دریافت شده است.',
+      parsed.data?.wallet
+    );
+  }
   if (parsed.isHtml || !res.ok || !parsed.data?.wallet || !parsed.data?.walletToken) {
     throw new Error(parsed.data?.error || 'تایید و ثبت سکه عضویت انجام نشد.');
   }
@@ -744,15 +752,20 @@ export function subscribeAllSponsorAdsAdmin(
   onError: (msg: string) => void
 ): () => void {
   const path = 'sponsorAds';
-  const q = query(collection(db, path), orderBy('updatedAt', 'desc'));
+  const q = query(collection(db, path));
   return onSnapshot(
     q,
     (snap) => {
-      const list: SponsorAdItem[] = [];
+      const itemsWithTs: {item: SponsorAdItem; ts: number}[] = [];
       snap.forEach((d) => {
-        list.push(mapDocToSponsorAd(d.id, d.data() as Record<string, unknown>));
+        const data = d.data() as Record<string, unknown>;
+        itemsWithTs.push({
+          item: mapDocToSponsorAd(d.id, data),
+          ts: getTimestampMillis(data.updatedAt) || getTimestampMillis(data.createdAt),
+        });
       });
-      onUpdate(list);
+      itemsWithTs.sort((a, b) => b.ts - a.ts);
+      onUpdate(itemsWithTs.map((entry) => entry.item));
     },
     (err) => {
       onError(formatSponsorErrorFa(err, 'خطا در دریافت لیست آگهی‌ها'));

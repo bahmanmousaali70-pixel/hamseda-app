@@ -178,6 +178,8 @@ const ACTION_LABELS: Partial<Record<AssistantActionType, string>> = {
   daily_briefing: 'گزارش هوشمند ۳۰ ثانیه‌ای',
   daily_english: 'مرور ۵ عبارت انگلیسی',
   open_drive_mode: 'حالت ایمن رانندگی',
+  ask_reminder_time: 'پرسش زمان یادآور',
+  ask_reminder_title: 'پرسش موضوع یادآور',
   execute_batch: 'اجرای چند فرمان',
 };
 
@@ -438,6 +440,20 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
           setPendingIntent({type: 'awaiting_search_query'});
         } else if (result.action === 'ask_reminder_time') {
           setPendingIntent({type: 'awaiting_reminder_time', reminderTitle: result.reminderTitle || 'یادآوری'});
+        } else if (
+          result.action === 'ask_reminder_title' &&
+          result.reminderTime &&
+          result.reminderDateKey &&
+          typeof result.reminderAt === 'number'
+        ) {
+          setPendingIntent({
+            type: 'awaiting_reminder_title',
+            pendingReminderSlot: {
+              dateKey: result.reminderDateKey,
+              reminderTime: result.reminderTime,
+              reminderAt: result.reminderAt,
+            },
+          });
         } else if (result.action === 'ask_music_source') {
           setPendingIntent({type: 'awaiting_music_source'});
         } else if (result.action === 'ask_music_query') {
@@ -459,9 +475,16 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
         if (result.action === 'execute_batch') {
           if (result.batchOperations?.length) {
             const batchOutcome = await onExecuteAssistantBatch(result.batchOperations);
-            finalReply = batchOutcome.failed === 0
-              ? `${batchOutcome.succeeded} عملیات با موفقیت ثبت و ذخیره شد.`
-              : `نتیجه اجرای فرمان: ${batchOutcome.succeeded} عملیات موفق و ${batchOutcome.failed} عملیات ناموفق بود. لطفاً بخش ناموفق را جداگانه بررسی کنیم.`;
+            if (batchOutcome.failed === 0) {
+              if (result.batchOperations.length === 1 && result.batchOperations[0].type === 'add_goal') {
+                const rem = result.batchOperations[0];
+                finalReply = `یادآور «${rem.title}» برای ساعت ${toPersianDigits(rem.reminderTime)} ثبت و ذخیره شد.`;
+              } else {
+                finalReply = `${toPersianDigits(batchOutcome.succeeded)} عملیات با موفقیت ثبت و ذخیره شد.`;
+              }
+            } else {
+              finalReply = `نتیجه اجرای فرمان: ${toPersianDigits(batchOutcome.succeeded)} عملیات موفق و ${toPersianDigits(batchOutcome.failed)} عملیات ناموفق بود. لطفاً بخش ناموفق را جداگانه بررسی کنیم.`;
+            }
           } else {
             finalReply = 'فرمان چندمرحله‌ای تشخیص داده شد، اما عملیات قابل اجرایی از آن استخراج نشد؛ چیزی ثبت نشد.';
           }
@@ -533,7 +556,39 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
           onStopSpeech();
           onTriggerMedia('stop');
         } else if (result.action === 'add_goal' && result.goalTitle?.trim()) {
-          onAddGoalTitle(result.goalTitle.trim());
+          const cleanGoal = result.goalTitle.trim();
+          const nowDate = new Date();
+          let resolvedAt: number | null = null;
+          let resolvedTime = '';
+          if (typeof result.reminderDelayMinutes === 'number' && result.reminderDelayMinutes > 0) {
+            const target = new Date(nowDate.getTime() + Math.round(result.reminderDelayMinutes) * 60_000);
+            target.setSeconds(0, 0);
+            resolvedAt = Math.max(nowDate.getTime() + 5000, target.getTime());
+            resolvedTime = `${String(target.getHours()).padStart(2, '0')}:${String(target.getMinutes()).padStart(2, '0')}`;
+          } else if (typeof result.reminderTime === 'string' && /^([01]?\d|2[0-3]):[0-5]\d$/.test(result.reminderTime.trim())) {
+            const [hh, mm] = result.reminderTime.trim().split(':').map(Number);
+            const target = new Date(nowDate);
+            target.setHours(hh, mm, 0, 0);
+            if (target.getTime() <= nowDate.getTime()) {
+              target.setDate(target.getDate() + 1);
+            }
+            resolvedAt = target.getTime();
+            resolvedTime = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+          }
+          if (resolvedAt && resolvedTime) {
+            const d = new Date(resolvedAt);
+            const dateKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+            const outcome = await onExecuteAssistantBatch([
+              {type: 'add_goal', title: cleanGoal, dateKey, reminderTime: resolvedTime, reminderAt: resolvedAt},
+            ]);
+            if (outcome.succeeded > 0) {
+              finalReply = `یادآور «${cleanGoal}» برای ساعت ${toPersianDigits(resolvedTime)} ثبت و ذخیره شد.`;
+            } else {
+              onAddGoalTitle(cleanGoal);
+            }
+          } else {
+            onAddGoalTitle(cleanGoal);
+          }
         } else if (result.action === 'add_shopping_item' && result.shoppingItems && result.shoppingItems.length > 0) {
           onAddShoppingItems(result.shoppingItems, 'grocery');
         } else if (result.action === 'add_expense' && result.expenseAmount && result.expenseAmount > 0) {

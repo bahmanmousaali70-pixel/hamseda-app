@@ -272,16 +272,30 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
     setRewardCoins(ad.rewardCoins);
     setPackageTier(ad.packageTier ?? 'standard');
     setPriority(ad.priority ?? SPONSOR_PACKAGE_PRESETS[ad.packageTier ?? 'standard'].priority);
+    const isExpired = Boolean(ad.expiresAt && ad.expiresAt > 0 && ad.expiresAt < Date.now());
     setDurationDays(ad.durationDays ?? 0);
     setBrandLabel(ad.brandLabel ?? '');
-    setRecalculateExpiryOnSave(false);
+    setRecalculateExpiryOnSave(isExpired);
     setActive(ad.active);
     setFormFeedback(null);
   };
 
   const handleToggleActive = async (ad: SponsorAdItem) => {
     try {
-      await updateSponsorAd(ad.id, {active: !ad.active});
+      const turningOn = !ad.active;
+      const isExpired = Boolean(ad.expiresAt && ad.expiresAt > 0 && ad.expiresAt < Date.now());
+      if (turningOn && isExpired) {
+        const renewDays = Math.max(7, ad.durationDays || 30);
+        const nextExpiresAt = Date.now() + renewDays * 24 * 60 * 60 * 1000;
+        await updateSponsorAd(ad.id, {
+          active: true,
+          durationDays: renewDays,
+          expiresAt: nextExpiresAt,
+        });
+        onStatusToast(`آگهی منقضی‌شده با ${toPersianDigits(renewDays)} روز اعتبار جدید دوباره فعال شد.`);
+        return;
+      }
+      await updateSponsorAd(ad.id, {active: turningOn});
       onStatusToast(ad.active ? 'آگهی متوقف شد.' : 'آگهی فعال شد.');
     } catch (err) {
       onStatusToast(formatSponsorErrorFa(err, 'خطا در تغییر وضعیت آگهی.'));

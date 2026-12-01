@@ -112,140 +112,281 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           python3 - <<'PY'
-          import os, json, hashlib, shutil, subprocess, zipfile
+          import os, re, json, hashlib, shutil, subprocess, zipfile
           from pathlib import Path
+
           version = os.environ["APP_VERSION"]
           repo = "bahmanmousaali70-pixel/hamseda-app"
           root = Path("dist")
           work = Path("/tmp/refigho-update")
+          shutil.rmtree(work, ignore_errors=True)
           work.mkdir(parents=True, exist_ok=True)
+
+          def sha_bytes(data: bytes) -> str:
+              return hashlib.sha256(data).hexdigest()
+
+          def sha_file(path: Path) -> str:
+              return sha_bytes(path.read_bytes())
+
+          def ver_tuple(v: str):
+              m = re.match(r"^(\d+)\.(\d+)\.(\d+)$", v.strip())
+              return tuple(int(x) for x in m.groups()) if m else (0, 0, 0)
+
           full_dir = work / "full"
           full_dir.mkdir()
           files = []
+          new_files = {}
           for p in sorted(root.rglob("*")):
               if p.is_file():
                   rel = p.relative_to(root).as_posix()
-                  digest = hashlib.sha256(p.read_bytes()).hexdigest()
+                  data = p.read_bytes()
+                  digest = sha_bytes(data)
                   files.append({"path": rel, "sha256": digest})
+                  new_files[rel] = (p, digest)
                   (full_dir / rel).parent.mkdir(parents=True, exist_ok=True)
                   shutil.copy2(p, full_dir / rel)
-          full_manifest = {"type":"full","version":version,"files":files,"deleted":[]}
+          full_manifest = {"type": "full", "version": version, "files": files, "deleted": []}
           (full_dir / "__refigho_update_manifest.json").write_text(json.dumps(full_manifest, ensure_ascii=False), encoding="utf-8")
-          with zipfile.ZipFile("refigho-web-full.zip","w",zipfile.ZIP_DEFLATED,compresslevel=9) as z:
+          full_zip_path = Path("refigho-web-full.zip")
+          with zipfile.ZipFile(full_zip_path, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
               for p in sorted(full_dir.rglob("*")):
-                  if p.is_file(): z.write(p,p.relative_to(full_dir).as_posix())
-          base_version = ""
-          previous_zip = work / "previous-full.zip"
-          try:
-              raw = subprocess.check_output(["gh","api",f"repos/{repo}/releases?per_page=30"], text=True)
-              releases = json.loads(raw)
-              previous = next((r for r in releases if r.get("prerelease") and r.get("tag_name","").startswith("dev-v") and any(a.get("name")=="refigho-web-full.zip" for a in r.get("assets",[]))), None)
-              if previous:
-                  base_version = previous.get("tag_name","").removeprefix("dev-v")
-                  asset = next(a for a in previous["assets"] if a["name"]=="refigho-web-full.zip")
-                  subprocess.check_call(["gh","api",asset["url"],"-H","Accept: application/octet-stream"], stdout=open(previous_zip,"wb"))
-          except Exception as e:
-              print("No usable previous web bundle; this release will use a full fallback:", e)
-          delta_dir = work / "delta"
-          delta_dir.mkdir()
-          changed = []
-          deleted = []
-          if previous_zip.exists() and base_version:
-              old_dir = work / "old"
-              old_dir.mkdir()
-              with zipfile.ZipFile(previous_zip) as z: z.extractall(old_dir)
-              old_manifest_path = old_dir / "__refigho_update_manifest.json"
-              if old_manifest_path.exists(): old_manifest_path.unlink()
-              old_files = {p.relative_to(old_dir).as_posix(): p for p in old_dir.rglob("*") if p.is_file()}
-              new_files = {p.relative_to(root).as_posix(): p for p in root.rglob("*") if p.is_file()}
-              for rel,p in new_files.items():
-                  if rel not in old_files or hashlib.sha256(p.read_bytes()).digest()!=hashlib.sha256(old_files[rel].read_bytes()).digest():
-                      changed.append({"path":rel,"sha256":hashlib.sha256(p.read_bytes()).hexdigest()})
-                      (delta_dir/rel).parent.mkdir(parents=True,exist_ok=True)
-                      shutil.copy2(p,delta_dir/rel)
-              deleted = sorted(set(old_files)-set(new_files))
-              delta_manifest = {"type":"delta","version":version,"baseVersion":base_version,"files":changed,"deleted":deleted}
-          else:
-              for p in sorted(root.rglob("*")):
                   if p.is_file():
-                      rel=p.relative_to(root).as_posix()
-                      changed.append({"path":rel,"sha256":hashlib.sha256(p.read_bytes()).hexdigest()})
-                      (delta_dir/rel).parent.mkdir(parents=True,exist_ok=True)
-                      shutil.copy2(p,delta_dir/rel)
-              delta_manifest = {"type":"full","version":version,"files":changed,"deleted":[]}
-          (delta_dir/"__refigho_update_manifest.json").write_text(json.dumps(delta_manifest,ensure_ascii=False),encoding="utf-8")
-          with zipfile.ZipFile("refigho-web-delta.zip","w",zipfile.ZIP_DEFLATED,compresslevel=9) as z:
-              for p in sorted(delta_dir.rglob("*")):
-                  if p.is_file(): z.write(p,p.relative_to(delta_dir).as_posix())
-          def sha(p): return hashlib.sha256(Path(p).read_bytes()).hexdigest()
+                      z.write(p, p.relative_to(full_dir).as_posix())
+
+          releases = []
+          try:
+              raw = subprocess.check_output(["gh", "api", f"repos/{repo}/releases?per_page=30"], text=True)
+              releases = json.loads(raw)
+          except Exception as e:
+              print("Failed to list GitHub releases:", e)
+
+          def valid_web_release(rel_obj):
+              tag = rel_obj.get("tag_name", "")
+              if rel_obj.get("draft") or not rel_obj.get("prerelease") or not tag.startswith("dev-v"):
+                  return False
+              bv = tag.removeprefix("dev-v")
+              if bv == version or ver_tuple(bv) == (0, 0, 0) or ver_tuple(bv) >= ver_tuple(version):
+                  return False
+              return any(a.get("name") == "refigho-web-full.zip" for a in rel_obj.get("assets", []))
+
+          candidates = [r for r in releases if valid_web_release(r)]
+          candidates.sort(key=lambda r: ver_tuple(r["tag_name"].removeprefix("dev-v")), reverse=True)
+
+          def build_delta_against(release_obj, out_zip: Path, tag_label: str):
+              bv = release_obj["tag_name"].removeprefix("dev-v")
+              asset = next((a for a in release_obj.get("assets", []) if a.get("name") == "refigho-web-full.zip"), None)
+              if not asset:
+                  raise RuntimeError(f"Missing refigho-web-full.zip for base {bv}")
+              base_zip = work / f"base-{tag_label}.zip"
+              base_dir = work / f"old-{tag_label}"
+              delta_dir = work / f"delta-{tag_label}"
+              shutil.rmtree(base_dir, ignore_errors=True)
+              shutil.rmtree(delta_dir, ignore_errors=True)
+              base_dir.mkdir(parents=True)
+              delta_dir.mkdir(parents=True)
+              with base_zip.open("wb") as out:
+                  subprocess.check_call(["gh", "api", asset["url"], "-H", "Accept: application/octet-stream"], stdout=out)
+              with zipfile.ZipFile(base_zip) as z:
+                  z.extractall(base_dir)
+              manifest_path = base_dir / "__refigho_update_manifest.json"
+              if not manifest_path.is_file():
+                  raise RuntimeError(f"Base {bv} has no integrity manifest; skipping delta")
+              base_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+              if base_manifest.get("version") != bv or base_manifest.get("type") != "full":
+                  raise RuntimeError(f"Base {bv} manifest mismatch ({base_manifest.get('version')}, {base_manifest.get('type')})")
+              manifest_path.unlink()
+              old_files = {p.relative_to(base_dir).as_posix(): p for p in base_dir.rglob("*") if p.is_file()}
+              changed = []
+              for rel, (p, new_digest) in sorted(new_files.items()):
+                  if rel not in old_files or sha_file(old_files[rel]) != new_digest:
+                      changed.append({"path": rel, "sha256": new_digest})
+                      target = delta_dir / rel
+                      target.parent.mkdir(parents=True, exist_ok=True)
+                      shutil.copy2(p, target)
+              deleted = sorted(set(old_files) - set(new_files))
+              delta_manifest = {"type": "delta", "version": version, "baseVersion": bv, "files": changed, "deleted": deleted}
+              (delta_dir / "__refigho_update_manifest.json").write_text(json.dumps(delta_manifest, ensure_ascii=False), encoding="utf-8")
+              with zipfile.ZipFile(out_zip, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+                  for p in sorted(delta_dir.rglob("*")):
+                      if p.is_file():
+                          z.write(p, p.relative_to(delta_dir).as_posix())
+              return {"baseVersion": bv, "asset": out_zip.name, "sha256": sha_file(out_zip), "size": out_zip.stat().st_size, "changed": len(changed), "deleted": len(deleted)}
+
+          base_version = ""
+          primary_delta_info = None
+          for idx, prev_rel in enumerate(candidates[:3]):
+              bv = prev_rel["tag_name"].removeprefix("dev-v")
+              try:
+                  info = build_delta_against(prev_rel, Path("refigho-web-delta.zip"), f"primary-{idx}")
+                  base_version = bv
+                  primary_delta_info = info
+                  break
+              except Exception as e:
+                  print(f"Skipping unusable primary candidate {bv}: {e}")
+
+          if not primary_delta_info:
+              fallback_dir = work / "delta-fallback"
+              fallback_dir.mkdir(parents=True, exist_ok=True)
+              changed = []
+              for rel, (p, digest) in sorted(new_files.items()):
+                  changed.append({"path": rel, "sha256": digest})
+                  (fallback_dir / rel).parent.mkdir(parents=True, exist_ok=True)
+                  shutil.copy2(p, fallback_dir / rel)
+              delta_manifest = {"type": "full", "version": version, "files": changed, "deleted": []}
+              (fallback_dir / "__refigho_update_manifest.json").write_text(json.dumps(delta_manifest, ensure_ascii=False), encoding="utf-8")
+              out_primary = Path("refigho-web-delta.zip")
+              with zipfile.ZipFile(out_primary, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+                  for p in sorted(fallback_dir.rglob("*")):
+                      if p.is_file():
+                          z.write(p, p.relative_to(fallback_dir).as_posix())
+              primary_delta_info = {"baseVersion": "", "asset": out_primary.name, "sha256": sha_file(out_primary), "size": out_primary.stat().st_size, "changed": len(changed), "deleted": 0}
+
+          Path(work / "primary_base.txt").write_text(base_version, encoding="utf-8")
+          Path(work / "primary_info.json").write_text(json.dumps(primary_delta_info, ensure_ascii=False), encoding="utf-8")
+
           notes = [
             f"نسخه آزمایشی رفیقو {version}",
             "",
             f"Web delta base: {base_version or 'none'}",
-            f"Web delta SHA-256: {sha('refigho-web-delta.zip')}",
-            f"Web full SHA-256: {sha('refigho-web-full.zip')}",
+            f"Web delta SHA-256: {primary_delta_info['sha256']}",
+            f"Web full SHA-256: {sha_file(full_zip_path)}",
             "",
             "بسته افزایشی فقط فایل‌های تغییرکرده را دارد؛ بسته کامل برای دستگاه‌هایی است که نسخه پایه را رد کرده‌اند."
           ]
-          Path("release-notes.md").write_text("\n".join(notes),encoding="utf-8")
-          print("Created OTA bundles:", Path("refigho-web-delta.zip").stat().st_size, Path("refigho-web-full.zip").stat().st_size)
+          Path("release-notes.md").write_text("\n".join(notes) + "\n", encoding="utf-8")
+          print("Created OTA bundles:", primary_delta_info["size"], full_zip_path.stat().st_size, "primaryBase:", base_version or "none")
           PY
 
-      - name: Create compatibility delta for installed base 1.0.866
+      - name: Create compatibility deltas for recent installed bases
         if: github.ref == 'refs/heads/feature/refigho-audit-fixes'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           python3 - <<'PY'
-          import json, hashlib, shutil, subprocess, zipfile
+          import os, re, json, hashlib, shutil, subprocess, zipfile
           from pathlib import Path
-          base_version = "1.0.866"
+
+          version = os.environ["APP_VERSION"]
           repo = "bahmanmousaali70-pixel/hamseda-app"
-          release = json.loads(subprocess.check_output(["gh","api",f"repos/{repo}/releases/tags/dev-v{base_version}"], text=True))
-          asset = next((a for a in release.get("assets",[]) if a.get("name") == "refigho-web-full.zip"), None)
-          if not asset:
-              raise SystemExit(f"Missing full web bundle for base {base_version}; refusing to create an unsafe delta")
-          base_zip = Path("/tmp/refigho-base-1.0.866.zip")
-          with base_zip.open("wb") as out:
-              subprocess.check_call(["gh","api",asset["url"],"-H","Accept: application/octet-stream"], stdout=out)
-          base_dir = Path("/tmp/refigho-base-1.0.866")
-          delta_dir = Path("/tmp/refigho-delta-1.0.866")
-          shutil.rmtree(base_dir, ignore_errors=True)
-          shutil.rmtree(delta_dir, ignore_errors=True)
-          base_dir.mkdir(parents=True)
-          delta_dir.mkdir(parents=True)
-          with zipfile.ZipFile(base_zip) as z:
-              z.extractall(base_dir)
-          manifest_path = base_dir / "__refigho_update_manifest.json"
-          if not manifest_path.is_file():
-              raise SystemExit("Base bundle has no integrity manifest; refusing to create delta")
-          base_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-          if base_manifest.get("version") != base_version or base_manifest.get("type") != "full":
-              raise SystemExit("Base bundle manifest does not match 1.0.866")
-          manifest_path.unlink()
-          old = {p.relative_to(base_dir).as_posix():p for p in base_dir.rglob("*") if p.is_file()}
           root = Path("dist")
-          new = {p.relative_to(root).as_posix():p for p in root.rglob("*") if p.is_file()}
-          changed=[]
-          for rel,p in sorted(new.items()):
-              digest=hashlib.sha256(p.read_bytes()).hexdigest()
-              if rel not in old or hashlib.sha256(old[rel].read_bytes()).hexdigest()!=digest:
-                  changed.append({"path":rel,"sha256":digest})
-                  target=delta_dir/rel
-                  target.parent.mkdir(parents=True,exist_ok=True)
-                  shutil.copy2(p,target)
-          deleted=sorted(set(old)-set(new))
-          delta_manifest={"type":"delta","version":__import__("os").environ["APP_VERSION"],"baseVersion":base_version,"files":changed,"deleted":deleted}
-          (delta_dir/"__refigho_update_manifest.json").write_text(json.dumps(delta_manifest,ensure_ascii=False),encoding="utf-8")
-          out=Path("refigho-web-delta-1.0.866.zip")
-          with zipfile.ZipFile(out,"w",zipfile.ZIP_DEFLATED,compresslevel=9) as z:
-              for p in sorted(delta_dir.rglob("*")):
-                  if p.is_file(): z.write(p,p.relative_to(delta_dir).as_posix())
-          digest=hashlib.sha256(out.read_bytes()).hexdigest()
-          notes=Path("release-notes.md")
-          with notes.open("a",encoding="utf-8") as f:
-              f.write(f"\nWeb delta 866 SHA-256: {digest}\n")
-          print(f"Created exact-base delta {base_version}: {out.stat().st_size} bytes, {len(changed)} changed files, {len(deleted)} deletions")
+          work = Path("/tmp/refigho-update")
+          primary_base = (work / "primary_base.txt").read_text(encoding="utf-8").strip() if (work / "primary_base.txt").exists() else ""
+          primary_info = json.loads((work / "primary_info.json").read_text(encoding="utf-8")) if (work / "primary_info.json").exists() else {}
+
+          def sha_bytes(data: bytes) -> str:
+              return hashlib.sha256(data).hexdigest()
+
+          def sha_file(path: Path) -> str:
+              return sha_bytes(path.read_bytes())
+
+          def ver_tuple(v: str):
+              m = re.match(r"^(\d+)\.(\d+)\.(\d+)$", v.strip())
+              return tuple(int(x) for x in m.groups()) if m else (0, 0, 0)
+
+          new_files = {p.relative_to(root).as_posix(): (p, sha_file(p)) for p in root.rglob("*") if p.is_file()}
+
+          raw = subprocess.check_output(["gh", "api", f"repos/{repo}/releases?per_page=30"], text=True)
+          releases = json.loads(raw)
+
+          def valid_compat_release(rel_obj):
+              tag = rel_obj.get("tag_name", "")
+              if rel_obj.get("draft") or not rel_obj.get("prerelease") or not tag.startswith("dev-v"):
+                  return False
+              bv = tag.removeprefix("dev-v")
+              if bv == version or bv == primary_base or ver_tuple(bv) == (0, 0, 0) or ver_tuple(bv) >= ver_tuple(version):
+                  return False
+              return any(a.get("name") == "refigho-web-full.zip" for a in rel_obj.get("assets", []))
+
+          compat_releases = [r for r in releases if valid_compat_release(r)]
+          compat_releases.sort(key=lambda r: ver_tuple(r["tag_name"].removeprefix("dev-v")), reverse=True)
+          selected = compat_releases[:8]
+
+          pinned_legacy_base = "1.0.866"
+          if pinned_legacy_base != version and pinned_legacy_base != primary_base and all(r["tag_name"] != f"dev-v{pinned_legacy_base}" for r in selected):
+              try:
+                  legacy_rel = json.loads(subprocess.check_output(["gh", "api", f"repos/{repo}/releases/tags/dev-v{pinned_legacy_base}"], text=True))
+                  if any(a.get("name") == "refigho-web-full.zip" for a in legacy_rel.get("assets", [])):
+                      selected.append(legacy_rel)
+              except Exception as e:
+                  print(f"Pinned legacy base {pinned_legacy_base} unavailable: {e}")
+
+          compat_deltas = []
+          note_lines = []
+          for rel_obj in selected:
+              bv = rel_obj["tag_name"].removeprefix("dev-v")
+              asset = next((a for a in rel_obj.get("assets", []) if a.get("name") == "refigho-web-full.zip"), None)
+              if not asset:
+                  continue
+              base_zip = work / f"compat-base-{bv}.zip"
+              base_dir = work / f"compat-old-{bv}"
+              delta_dir = work / f"compat-delta-{bv}"
+              shutil.rmtree(base_dir, ignore_errors=True)
+              shutil.rmtree(delta_dir, ignore_errors=True)
+              base_dir.mkdir(parents=True)
+              delta_dir.mkdir(parents=True)
+              try:
+                  with base_zip.open("wb") as out:
+                      subprocess.check_call(["gh", "api", asset["url"], "-H", "Accept: application/octet-stream"], stdout=out)
+                  with zipfile.ZipFile(base_zip) as z:
+                      z.extractall(base_dir)
+                  manifest_path = base_dir / "__refigho_update_manifest.json"
+                  if not manifest_path.is_file():
+                      raise RuntimeError("Missing base integrity manifest")
+                  base_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+                  if base_manifest.get("version") != bv or base_manifest.get("type") != "full":
+                      raise RuntimeError(f"Base manifest mismatch ({base_manifest.get('version')}, {base_manifest.get('type')})")
+                  manifest_path.unlink()
+                  old_files = {p.relative_to(base_dir).as_posix(): p for p in base_dir.rglob("*") if p.is_file()}
+                  changed = []
+                  for rel, (p, new_digest) in sorted(new_files.items()):
+                      if rel not in old_files or sha_file(old_files[rel]) != new_digest:
+                          changed.append({"path": rel, "sha256": new_digest})
+                          target = delta_dir / rel
+                          target.parent.mkdir(parents=True, exist_ok=True)
+                          shutil.copy2(p, target)
+                  deleted = sorted(set(old_files) - set(new_files))
+                  delta_manifest = {"type": "delta", "version": version, "baseVersion": bv, "files": changed, "deleted": deleted}
+                  (delta_dir / "__refigho_update_manifest.json").write_text(json.dumps(delta_manifest, ensure_ascii=False), encoding="utf-8")
+                  out = Path(f"refigho-web-delta-{bv}.zip")
+                  with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+                      for p in sorted(delta_dir.rglob("*")):
+                          if p.is_file():
+                              z.write(p, p.relative_to(delta_dir).as_posix())
+                  digest = sha_file(out)
+                  compat_deltas.append({"baseVersion": bv, "asset": out.name, "sha256": digest, "size": out.stat().st_size, "changedFiles": len(changed), "deletedFiles": len(deleted)})
+                  note_lines.append(f"Web delta {bv} SHA-256: {digest}")
+                  digits_only = re.sub(r"\D", "", bv)
+                  if digits_only and digits_only != bv:
+                      note_lines.append(f"Web delta {digits_only} SHA-256: {digest}")
+                  if bv == "1.0.866":
+                      note_lines.append(f"Web delta 866 SHA-256: {digest}")
+                  print(f"Created compat delta {bv}: {out.stat().st_size} bytes, {len(changed)} changed, {len(deleted)} deleted")
+              except Exception as e:
+                  if bv == pinned_legacy_base:
+                      raise SystemExit(f"Failed creating required compat delta for {bv}: {e}")
+                  print(f"Skipping compat delta for {bv}: {e}")
+
+          if not compat_deltas and primary_base and Path("refigho-web-delta.zip").exists():
+              out = Path(f"refigho-web-delta-{primary_base}.zip")
+              shutil.copy2("refigho-web-delta.zip", out)
+              digest = sha_file(out)
+              compat_deltas.append({"baseVersion": primary_base, "asset": out.name, "sha256": digest, "size": out.stat().st_size, "changedFiles": primary_info.get("changed", 0), "deletedFiles": primary_info.get("deleted", 0)})
+              note_lines.append(f"Web delta {primary_base} SHA-256: {digest}")
+
+          if note_lines:
+              with Path("release-notes.md").open("a", encoding="utf-8") as f:
+                  f.write("\n" + "\n".join(note_lines) + "\n")
+
+          full_path = Path("refigho-web-full.zip")
+          manifest_summary = {
+              "format": "refigho-web-update-v1",
+              "version": version,
+              "full": {"asset": full_path.name, "sha256": sha_file(full_path), "size": full_path.stat().st_size},
+              "primaryBase": primary_base,
+              "primaryDelta": primary_info,
+              "compatDeltas": compat_deltas,
+          }
+          Path("refigho-web-update-manifest.json").write_text(json.dumps(manifest_summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
           PY
 
       - name: Build Signed Release APK
@@ -378,7 +519,8 @@ jobs:
             refigho.apk.patch
             refigho-web-full.zip
             refigho-web-delta.zip
-            refigho-web-delta-1.0.866.zip
+            refigho-web-delta-*.zip
+            refigho-web-update-manifest.json
           overwrite_files: true
           fail_on_unmatched_files: true
 

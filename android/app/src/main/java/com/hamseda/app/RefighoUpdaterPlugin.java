@@ -123,6 +123,26 @@ public class RefighoUpdaterPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void getStatus(PluginCall call) {
+        try {
+            Context context = getContext();
+            String binaryVersion = context.getPackageManager()
+                    .getPackageInfo(context.getPackageName(), 0).versionName;
+            String installedVersion = currentWebVersion(context);
+            String activePath = getBridge() == null ? null : getBridge().getServerBasePath();
+            boolean hasOverride = activePath != null && !activePath.trim().isEmpty()
+                    && new File(activePath).isDirectory();
+            com.getcapacitor.JSObject res = new com.getcapacitor.JSObject();
+            res.put("installedVersion", installedVersion == null ? "0.0.0" : installedVersion);
+            res.put("binaryVersion", binaryVersion == null ? "0.0.0" : binaryVersion);
+            res.put("hasWebOverride", hasOverride);
+            call.resolve(res);
+        } catch (Exception error) {
+            call.reject("خواندن وضعیت نسخه وب ناموفق بود.", "STATUS_ERROR", error);
+        }
+    }
+
+    @PluginMethod
     public void cancelDownload(PluginCall call) {
         cancelRequested = true;
         HttpURLConnection connection = activeConnection;
