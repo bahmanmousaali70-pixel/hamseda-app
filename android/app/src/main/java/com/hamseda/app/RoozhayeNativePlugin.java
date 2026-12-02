@@ -20,6 +20,9 @@ import android.hardware.camera2.CameraManager;
 import android.media.AudioManager;
 import android.media.MediaRecorder;
 import android.net.Uri;
+import android.location.Location;
+import android.location.LocationListener;
+import android.location.LocationManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
@@ -97,6 +100,60 @@ public class RoozhayeNativePlugin extends Plugin {
             } catch (Exception ignored) {
             }
         }, "RefighoOfflineWarmup").start();
+    }
+
+    @PluginMethod
+    public void getCurrentLocation(PluginCall call) {
+        Context ctx = getContext();
+        boolean fine = ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+        boolean coarse = ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+        if (!fine && !coarse) {
+            ActivityCompat.requestPermissions(getActivity(), new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, PERM_REQ_CODE + 20);
+            call.reject("مجوز موقعیت مکانی درخواست شد؛ پس از تأیید دوباره دکمه موقعیت من را بزنید.", "LOCATION_PERMISSION_REQUIRED");
+            return;
+        }
+        LocationManager manager = (LocationManager) ctx.getSystemService(Context.LOCATION_SERVICE);
+        if (manager == null || !manager.isProviderEnabled(LocationManager.GPS_PROVIDER) && !manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) {
+            call.reject("موقعیت مکانی گوشی خاموش است؛ GPS را روشن کنید.", "LOCATION_DISABLED");
+            return;
+        }
+        Location last = null;
+        try {
+            if (fine && manager.isProviderEnabled(LocationManager.GPS_PROVIDER)) last = manager.getLastKnownLocation(LocationManager.GPS_PROVIDER);
+            if (last == null && manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) last = manager.getLastKnownLocation(LocationManager.NETWORK_PROVIDER);
+        } catch (SecurityException ignored) {}
+        if (last != null && System.currentTimeMillis() - last.getTime() < 10 * 60 * 1000) {
+            JSObject result = new JSObject();
+            result.put("latitude", last.getLatitude());
+            result.put("longitude", last.getLongitude());
+            call.resolve(result);
+            return;
+        }
+        final PluginCall saved = call;
+        final LocationListener listener = new LocationListener() {
+            @Override public void onLocationChanged(Location location) {
+                try { manager.removeUpdates(this); } catch (Exception ignored) {}
+                mainHandler.removeCallbacksAndMessages(saved);
+                JSObject result = new JSObject();
+                result.put("latitude", location.getLatitude());
+                result.put("longitude", location.getLongitude());
+                saved.resolve(result);
+            }
+            @Override public void onProviderEnabled(String provider) {}
+            @Override public void onProviderDisabled(String provider) {}
+        };
+        try {
+            String provider = manager.isProviderEnabled(LocationManager.GPS_PROVIDER) && fine ? LocationManager.GPS_PROVIDER : LocationManager.NETWORK_PROVIDER;
+            manager.requestSingleUpdate(provider, listener, Looper.getMainLooper());
+            mainHandler.postAtTime(() -> {
+                try { manager.removeUpdates(listener); } catch (Exception ignored) {}
+                saved.reject("گوشی در مهلت تعیین‌شده موقعیت را پیدا نکرد؛ GPS و دسترسی مکان را بررسی کن.", "LOCATION_TIMEOUT");
+            }, saved, android.os.SystemClock.uptimeMillis() + 15000);
+        } catch (SecurityException ex) {
+            call.reject("مجوز موقعیت مکانی فعال نیست.", "LOCATION_PERMISSION_REQUIRED");
+        } catch (Exception ex) {
+            call.reject("دریافت موقعیت مکانی ناموفق بود.", "LOCATION_UNAVAILABLE");
+        }
     }
 
     @PluginMethod
