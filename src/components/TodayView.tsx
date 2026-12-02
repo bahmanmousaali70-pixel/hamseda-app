@@ -474,86 +474,36 @@ export const TodayView: React.FC<TodayViewProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* Practical Daily Workspace Switcher (6 clean sections) */}
-      <div className="luxury-card p-2 grid grid-cols-2 lg:grid-cols-6 gap-1.5">
-        <button
-          type="button"
-          onClick={() => onChangeSubSection('planner')}
-          className={`col-span-2 lg:col-span-1 min-h-[46px] px-3 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap ${
-            activeSubSection === 'planner'
-              ? 'bg-emerald-800 text-white shadow-xs'
-              : 'text-slate-600 dark:text-slate-300 hover:bg-[#F0EEE8] dark:hover:bg-emerald-950/40'
-          }`}
-        >
-          <CalendarCheck className={`w-4 h-4 shrink-0 ${activeSubSection === 'planner' ? 'text-amber-300' : 'text-emerald-700 dark:text-emerald-400'}`} />
-          <span>برنامه و گزارش روز</span>
+      {/* صفحه امروز: دو فضای اصلی، به‌جای چند بخش پراکنده */}
+      <div className="luxury-card p-2 grid grid-cols-2 gap-2">
+        <button type="button" onClick={() => onChangeSubSection('planner')}
+          className={`min-h-[48px] px-3 rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition-all ${activeSubSection === 'planner' ? 'bg-emerald-800 text-white' : 'text-slate-600 dark:text-slate-300'}`}>
+          <CalendarCheck className="w-4 h-4"/> برنامه و گزارش روز
         </button>
-
-        <button
-          type="button"
-          onClick={() => onChangeSubSection('reminders')}
-          className={`min-h-[46px] px-3 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap ${
-            activeSubSection === 'reminders'
-              ? 'bg-emerald-800 text-white shadow-xs'
-              : 'text-slate-600 dark:text-slate-300 hover:bg-[#F0EEE8] dark:hover:bg-emerald-950/40'
-          }`}
-        >
-          <Bell className={`w-4 h-4 shrink-0 ${activeSubSection === 'reminders' ? 'text-amber-300' : 'text-emerald-700 dark:text-emerald-400'}`} />
-          <span>یادآورها</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onChangeSubSection('shopping_meals')}
-          className={`min-h-[46px] px-3 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap ${
-            activeSubSection === 'shopping_meals'
-              ? 'bg-emerald-800 text-white shadow-xs'
-              : 'text-slate-600 dark:text-slate-300 hover:bg-[#F0EEE8] dark:hover:bg-emerald-950/40'
-          }`}
-        >
-          <ShoppingBag className={`w-4 h-4 shrink-0 ${activeSubSection === 'shopping_meals' ? 'text-amber-300' : 'text-emerald-700 dark:text-emerald-400'}`} />
-          <span>خرید، خانه و سفر</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onChangeSubSection('finance_bills')}
-          className={`min-h-[46px] px-3 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap ${
-            activeSubSection === 'finance_bills'
-              ? 'bg-emerald-800 text-white shadow-xs'
-              : 'text-slate-600 dark:text-slate-300 hover:bg-[#F0EEE8] dark:hover:bg-emerald-950/40'
-          }`}
-        >
-          <Wallet className={`w-4 h-4 shrink-0 ${activeSubSection === 'finance_bills' ? 'text-amber-300' : 'text-amber-600 dark:text-amber-400'}`} />
-          <span>مالی و تسویه</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onChangeSubSection('health_vault')}
-          className={`min-h-[46px] px-3 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap ${
-            activeSubSection === 'health_vault'
-              ? 'bg-emerald-800 text-white shadow-xs'
-              : 'text-slate-600 dark:text-slate-300 hover:bg-[#F0EEE8] dark:hover:bg-emerald-950/40'
-          }`}
-        >
-          <Pill className={`w-4 h-4 shrink-0 ${activeSubSection === 'health_vault' ? 'text-amber-300' : 'text-emerald-700 dark:text-emerald-400'}`} />
-          <span>دارو، مناسبت و کارت‌دان</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onChangeSubSection('growth_lab')}
-          className={`min-h-[46px] px-3 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap ${
-            activeSubSection === 'growth_lab'
-              ? 'bg-emerald-800 text-white shadow-xs'
-              : 'text-slate-600 dark:text-slate-300 hover:bg-[#F0EEE8] dark:hover:bg-emerald-950/40'
-          }`}
-        >
-          <GraduationCap className={`w-4 h-4 shrink-0 ${activeSubSection === 'growth_lab' ? 'text-amber-300' : 'text-amber-600 dark:text-amber-400'}`} />
-          <span>رشد، زبان و خلاصه‌خوان</span>
+        <button type="button" onClick={() => onChangeSubSection('reminders')}
+          className={`min-h-[48px] px-3 rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition-all ${activeSubSection !== 'planner' ? 'bg-emerald-800 text-white' : 'text-slate-600 dark:text-slate-300'}`}>
+          <ShoppingBag className="w-4 h-4"/> فید یکپارچه من
         </button>
       </div>
+      {activeSubSection !== 'planner' && (
+        <div className="luxury-card p-3 space-y-2">
+          <div className="text-xs font-bold text-slate-500 dark:text-slate-400 px-1">دسته‌بندی‌های فید من</div>
+          <div className="flex flex-wrap gap-2">
+            {[
+              {id:'reminders',label:'یادآورها'},
+              {id:'shopping_meals',label:'خرید، غذا، سفر و خانه'},
+              {id:'finance_bills',label:'مالی و قبوض'},
+              {id:'health_vault',label:'دارو، مناسبت و یادداشت'},
+              {id:'growth_lab',label:'ابزارهای تکمیلی'},
+            ].map(item=>(
+              <button key={item.id} type="button" onClick={()=>onChangeSubSection(item.id as TodaySubSection)}
+                className={`min-h-[38px] px-3 rounded-lg text-xs font-semibold transition-colors ${activeSubSection===item.id?'bg-emerald-800 text-white':'bg-slate-100 dark:bg-emerald-950/40 text-slate-700 dark:text-slate-200'}`}>
+                {item.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {activeSubSection === 'reminders' ? (
         <ReminderCenter
