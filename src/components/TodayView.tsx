@@ -503,9 +503,6 @@ export const TodayView: React.FC<TodayViewProps> = ({
             ))}
           </div>
         </div>
-      )}
-
-      {activeSubSection === 'reminders' ? (
         <ReminderCenter
           settings={{backgroundKeepAlive, autoOpenMorning, defaultVoice: defaultVoiceForReminder}}
           schedules={schedules}
