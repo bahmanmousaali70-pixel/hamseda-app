@@ -85,6 +85,7 @@ import {
 import {ExpenseTrackerPanel, ShoppingChecklistPanel} from './PracticalToolsView';
 import {ReminderCenter} from './ReminderCenter';
 import {TodayEssentials} from './TodayEssentials';
+import {UnifiedTodayFeed} from './UnifiedTodayFeed';
 
 interface TodayViewProps {
   goals: GoalItem[];
@@ -505,6 +506,21 @@ export const TodayView: React.FC<TodayViewProps> = ({
         </div>
       )}
       {activeSubSection !== 'planner' && <TodayEssentials />}
+      {activeSubSection !== 'planner' && (
+        <UnifiedTodayFeed
+          shoppingItems={shoppingItems}
+          expenses={expenses}
+          bills={bills}
+          meds={meds}
+          events={specialEvents}
+          notes={vaultNotes}
+          packing={packingItems}
+          chores={homeChores}
+          meals={meals}
+          goals={goals}
+          schedules={schedules}
+        />
+      )}
 
       {activeSubSection === 'reminders' ? (
         <ReminderCenter
