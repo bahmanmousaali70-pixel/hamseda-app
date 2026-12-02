@@ -1127,9 +1127,12 @@ export async function precacheWakePromptNative(options: {
       }
     }
 
-    if (options.preferredOffline === 'pocket_farsi') {
+    // Do not initialize the heavyweight Pocket Farsi ONNX runtime during app startup.
+    // Android WebView can be terminated under the memory spike; only refresh this prompt
+    // after the user explicitly changes Pocket Farsi voice/configuration.
+    if (options.preferredOffline === 'pocket_farsi' && options.forcePocketRefresh === true) {
       const needsPocketRender =
-        options.forcePocketRefresh === true || !(await hasPrecachedNativeWav(WAKE_PROMPT_TEXT, 'pocket_farsi'));
+        !(await hasPrecachedNativeWav(WAKE_PROMPT_TEXT, 'pocket_farsi'));
       if (needsPocketRender) {
         if (!options.forcePocketRefresh) {
           await new Promise((resolve) => setTimeout(resolve, 2500));
