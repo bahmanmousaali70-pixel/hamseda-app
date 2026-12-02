@@ -540,7 +540,7 @@ public class WakeWordForegroundService extends Service {
         if (spoken == null) return false;
         String text = normalize(spoken);
         if (text.length() < 4 || text.length() > 180) return false;
-        return text.matches("(?s).*(باز کن|بازش کن|ببند|ببندش|برگرد|برو|بازگشت|تماس بگیر|زنگ بزن|پیامک بده|پیام بده|ارسال کن|رادیو|پادکست|موزیک|موسیقی|آهنگ|پخش کن|مکث کن|ادامه بده|متوقف کن|عکس بگیر|فیلم بگیر|عکس بنداز|چراغ قوه|نور صفحه|صدا رو|صدا را|ساعت چنده|امروز چندشنبه|جستجو کن|دنبال .* بگرد|اسکرول|پایین برو|بالا برو|وای.?فای|بلوتوث|تایمر|آلارم).*");
+        return text.matches("(?s).*(بازکن|بازشکن|ببند|ببندش|برگرد|بازگشت|تماسبگیر|زنگبزن|پیامکبده|پیامبده|ارسالکن|رادیو|پادکست|موزیک|موسیقی|اهنگ|آهنگ|پخشکن|مکثکن|ادامهبده|متوقفکن|عکسبگیر|فیلمبگیر|عکسبنداز|چراغقوه|نورصفحه|صدارو|صدارا|ساعتچنده|امروزچندشنبه|جستجوکن|دنبال.*بگرد|اسکرول|پایینبرو|بالابرو|وایفای|بلوتوث|تایمر|الارم|آلارم|یاداور|یادآور|یادمدبنداز|یادمبنداز|لیستخرید|سبدخرید).*");
     }
 
     private void speakWakePrompt() {
@@ -623,20 +623,52 @@ public class WakeWordForegroundService extends Service {
     }
 
     private boolean containsWakeWord(String spoken) {
-        String heard = normalize(spoken);
+        if (spoken == null || spoken.trim().isEmpty()) return false;
         String expected = normalize(assistantName);
-        return !heard.isEmpty() && !expected.isEmpty() && heard.contains(expected);
+        if (expected.isEmpty()) return false;
+        String spaced = Normalizer.normalize(spoken, Normalizer.Form.NFKC)
+                .replace('ي', 'ی').replace('ك', 'ک')
+                .replaceAll("\\s+", " ").trim().toLowerCase(Locale.ROOT);
+        if (spaced.matches(".*(?:^|[\\s،,:;.!؟\\-])(برنامه|اپلیکیشن|اپ|یاداور|یادآور|لیست|تنظیمات)[\\s‌]+" + java.util.regex.Pattern.quote(expected) + "و?(?=$|[\\s،,:;.!؟\\-]).*")) {
+            return true;
+        }
+        String[] tokens = spaced.split("[\\s،,:;.!؟\\-]+");
+        for (String tok : tokens) {
+            if (normalize(tok).equals(expected)) return true;
+        }
+        return false;
     }
 
     private String extractCommandAfterWakeWord(String spoken) {
+        if (spoken == null) return "";
         String expected = normalize(assistantName);
         if (expected.isEmpty()) return "";
-        for (int i = 0; i < spoken.length(); i++) {
-            if (normalize(spoken.substring(0, i + 1)).contains(expected)) {
-                return spoken.substring(i + 1).replaceFirst("^[\\s،,:;.!؟\\-]+", "").trim();
-            }
+        String spaced = Normalizer.normalize(spoken, Normalizer.Form.NFKC)
+                .replace('ي', 'ی').replace('ك', 'ک')
+                .replaceAll("\\s+", " ").trim();
+        if (spaced.toLowerCase(Locale.ROOT).matches("^(?:برنامه|اپلیکیشن|اپ|یاداور|یادآور|لیست|تنظیمات)[\\s‌]+.*")) {
+            return spaced;
         }
-        return "";
+        StringBuilder acc = new StringBuilder();
+        String[] tokens = spaced.split("[\\s]+");
+        for (int i = 0; i < tokens.length; i++) {
+            String cleanTok = normalize(tokens[i]);
+            if (cleanTok.equals(expected)) {
+                StringBuilder rest = new StringBuilder();
+                for (int j = i + 1; j < tokens.length; j++) {
+                    if (rest.length() > 0) rest.append(' ');
+                    rest.append(tokens[j]);
+                }
+                String restStr = rest.toString().replaceFirst("^[\\s،,:;.!؟\\-]+", "").trim();
+                if (i == 0 && restStr.matches("^(?:رو|را)\\s+(?:باز|اجرا|ببند|نشون|نشان).*")) {
+                    return spaced;
+                }
+                return restStr;
+            }
+            if (acc.length() > 0) acc.append(' ');
+            acc.append(tokens[i]);
+        }
+        return spaced;
     }
 
     private String normalize(String value) {

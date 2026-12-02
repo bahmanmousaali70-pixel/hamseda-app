@@ -1270,14 +1270,38 @@ public class RoozhayeNativePlugin extends Plugin {
         String q = rawQuery.trim().toLowerCase()
                 .replace("ي", "ی")
                 .replace("ك", "ک")
-                .replace("‌", " ");
+                .replace("‌", " ")
+                .replaceFirst("^(برنامه|اپلیکیشن|اپ)\\s+", "")
+                .replaceFirst("\\s+(رو|را)$", "")
+                .trim();
+        if (q.isEmpty()) return false;
         PackageManager pm = ctx.getPackageManager();
 
         List<String> keywords = new ArrayList<>();
         keywords.add(q);
         List<String> preferredPackages = new ArrayList<>();
 
-        if (q.contains("چت جی پی تی") || q.contains("چت جی‌پی‌تی") || q.contains("chatgpt") || q.contains("chat gpt") || q.contains("openai")) {
+        if (q.contains("رفیقو") || q.equals("رفیق") || q.contains("همصدا") || q.contains("هم صدا")
+                || q.contains("refigho") || q.contains("hamseda") || q.equals("خودت") || q.equals("خود برنامه")) {
+            preferredPackages.add(ctx.getPackageName());
+            preferredPackages.add("com.refigho.app");
+            preferredPackages.add("com.hamseda.app");
+            for (String selfPkg : preferredPackages) {
+                Intent selfLaunch = pm.getLaunchIntentForPackage(selfPkg);
+                if (selfLaunch != null) {
+                    selfLaunch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                    ctx.startActivity(selfLaunch);
+                    return true;
+                }
+            }
+            try {
+                Intent directSelf = new Intent(ctx, MainActivity.class);
+                directSelf.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                ctx.startActivity(directSelf);
+                return true;
+            } catch (Exception ignored) {
+            }
+        } else if (q.contains("چت جی پی تی") || q.contains("چت جی‌پی‌تی") || q.contains("chatgpt") || q.contains("chat gpt") || q.contains("openai")) {
             keywords.add("chatgpt");
             preferredPackages.add("com.openai.chatgpt");
         } else if (q.contains("تلگرام") || q.contains("telegram")) {

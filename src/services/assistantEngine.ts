@@ -256,16 +256,17 @@ function normalizeSpokenReminderTimes(input: string): string {
     .replace(/بعد\s+از\s+ظهر/g, 'بعدازظهر')
     .replace(/(?:نیمه|نصف)[\s‌]+شب/g, 'بامداد');
 
-  // 2. Explicit «ساعت <hour> و <minute> [دقیقه]» FIRST (spoken or numeric hours & 0..59 compound minutes/نیم/ربع)
+  const endLookahead = '(?=$|[\\s‌.!؟،,;])';
+  // 2. Explicit «ساعت <hour> و <minute> [دقیقه]» FIRST (spoken or numeric hours & 0..59 compound minutes/نیم/ربع/صفر)
   out = out.replace(
     new RegExp(
-      `(^|[\\s‌])ساعت[\\s‌]+(${SPOKEN_HOURS_ALT}|\\d{1,2})\\s+و\\s+(نیم|ربع|${SPOKEN_MINUTES_ALT}|\\d{1,2})(?:\\s+دقیقه)?(?=$|[\\s‌])`,
+      `(^|[\\s‌])ساعت[\\s‌]+(${SPOKEN_HOURS_ALT}|\\d{1,2})\\s+و\\s+(نیم|ربع|صفر|${SPOKEN_MINUTES_ALT}|\\d{1,2})(?:\\s+(?:دقیقه|دقه|دیقه))?${endLookahead}`,
       'g'
     ),
     (_match, prefix: string, rawHour: string, rawMin: string) => {
       const h = parsePersianNumberWordOrDigits(rawHour);
       if (h === null || h < 0 || h > 23) return _match;
-      const m = rawMin === 'نیم' ? 30 : rawMin === 'ربع' ? 15 : parsePersianNumberWordOrDigits(rawMin);
+      const m = rawMin === 'نیم' ? 30 : rawMin === 'ربع' ? 15 : rawMin === 'صفر' ? 0 : parsePersianNumberWordOrDigits(rawMin);
       if (m === null || m < 0 || m > 59) return _match;
       return `${prefix}ساعت ${h}:${String(m).padStart(2, '0')}`;
     }
@@ -273,7 +274,7 @@ function normalizeSpokenReminderTimes(input: string): string {
 
   // 3. Explicit «ساعت <spokenHour>» -> «ساعت <digits>»
   out = out.replace(
-    new RegExp(`(^|[\\s‌])ساعت[\\s‌]+(${SPOKEN_HOURS_ALT})(?=$|[\\s‌])`, 'g'),
+    new RegExp(`(^|[\\s‌])ساعت[\\s‌]+(${SPOKEN_HOURS_ALT})${endLookahead}`, 'g'),
     (_match, prefix: string, rawHour: string) => {
       const h = parsePersianNumberWordOrDigits(rawHour);
       if (h === null || h < 0 || h > 23) return _match;
@@ -284,13 +285,13 @@ function normalizeSpokenReminderTimes(input: string): string {
   // 4. Implicit spoken/numeric hour + minutes + period WITHOUT «ساعت» (e.g. «ده و نیم شب», «هشت و بیست و پنج شب»)
   out = out.replace(
     new RegExp(
-      `(^|[\\s‌])(?<!ساعت\\s)(?<!ساعت)(${SPOKEN_HOURS_ALT}|\\d{1,2})\\s+و\\s+(نیم|ربع|${SPOKEN_MINUTES_ALT}|\\d{1,2})(?:\\s+دقیقه)?(?=[\\s‌]+${PERIOD_WORDS_ALT}(?=$|[\\s‌]))`,
+      `(^|[\\s‌])(?<!ساعت\\s)(?<!ساعت)(${SPOKEN_HOURS_ALT}|\\d{1,2})\\s+و\\s+(نیم|ربع|صفر|${SPOKEN_MINUTES_ALT}|\\d{1,2})(?:\\s+(?:دقیقه|دقه|دیقه))?(?=[\\s‌]+${PERIOD_WORDS_ALT}${endLookahead})`,
       'g'
     ),
     (_match, prefix: string, rawHour: string, rawMin: string) => {
       const h = parsePersianNumberWordOrDigits(rawHour);
       if (h === null || h < 0 || h > 23) return _match;
-      const m = rawMin === 'نیم' ? 30 : rawMin === 'ربع' ? 15 : parsePersianNumberWordOrDigits(rawMin);
+      const m = rawMin === 'نیم' ? 30 : rawMin === 'ربع' ? 15 : rawMin === 'صفر' ? 0 : parsePersianNumberWordOrDigits(rawMin);
       if (m === null || m < 0 || m > 59) return _match;
       return `${prefix}ساعت ${h}:${String(m).padStart(2, '0')}`;
     }
@@ -300,7 +301,7 @@ function normalizeSpokenReminderTimes(input: string): string {
   // Guard with lookbehinds so already-normalized «ساعت H:MM شب» or «... و پنج شب» isn't split.
   out = out.replace(
     new RegExp(
-      `(^|[\\s‌])(?<!ساعت\\s)(?<!:\\d{2})(?<!و\\s)(${SPOKEN_HOURS_ALT}|\\d{1,2})(?=[\\s‌]+${PERIOD_WORDS_ALT}(?=$|[\\s‌]))`,
+      `(^|[\\s‌])(?<!ساعت\\s)(?<!:\\d{2})(?<!و\\s)(${SPOKEN_HOURS_ALT}|\\d{1,2})(?=[\\s‌]+${PERIOD_WORDS_ALT}${endLookahead})`,
       'g'
     ),
     (_match, prefix: string, rawHour: string) => {
@@ -310,9 +311,11 @@ function normalizeSpokenReminderTimes(input: string): string {
     }
   );
 
-  // 6. Standalone HH:MM without «ساعت» (e.g. «10:30», «14:15 شب») -> normalize to «ساعت HH:MM»
+  // 6. Normalize «ساعت H.MM» or «ساعت H٫MM» and standalone HH:MM without «ساعت» -> «ساعت HH:MM»
+  out = out.replace(/ساعت[\s‌]+(\d{1,2})[.٫](\d{2})(?=$|[\s‌.!؟،,;])/g, (_m, hh: string, mm: string) => `ساعت ${hh}:${mm}`);
+  out = out.replace(/ساعت[\s‌]+(\d{1,2})/g, (_m, hh: string) => `ساعت ${hh}`);
   out = out.replace(
-    /(^|[\s‌])(?<!ساعت\s)(\d{1,2}:[0-5]\d)(?=$|[\s‌])/g,
+    /(^|[\s‌])(?<!ساعت\s)(\d{1,2}:[0-5]\d)(?=$|[\s‌.!؟،,;])/g,
     (_match, prefix: string, hm: string) => `${prefix}ساعت ${hm}`
   );
 
@@ -329,7 +332,7 @@ const REMINDER_RELATIVE_REGEX = new RegExp(
     `|(?:یک|یه)\\s+ربع` +
     `|(?:${SPOKEN_HOURS_ALT}|\\d{1,3})\\s+ساعت` +
     `|(?:${SPOKEN_MINUTES_ALT}|\\d{1,3})\\s+(?:دقیقه|دقه|دیقه)` +
-  ')\\s+(?:دیگه|دیگر|بعد)(?=$|[\\s‌.!؟،,])',
+  ')(?:[\\s‌]*[یهٔ])?[\\s‌]+(?:دیگه|دیگر|بعد)(?=$|[\\s‌.!؟،,])',
   'gi'
 );
 
@@ -397,9 +400,126 @@ function stripReminderWords(value: string): string {
     .replace(/^\s*(?:که|برای|برا|جهت|درباره|در\s*مورد|و|بعدش|همچنین|تا|یک|یه|هم)(?=[\s\u200c]+|$)\s*/g, '')
     .replace(/^\s*(?:برای|برا|جهت|یک|یه)(?=[\s\u200c]+|$)\s*/g, '')
     .replace(/\s+(?:و|بعدش|همچنین|هم)\s*$/g, '')
+    .replace(new RegExp(`${wbStart}(?:واسه|بگو|باید|می‌خوام|میخوام|لازمه)${wbEnd}`, 'gi'), ' ')
     .replace(/[.!؟،,;]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+export function formatSmartReminderTitle(rawTitle: string): string {
+  let title = stripReminderWords(rawTitle);
+  if (!title) return '';
+  title = title
+    .replace(/^(?:که\s+|برای\s+|واسه\s+|درباره\s+|تا\s+)/i, '')
+    .replace(/(^|[\s‌])قرصامو(?=$|[\s‌])/g, '$1قرص‌ها')
+    .replace(/(^|[\s‌])قرصام\s+رو(?=$|[\s‌])/g, '$1قرص‌ها')
+    .replace(/(^|[\s‌])قرصهام\s+(?:رو|را)(?=$|[\s‌])/g, '$1قرص‌ها')
+    .replace(/(^|[\s‌])قرصمو(?=$|[\s‌])/g, '$1قرص')
+    .replace(/(^|[\s‌])قرصم\s+(?:رو|را)(?=$|[\s‌])/g, '$1قرص')
+    .replace(/(^|[\s‌])قرصم(?=$|[\s‌])/g, '$1قرص')
+    .replace(/(^|[\s‌])داروهامو(?=$|[\s‌])/g, '$1داروها')
+    .replace(/(^|[\s‌])داروهام\s+(?:رو|را)(?=$|[\s‌])/g, '$1داروها')
+    .replace(/(^|[\s‌])دارومو(?=$|[\s‌])/g, '$1دارو')
+    .replace(/(^|[\s‌])داروم\s+(?:رو|را)(?=$|[\s‌])/g, '$1دارو')
+    .replace(/(^|[\s‌])داروم(?=$|[\s‌])/g, '$1دارو')
+    .replace(/(^|[\s‌])غذامو(?=$|[\s‌])/g, '$1غذا')
+    .replace(/(^|[\s‌])کارمو(?=$|[\s‌])/g, '$1کار')
+    .replace(/(^|[\s‌])ماشینمو(?=$|[\s‌])/g, '$1ماشین')
+    .replace(/(^|[\s‌])گوشیمو(?=$|[\s‌])/g, '$1گوشی')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  // Convert first-person request clauses into natural concise reminder titles.
+  const rewrites: Array<[RegExp, string]> = [
+    [/^(?:به\s+)?(.+?)\s+(?:زنگ\s*بزنم|تماس\s*بگیرم|تلفن\s*بزنم)$/i, 'تماس با $1'],
+    [/^با\s+(.+?)\s+(?:تماس\s*بگیرم|صحبت\s*کنم|حرف\s*بزنم)$/i, 'تماس با $1'],
+    [/^(?:به\s+)?(.+?)\s+(?:پیامک|اس[\s‌]*ام[\s‌]*اس|پیام)\s*(?:بدم|بفرستم|ارسال\s*کنم)$/i, 'پیام به $1'],
+    [/^(.+?)\s+(?:را|رو)?\s*پرداخت\s*(?:بکنم|کنم)$/i, 'پرداخت $1'],
+    [/^((?:قبض|قسط|کرایه|اجاره|شارژ|وام|بدهی|جریمه|پاداش|پول).*?)\s+(?:را|رو)\s*(?:بدم|بدهم|بپردازم)$/i, 'پرداخت $1'],
+    [/^(.+?)\s+(?:را|رو)?\s*(?:بخورم|مصرف\s*کنم|میل\s*کنم)$/i, 'خوردن $1'],
+    [/^(.+?)\s+(?:را|رو)?\s*(?:بنوشم)$/i, 'نوشیدن $1'],
+    [/^(.+?)\s+(?:را|رو)?\s*(?:بخرم|تهیه\s*کنم)$/i, 'خرید $1'],
+    [/^(.+?)\s+(?:را|رو)?\s*(?:بفرستم|ارسال\s*کنم)$/i, 'ارسال $1'],
+    [/^(.+?)\s+(?:را|رو)?\s*(?:بنویسم|ثبت\s*کنم)$/i, 'ثبت $1'],
+    [/^(.+?)\s+(?:را|رو)?\s*(?:انجام\s*بدم|انجام\s*دم)$/i, 'انجام $1'],
+    [/^(?:به\s+)?(.+?)\s+(?:برم|برویم)$/i, 'رفتن به $1'],
+    [/^بیدار\s*(?:بشم|شم|شوم)$/i, 'بیدار شدن'],
+  ];
+  for (const [pattern, replacement] of rewrites) {
+    if (pattern.test(title)) {
+      title = title.replace(pattern, replacement).trim();
+      break;
+    }
+  }
+  return title
+    .replace(/\s+(?:را|رو)$/i, '')
+    .replace(/^(?:را|رو)\s+/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function formatPersianClockForSpeech(timeHHMM: string): string {
+  const m = persianDigitsToAscii(timeHHMM).match(/^(\d{1,2}):(\d{2})$/);
+  if (!m) return toPersianDigits(timeHHMM);
+  const hh = Number(m[1]);
+  const mm = Number(m[2]);
+  if (mm === 0) return toPersianDigits(String(hh));
+  return `${toPersianDigits(String(hh))} و ${toPersianDigits(String(mm))} دقیقه`;
+}
+
+export function formatSmartReminderSpokenText(rawTitle: string, timeHHMM: string, selfName?: string): string {
+  const cleanTitle = formatSmartReminderTitle(rawTitle) || rawTitle.trim() || 'یادآوری';
+  const name = (selfName || '').trim() || 'دوست';
+  const clockText = formatPersianClockForSpeech(timeHHMM);
+
+  if (cleanTitle === 'خوردن قرص') {
+    return `${name}، ساعت ${clockText} هست؛ وقت قرص خوردنت هست.`;
+  }
+  if (cleanTitle === 'خوردن قرص‌ها' || cleanTitle === 'خوردن داروها') {
+    const noun = cleanTitle === 'خوردن قرص‌ها' ? 'قرص‌هات' : 'داروهات';
+    return `${name}، ساعت ${clockText} هست؛ وقت خوردن ${noun} هست.`;
+  }
+  if (cleanTitle === 'خوردن دارو') {
+    return `${name}، ساعت ${clockText} هست؛ وقت خوردن داروت هست.`;
+  }
+  if (/^(?:خوردن|مصرف|نوشیدن|پرداخت|خرید|تماس با|پیام به|ارسال|انجام|رفتن به|بیدار شدن)(?=$|[\s‌])/.test(cleanTitle)) {
+    return `${name}، ساعت ${clockText} هست؛ وقت ${cleanTitle} هست.`;
+  }
+  if (/^وقت(?=$|[\s‌])/.test(cleanTitle)) {
+    return `${name}، ساعت ${clockText} هست؛ ${cleanTitle} هست.`;
+  }
+  return `${name}، ساعت ${clockText} هست؛ یادآوری برای «${cleanTitle}» را فراموش نکن.`;
+}
+
+export function extractSmartShoppingItems(rawCommand: string): string[] {
+  let cleaned = rawCommand
+    .replace(/^(?:لطفاً|لطفا|میشه|می[\s‌]*شه|بفرما|رفیق(?:و)?|برام|برای من)\s+/gi, '')
+    .replace(/(?:رو|را)?\s*(?:توی|تو|به|در)?\s*(?:لیست\s*خرید|سبد\s*خرید)(?:\s*(?:خودت|رفیق(?:و)?|برنامه|امروز|فردا|خانه|منزل|فوری))*/gi, ' ')
+    .replace(/(?:اضافه\s*کنید|اضافه\s*کن|بنویسید|بنویس|ثبت\s*کنید|ثبت\s*کن|بذارید|بذار|بزارید|بزار|بگذارید|بگذار|وارد\s*کنید|وارد\s*کن|یادداشت\s*کنید|یادداشت\s*کن)/gi, ' ')
+    .replace(/[.!؟،,;]+/g, '،')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  // Strip leftover request wrappers such as «امروز خرید ...» at the start without deleting «یک کیلو ...»
+  for (let i = 0; i < 4; i += 1) {
+    const next = cleaned
+      .replace(/^(?:لطفاً|لطفا|میشه|می[\s‌]*شه|برام|برای من|رفیق(?:و)?|امروز|فردا|باید|می[\s‌]*خوام|هم|رو|را|که)\s+/i, '')
+      .replace(/^(?:خرید|اقلام|موارد|چیزهای|اینا|این)\s+(?=\S)/i, '')
+      .replace(/\s+(?:رو|را|هم|بخرم|بخریم|بگیرم|بگیریم)$/i, '')
+      .trim();
+    if (next === cleaned) break;
+    cleaned = next;
+  }
+
+  return cleaned
+    .split(/\s*(?:،|,|\n|\s+و\s+)\s*/)
+    .map((item) =>
+      item
+        .replace(/^(?:خرید|امروز|فردا|رو|را|هم|باید)\s+(?=\S)/i, '')
+        .replace(/\s+(?:رو|را|هم|بخرم|بخریم)$/i, '')
+        .trim()
+    )
+    .filter((item) => item.length >= 2);
 }
 
 interface ParsedReminderDetails {
@@ -420,7 +540,7 @@ function parseReminderBatchDetailed(rawTranscript: string, now = new Date()): Pa
   const normalizedRaw = normalizeAssistantText(raw);
   if (!REMINDER_INTENT_REGEX.test(normalizedRaw)) return null;
 
-  const clockPattern = /(?:برای\s*)?(?:(امروز|پس[\s‌]*فردا|فردا|امشب)\s+)?(?:برای\s*)?ساعت\s*(\d{1,2})(?::(\d{1,2}))?(?:\s*(?:دقیقه|دقه|دیقه))?(?:\s+(بامداد|صبح|ظهر|بعدازظهر|عصر|شب))?(?:\s+(امروز|امشب|پس[\s‌]*فردا|فردا))?/gi;
+  const clockPattern = /(?:برای\s*)?(?:(امروز|پس[\s‌]*فردا|فردا|امشب)\s+)?(?:برای\s*)?ساعت[\s‌]*(\d{1,2})(?::(\d{1,2}))?(?:\s*(?:دقیقه|دقه|دیقه))?(?:\s+(بامداد|صبح|ظهر|بعدازظهر|عصر|شب))?(?:\s+(امروز|امشب|پس[\s‌]*فردا|فردا))?/gi;
   type TimeToken =
     | {kind: 'clock'; index: number; end: number; match: RegExpMatchArray}
     | {kind: 'relative'; index: number; end: number; deltaMinutes: number};
@@ -444,7 +564,7 @@ function parseReminderBatchDetailed(rawTranscript: string, now = new Date()): Pa
   tokens.sort((a, b) => a.index - b.index);
 
   if (tokens.length === 0) {
-    const fallbackTitle = stripReminderWords(raw);
+    const fallbackTitle = formatSmartReminderTitle(raw);
     return {
       operations: [],
       reason: /ساعت|دقیقه|دقه|دیقه/.test(raw) ? 'invalid_or_past_time' : 'no_time',
@@ -462,7 +582,7 @@ function parseReminderBatchDetailed(rawTranscript: string, now = new Date()): Pa
     const segmentEnd = index + 1 < tokens.length ? tokens[index + 1].index : raw.length;
     const prefix = index === 0 ? raw.slice(0, token.index) : '';
     const suffix = raw.slice(token.end, segmentEnd);
-    const title = stripReminderWords(`${prefix} ${suffix}`);
+    const title = formatSmartReminderTitle(`${prefix} ${suffix}`);
 
     let target: Date;
     let dateKey: string;
@@ -503,6 +623,10 @@ function parseReminderBatchDetailed(rawTranscript: string, now = new Date()): Pa
         hour += 12;
       }
       if ((period === 'صبح' || period === 'بامداد') && hour === 12) hour = 0;
+      if (hour === 24 && minute === 0) {
+        hour = 0;
+        effectiveOffset += 1;
+      }
       if (hour < 0 || hour > 23 || minute < 0 || minute > 59) {
         return {operations: [], reason: 'invalid_or_past_time'};
       }
@@ -510,27 +634,29 @@ function parseReminderBatchDetailed(rawTranscript: string, now = new Date()): Pa
       target = new Date(now);
       target.setDate(target.getDate() + effectiveOffset);
       target.setHours(hour, minute, 0, 0);
-      if (!dayToken && target.getTime() <= now.getTime()) {
-        // When user didn't specify «امروز», roll 12h AM/PM or next day cleanly if passed
-        if (!period && hour < 12 && hour + 12 <= 23) {
+      if (target.getTime() <= now.getTime()) {
+        if (!period && hour < 12 && hour + 12 <= 23 && (dayToken === '' || dayToken === 'امروز')) {
+          // «امروز ساعت ۱» after 1 AM means 13:00 today, never 01:00 AM.
           const sameDayPm = new Date(now);
           sameDayPm.setHours(hour + 12, minute, 0, 0);
           if (sameDayPm.getTime() > now.getTime()) {
             hour += 12;
             target = sameDayPm;
-          } else {
+          } else if (!dayToken) {
             effectiveOffset = 1;
             target.setDate(target.getDate() + 1);
+          } else {
+            return {operations: [], reason: 'invalid_or_past_time'};
           }
-        } else {
+        } else if (!dayToken) {
           effectiveOffset = 1;
           target.setDate(target.getDate() + 1);
+        } else if (dayToken !== 'فردا' && dayToken !== 'پسفردا') {
+          return {operations: [], reason: 'invalid_or_past_time'};
         }
-      } else if (dayToken !== 'فردا' && dayToken !== 'پسفردا' && target.getTime() <= now.getTime()) {
-        return {operations: [], reason: 'invalid_or_past_time'};
       }
 
-      dateKey = addDaysKey(getTodayKey(now), effectiveOffset);
+      dateKey = formatLocalDateKey(target);
       reminderTime = `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
     }
 
@@ -594,37 +720,52 @@ export function parseOfflineAssistantCommand(
   }
 
   if (ctx.pendingIntent?.type === 'awaiting_reminder_time') {
-    const pendingTitle = ctx.pendingIntent.reminderTitle?.trim() || '';
-    const usePendingTitle = pendingTitle && pendingTitle !== 'یادآوری' ? pendingTitle : '';
-    const candidatePhrase = usePendingTitle
-      ? `یادآور بذار ${usePendingTitle} ${commandRaw}`
-      : `یادآور بذار ${commandRaw}`;
-    const continued = parseReminderBatchDetailed(candidatePhrase);
-    if (continued?.operations.length) {
+    const looksLikeNewOtherCommand =
+      /(لیست خرید|سبد خرید|تماس بگیر|زنگ بزن|پیامک|باز کن|بازش کن|سایلنت|ویبره|چراغ قوه|رادیو|ساعت چنده)/.test(norm) &&
+      !REMINDER_INTENT_REGEX.test(norm);
+    if (!looksLikeNewOtherCommand) {
+      const pendingTitle = ctx.pendingIntent.reminderTitle?.trim() || '';
+      const usePendingTitle = pendingTitle && pendingTitle !== 'یادآوری' ? pendingTitle : '';
+      const standalone = REMINDER_INTENT_REGEX.test(norm) ? parseReminderBatchDetailed(commandRaw) : null;
+      if (standalone?.operations.length) {
+        return {
+          action: 'execute_batch',
+          batchOperations: standalone.operations,
+          replyText: `${standalone.operations.length} یادآوری شناسایی شد؛ در حال ثبت آن هستم.`,
+        };
+      }
+      const hasTimeKeyword = /(?:ساعت|دقیقه|دقه|دیقه|ربع|نیم\s*ساعت|صبح|ظهر|عصر|شب|بامداد)/i.test(commandRaw);
+      const normalizedTimeInput = hasTimeKeyword ? commandRaw : `ساعت ${commandRaw}`;
+      const candidatePhrase = usePendingTitle
+        ? `یادآور بذار ${usePendingTitle} ${normalizedTimeInput}`
+        : `یادآور بذار ${normalizedTimeInput}`;
+      const continued = parseReminderBatchDetailed(candidatePhrase);
+      if (continued?.operations.length) {
+        return {
+          action: 'execute_batch',
+          batchOperations: continued.operations,
+          replyText: `${continued.operations.length} یادآوری شناسایی شد؛ در حال ثبت آن هستم.`,
+        };
+      }
+      if (continued?.reason === 'missing_title' && continued.firstSlot) {
+        return {
+          action: 'ask_reminder_title',
+          reminderDateKey: continued.firstSlot.dateKey,
+          reminderTime: continued.firstSlot.reminderTime,
+          reminderAt: continued.firstSlot.reminderAt,
+          replyText: `برای ساعت ${toPersianDigits(continued.firstSlot.reminderTime)} چه موضوعی را یادآوری کنم؟`,
+        };
+      }
       return {
-        action: 'execute_batch',
-        batchOperations: continued.operations,
-        replyText: `${continued.operations.length} یادآوری شناسایی شد؛ در حال ثبت آن هستم.`,
+        action: 'ask_reminder_time',
+        reminderTitle: usePendingTitle || 'یادآوری',
+        replyText: 'زمانی که گفتی قابل ثبت نیست یا گذشته است. لطفاً یک زمان آینده مثل «۱۰ دقیقه دیگه» یا «فردا ساعت ۹ صبح» بگو.',
       };
     }
-    if (continued?.reason === 'missing_title' && continued.firstSlot) {
-      return {
-        action: 'ask_reminder_title',
-        reminderDateKey: continued.firstSlot.dateKey,
-        reminderTime: continued.firstSlot.reminderTime,
-        reminderAt: continued.firstSlot.reminderAt,
-        replyText: `برای ساعت ${toPersianDigits(continued.firstSlot.reminderTime)} چه موضوعی را یادآوری کنم؟`,
-      };
-    }
-    return {
-      action: 'ask_reminder_time',
-      reminderTitle: usePendingTitle || 'یادآوری',
-      replyText: 'زمانی که گفتی قابل ثبت نیست یا گذشته است. لطفاً یک زمان آینده مثل «۱۰ دقیقه دیگه» یا «فردا ساعت ۹ صبح» بگو.',
-    };
   }
 
   if (ctx.pendingIntent?.type === 'awaiting_reminder_title' && ctx.pendingIntent.pendingReminderSlot) {
-    const cleanTitle = stripReminderWords(commandRaw) || commandRaw.trim();
+    const cleanTitle = formatSmartReminderTitle(commandRaw) || commandRaw.trim();
     if (cleanTitle.length >= 2) {
       const slot = ctx.pendingIntent.pendingReminderSlot;
       const nowMs = Date.now();
@@ -661,6 +802,35 @@ export function parseOfflineAssistantCommand(
     };
   }
 
+  // Direct navigation requests for Refigho's own sections must run BEFORE reminder & external-app parsers
+  // so «یادآور رفیقو رو باز کن» or «لیست خرید رفیقو رو باز کن» opens the internal screen instead of searching Android apps.
+  const isNavVerb = /(برو به|باز کن(?:ید)?|بازش کن(?:ید)?|نشان بده|نشون بده|بیار بالا)/.test(norm);
+  if (isNavVerb && /(لیست خرید|سبد خرید|یادآور|یاداور|یادآورها|تنظیمات رفیقو|تنظیم و نصب|بخش تنظیمات|بخش یادآور|بخش خرید)/.test(norm)) {
+    if (/(یادآور|یاداور|یادآورها)/.test(norm)) {
+      return {
+        action: 'open_tab',
+        tab: 'today',
+        todaySection: 'reminders',
+        replyText: 'بخش یادآورهای رفیقو باز شد.',
+      };
+    }
+    if (/(لیست خرید|سبد خرید)/.test(norm)) {
+      return {
+        action: 'open_tab',
+        tab: 'today',
+        todaySection: 'shopping_meals',
+        replyText: 'بخش لیست خرید رفیقو باز شد.',
+      };
+    }
+    if (/(تنظیمات رفیقو|تنظیم و نصب|بخش تنظیمات)/.test(norm)) {
+      return {
+        action: 'open_tab',
+        tab: 'sync',
+        replyText: 'بخش تنظیم و نصب رفیقو باز شد.',
+      };
+    }
+  }
+
   // Multi-step local command: create a dated goal/reminder and add shopping items.
   // Split only when the second clause has an explicit shopping-list action, so
   // conjunctions inside item names (e.g. «شیر و نان») remain intact.
@@ -679,11 +849,8 @@ export function parseOfflineAssistantCommand(
       const period = reminderMatch[4];
       if (period !== 'صبح' && hour < 12) hour += 12;
       if (period === 'صبح' && hour === 12) hour = 0;
-      const title = reminderMatch[5].trim().replace(/[.!؟]+$/, '');
-      const shoppingTitles = compoundShopping[2]
-        .split(/\s*(?:،|,|\s+و\s+)\s*/)
-        .map((item) => item.trim())
-        .filter((item) => item.length >= 2);
+      const title = formatSmartReminderTitle(reminderMatch[5]) || reminderMatch[5].trim().replace(/[.!؟]+$/, '');
+      const shoppingTitles = extractSmartShoppingItems(compoundShopping[2]);
       if (title && shoppingTitles.length > 0 && hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59) {
         return {
           action: 'execute_batch',
@@ -710,10 +877,7 @@ export function parseOfflineAssistantCommand(
     // Also accept colloquial reminder phrasing such as «برای ساعت ۱۰ امشب زمان بزار»
     // before the shopping-list clause; the generic parser handles date inheritance.
     const reminderOperations = parseReminderBatch(firstClause);
-    const shoppingTitles = compoundShopping[2]
-      .split(/\s*(?:،|,|\s+و\s+)\s*/)
-      .map((item) => item.trim())
-      .filter((item) => item.length >= 2);
+    const shoppingTitles = extractSmartShoppingItems(compoundShopping[2]);
     if (reminderOperations?.length && shoppingTitles.length > 0) {
       return {
         action: 'execute_batch',
@@ -1031,6 +1195,7 @@ export function parseOfflineAssistantCommand(
 
   // 4h. Open or leave an installed app using everyday speech.
   const knownApps = [
+    'رفیقو',
     'دوربین',
     'تلگرام',
     'واتساپ',
@@ -1080,7 +1245,7 @@ export function parseOfflineAssistantCommand(
     const genericOpenAppMatch =
       norm.match(/^(?:(?:لطفا|لطفاً)\s+)?(?:(?:برام|برای من)\s+)?(?:(?:برنامه|اپلیکیشن|اپ)\s+)?(.+?)\s+(?:(?:رو|را)\s+)?(?:(?:برام|برای من)\s+)?(?:باز کن(?:ید)?|بازش کن(?:ید)?|اجرا کن(?:ید)?|بیار بالا|بیاور بالا|بیارش بالا|باز نمایید|بازش نمایید)$/) ||
       norm.match(/^(?:(?:لطفا|لطفاً)\s+)?(?:(?:برام|برای من)\s+)?(?:باز کن(?:ید)?|اجرا کن(?:ید)?|برو تو|برو توی|برو داخل|برو داخلش)\s+(.+)$/);
-    const targetName = genericOpenAppMatch?.[1]?.trim();
+    const targetName = genericOpenAppMatch?.[1]?.replace(/^(?:برنامه|اپلیکیشن|اپ)\s+/i, '').replace(/\s+(?:رو|را)$/i, '').trim();
     if (targetName && targetName.length <= 80 && !/(تب |بخش |صفحه وب|لینک )/.test(targetName)) {
       return {
         action: 'open_app',
@@ -1297,16 +1462,14 @@ export function parseOfflineAssistantCommand(
   }
 
   // 10d. Voice Shopping List Add
-  if (/(لیست خرید|سبد خرید|بخرم|بخریم)/.test(norm) && /(اضافه کن|بنویس|ثبت کن|بذار|بگذار)/.test(norm)) {
-    const cleanedItemsStr = commandRaw
-      .replace(/^(لطفاً|لطفا|میشه|می‌شه)\s+/i, '')
-      .replace(/(رو|را)?\s*(توی|تو|به|در)?\s*(لیست خرید|سبد خرید)\s*(اضافه کن|بنویس|ثبت کن|بذار|بگذار).*$/i, '')
-      .replace(/^(توی|تو|به|در)?\s*(لیست خرید|سبد خرید)\s*(اضافه کن|بنویس|ثبت کن|بذار|بگذار)[:،]?\s*/i, '')
-      .trim();
-    const items = cleanedItemsStr
-      .split(/\s*(?:،|,|\n|\s+و\s+)\s*/)
-      .map((s) => s.trim())
-      .filter((s) => s.length >= 2);
+  const isShoppingListNavigation = /(باز کن|نشان بده|نشون بده|برو به|بخش|کجاست|چی داریم|چند تا|بخوان|بخون|پاک کن|حذف کن)/.test(norm);
+  const hasShoppingAddVerb = /(اضافه کن|بنویس|ثبت کن|بذار|بزار|بگذار|وارد کن|یادداشت کن)/.test(norm);
+  const hasDirectShoppingPrefix = /^(?:(?:لطفاً|لطفا|میشه|می[\s‌]*شه|برام|برای من)\s+)?(?:توی|تو|به|در)\s*(?:لیست خرید|سبد خرید)\s+\S+/.test(norm);
+  if (
+    !isShoppingListNavigation &&
+    ((/(لیست خرید|سبد خرید|بخرم|بخریم)/.test(norm) && hasShoppingAddVerb) || hasDirectShoppingPrefix)
+  ) {
+    const items = extractSmartShoppingItems(commandRaw);
     if (items.length > 0) {
       return {
         action: 'add_shopping_item',
@@ -1382,6 +1545,14 @@ export function parseOfflineAssistantCommand(
 
   // 12. Tab Navigation (including Today SubSections)
   if (/(برو به|باز کن|نشان بده|بخش)/.test(norm)) {
+    if (/(یادآور|یاداور|یادآورها)/.test(norm)) {
+      return {
+        action: 'open_tab',
+        tab: 'today',
+        todaySection: 'reminders',
+        replyText: 'بخش یادآورهای رفیقو باز شد.',
+      };
+    }
     if (/(لیست خرید|غذای هفته|برنامه غذا|غذا چی|چک لیست سفر|سفر|چمدان|نگهداری خانه|سرویس خانه)/.test(norm)) {
       return {
         action: 'open_tab',
@@ -1556,7 +1727,7 @@ export async function processAssistantUtterance(
     /(?:یاد\s*اور|جانور|یادم\s*بنداز|یادم\s*بیار|یادت\s*نره|یاداوری|زمان)/i.test(normalizedRequest) &&
     /(?:بذار|بزار|بگذار|بدم|بذارم|بزارم|بگذارم|یاداوری\s*کن|یاداورم\s*کن|یادم\s*بنداز|یادم\s*بیار|یادت\s*نره|ثبت|تنظیم)/i.test(normalizedRequest);
   if (soundsLikeReminderRequest) {
-    const cleanTitle = stripReminderWords(rawTranscript);
+    const cleanTitle = formatSmartReminderTitle(rawTranscript);
     return {
       action: 'ask_reminder_time',
       reminderTitle: cleanTitle.length >= 2 ? cleanTitle : 'یادآوری',

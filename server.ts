@@ -4307,8 +4307,8 @@ ${compactContacts.length > 0 ? `مخاطبین دفترچه تلفن برای ت
 - record_audio_start / record_audio_stop: شروع یا توقف ضبط صدا.
 - play_radio / play_music / play_podcast / stop_audio: پخش رادیو زنده، موزیک شبانه، جستجوی پادکست و توقف پخش.
 - open_tab: باز کردن یکی از بخش‌های برنامه (tab: today | assistant | gratitude | night | voice | caller | sync). اگر کاربر بخش‌های داخلی امروز را خواست todaySection را یکی از planner | shopping_meals | finance_bills | health_vault | growth_lab بگذار.
-- add_goal: تمام یادآورها و درخواست‌های مثل «یادم بنداز»، «یادآور بذار»، «وقت بذار»، «تایم بذار»، «قرار بذار»، «یادت نره» باید پیش‌فرض با این action در یادآور رفیقو ثبت شوند (goalTitle پر شود؛ اگر ساعت مشخص دارد reminderTime به قالب HH:MM مثل 21:30 یا اگر زمان نسبی دارد مثل «۱۰ دقیقه دیگه» reminderDelayMinutes عدد دقیقه پر شود).
-- add_shopping_item: افزودن یک یا چند مورد به لیست خرید خانه (shoppingItems آرایه رشته‌ها پر شود).
+- add_goal: تمام یادآورها و درخواست‌های مثل «یادم بنداز»، «یادآور بذار»، «وقت بذار»، «تایم بذار»، «قرار بذار»، «یادت نره» باید پیش‌فرض با این action در یادآور رفیقو ثبت شوند (goalTitle فقط موضوع تمیز و خلاصه باشد نه عین جمله درخواستی مثلاً به‌جای «قرصمو بخورم» بنویس «خوردن قرص» یا به‌جای «قبض برق رو بدم» بنویس «پرداخت قبض برق»؛ اگر ساعت مشخص دارد reminderTime به قالب HH:MM مثل 21:30 یا اگر زمان نسبی دارد مثل «۱۰ دقیقه دیگه» reminderDelayMinutes عدد دقیقه پر شود).
+- add_shopping_item: افزودن یک یا چند مورد به لیست خرید خانه (در shoppingItems فقط اسم تمیز کالا و مقدار بگذار، هرگز عبارات اضافی مثل «به لیست خرید امروز خرید... اضافه کن» را نگذار؛ مثلاً «۱ کیلو سیب‌زمینی»).
 - add_expense: ثبت هزینه روزانه به تومان (expenseTitle عنوان هزینه، expenseAmount مبلغ عدد صحیح به تومان، expenseCategory یکی از food | bills | transport | health | family | other).
 - daily_briefing: گزارش هوشمند ۳۰ ثانیه‌ای صبحگاهی یا جمع‌بندی امشب (briefingMode: morning | evening).
 - open_drive_mode: باز کردن حالت ایمن رانندگی با دکمه‌های بزرگ.

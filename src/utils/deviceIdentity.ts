@@ -159,18 +159,36 @@ export function extractCommandAfterWakeWord(
     aliases.add('ava');
   }
 
+  const protectedPreTokens = /^(?:برنامه|اپلیکیشن|اپ|خود|یاداور|یادآور|لیست|بخش|تنظیمات|توی|تو|در|داخل|به|از|با|درباره|برای)$/;
   for (const alias of aliases) {
     if (!alias) continue;
     if (norm === alias || norm === `سلام ${alias}` || norm === `جانم ${alias}` || norm === `هی ${alias}`) {
       return {matched: true, onlyWakeWord: true, command: ''};
     }
-    const idx = norm.indexOf(alias);
-    if (idx !== -1) {
+    const escaped = alias.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const boundaryRe = new RegExp(`(?:^|[\\s،,:؛.!؟-])(${escaped})(?=$|[\\s،,:؛.!؟-])`, 'g');
+    let match: RegExpExecArray | null;
+    while ((match = boundaryRe.exec(norm)) !== null) {
+      const aliasIdx = match.index + (match[0].length - match[1].length);
+      const beforeRaw = norm.slice(0, aliasIdx).trim();
+      const prevWord = beforeRaw ? beforeRaw.split(/\s+/).pop() || '' : '';
+      if (protectedPreTokens.test(prevWord)) {
+        // E.g. «برنامه رفیقو رو باز کن» or «توی یادآور رفیقو بذار»: alias is the target object, not a wake word.
+        continue;
+      }
       const after = norm
-        .slice(idx + alias.length)
+        .slice(aliasIdx + match[1].length)
         .replace(/^[\s،,:؛.!؟-]+/, '')
         .trim();
-      const before = norm.slice(0, idx).replace(/^(سلام|هی|بگو)\s+/i, '').trim();
+      if (!beforeRaw && /^(?:رو|را)\s+(?:باز\s*کن|بازش\s*کن|اجرا\s*کن|ببند|نشان\s*بده|نشون\s*بده|بیار\s*بالا)/.test(after)) {
+        // E.g. «رفیقو رو باز کن» where alias itself is the direct object.
+        continue;
+      }
+      const before = beforeRaw.replace(/^(?:سلام|هی|جانم|بگو)\s+/i, '').replace(/[\s،,:؛.!؟-]+$/, '').trim();
+      if (before && after) {
+        // Mid-sentence mention without leading wake-word structure: keep full command intact.
+        continue;
+      }
       const combined = after || before;
       return {
         matched: true,

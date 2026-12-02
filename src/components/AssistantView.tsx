@@ -33,6 +33,8 @@ import {
 import {toPersianDigits, VOICE_PERSONAS} from '../data/persianLibrary';
 import {apiUrl, safeReadJsonResponse} from '../services/apiConfig';
 import {
+  extractSmartShoppingItems,
+  formatSmartReminderTitle,
   parseOfflineAssistantCommand,
   processAssistantUtterance,
   type PendingAssistantIntent,
@@ -505,8 +507,9 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
           const dKey = `${target.getFullYear()}-${String(target.getMonth() + 1).padStart(2, '0')}-${String(target.getDate()).padStart(2, '0')}`;
           const rTime = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
           const cleanTitle =
+            formatSmartReminderTitle(result.goalTitle || '') ||
+            formatSmartReminderTitle(cleaned) ||
             (result.goalTitle || '').trim() ||
-            cleaned.replace(/(?:رفیق(?:و)?|ساعت\s*\d+|امروز|فردا|وقت\s*بذار|بذار|بزار)/g, ' ').replace(/\s+/g, ' ').trim() ||
             'یادآور دستیار';
           const outcome = await onExecuteAssistantBatch([
             {type: 'add_goal', title: cleanTitle, dateKey: dKey, reminderTime: rTime, reminderAt: target.getTime()},
@@ -584,7 +587,7 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
           onStopSpeech();
           onTriggerMedia('stop');
         } else if (result.action === 'add_goal' && result.goalTitle?.trim()) {
-          const cleanGoal = result.goalTitle.trim();
+          const cleanGoal = formatSmartReminderTitle(result.goalTitle) || result.goalTitle.trim();
           const nowDate = new Date();
           let resolvedAt: number | null = null;
           let resolvedTime = '';
@@ -618,7 +621,18 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
             onAddGoalTitle(cleanGoal);
           }
         } else if (result.action === 'add_shopping_item' && result.shoppingItems && result.shoppingItems.length > 0) {
-          onAddShoppingItems(result.shoppingItems, 'grocery');
+          const smartItems = result.shoppingItems
+            .flatMap((raw) => {
+              const t = raw.trim();
+              if (!t) return [];
+              if (/(لیست خرید|سبد خرید|اضافه کن|بنویس|ثبت کن|^امروز\s+خرید\s+)/.test(t)) {
+                const extracted = extractSmartShoppingItems(t);
+                return extracted.length > 0 ? extracted : [t];
+              }
+              return [t];
+            })
+            .filter(Boolean);
+          onAddShoppingItems(smartItems.length > 0 ? smartItems : result.shoppingItems, 'grocery');
         } else if (result.action === 'add_expense' && result.expenseAmount && result.expenseAmount > 0) {
           onAddExpenseEntry(
             result.expenseTitle?.trim() || 'هزینه روزانه',

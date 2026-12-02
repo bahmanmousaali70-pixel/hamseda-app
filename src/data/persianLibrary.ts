@@ -552,7 +552,7 @@ export function addDaysKey(dateKey: string, intervalDays: number): string {
     fallback.setDate(fallback.getDate() + intervalDays);
     return getTodayKey(fallback);
   }
-  dt.setDate(dt.getDate() + Math.max(1, intervalDays));
+  dt.setDate(dt.getDate() + Math.max(0, intervalDays));
   return getTodayKey(dt);
 }
 

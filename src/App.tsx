@@ -39,6 +39,11 @@ import {useMediaPlayer} from './hooks/useMediaPlayer';
 import {useOnlineStatus} from './hooks/usePWAInstall';
 import {apiUrl, getCloudApiBaseUrl, safeReadJsonResponse} from './services/apiConfig';
 import {
+  extractSmartShoppingItems,
+  formatSmartReminderSpokenText,
+  formatSmartReminderTitle,
+} from './services/assistantEngine';
+import {
   buildCallerRingtoneWav,
   getAudioClipBuffer,
   hashTextKey,
@@ -1438,7 +1443,7 @@ export default function App() {
           time: g.reminderTime!,
           enabled: true,
           voiceName: g.reminderVoice ?? settings.defaultVoice,
-          customText: `یادآور برنامه برای ${ownerWord}: ${g.title}`,
+          customText: formatSmartReminderSpokenText(g.title, g.reminderTime!, ownerWord),
           days: 'daily',
           lastTriggeredDate: triggeredAutoMap[id],
           oneTimeAt: g.reminderAt,
@@ -2269,7 +2274,8 @@ export default function App() {
 
       operations.forEach((operation, index) => {
         if (operation.type === 'add_goal') {
-          const title = (operation.title || '').trim();
+          const rawTitle = (operation.title || '').trim();
+          const title = formatSmartReminderTitle(rawTitle) || rawTitle;
           const normalizedTime = toAsciiTime(operation.reminderTime);
           const timeIsValid = /^([01]\d|2[0-3]):[0-5]\d$/.test(normalizedTime);
           let reminderAt = Number(operation.reminderAt);
@@ -2305,12 +2311,26 @@ export default function App() {
             time: normalizedTime,
             enabled: true,
             voiceName: settings.defaultVoice,
-            customText: title,
+            customText: formatSmartReminderSpokenText(
+              title,
+              normalizedTime,
+              deviceOwner === 'zari' ? settings.partnerName.trim() : settings.myName.trim()
+            ),
             days: 'daily',
             oneTimeAt: safeOneTimeAt,
           });
         } else if (operation.type === 'add_shopping_items') {
-          const validTitles = operation.titles.map((title) => title.trim()).filter(Boolean);
+          const validTitles = operation.titles
+            .flatMap((raw) => {
+              const trimmed = raw.trim();
+              if (!trimmed) return [];
+              if (/(لیست خرید|سبد خرید|اضافه کن|بنویس|ثبت کن|^امروز\s+خرید\s+)/.test(trimmed)) {
+                const extracted = extractSmartShoppingItems(trimmed);
+                return extracted.length > 0 ? extracted : [trimmed];
+              }
+              return [trimmed];
+            })
+            .filter(Boolean);
           if (validTitles.length === 0) {
             failed += 1;
             failureReason = 'آیتم خرید معتبری استخراج نشد.';
