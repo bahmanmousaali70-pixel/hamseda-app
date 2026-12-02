@@ -84,6 +84,7 @@ import {
 } from './LifeToolsView';
 import {ExpenseTrackerPanel, ShoppingChecklistPanel} from './PracticalToolsView';
 import {ReminderCenter} from './ReminderCenter';
+import {TodayEssentials} from './TodayEssentials';
 
 interface TodayViewProps {
   goals: GoalItem[];
@@ -1065,7 +1066,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
         </div>
       </section>
 
-      {/* Main Split: Purposeful Daily Goals & 7-Day Habits */}
+      {/* Main Split: Purposeful Daily Goals */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Daily Goals */}
         <div className="lg:col-span-7 luxury-card p-6">
@@ -1315,96 +1316,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
           </div>
         </div>
 
-        {/* 7-Day Habit Streaks */}
-        <div className="lg:col-span-5 luxury-card p-6">
-          <h2 className="text-lg font-bold text-slate-900 dark:text-white">ردیاب عادت‌های روزانه</h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            تداوم کوچک هر روز، کیفیت زندگی مشترکمان را می‌سازد
-          </p>
-
-          <form onSubmit={handleHabitSubmit} className="mt-4 flex flex-col sm:flex-row gap-2 pb-4 border-b border-[#E6E2D8] dark:border-emerald-950/60">
-            <input
-              type="text"
-              value={habitTitle}
-              onChange={(e) => setHabitTitle(e.target.value)}
-              placeholder="عادت جدید (مثلاً ۲۰ دقیقه پیاده‌روی)"
-              className="flex-1 min-h-[44px] px-3.5 rounded-xl border border-slate-200 dark:border-emerald-900 bg-slate-50/70 dark:bg-[#0B1312] text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-2 focus:outline-emerald-600"
-            />
-            <div className="flex gap-2">
-              <select
-                value={habitOwner}
-                onChange={(e) => setHabitOwner(e.target.value as OwnerRole)}
-                className="min-h-[44px] px-2.5 rounded-xl border border-slate-200 dark:border-emerald-900 bg-white dark:bg-[#0B1312] text-xs text-slate-700 dark:text-slate-200"
-              >
-                <option value="both">مشترک</option>
-                <option value={deviceOwner}>{selfName}</option>
-                <option value={deviceOwner === 'zari' ? 'man' : 'zari'}>{otherName}</option>
-              </select>
-              <button
-                type="submit"
-                aria-label="افزودن عادت"
-                className="min-h-[44px] min-w-[44px] px-3.5 rounded-xl bg-slate-900 dark:bg-emerald-600 text-white text-xs font-semibold flex items-center justify-center cursor-pointer"
-              >
-                <Plus className="w-4 h-4" />
-              </button>
-            </div>
-          </form>
-
-          <div className="mt-4 space-y-4">
-            {habits.map((habit) => {
-              const streak = habit.completedDates.length;
-              return (
-                <div key={habit.id} className="pb-4 border-b last:border-b-0 border-slate-100 dark:border-emerald-950/50">
-                  <div className="flex items-center justify-between gap-2">
-                    <div>
-                      <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">{habit.title}</div>
-                      <div className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5 mt-0.5">
-                        <span>{ownerLabel(habit.owner)}</span>
-                        <span aria-hidden="true">·</span>
-                        <span className="inline-flex items-center gap-1 text-amber-700 dark:text-amber-400 tabular-nums">
-                          <Flame className="w-3.5 h-3.5" />
-                          {toPersianDigits(streak)} روز ثبت‌شده
-                        </span>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => onDeleteHabit(habit.id)}
-                      aria-label="حذف عادت"
-                      className="min-h-[36px] min-w-[36px] rounded-lg flex items-center justify-center text-slate-400 hover:text-rose-600 cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-
-                  <div className="mt-3 grid grid-cols-7 gap-1.5">
-                    {last7Days.map((day) => {
-                      const done = habit.completedDates.includes(day.key);
-                      const isToday = day.key === todayKey;
-                      return (
-                        <button
-                          key={day.key}
-                          type="button"
-                          onClick={() => onToggleHabitDate(habit.id, day.key)}
-                          className={`min-h-[44px] rounded-xl flex flex-col items-center justify-center text-[11px] transition-colors cursor-pointer ${
-                            done
-                              ? 'bg-emerald-700 text-white font-semibold'
-                              : isToday
-                                ? 'border border-emerald-600 text-emerald-800 dark:text-emerald-300 bg-emerald-50/60 dark:bg-emerald-950/30'
-                                : 'bg-slate-100 dark:bg-emerald-950/40 text-slate-600 dark:text-slate-400'
-                          }`}
-                        >
-                          <span className="text-[10px] opacity-80">{day.shortDay}</span>
-                          <span className="tabular-nums font-medium">{day.label}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
+        <div className="lg:col-span-5"><TodayEssentials /></div>
       </section>
         </div>
       )}
