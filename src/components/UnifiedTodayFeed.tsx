@@ -1,5 +1,5 @@
 import React, {useMemo, useState} from 'react';
-import {Bell, CalendarHeart, CheckCircle2, ClipboardList, CreditCard, FileText, HeartPulse, Home, Package, ShoppingBasket, Utensils, Wallet} from 'lucide-react';
+import {CalendarHeart, ClipboardList, FileText, HeartPulse, ShoppingBasket, Wallet} from 'lucide-react';
 import type {BillReminderItem, ExpenseEntry, GoalItem, HomeChoreItem, MealPlanEntry, MedicationItem, PackingItem, QuickVaultNote, ScheduledAnnouncement, ShoppingItem, SpecialEventItem} from '../types/app';
 
 type FeedKind = 'all' | 'shopping' | 'finance' | 'health' | 'events' | 'notes' | 'plans';
