@@ -1,4 +1,4 @@
-# Rebuild trigger: generate a fresh APK after installer rejection.
+# Rebuild trigger: validate foreground installer handoff and extended APK preparation polling.
 name: Build Android APK
 
 concurrency:
