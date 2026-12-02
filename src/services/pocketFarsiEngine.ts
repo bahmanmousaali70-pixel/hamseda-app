@@ -99,6 +99,12 @@ function getWorker(): Worker {
   };
 
   worker.onerror = (err) => {
+    try {
+      worker?.terminate();
+    } catch {
+      // ignore
+    }
+    worker = null;
     while (waiters.length > 0) {
       const w = waiters.shift();
       w?.reject(new Error(err.message || 'خطای داخلی Web Worker'));

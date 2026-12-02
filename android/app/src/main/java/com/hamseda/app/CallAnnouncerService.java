@@ -252,7 +252,7 @@ public class CallAnnouncerService extends Service {
                 return;
             }
             appCtx.startService(intent);
-        } catch (Exception e) {
+        } catch (Throwable t) {
             // If Android blocks the foreground service, use the same local-only mode in the worker fallback.
             playDirectFromBackground(appCtx, title, text, resolvedVoice, resolvedMale, safeRepeat, isCall, forceOffline);
         }
@@ -438,7 +438,7 @@ public class CallAnnouncerService extends Service {
                         return;
                     }
                 }
-            } catch (Exception ignored) {
+            } catch (Throwable ignored) {
             } finally {
                 try {
                     if (localLock != null && localLock.isHeld()) localLock.release();
@@ -531,7 +531,7 @@ public class CallAnnouncerService extends Service {
             } else {
                 startForeground(NOTIF_ID, notification);
             }
-        } catch (Exception ignored) {
+        } catch (Throwable ignored) {
             // Continue safely even if OS prevents FGS elevation in restricted background state
         }
 
@@ -728,7 +728,7 @@ public class CallAnnouncerService extends Service {
             mp.start();
             latch.await(12, TimeUnit.SECONDS);
             return ok.get();
-        } catch (Exception ignored) {
+        } catch (Throwable ignored) {
             return false;
         } finally {
             if (mp != null) {

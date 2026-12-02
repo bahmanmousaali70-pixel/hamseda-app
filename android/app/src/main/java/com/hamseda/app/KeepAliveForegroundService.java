@@ -32,16 +32,26 @@ public class KeepAliveForegroundService extends Service {
     private ContentObserver smsObserver = null;
     private long lastObservedSmsId = -1L;
 
-    public static void start(Context context) {
+    public static boolean startSafely(Context context) {
         SharedPreferences prefs = context.getSharedPreferences("rmz_native_prefs", MODE_PRIVATE);
         prefs.edit().putBoolean("keep_alive_enabled", true).apply();
 
         Intent intent = new Intent(context, KeepAliveForegroundService.class);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            context.startForegroundService(intent);
-        } else {
-            context.startService(intent);
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                context.startForegroundService(intent);
+            } else {
+                context.startService(intent);
+            }
+            return true;
+        } catch (Throwable error) {
+            android.util.Log.w("RefighoKeepAlive", "KeepAlive start blocked in background", error);
+            return false;
         }
+    }
+
+    public static void start(Context context) {
+        startSafely(context);
     }
 
     public static void stop(Context context) {
@@ -81,14 +91,31 @@ public class KeepAliveForegroundService extends Service {
                 .setPriority(NotificationCompat.PRIORITY_LOW)
                 .build();
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(NOTIF_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
-        } else {
-            startForeground(NOTIF_ID, notification);
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(NOTIF_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
+            } else {
+                startForeground(NOTIF_ID, notification);
+            }
+        } catch (Throwable fgError) {
+            android.util.Log.w("RefighoKeepAlive", "KeepAlive startForeground blocked by OS", fgError);
+            isRunning = false;
+            try {
+                stopForeground(true);
+            } catch (Throwable ignored) {
+            }
+            try {
+                stopSelf();
+            } catch (Throwable ignored) {
+            }
+            return START_NOT_STICKY;
         }
 
-        ScheduleAlarmHelper.rescheduleAll(this);
-        return START_STICKY;
+        try {
+            ScheduleAlarmHelper.rescheduleAll(this);
+        } catch (Throwable ignored) {
+        }
+        return START_NOT_STICKY;
     }
 
     /**
@@ -215,13 +242,23 @@ public class KeepAliveForegroundService extends Service {
     @Override
     public void onTaskRemoved(Intent rootIntent) {
         super.onTaskRemoved(rootIntent);
-        SharedPreferences prefs = getSharedPreferences("rmz_native_prefs", MODE_PRIVATE);
-        if (prefs.getBoolean("keep_alive_enabled", false)) {
-            Intent restart = new Intent(getApplicationContext(), KeepAliveForegroundService.class);
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                getApplicationContext().startForegroundService(restart);
-            } else {
-                getApplicationContext().startService(restart);
+        try {
+            ScheduleAlarmHelper.rescheduleAll(getApplicationContext());
+        } catch (Throwable ignored) {
+        }
+        // Android 12+ (targetSdk 36) forbids starting dataSync FGS after task removal in background.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            SharedPreferences prefs = getSharedPreferences("rmz_native_prefs", MODE_PRIVATE);
+            if (prefs.getBoolean("keep_alive_enabled", false)) {
+                try {
+                    Intent restart = new Intent(getApplicationContext(), KeepAliveForegroundService.class);
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        getApplicationContext().startForegroundService(restart);
+                    } else {
+                        getApplicationContext().startService(restart);
+                    }
+                } catch (Throwable ignored) {
+                }
             }
         }
     }

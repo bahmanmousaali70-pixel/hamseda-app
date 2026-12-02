@@ -128,10 +128,11 @@ public class RefighoUpdaterPlugin extends Plugin {
                     } catch (Exception ignored) {
                     }
                 }, 250);
-            } catch (Exception error) {
+            } catch (Throwable error) {
                 String message = error.getMessage() == null ? "خطای ناشناخته" : error.getMessage();
+                Exception wrapped = error instanceof Exception ? (Exception) error : new Exception(error);
                 if (cancelRequested) call.reject("دانلود به درخواست شما متوقف شد.", "DOWNLOAD_CANCELLED");
-                else call.reject("به‌روزرسانی اعمال نشد: " + message, "UPDATE_FAILED", error);
+                else call.reject("به‌روزرسانی اعمال نشد: " + message, "UPDATE_FAILED", wrapped);
             } finally {
                 activeConnection = null;
                 if (work != null) deleteRecursively(work);
@@ -154,8 +155,9 @@ public class RefighoUpdaterPlugin extends Plugin {
             res.put("binaryVersion", binaryVersion == null ? "0.0.0" : binaryVersion);
             res.put("hasWebOverride", hasOverride);
             call.resolve(res);
-        } catch (Exception error) {
-            call.reject("خواندن وضعیت نسخه وب ناموفق بود.", "STATUS_ERROR", error);
+        } catch (Throwable error) {
+            Exception wrapped = error instanceof Exception ? (Exception) error : new Exception(error);
+            call.reject("خواندن وضعیت نسخه وب ناموفق بود.", "STATUS_ERROR", wrapped);
         }
     }
 
@@ -210,8 +212,9 @@ public class RefighoUpdaterPlugin extends Plugin {
             res.put("canRequestPackageInstalls", canInstallPackages);
             res.put("workerActive", workerActive);
             call.resolve(res);
-        } catch (Exception error) {
-            call.reject("بررسی وضعیت نصب اصلی APK ناموفق بود.", "APK_STATUS_ERROR", error);
+        } catch (Throwable error) {
+            Exception wrapped = error instanceof Exception ? (Exception) error : new Exception(error);
+            call.reject("بررسی وضعیت نصب اصلی APK ناموفق بود.", "APK_STATUS_ERROR", wrapped);
         }
     }
 
@@ -290,8 +293,9 @@ public class RefighoUpdaterPlugin extends Plugin {
             res.put("preparedReady", false);
             res.put("preparedVersion", preparedVersion);
             call.resolve(res);
-        } catch (Exception error) {
-            call.reject("شروع به‌روزرسانی اصلی APK ناموفق بود: " + error.getMessage(), "APK_INSTALL_ERROR", error);
+        } catch (Throwable error) {
+            Exception wrapped = error instanceof Exception ? (Exception) error : new Exception(error);
+            call.reject("شروع به‌روزرسانی اصلی APK ناموفق بود: " + error.getMessage(), "APK_INSTALL_ERROR", wrapped);
         }
     }
 
@@ -318,8 +322,11 @@ public class RefighoUpdaterPlugin extends Plugin {
             updatePrefs.edit().remove("web_version").commit();
             new Handler(Looper.getMainLooper()).post(() -> {
                 try {
-                    if (getBridge() != null) getBridge().setServerAssetPath("public");
-                } catch (Exception ignored) {
+                    Bridge bridge = getBridge();
+                    if (bridge != null && bridge.getServerBasePath() != null && !"public".equals(bridge.getServerBasePath())) {
+                        bridge.setServerAssetPath("public");
+                    }
+                } catch (Throwable ignored) {
                 }
             });
             return binaryVersion;
@@ -331,8 +338,11 @@ public class RefighoUpdaterPlugin extends Plugin {
             updatePrefs.edit().remove("web_version").commit();
             new Handler(Looper.getMainLooper()).post(() -> {
                 try {
-                    if (getBridge() != null) getBridge().setServerAssetPath("public");
-                } catch (Exception ignored) {
+                    Bridge bridge = getBridge();
+                    if (bridge != null && bridge.getServerBasePath() != null && !"public".equals(bridge.getServerBasePath())) {
+                        bridge.setServerAssetPath("public");
+                    }
+                } catch (Throwable ignored) {
                 }
             });
         } else if (stored != null && !stored.trim().isEmpty()) {

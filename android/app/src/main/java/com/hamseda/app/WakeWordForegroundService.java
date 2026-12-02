@@ -55,6 +55,8 @@ public class WakeWordForegroundService extends Service {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ExecutorService modelExecutor = Executors.newSingleThreadExecutor();
     private final ExecutorService wakeSpeechExecutor = Executors.newSingleThreadExecutor();
+    private final ExecutorService voskCleanupExecutor = Executors.newSingleThreadExecutor();
+    private final Object voskLifecycleLock = new Object();
     private final AtomicBoolean recoveryScheduled = new AtomicBoolean(false);
     private volatile boolean stopping = false;
     private volatile boolean awaitingCommand = false;
@@ -208,7 +210,8 @@ public class WakeWordForegroundService extends Service {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(intent);
             else context.startService(intent);
             return true;
-        } catch (RuntimeException e) {
+        } catch (Throwable e) {
+            android.util.Log.w("RefighoWakeWord", "WakeWordForegroundService.start blocked", e);
             return false;
         }
     }
@@ -246,21 +249,29 @@ public class WakeWordForegroundService extends Service {
 
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
                 != PackageManager.PERMISSION_GRANTED) {
-            stopSelf();
+            setWakeState(this, "error", "برای گوش‌به‌زنگ بودن، اجازه میکروفون لازم است.");
+            stopSelfSafely();
             return START_NOT_STICKY;
         }
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(NOTIFICATION_ID, buildNotification("در حال آماده‌سازی موتور شنود فارسی…"),
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
-        } else {
-            startForeground(NOTIFICATION_ID, buildNotification("در حال آماده‌سازی موتور شنود فارسی…"));
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(NOTIFICATION_ID, buildNotification("در حال آماده‌سازی موتور شنود فارسی…"),
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
+            } else {
+                startForeground(NOTIFICATION_ID, buildNotification("در حال آماده‌سازی موتور شنود فارسی…"));
+            }
+        } catch (Throwable fgError) {
+            android.util.Log.w("RefighoWakeWord", "startForeground(MICROPHONE) blocked by OS", fgError);
+            setWakeState(this, "error", "سیستم اجازه اجرای شنود پیوسته در پس‌زمینه را نداد؛ از داخل دستیار دوباره فعال کنید.");
+            stopSelfSafely();
+            return START_NOT_STICKY;
         }
 
         stopping = false;
         terminatedByError = false;
         if (speechService == null && !modelLoading) prepareModelAndStart();
-        return START_STICKY;
+        return START_NOT_STICKY;
     }
 
     private Notification buildNotification(String message) {
@@ -287,23 +298,44 @@ public class WakeWordForegroundService extends Service {
         return builder.build();
     }
 
+    private void stopSelfSafely() {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                stopForeground(STOP_FOREGROUND_REMOVE);
+            } else {
+                stopForeground(true);
+            }
+        } catch (Throwable ignored) {
+        }
+        try {
+            stopSelf();
+        } catch (Throwable ignored) {
+        }
+    }
+
     private void updateNotification(String message) {
-        NotificationManager manager = getSystemService(NotificationManager.class);
-        if (manager != null) manager.notify(NOTIFICATION_ID, buildNotification(message));
+        try {
+            NotificationManager manager = getSystemService(NotificationManager.class);
+            if (manager != null) manager.notify(NOTIFICATION_ID, buildNotification(message));
+        } catch (Throwable ignored) {
+        }
     }
 
     private void updateDownloadProgress(long downloaded, long total) {
-        long safeDownloaded = Math.max(0L, downloaded);
-        if (total > 0L) {
-            int percent = (int) Math.min(100L, (safeDownloaded * 100L) / total);
-            String message = "دانلود مدل فارسی: " + toPersianDigits(percent) + "٪  ·  "
-                    + formatMegabytes(safeDownloaded) + " از " + formatMegabytes(total) + " مگابایت";
-            NotificationManager manager = getSystemService(NotificationManager.class);
-            if (manager != null) manager.notify(NOTIFICATION_ID, buildNotification(message, percent, false));
-        } else {
-            String message = "در حال دانلود مدل فارسی · دریافت‌شده: " + formatMegabytes(safeDownloaded) + " مگابایت";
-            NotificationManager manager = getSystemService(NotificationManager.class);
-            if (manager != null) manager.notify(NOTIFICATION_ID, buildNotification(message, 0, true));
+        try {
+            long safeDownloaded = Math.max(0L, downloaded);
+            if (total > 0L) {
+                int percent = (int) Math.min(100L, (safeDownloaded * 100L) / total);
+                String message = "دانلود مدل فارسی: " + toPersianDigits(percent) + "٪  ·  "
+                        + formatMegabytes(safeDownloaded) + " از " + formatMegabytes(total) + " مگابایت";
+                NotificationManager manager = getSystemService(NotificationManager.class);
+                if (manager != null) manager.notify(NOTIFICATION_ID, buildNotification(message, percent, false));
+            } else {
+                String message = "در حال دانلود مدل فارسی · دریافت‌شده: " + formatMegabytes(safeDownloaded) + " مگابایت";
+                NotificationManager manager = getSystemService(NotificationManager.class);
+                if (manager != null) manager.notify(NOTIFICATION_ID, buildNotification(message, 0, true));
+            }
+        } catch (Throwable ignored) {
         }
     }
 
@@ -345,14 +377,16 @@ public class WakeWordForegroundService extends Service {
                 handler.post(() -> {
                     modelLoading = false;
                     if (stopping) {
-                        loaded.close();
+                        releaseVoskSafely(null, null, loaded);
                         return;
                     }
-                    model = loaded;
+                    synchronized (voskLifecycleLock) {
+                        model = loaded;
+                    }
                     startContinuousRecognition();
                 });
-            } catch (Exception e) {
-                if (modelAlreadyInstalled) {
+            } catch (Throwable e) {
+                if (modelAlreadyInstalled && !(e instanceof OutOfMemoryError)) {
                     // Corrupt on-disk model prevented native Model() initialization; clear it cleanly for recovery.
                     deleteRecursively(modelDir);
                 }
@@ -369,7 +403,7 @@ public class WakeWordForegroundService extends Service {
         });
     }
 
-    private String classifyModelError(Exception e, boolean wasOnDisk) {
+    private String classifyModelError(Throwable e, boolean wasOnDisk) {
         String msg = e.getMessage() != null ? e.getMessage().trim() : "";
         if (wasOnDisk) {
             return "فایل‌های مدل گفتار فارسی خراب بودند و برای ترمیم پاک شدند؛ دوباره شنود را روشن کنید.";
@@ -467,11 +501,18 @@ public class WakeWordForegroundService extends Service {
     }
 
     private void startContinuousRecognition() {
-        if (stopping || model == null) return;
+        if (stopping) return;
+        SpeechService createdService = null;
+        Recognizer createdRecognizer = null;
         try {
-            recognizer = new Recognizer(model, 16000.0f);
-            speechService = new SpeechService(recognizer, 16000.0f);
-            boolean started = speechService.startListening(new RecognitionListener() {
+            Model activeModel;
+            synchronized (voskLifecycleLock) {
+                if (stopping || model == null) return;
+                activeModel = model;
+            }
+            createdRecognizer = new Recognizer(activeModel, 16000.0f);
+            createdService = new SpeechService(createdRecognizer, 16000.0f);
+            boolean started = createdService.startListening(new RecognitionListener() {
                 @Override public void onResult(String hypothesis) {
                     handleRecognizedText(readText(hypothesis));
                 }
@@ -486,9 +527,18 @@ public class WakeWordForegroundService extends Service {
                 @Override public void onTimeout() {}
             });
             if (!started) throw new IllegalStateException("میکروفون شنود پیوسته توسط سیستم آزاد نشد.");
+            synchronized (voskLifecycleLock) {
+                if (stopping || model == null) {
+                    releaseVoskSafely(createdService, createdRecognizer, null);
+                    return;
+                }
+                recognizer = createdRecognizer;
+                speechService = createdService;
+            }
             setWakeState(this, "listening", null);
             updateNotification("گوش‌به‌زنگ فعال است؛ با نام «" + assistantName + "» صدا بزن یا فرمان بده.");
-        } catch (Exception e) {
+        } catch (Throwable e) {
+            releaseVoskSafely(createdService, createdRecognizer, null);
             setWakeState(this, "error", "شروع شنود پیوسته ناموفق بود؛ دوباره تلاش می‌کنم.");
             updateNotification("شروع شنود پیوسته ناموفق بود؛ دوباره تلاش می‌کنم.");
             scheduleContinuousRecognitionRecovery(2500L);
@@ -610,13 +660,18 @@ public class WakeWordForegroundService extends Service {
                 if (!stopping) {
                     Thread.sleep(120L);
                 }
-            } catch (Exception ignored) {
+            } catch (Throwable ignored) {
             } finally {
                 handler.post(() -> {
-                    if (stopping) return;
-                    if (recognizer != null) recognizer.reset();
-                    SpeechService current = speechService;
-                    if (current != null) current.setPause(false);
+                    synchronized (voskLifecycleLock) {
+                        if (stopping) return;
+                        try {
+                            if (recognizer != null) recognizer.reset();
+                        } catch (Throwable ignored) {}
+                        try {
+                            if (speechService != null) speechService.setPause(false);
+                        } catch (Throwable ignored) {}
+                    }
                 });
             }
         });
@@ -706,27 +761,42 @@ public class WakeWordForegroundService extends Service {
         }, delayMillis);
     }
 
+    private void releaseVoskSafely(SpeechService svc, Recognizer rec, Model mdl) {
+        if (svc == null && rec == null && mdl == null) return;
+        try {
+            voskCleanupExecutor.execute(() -> {
+                synchronized (voskLifecycleLock) {
+                    if (svc != null) {
+                        try { svc.cancel(); } catch (Throwable ignored) {}
+                        try { svc.shutdown(); } catch (Throwable ignored) {}
+                    }
+                    if (rec != null) {
+                        try { rec.close(); } catch (Throwable ignored) {}
+                    }
+                    if (mdl != null) {
+                        try { mdl.close(); } catch (Throwable ignored) {}
+                    }
+                }
+            });
+        } catch (Throwable ignored) {
+        }
+    }
+
     private void recoverContinuousRecognition() {
-        if (stopping || model == null) return;
-        android.util.Log.i("RefighoWakeWord", "Recovering continuous recognition after microphone/engine callback");
-        SpeechService oldSpeechService = speechService;
-        speechService = null;
-        if (oldSpeechService != null) {
-            try { oldSpeechService.cancel(); } catch (Exception error) {
-                android.util.Log.w("RefighoWakeWord", "SpeechService cancel failed", error);
-            }
-            try { oldSpeechService.shutdown(); } catch (Exception error) {
-                android.util.Log.w("RefighoWakeWord", "SpeechService shutdown failed", error);
-            }
+        SpeechService oldSpeechService;
+        Recognizer oldRecognizer;
+        synchronized (voskLifecycleLock) {
+            if (stopping || model == null) return;
+            android.util.Log.i("RefighoWakeWord", "Recovering continuous recognition after microphone/engine callback");
+            oldSpeechService = speechService;
+            speechService = null;
+            oldRecognizer = recognizer;
+            recognizer = null;
         }
-        Recognizer oldRecognizer = recognizer;
-        recognizer = null;
-        if (oldRecognizer != null) {
-            try { oldRecognizer.close(); } catch (Exception error) {
-                android.util.Log.w("RefighoWakeWord", "Recognizer close failed", error);
-            }
-        }
-        if (!stopping) startContinuousRecognition();
+        releaseVoskSafely(oldSpeechService, oldRecognizer, null);
+        handler.postDelayed(() -> {
+            if (!stopping) startContinuousRecognition();
+        }, 250L);
     }
 
     private void deleteRecursively(File file) {
@@ -743,23 +813,19 @@ public class WakeWordForegroundService extends Service {
         handler.removeCallbacksAndMessages(null);
         modelExecutor.shutdownNow();
         wakeSpeechExecutor.shutdownNow();
-        try {
-            if (speechService != null) {
-                speechService.cancel();
-                speechService.shutdown();
-                speechService = null;
-            }
-        } catch (Exception ignored) {}
-        try {
-            if (recognizer != null) {
-                recognizer.close();
-                recognizer = null;
-            }
-            if (model != null) {
-                model.close();
-                model = null;
-            }
-        } catch (Exception ignored) {}
+        SpeechService oldSpeech;
+        Recognizer oldRec;
+        Model oldModel;
+        synchronized (voskLifecycleLock) {
+            oldSpeech = speechService;
+            speechService = null;
+            oldRec = recognizer;
+            recognizer = null;
+            oldModel = model;
+            model = null;
+        }
+        releaseVoskSafely(oldSpeech, oldRec, oldModel);
+        voskCleanupExecutor.shutdown();
         SharedPreferences.Editor destroyEdit = getSharedPreferences(PREFS, MODE_PRIVATE).edit()
                 .putBoolean("wake_word_enabled", false);
         if (!terminatedByError) {

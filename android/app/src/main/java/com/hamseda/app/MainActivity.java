@@ -1,6 +1,7 @@
 package com.refigho.app;
 
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.net.Uri;
 import android.util.Log;
@@ -18,6 +19,7 @@ import androidx.work.ExistingWorkPolicy;
 import androidx.work.PeriodicWorkRequest;
 import androidx.work.OneTimeWorkRequest;
 import androidx.work.WorkManager;
+import java.io.File;
 import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 import com.getcapacitor.BridgeActivity;
@@ -34,28 +36,86 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         rendererRecoveryScheduled = false;
+        reconcileStaleWebUpdateBeforeBridge();
         registerPlugin(RoozhayeNativePlugin.class);
         registerPlugin(NativeAuthDiagnosticsPlugin.class);
         registerPlugin(RefighoPushPlugin.class);
         registerPlugin(RefighoUpdaterPlugin.class);
         super.onCreate(savedInstanceState);
-        if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 7103);
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 7103);
+            }
+        } catch (Throwable error) {
+            Log.w(TAG, "Notification permission request skipped", error);
         }
         installSafeExternalUrlInterceptor();
-        // WorkManager enforces a 15-minute minimum for periodic work.
-        // This is the fastest battery-conscious periodic polling Android permits here.
-        PeriodicWorkRequest updateCheck = new PeriodicWorkRequest.Builder(
-                GithubUpdateWorker.class, 15, TimeUnit.MINUTES).build();
-        WorkManager.getInstance(getApplicationContext()).enqueueUniquePeriodicWork(
-                "hamseda-github-update-check", ExistingPeriodicWorkPolicy.REPLACE, updateCheck);
-        scheduleImmediateUpdateCheck();
+        try {
+            // WorkManager enforces a 15-minute minimum for periodic work.
+            // This is the fastest battery-conscious periodic polling Android permits here.
+            PeriodicWorkRequest updateCheck = new PeriodicWorkRequest.Builder(
+                    GithubUpdateWorker.class, 15, TimeUnit.MINUTES).build();
+            WorkManager.getInstance(getApplicationContext()).enqueueUniquePeriodicWork(
+                    "hamseda-github-update-check", ExistingPeriodicWorkPolicy.REPLACE, updateCheck);
+            scheduleImmediateUpdateCheck();
+        } catch (Throwable error) {
+            Log.w(TAG, "Could not schedule update checks cleanly", error);
+        }
+    }
+
+    private void reconcileStaleWebUpdateBeforeBridge() {
+        try {
+            SharedPreferences webPrefs = getSharedPreferences("CapWebViewSettings", MODE_PRIVATE);
+            String serverPath = webPrefs.getString("serverBasePath", "");
+            boolean hasCustomPath = serverPath != null && !serverPath.trim().isEmpty() && !"public".equals(serverPath);
+            if (!hasCustomPath) return;
+
+            SharedPreferences updatePrefs = getSharedPreferences("refigho_web_update", MODE_PRIVATE);
+            String storedVersion = updatePrefs.getString("web_version", "");
+            String binaryVersion = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+            File pathDir = new File(serverPath);
+
+            boolean missingDir = !pathDir.isAbsolute() || !pathDir.isDirectory() || !new File(pathDir, "index.html").isFile();
+            boolean staleVersion = storedVersion == null || storedVersion.trim().isEmpty()
+                    || (binaryVersion != null && compareVersionParts(storedVersion, binaryVersion) < 0);
+
+            if (missingDir || staleVersion) {
+                webPrefs.edit().remove("serverBasePath").commit();
+                updatePrefs.edit().remove("web_version").commit();
+                Log.i(TAG, "Cleared stale or missing OTA serverBasePath before Bridge startup");
+            }
+        } catch (Throwable error) {
+            Log.w(TAG, "Pre-bridge web update reconciliation failed cleanly", error);
+        }
+    }
+
+    private static int compareVersionParts(String left, String right) {
+        String[] a = left.split("\\.");
+        String[] b = right.split("\\.");
+        for (int i = 0; i < Math.max(a.length, b.length); i++) {
+            int av = i < a.length ? parseVersionInt(a[i]) : 0;
+            int bv = i < b.length ? parseVersionInt(b[i]) : 0;
+            if (av != bv) return Integer.compare(av, bv);
+        }
+        return 0;
+    }
+
+    private static int parseVersionInt(String raw) {
+        try {
+            return Integer.parseInt(raw.replaceAll("[^0-9].*$", ""));
+        } catch (Throwable ignored) {
+            return 0;
+        }
     }
 
     private void scheduleImmediateUpdateCheck() {
-        OneTimeWorkRequest request = new OneTimeWorkRequest.Builder(GithubUpdateWorker.class).build();
-        WorkManager.getInstance(getApplicationContext()).enqueueUniqueWork(
-                "refigho-foreground-update-check", ExistingWorkPolicy.KEEP, request);
+        try {
+            OneTimeWorkRequest request = new OneTimeWorkRequest.Builder(GithubUpdateWorker.class).build();
+            WorkManager.getInstance(getApplicationContext()).enqueueUniqueWork(
+                    "refigho-foreground-update-check", ExistingWorkPolicy.KEEP, request);
+        } catch (Throwable error) {
+            Log.w(TAG, "Immediate update check scheduling failed", error);
+        }
     }
 
     private void installSafeExternalUrlInterceptor() {
@@ -116,17 +176,31 @@ public class MainActivity extends BridgeActivity {
                             + ", priorityAtExit=" + (detail == null ? -1 : detail.rendererPriorityAtExit()));
                     if (!rendererRecoveryScheduled) {
                         rendererRecoveryScheduled = true;
+                        SharedPreferences healthPrefs = getSharedPreferences("refigho_runtime_health", MODE_PRIVATE);
+                        long now = System.currentTimeMillis();
+                        long lastRecreateAt = healthPrefs.getLong("last_renderer_recreate_ms", 0L);
+                        boolean rapidLoop = lastRecreateAt > 0L && (now - lastRecreateAt) < 20000L;
                         runOnUiThread(() -> {
                             try {
                                 if (view != null && view.getParent() instanceof ViewGroup) {
                                     ((ViewGroup) view.getParent()).removeView(view);
                                 }
                                 if (view != null) view.destroy();
-                            } catch (Exception cleanupError) {
+                            } catch (Throwable cleanupError) {
                                 Log.w(TAG, "Could not fully dispose terminated WebView", cleanupError);
                             }
+                            if (rapidLoop) {
+                                Log.e(TAG, "Skipping activity recreate() to prevent WebView crash loop");
+                                Toast.makeText(
+                                        MainActivity.this,
+                                        "به دلیل محدودیت حافظه سیستم، نمایشگر متوقف شد؛ لطفاً رفیقو را یک‌بار ببندید و باز کنید.",
+                                        Toast.LENGTH_LONG
+                                ).show();
+                                return;
+                            }
                             if (!isFinishing() && !isDestroyed()) {
-                                Log.w(TAG, "Recreating activity after WebView renderer termination");
+                                healthPrefs.edit().putLong("last_renderer_recreate_ms", now).commit();
+                                Log.w(TAG, "Recreating activity once after WebView renderer termination");
                                 recreate();
                             }
                         });
@@ -201,6 +275,13 @@ public class MainActivity extends BridgeActivity {
         super.onResume();
         foregroundActive = true;
         announceInstalledApkUpdateIfConfirmed();
+        try {
+            SharedPreferences nativePrefs = getSharedPreferences("rmz_native_prefs", MODE_PRIVATE);
+            if (nativePrefs.getBoolean("keep_alive_enabled", false) && !KeepAliveForegroundService.isRunning) {
+                KeepAliveForegroundService.startSafely(getApplicationContext());
+            }
+        } catch (Throwable ignored) {
+        }
         // Recheck whenever the user returns to Refigho instead of waiting for the periodic window.
         scheduleImmediateUpdateCheck();
     }
@@ -217,6 +298,7 @@ public class MainActivity extends BridgeActivity {
                     .remove("pending_install_tag")
                     .remove("prepared_tag")
                     .remove("prepared_apk")
+                    .remove("auto_prompted_tag")
                     .apply();
                 androidx.core.app.NotificationManagerCompat.from(this).cancel(8042);
                 Toast.makeText(this, "رفیقو با موفقیت به نسخه " + targetVersion + " به‌روزرسانی شد.", Toast.LENGTH_LONG).show();

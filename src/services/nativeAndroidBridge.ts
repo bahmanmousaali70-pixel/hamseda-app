@@ -64,6 +64,7 @@ interface RoozhayeNativePlugin {
   openXiaomiOtherPermissions(): Promise<{ok: boolean}>;
   setKeepAliveService(options: {enabled: boolean}): Promise<{running: boolean}>;
   setServerBaseUrl(options: {url: string}): Promise<{ok: boolean}>;
+  hasPrecachedNativeAudio(options: {text: string; voiceName: string}): Promise<{cached: boolean}>;
   precacheNativeAudio(options: {text: string; voiceName: string; audioBase64: string}): Promise<{ok: boolean}>;
   setAnnounceToggles(options: {
     announceCalls: boolean;
@@ -457,6 +458,19 @@ export async function syncServerBaseUrlToNative(url: string): Promise<void> {
     await RoozhayeNative.setServerBaseUrl({url: url.trim()});
   } catch {
     // ignore
+  }
+}
+
+export async function hasPrecachedNativeWav(text: string, voiceName: string): Promise<boolean> {
+  if (!isNativeAndroid() || !text.trim()) return false;
+  try {
+    const res = await RoozhayeNative.hasPrecachedNativeAudio({
+      text: text.trim(),
+      voiceName,
+    });
+    return Boolean(res?.cached);
+  } catch {
+    return false;
   }
 }
 

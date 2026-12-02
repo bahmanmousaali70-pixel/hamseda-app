@@ -74,6 +74,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 @CapacitorPlugin(name = "RoozhayeNative")
@@ -86,6 +88,8 @@ public class RoozhayeNativePlugin extends Plugin {
     private volatile Model activeVoskModel = null;
     private volatile Runnable pendingVoskTimeout = null;
     private volatile boolean voskCancelRequested = false;
+    private final ExecutorService voskCleanupExecutor = Executors.newSingleThreadExecutor();
+    private final Object voskCleanupLock = new Object();
     private MediaRecorder activeRecorder = null;
     private File activeRecorderTempFile = null;
 
@@ -96,7 +100,7 @@ public class RoozhayeNativePlugin extends Plugin {
         new Thread(() -> {
             try {
                 OfflinePersianTts.ensureDefaultInstalled(appCtx);
-            } catch (Exception ignored) {
+            } catch (Throwable ignored) {
             }
         }, "RefighoOfflineWarmup").start();
     }
@@ -577,7 +581,7 @@ public class RoozhayeNativePlugin extends Plugin {
                 }
                 // Allow long Persian commands with natural pauses between clauses.
                 mainHandler.postDelayed(cleanupTimeout, 30000L);
-            } catch (Exception e) {
+            } catch (Throwable e) {
                 clearVoskReferencesIfCurrent(voskService, voskRec, voskModel);
                 asyncCleanupVosk(voskService, voskRec, voskModel);
                 if (settled.compareAndSet(false, true)) {
@@ -616,20 +620,25 @@ public class RoozhayeNativePlugin extends Plugin {
 
     private void asyncCleanupVosk(SpeechService svc, Recognizer rec, Model mdl) {
         if (svc == null && rec == null && mdl == null) return;
-        new Thread(() -> {
-            try {
-                if (svc != null) {
-                    svc.stop();
-                    svc.shutdown();
+        try {
+            voskCleanupExecutor.execute(() -> {
+                synchronized (voskCleanupLock) {
+                    try {
+                        if (svc != null) {
+                            svc.cancel();
+                            svc.shutdown();
+                        }
+                    } catch (Throwable ignored) {}
+                    try {
+                        if (rec != null) rec.close();
+                    } catch (Throwable ignored) {}
+                    try {
+                        if (mdl != null) mdl.close();
+                    } catch (Throwable ignored) {}
                 }
-            } catch (Exception ignored) {}
-            try {
-                if (rec != null) rec.close();
-            } catch (Exception ignored) {}
-            try {
-                if (mdl != null) mdl.close();
-            } catch (Exception ignored) {}
-        }, "RefighoVoskCleanup").start();
+            });
+        } catch (Throwable ignored) {
+        }
     }
 
     @PluginMethod
@@ -1541,33 +1550,45 @@ public class RoozhayeNativePlugin extends Plugin {
     public void setKeepAliveService(PluginCall call) {
         boolean enabled = Boolean.TRUE.equals(call.getBoolean("enabled", false));
         Context ctx = getContext();
-        if (enabled) {
-            KeepAliveForegroundService.start(ctx);
-        } else {
-            KeepAliveForegroundService.stop(ctx);
+        boolean running = false;
+        try {
+            if (enabled) {
+                running = KeepAliveForegroundService.startSafely(ctx);
+            } else {
+                KeepAliveForegroundService.stop(ctx);
+            }
+        } catch (Throwable ignored) {
+            running = false;
         }
         JSObject ret = new JSObject();
-        ret.put("running", enabled);
+        ret.put("running", running);
         call.resolve(ret);
     }
 
     @PluginMethod
     public void startWakeWordService(PluginCall call) {
-        Context ctx = getContext();
-        if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+        try {
+            Context ctx = getContext();
+            if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                JSObject ret = new JSObject();
+                ret.put("ok", false);
+                ret.put("permissionRequired", true);
+                ret.put("message", "برای گوش‌به‌زنگ بودن، اجازه میکروفون لازم است.");
+                call.resolve(ret);
+                return;
+            }
+            String assistantName = call.getString("assistantName", "رفیقو");
+            boolean started = WakeWordForegroundService.start(ctx, assistantName);
+            JSObject ret = new JSObject();
+            ret.put("ok", started);
+            if (!started) ret.put("message", "شروع سرویس شنود ممکن نشد؛ برنامه را باز نگه دارید و دوباره تلاش کنید.");
+            call.resolve(ret);
+        } catch (Throwable err) {
             JSObject ret = new JSObject();
             ret.put("ok", false);
-            ret.put("permissionRequired", true);
-            ret.put("message", "برای گوش‌به‌زنگ بودن، اجازه میکروفون لازم است.");
+            ret.put("message", "شروع سرویس شنود ممکن نشد؛ لطفاً دوباره تلاش کنید.");
             call.resolve(ret);
-            return;
         }
-        String assistantName = call.getString("assistantName", "رفیقو");
-        boolean started = WakeWordForegroundService.start(ctx, assistantName);
-        JSObject ret = new JSObject();
-        ret.put("ok", started);
-        if (!started) ret.put("message", "شروع سرویس شنود ممکن نشد؛ برنامه را باز نگه دارید و دوباره تلاش کنید.");
-        call.resolve(ret);
     }
 
     @PluginMethod
@@ -1613,6 +1634,22 @@ public class RoozhayeNativePlugin extends Plugin {
         }
         JSObject ret = new JSObject();
         ret.put("ok", true);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void hasPrecachedNativeAudio(PluginCall call) {
+        String text = call.getString("text", "");
+        String voiceName = call.getString("voiceName", "Kore");
+        boolean cached = false;
+        try {
+            cached = text != null && !text.trim().isEmpty()
+                    && CallAnnouncerService.findCachedAudioStatic(getContext(), text, voiceName) != null;
+        } catch (Throwable ignored) {
+            cached = false;
+        }
+        JSObject ret = new JSObject();
+        ret.put("cached", cached);
         call.resolve(ret);
     }
 

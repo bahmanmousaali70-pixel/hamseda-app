@@ -34,7 +34,13 @@ public class ScheduleAlarmReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context context, Intent intent) {
         if (intent == null) return;
+        try {
+            handleAlarmReceive(context, intent);
+        } catch (Throwable ignored) {
+        }
+    }
 
+    private void handleAlarmReceive(Context context, Intent intent) {
         if (ACTION_STOP_SPEECH.equals(intent.getAction())) {
             CallAnnouncerService.stopActive(context.getApplicationContext());
             int notificationId = intent.getIntExtra("notification_id", 0);
@@ -168,21 +174,7 @@ public class ScheduleAlarmReceiver extends BroadcastReceiver {
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
         );
 
-        RemoteViews compactView = new RemoteViews(context.getPackageName(), R.layout.notification_reminder);
-        compactView.setTextViewText(R.id.reminder_prompt_title, title != null ? title : "رفیقو؛ زمان یادآوری رسیده");
-        compactView.setTextViewText(R.id.reminder_prompt_subtitle, body != null ? body : "برای قطع صدا، دکمه زیر را بزن");
-        compactView.setOnClickPendingIntent(R.id.reminder_prompt_stop, stopPi);
-
-        RemoteViews expandedView = new RemoteViews(context.getPackageName(), R.layout.notification_reminder);
-        expandedView.setTextViewText(R.id.reminder_prompt_title, title != null ? title : "رفیقو؛ زمان یادآوری رسیده");
-        expandedView.setTextViewText(R.id.reminder_prompt_subtitle, body != null ? body : "برای قطع صدا، دکمه زیر را بزن");
-        expandedView.setOnClickPendingIntent(R.id.reminder_prompt_stop, stopPi);
-
         NotificationCompat.Builder builder = new NotificationCompat.Builder(context, CHANNEL_ID)
-                .setCustomContentView(compactView)
-                .setCustomBigContentView(expandedView)
-                .setCustomHeadsUpContentView(compactView)
-                .setStyle(new NotificationCompat.DecoratedCustomViewStyle())
                 .setSmallIcon(R.drawable.ic_stat_rmz)
                 .setContentTitle(title != null ? title : "رفیقو")
                 .setContentText(body != null ? body : "زمان یادآور روزانه فرا رسید")
@@ -192,10 +184,31 @@ public class ScheduleAlarmReceiver extends BroadcastReceiver {
                 .addAction(R.drawable.ic_stat_rmz, "توقف صدا", stopPi)
                 .setContentIntent(pi);
 
+        try {
+            RemoteViews compactView = new RemoteViews(context.getPackageName(), R.layout.notification_reminder);
+            compactView.setTextViewText(R.id.reminder_prompt_title, title != null ? title : "رفیقو؛ زمان یادآوری رسیده");
+            compactView.setTextViewText(R.id.reminder_prompt_subtitle, body != null ? body : "برای قطع صدا، دکمه زیر را بزن");
+            compactView.setOnClickPendingIntent(R.id.reminder_prompt_stop, stopPi);
+
+            RemoteViews expandedView = new RemoteViews(context.getPackageName(), R.layout.notification_reminder);
+            expandedView.setTextViewText(R.id.reminder_prompt_title, title != null ? title : "رفیقو؛ زمان یادآوری رسیده");
+            expandedView.setTextViewText(R.id.reminder_prompt_subtitle, body != null ? body : "برای قطع صدا، دکمه زیر را بزن");
+            expandedView.setOnClickPendingIntent(R.id.reminder_prompt_stop, stopPi);
+
+            builder.setCustomContentView(compactView)
+                    .setCustomBigContentView(expandedView)
+                    .setCustomHeadsUpContentView(compactView)
+                    .setStyle(new NotificationCompat.DecoratedCustomViewStyle());
+        } catch (Throwable ignored) {
+        }
+
         if (fullScreen) {
             builder.setFullScreenIntent(pi, true);
         }
 
-        nm.notify(notificationId, builder.build());
+        try {
+            nm.notify(notificationId, builder.build());
+        } catch (Throwable ignored) {
+        }
     }
 }

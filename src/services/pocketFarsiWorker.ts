@@ -111,7 +111,15 @@ for (let i = 0; i < 65536; i++) {
   else F16[i] = (s ? -1 : 1) * Math.pow(2, e - 15) * (1 + f / 1024);
 }
 
+const IS_ANDROID_UA =
+  typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent || '');
+
 async function detectComputeBackend(): Promise<{device: 'webgpu' | 'wasm'; f16: boolean}> {
+  // Android WebView WebGPU adapters can destabilize or kill the sandboxed renderer process
+  // under large ONNX KV-cache graphs; keep Android strictly on verified CPU WASM.
+  if (IS_ANDROID_UA) {
+    return {device: 'wasm', f16: false};
+  }
   try {
     const gpuObj = (navigator as unknown as {gpu?: {requestAdapter: (opts: unknown) => Promise<{features?: Set<string>} | null>}}).gpu;
     if (gpuObj) {

@@ -200,6 +200,10 @@ export async function cancelRefighoWebUpdate(): Promise<void> {
   await RefighoUpdater.cancelDownload();
 }
 
+export function isWebAssetCacheKey(key: string): boolean {
+  return key.startsWith('workbox-') || key.includes('precache');
+}
+
 export async function clearWebServiceWorkersAndCaches(): Promise<void> {
   try {
     if ('serviceWorker' in navigator) {
@@ -208,7 +212,11 @@ export async function clearWebServiceWorkersAndCaches(): Promise<void> {
     }
     if ('caches' in window) {
       const keys = await caches.keys();
-      await Promise.all(keys.map((k) => caches.delete(k).catch(() => false)));
+      await Promise.all(
+        keys
+          .filter(isWebAssetCacheKey)
+          .map((k) => caches.delete(k).catch(() => false))
+      );
     }
   } catch {
     // ignore WebView cache cleanup errors

@@ -30,7 +30,13 @@ try {
       if ('caches' in window) {
         caches
           .keys()
-          .then((keys) => Promise.all(keys.map((k) => caches.delete(k).catch(() => false))))
+          .then((keys) =>
+            Promise.all(
+              keys
+                .filter((k) => k.startsWith('workbox-') || k.includes('precache'))
+                .map((k) => caches.delete(k).catch(() => false))
+            )
+          )
           .catch(() => {});
       }
     } else {

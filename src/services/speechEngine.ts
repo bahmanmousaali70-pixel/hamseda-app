@@ -10,6 +10,7 @@ import {
   saveAudioClip,
 } from './audioLibraryDb';
 import {
+  hasPrecachedNativeWav,
   isNativeAndroid,
   precacheNativeWav,
   speakNativeBilingual,
@@ -1087,6 +1088,7 @@ export async function playCachedClipById(id: string, rate = 1): Promise<boolean>
 
 const WAKE_PROMPT_TEXT = 'جانم، بفرمایید';
 let lastWakePrecacheSignature = '';
+let wakePrecacheInFlight = false;
 
 export async function precacheWakePromptNative(options: {
   defaultVoice: VoiceName;
@@ -1101,42 +1103,56 @@ export async function precacheWakePromptNative(options: {
   const pocketPrecision = getPocketPrecisionMode();
   const sig = `${options.defaultVoice}|${options.isOnline ? 1 : 0}|${options.preferOfflineSpeech ? 1 : 0}|${options.preferredOffline}|${pocketVoice}|${pocketDenoise}|${pocketPrecision}`;
   if (!options.forcePocketRefresh && sig === lastWakePrecacheSignature) return;
+  if (wakePrecacheInFlight && !options.forcePocketRefresh) return;
   lastWakePrecacheSignature = sig;
+  wakePrecacheInFlight = true;
 
   try {
     if (!options.preferOfflineSpeech) {
-      const clipId = hashTextKey(WAKE_PROMPT_TEXT, options.defaultVoice);
-      const existing = await getAudioClipBuffer(clipId);
-      if (existing && isRiffWavBuffer(existing)) {
-        await precacheNativeWav(WAKE_PROMPT_TEXT, options.defaultVoice, existing);
-      } else if (options.isOnline) {
-        await generateAndCacheGeminiWav({
-          text: WAKE_PROMPT_TEXT,
-          title: 'پاسخ بیدارباش رفیقو',
-          category: 'custom',
-          voiceName: options.defaultVoice,
-          clipId,
-        });
+      const alreadyOnlineCached = await hasPrecachedNativeWav(WAKE_PROMPT_TEXT, options.defaultVoice);
+      if (!alreadyOnlineCached) {
+        const clipId = hashTextKey(WAKE_PROMPT_TEXT, options.defaultVoice);
+        const existing = await getAudioClipBuffer(clipId);
+        if (existing && isRiffWavBuffer(existing)) {
+          await precacheNativeWav(WAKE_PROMPT_TEXT, options.defaultVoice, existing);
+        } else if (options.isOnline) {
+          await generateAndCacheGeminiWav({
+            text: WAKE_PROMPT_TEXT,
+            title: 'پاسخ بیدارباش رفیقو',
+            category: 'custom',
+            voiceName: options.defaultVoice,
+            clipId,
+          });
+        }
       }
     }
 
     if (options.preferredOffline === 'pocket_farsi') {
-      const pocketStatus = await getPocketFarsiStatus();
-      if (pocketStatus.installed) {
-        const safeVoice =
-          pocketVoice === 'custom' && !pocketStatus.customVoiceLoaded ? 'female_short' : pocketVoice;
-        const safePrec: PocketPrecisionMode =
-          pocketPrecision === 'high' && pocketStatus.highPrecisionInstalled ? 'high' : 'q4';
-        const wav = await renderPocketFarsiWavBuffer(WAKE_PROMPT_TEXT, safeVoice, {
-          denoise: pocketDenoise,
-          precision: safePrec,
-        });
-        if (wav) {
-          await precacheNativeWav(WAKE_PROMPT_TEXT, 'pocket_farsi', wav);
+      const needsPocketRender =
+        options.forcePocketRefresh === true || !(await hasPrecachedNativeWav(WAKE_PROMPT_TEXT, 'pocket_farsi'));
+      if (needsPocketRender) {
+        if (!options.forcePocketRefresh) {
+          await new Promise((resolve) => setTimeout(resolve, 2500));
+        }
+        const pocketStatus = await getPocketFarsiStatus();
+        if (pocketStatus.installed) {
+          const safeVoice =
+            pocketVoice === 'custom' && !pocketStatus.customVoiceLoaded ? 'female_short' : pocketVoice;
+          const safePrec: PocketPrecisionMode =
+            pocketPrecision === 'high' && pocketStatus.highPrecisionInstalled ? 'high' : 'q4';
+          const wav = await renderPocketFarsiWavBuffer(WAKE_PROMPT_TEXT, safeVoice, {
+            denoise: pocketDenoise,
+            precision: safePrec,
+          });
+          if (wav) {
+            await precacheNativeWav(WAKE_PROMPT_TEXT, 'pocket_farsi', wav);
+          }
         }
       }
     }
   } catch {
     // Non-fatal precache attempt; runtime fallback handles offline speech automatically
+  } finally {
+    wakePrecacheInFlight = false;
   }
 }
