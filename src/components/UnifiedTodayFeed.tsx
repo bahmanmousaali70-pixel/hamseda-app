@@ -1,6 +1,6 @@
 import React, {useMemo, useState} from 'react';
-import {CalendarDays, CalendarHeart, ChevronLeft, ChevronRight, ClipboardList, FileText, HeartPulse, ShoppingBasket, Wallet} from 'lucide-react';
-import type {BillReminderItem, ExpenseEntry, GoalItem, HomeChoreItem, MealPlanEntry, MedicationItem, PackingItem, QuickVaultNote, ScheduledAnnouncement, ShoppingItem, SpecialEventItem} from '../types/app';
+import {BellRing, CalendarDays, CalendarHeart, ChevronLeft, ChevronRight, ClipboardList, FileText, HeartPulse, ShoppingBasket, Smartphone, Volume2, Wallet} from 'lucide-react';
+import type {BillReminderItem, ExpenseEntry, GoalItem, HomeChoreItem, MealPlanEntry, MedicationItem, PackingItem, PartnerAlertMode, QuickVaultNote, ScheduledAnnouncement, ShoppingItem, SpecialEventItem} from '../types/app';
 
 type FeedKind = 'all' | 'shopping' | 'finance' | 'health' | 'events' | 'notes' | 'plans';
 interface FeedEntry {id:string; kind:Exclude<FeedKind,'all'>; title:string; detail:string; date?:string; status?:string; done?:boolean; amount?:number; quantity?:number}
@@ -11,13 +11,17 @@ interface Props {
   meds:MedicationItem[]; events:SpecialEventItem[]; notes:QuickVaultNote[];
   packing: PackingItem[]; chores:HomeChoreItem[]; meals:MealPlanEntry[];
   goals:GoalItem[]; schedules:ScheduledAnnouncement[];
+  isSpacePaired?:boolean; partnerName?:string; autoAlertOnAdd?:boolean;
+  onToggleAutoAlertOnAdd?:(enabled:boolean)=>void; onSendPartnerAlert?:(mode:PartnerAlertMode)=>void;
+  onTestLocalAlert?:(mode:PartnerAlertMode)=>void; notifPermission?:NotificationPermission;
+  onRequestNotificationPermission?:()=>void;
 }
 const jalaliParts=(date:Date)=>{const parts=new Intl.DateTimeFormat('en-US-u-ca-persian',{year:'numeric',month:'numeric',day:'numeric'}).formatToParts(date);return {year:Number(parts.find(x=>x.type==='year')?.value),month:Number(parts.find(x=>x.type==='month')?.value),day:Number(parts.find(x=>x.type==='day')?.value)};};
 const calendarCells=(anchor:Date)=>{const current=jalaliParts(anchor);const first=new Date(anchor);first.setDate(first.getDate()-current.day+1);first.setDate(first.getDate()-((first.getDay()+1)%7));return Array.from({length:42},(_,i)=>{const date=new Date(first);date.setDate(first.getDate()+i);const p=jalaliParts(date);return {day:p.day,inMonth:p.year===current.year&&p.month===current.month,today:date.toDateString()===new Date().toDateString()};});};
 const dateLabel=(value?:string)=>{if(!value)return '';const d=new Date(value.length===10?value+'T12:00:00':value);if(Number.isNaN(d.getTime()))return value;return new Intl.DateTimeFormat('fa-IR-u-ca-persian',{year:'numeric',month:'short',day:'numeric'}).format(d);};
 const kindLabel:Record<Exclude<FeedKind,'all'>,string>={shopping:'خرید و خانه',finance:'مالی و قبوض',health:'سلامت و دارو',events:'مناسبت‌ها',notes:'یادداشت‌ها',plans:'برنامه‌ها'};
 const kindIcon={shopping:ShoppingBasket,finance:Wallet,health:HeartPulse,events:CalendarHeart,notes:FileText,plans:ClipboardList};
-export const UnifiedTodayFeed:React.FC<Props>=({shoppingItems,expenses,bills,meds,events,notes,packing,chores,meals,goals,schedules,onQuickAdd})=>{
+export const UnifiedTodayFeed:React.FC<Props>=({shoppingItems,expenses,bills,meds,events,notes,packing,chores,meals,goals,schedules,onQuickAdd,isSpacePaired=false,partnerName='همراه',autoAlertOnAdd=false,onToggleAutoAlertOnAdd,onSendPartnerAlert,onTestLocalAlert,notifPermission,onRequestNotificationPermission})=>{
  const [newKind,setNewKind]=useState<QuickAddKind>('shopping');
  const [newTitle,setNewTitle]=useState('');
  const [newQuantity,setNewQuantity]=useState('1');
@@ -61,6 +65,19 @@ export const UnifiedTodayFeed:React.FC<Props>=({shoppingItems,expenses,bills,med
    {formError&&<p className="text-xs text-rose-600">{formError}</p>}
    <button type="submit" className="w-full min-h-11 rounded-xl bg-emerald-800 px-4 py-2 text-sm font-bold text-white">افزودن به فید من</button>
   </form>
+  {onSendPartnerAlert&&<section className="rounded-2xl border border-amber-200 dark:border-emerald-900/60 bg-amber-50/50 dark:bg-emerald-950/20 p-4 space-y-3">
+   <div className="flex items-start justify-between gap-3"><div><h3 className="flex items-center gap-2 text-sm font-extrabold text-slate-900 dark:text-white"><BellRing className="h-4 w-4 text-amber-600"/>اعلان صوتی و هشدار به گوشی دوم</h3><p className="mt-1 text-xs leading-6 text-slate-600 dark:text-slate-300">{isSpacePaired?'دو گوشی متصل هستند؛ هشدار برای گوشی '+partnerName+' ارسال می‌شود و در حالت صوتی، فهرست خرید با صدای فارسی خوانده خواهد شد.':'برای استفاده، ابتدا دو گوشی را در بخش همگام‌سازی و ابزارها با کد اتصال جفت کن.'}</p></div></div>
+   {notifPermission==='default'&&onRequestNotificationPermission&&<button type="button" onClick={onRequestNotificationPermission} className="min-h-10 rounded-xl border border-amber-300 px-3 text-xs font-bold text-amber-800 dark:text-amber-300">فعال‌سازی مجوز اعلان</button>}
+   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+    <button type="button" onClick={()=>onSendPartnerAlert('alarm')} disabled={!isSpacePaired} className="min-h-11 rounded-xl border border-slate-200 dark:border-emerald-800 bg-white dark:bg-slate-900 px-3 text-xs font-bold disabled:opacity-40 flex items-center justify-center gap-2"><Volume2 className="h-4 w-4"/>آلارم صوتی</button>
+    <button type="button" onClick={()=>onSendPartnerAlert('vibrate')} disabled={!isSpacePaired} className="min-h-11 rounded-xl border border-slate-200 dark:border-emerald-800 bg-white dark:bg-slate-900 px-3 text-xs font-bold disabled:opacity-40 flex items-center justify-center gap-2"><Smartphone className="h-4 w-4"/>فقط ویبره</button>
+    <button type="button" onClick={()=>onSendPartnerAlert('both')} disabled={!isSpacePaired} className="min-h-11 rounded-xl bg-emerald-800 px-3 text-xs font-bold text-white disabled:opacity-40 flex items-center justify-center gap-2"><BellRing className="h-4 w-4"/>آلارم و ویبره</button>
+   </div>
+   <div className="flex flex-col gap-3 border-t border-amber-200/70 dark:border-emerald-900/60 pt-3 sm:flex-row sm:items-center sm:justify-between">
+    {onToggleAutoAlertOnAdd&&<label className="flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-200"><input type="checkbox" checked={autoAlertOnAdd} onChange={e=>onToggleAutoAlertOnAdd(e.target.checked)} className="h-4 w-4 accent-emerald-700"/>ارسال خودکار هشدار با افزودن خرید</label>}
+    {onTestLocalAlert&&<button type="button" onClick={()=>onTestLocalAlert('both')} className="min-h-10 rounded-xl border border-slate-200 dark:border-emerald-800 bg-white dark:bg-slate-900 px-3 text-xs font-bold">تست صدا و ویبره روی همین گوشی</button>}
+   </div>
+  </section>}
   <div className="flex items-center justify-between gap-3"><div><h2 className="text-lg font-extrabold text-slate-900 dark:text-white">همه موارد من</h2><p className="text-xs text-slate-500 dark:text-slate-400 mt-1">خرید، پرداخت، سلامت، مناسبت و برنامه‌ها در یک فهرست</p></div><span className="rounded-full bg-emerald-100 dark:bg-emerald-950 px-3 py-1 text-xs font-bold text-emerald-800 dark:text-emerald-300">{entries.length} مورد</span></div>
   <label className="block space-y-1"><span className="text-xs font-bold text-slate-600 dark:text-slate-300">نمایش دسته‌بندی</span><select value={filter} onChange={e=>setFilter(e.target.value as FeedKind)} className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-emerald-900 bg-white dark:bg-slate-900 px-3 text-sm"><option value="all">همه موارد · {counts.all}</option>{(['shopping','finance','health','events','notes','plans'] as Exclude<FeedKind,'all'>[]).map(k=><option key={k} value={k}>{kindLabel[k]} · {counts[k]}</option>)}</select></label>
   {visible.length===0?<p className="rounded-xl bg-slate-50 dark:bg-emerald-950/30 p-5 text-center text-sm text-slate-500">هنوز موردی در این دسته ثبت نشده است.</p>:<div className="space-y-2">{visible.map(entry=>{const Icon=kindIcon[entry.kind];return <article key={entry.id} className="flex items-start gap-3 rounded-xl border border-slate-100 dark:border-emerald-900/60 p-3"><div className="rounded-lg bg-emerald-50 dark:bg-emerald-950/60 p-2 text-emerald-800 dark:text-emerald-300"><Icon className="w-4 h-4"/></div><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><h3 className="text-sm font-bold text-slate-900 dark:text-white">{entry.title}</h3>{entry.status&&<span className={`text-[10px] rounded-full px-2 py-1 ${entry.done?'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300':'bg-amber-50 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300'}`}>{entry.status}</span>}</div><p className="mt-1 text-xs leading-6 text-slate-500 dark:text-slate-400">{entry.detail}</p><div className="mt-1 flex flex-wrap gap-3 text-[11px] text-slate-500 dark:text-slate-400">{entry.date&&<span>{dateLabel(entry.date)}</span>}{entry.amount!==undefined&&<span>{new Intl.NumberFormat('fa-IR').format(entry.amount)} تومان</span>}{entry.quantity!==undefined&&<span>تعداد: {new Intl.NumberFormat('fa-IR').format(entry.quantity)}</span>}<span>{kindLabel[entry.kind]}</span></div></div></article>})}</div>}
