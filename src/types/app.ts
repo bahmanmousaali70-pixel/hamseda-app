@@ -103,6 +103,7 @@ export interface ShoppingItem {
   id: string;
   title: string;
   note?: string;
+  quantity?: number;
   category: ShoppingCategory;
   checked: boolean;
   createdAt: number;
