@@ -2100,13 +2100,14 @@ export default function App() {
   );
 
   // Shopping CRUD
-  const handleAddShoppingItem = (title: string, category: ShoppingCategory = 'grocery', note?: string) => {
+  const handleAddShoppingItem = (title: string, category: ShoppingCategory = 'grocery', note?: string, quantity = 1) => {
     const cleaned = title.trim();
     if (!cleaned) return;
     const item: ShoppingItem = {
       id: `sh-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       title: cleaned,
       note: note?.trim() || undefined,
+      quantity: Math.max(1, Math.floor(quantity || 1)),
       category,
       checked: false,
       createdAt: Date.now(),
