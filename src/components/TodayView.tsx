@@ -499,6 +499,14 @@ export const TodayView: React.FC<TodayViewProps> = ({
           meals={meals}
           goals={goals}
           schedules={schedules}
+          isSpacePaired={isSpacePaired}
+          partnerName={otherName}
+          autoAlertOnAdd={autoAlertShoppingOnAdd}
+          onToggleAutoAlertOnAdd={onToggleAutoAlertShoppingOnAdd}
+          onSendPartnerAlert={onSendShoppingAlert}
+          onTestLocalAlert={onTestLocalShoppingAlert}
+          notifPermission={notifPermission}
+          onRequestNotificationPermission={onRequestNotificationPermission}
           onQuickAdd={(item) => {
             if (item.kind === 'shopping') {
               onAddShoppingItem(item.title, 'grocery', item.detail, item.quantity);
