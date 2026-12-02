@@ -258,7 +258,7 @@ jobs:
           PY
 
       - name: Create compatibility deltas for recent installed bases
-        if: github.ref == 'refs/heads/feature/refigho-audit-fixes'
+        if: github.ref == 'refs/heads/feature/refigho-927-rebuild'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -443,6 +443,7 @@ jobs:
           BASE_TAG="$(gh api "repos/bahmanmousaali70-pixel/hamseda-app/releases?per_page=30" | python3 -c 'import json,sys; rs=json.load(sys.stdin); print(next((r["tag_name"] for r in rs if r.get("prerelease") and r.get("tag_name","").startswith("dev-v") and any(a.get("name")=="refigho.apk" for a in r.get("assets",[]))), ""))')"
           BASE_APK=""
           BASE_VERSION=""
+          BASE_TAG="dev-v1.0.927"
           if [ -n "$BASE_TAG" ]; then
             mkdir -p /tmp/refigho-apk-delta/base
             if gh release download "$BASE_TAG" --pattern refigho.apk --dir /tmp/refigho-apk-delta/base; then
@@ -505,7 +506,7 @@ jobs:
           path: refigho.apk
 
       - name: Publish Development APK to GitHub Pre-release
-        if: github.ref == 'refs/heads/feature/refigho-audit-fixes'
+        if: github.ref == 'refs/heads/feature/refigho-927-rebuild'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: dev-v${{ env.APP_VERSION }}
