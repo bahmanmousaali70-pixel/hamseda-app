@@ -1,4 +1,4 @@
-# Rebuild trigger: generate a fresh APK after installer rejection.
+# Rollback validation build: rebuild exact 1.0.926 source with a newer installable version code.
 name: Build Android APK
 
 concurrency:
