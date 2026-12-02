@@ -91,6 +91,7 @@ export const UpdateCenter: React.FC = () => {
   const deltaUpdate = resolved.delta;
   const manualFull = resolved.manualFull;
   const latestVersion = release ? release.tag_name.replace(/^dev-v/, '') : '';
+  const apk = release?.assets?.find((asset) => asset.name.endsWith('.apk'));
   const isWebUpToDate = Boolean(release && compareVersions(latestVersion, current) <= 0);
   const installedApkVersion = normalizeAppVersion(apkStatus?.binaryVersion); 
   const isApkOutdated = Boolean(native && apk && installedApkVersion !== '0.0.0' && release && compareVersions(latestVersion, installedApkVersion) > 0);
@@ -138,7 +139,6 @@ export const UpdateCenter: React.FC = () => {
     }
   };
 
-  const apk = release?.assets?.find((asset) => asset.name.endsWith('.apk'));
   const formatBytes = (bytes: number) =>
     bytes < 1024 * 1024 ? (bytes / 1024).toFixed(0) + ' کیلوبایت' : (bytes / (1024 * 1024)).toFixed(2) + ' مگابایت';
   const stopDownload = async () => {
