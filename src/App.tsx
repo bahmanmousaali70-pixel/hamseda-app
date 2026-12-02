@@ -3005,6 +3005,7 @@ export default function App() {
         )}
 
         {activeTab === 'sync' && (
+          <>
           <SyncSettingsView
             settings={settings}
             deviceOwner={deviceOwner}
@@ -3056,6 +3057,7 @@ export default function App() {
           <div className="mt-4">
             <UpdateCenter />
           </div>
+          </>
         )}
 
         {(activeTab === 'tariffs' || activeTab === 'admin') && (
