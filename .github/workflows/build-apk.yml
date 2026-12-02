@@ -258,7 +258,7 @@ jobs:
           PY
 
       - name: Create compatibility deltas for recent installed bases
-        if: github.ref == 'refs/heads/feature/refigho-audit-fixes'
+        if: github.ref == 'refs/heads/feature/refigho-audit-fixes' || github.ref == 'refs/heads/feature/refigho-launch-crash-fix'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
