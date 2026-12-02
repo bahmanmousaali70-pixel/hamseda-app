@@ -474,7 +474,15 @@ export const TodayView: React.FC<TodayViewProps> = ({
   return (
     <div className="space-y-6">
       {/* Practical Daily Workspace Switcher (6 clean sections) */}
-      <div className="luxury-card p-2 grid grid-cols-2 lg:grid-cols-6 gap-1.5">
+      <section className="luxury-card p-3 sm:p-4 space-y-3" aria-label="مرکز یکپارچه مدیریت روزانه">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 px-1">
+          <div>
+            <h2 className="text-base font-extrabold text-slate-900 dark:text-white">مرکز یکپارچه برنامه و گزارش روز</h2>
+            <p className="text-xs leading-6 text-slate-500 dark:text-slate-400">یادآورها، برنامه‌ها، خرید، خانه، سفر، دارو و امور مالی از همین مسیر مدیریت می‌شوند؛ هر بخش جداگانه باز می‌شود تا صفحه شلوغ و طولانی نشود.</p>
+          </div>
+          <span className="text-[11px] text-emerald-800 dark:text-emerald-300 font-semibold shrink-0">همه کارهای روزانه در یک مرکز</span>
+        </div>
+        <div className="grid grid-cols-2 md:grid-cols-3 gap-1.5">
         <button
           type="button"
           onClick={() => onChangeSubSection('planner')}
@@ -498,7 +506,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
           }`}
         >
           <Bell className={`w-4 h-4 shrink-0 ${activeSubSection === 'reminders' ? 'text-amber-300' : 'text-emerald-700 dark:text-emerald-400'}`} />
-          <span>یادآورها</span>
+          <span>یادآورها و هشدارها</span>
         </button>
 
         <button
@@ -524,7 +532,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
           }`}
         >
           <Wallet className={`w-4 h-4 shrink-0 ${activeSubSection === 'finance_bills' ? 'text-amber-300' : 'text-amber-600 dark:text-amber-400'}`} />
-          <span>مالی و تسویه</span>
+          <span>مالی، قبض و تسویه</span>
         </button>
 
         <button
@@ -537,7 +545,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
           }`}
         >
           <Pill className={`w-4 h-4 shrink-0 ${activeSubSection === 'health_vault' ? 'text-amber-300' : 'text-emerald-700 dark:text-emerald-400'}`} />
-          <span>دارو، مناسبت و کارت‌دان</span>
+          <span>دارو و مناسبت‌ها</span>
         </button>
 
         <button
@@ -552,7 +560,8 @@ export const TodayView: React.FC<TodayViewProps> = ({
           <GraduationCap className={`w-4 h-4 shrink-0 ${activeSubSection === 'growth_lab' ? 'text-amber-300' : 'text-amber-600 dark:text-amber-400'}`} />
           <span>رشد، زبان و خلاصه‌خوان</span>
         </button>
-      </div>
+        </div>
+      </section>
 
       {activeSubSection === 'reminders' ? (
         <ReminderCenter

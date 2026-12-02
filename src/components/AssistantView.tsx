@@ -298,6 +298,33 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
   const manualListenRef = useRef(false);
   const lastExternalQueryNonceRef = useRef<number>(0);
 
+  // Pause recognition while TTS is playing so the microphone cannot turn
+  // the assistant's own reply into a new user command.
+  const speechOutputPausedRef = useRef(false);
+  useEffect(() => {
+    if (isSpeaking) {
+      speechOutputPausedRef.current = true;
+      manualListenRef.current = false;
+      try { webRecRef.current?.stop(); } catch { /* already stopped */ }
+      webRecRef.current = null;
+      setIsListeningOnce(false);
+      void stopListeningNative();
+      if (wakeLoopEnabled) void stopNativeWakeWordService();
+      return;
+    }
+
+    if (!speechOutputPausedRef.current) return;
+    speechOutputPausedRef.current = false;
+    if (wakeLoopEnabled && !conversationModeRef.current && !manualListenRef.current) {
+      const resumeTimer = window.setTimeout(() => {
+        if (!speechOutputPausedRef.current && !conversationModeRef.current && !manualListenRef.current) {
+          void startNativeWakeWordService(assistantName);
+        }
+      }, 900);
+      return () => window.clearTimeout(resumeTimer);
+    }
+  }, [isSpeaking, wakeLoopEnabled, assistantName]);
+
   // Sync draft when settings.assistantName updates
   useEffect(() => {
     setAssistantNameDraft(settings.assistantName?.trim() || 'رفیقو');
