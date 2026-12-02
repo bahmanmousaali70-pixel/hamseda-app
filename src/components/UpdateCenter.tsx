@@ -91,7 +91,9 @@ export const UpdateCenter: React.FC = () => {
   const deltaUpdate = resolved.delta;
   const manualFull = resolved.manualFull;
   const latestVersion = release ? release.tag_name.replace(/^dev-v/, '') : '';
-  const isUpToDate = Boolean(release && compareVersions(latestVersion, current) <= 0);
+  const isWebUpToDate = Boolean(release && compareVersions(latestVersion, current) <= 0);
+  const installedApkVersion = normalizeAppVersion(apkStatus?.binaryVersion); 
+  const isApkOutdated = Boolean(native && apk && installedApkVersion !== '0.0.0' && release && compareVersions(latestVersion, installedApkVersion) > 0);
 
   const installCandidate = async (candidate: {
     asset: {browser_download_url: string};
@@ -157,7 +159,7 @@ export const UpdateCenter: React.FC = () => {
             <b className="text-sm">مرکز به‌روزرسانی رفیقو</b>
             <p className="text-[11px] text-slate-500">
               نسخه وب فعال: {current}
-              {apkStatus?.binaryVersion ? ` · نسخه اصلی APK: ${normalizeAppVersion(apkStatus.binaryVersion)}` : ''}
+              {apkStatus?.binaryVersion ? ` · نسخه اندروید نصب‌شده: ${installedApkVersion}` : native ? ' · نسخه اندروید نصب‌شده: در دسترس نیست' : ''}
             </p>
           </div>
         </div>
@@ -220,10 +222,10 @@ export const UpdateCenter: React.FC = () => {
             {!release
               ? 'هنوز بسته به‌روزرسانی منتشر نشده است.'
               : isUpToDate
-                ? `شما روی آخرین نسخه منتشرشده (${current}) هستید.`
-                : `نسخه ${latestVersion} موجود است، اما برای نسخه فعلی (${current}) بسته دلتای منطبق یافت نشد؛ بسته کامل خودکار دانلود نمی‌شود.`}
+                ? `بخش وب رفیقو به‌روز است؛ نسخه وب فعال ${current} است.`
+                : `نسخه وب ${latestVersion} منتشر شده است، اما برای نسخه وب فعال (${current}) بسته دلتای منطبق یافت نشد؛ بسته کامل وب خودکار دانلود نمی‌شود.`}
           </p>
-          {native && release && !isUpToDate && manualFull && (
+          {native && release && !isWebUpToDate && manualFull && (
             <button
               type="button"
               onClick={() => void installCandidate(manualFull)}
@@ -278,15 +280,15 @@ export const UpdateCenter: React.FC = () => {
           پیش از اعمال، بسته با SHA-256 اعتبارسنجی می‌شود و تنظیمات و اطلاعات شخصی شما حفظ می‌ماند. تغییرات رابط و منطق وب با بسته افزایشی دریافت می‌شوند؛ تغییرات کد بومی اندروید، مجوزها و سرویس‌ها همچنان به APK کامل نیاز دارند.
         </p>
       </div>
-      {native && release && apkStatus && compareVersions(latestVersion, normalizeAppVersion(apkStatus.binaryVersion)) > 0 && (
+      {isApkOutdated && apkStatus && (
         <div className="rounded-xl border border-amber-300/70 dark:border-amber-800/70 bg-amber-50/80 dark:bg-amber-950/30 p-3 space-y-2">
           <div className="text-xs font-bold text-amber-950 dark:text-amber-200">
             {apkStatus.preparedReady
               ? `فایل نصب اصلی اندروید (نسخه ${apkStatus.preparedVersion}) آماده است`
-              : `به‌روزرسانی اصلی برنامه اندروید (نسخه ${latestVersion}) موجود است`}
+              : `نسخه اندروید نصب‌شده شما ${installedApkVersion} است؛ بسته اندروید ${latestVersion} منتشر شده است`}
           </div>
           <p className="text-[11px] leading-5 text-slate-600 dark:text-slate-300">
-            برای اعمال تغییرات سرویس‌های اندروید، اعلان‌ها و به‌روزشدن شماره نسخه اصلی برنامه، باید نصب اصلی APK را تأیید کنید.
+            نسخه وب و نسخه اندروید مستقل هستند. نسخه وب می‌تواند با دلتا به‌روز شود؛ برای تغییرات بومی اندروید باید بسته APK این انتشار نصب شود.
           </p>
           <div className="flex flex-wrap items-center gap-2">
             <button
