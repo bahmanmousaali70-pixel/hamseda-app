@@ -243,7 +243,7 @@ jobs:
           APK="android/app/build/outputs/apk/release/app-release.apk"
           mkdir -p /tmp/refigho-apk-delta
           if [ "$GITHUB_REF" = "refs/heads/feature/refigho-1.0.2-today-updates" ]; then
-            BASE_TAG="dev-v1.0.961"
+            BASE_TAG="dev-v1.0.970"
           else
             BASE_TAG="$(gh release list --limit 50 --json tagName,isPrerelease --jq '.[] | select(.isPrerelease == true) | .tagName' | grep '^dev-v' | grep -v "^dev-v${APP_VERSION}$" | head -n 1 || true)"
           fi
