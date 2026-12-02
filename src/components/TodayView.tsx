@@ -503,6 +503,25 @@ export const TodayView: React.FC<TodayViewProps> = ({
       )}
 
 
+      {activeSubSection === 'planner' && (
+        <section className="space-y-4">
+          <div className="luxury-card p-5 space-y-3">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-extrabold text-slate-900 dark:text-white">گزارش روز</h2>
+                <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{jalaliToday}</p>
+              </div>
+              <span className="rounded-full bg-emerald-100 dark:bg-emerald-950 px-3 py-1 text-xs font-bold text-emerald-800 dark:text-emerald-300">{greetingTitle}</span>
+            </div>
+            <button type="button" onClick={() => void handlePlaySmartBriefing()} disabled={briefingLoading}
+              className="w-full min-h-12 rounded-xl bg-emerald-800 px-4 py-3 text-sm font-bold text-white disabled:opacity-50">
+              {briefingLoading ? 'در حال آماده‌سازی گزارش…' : 'پخش گزارش روز'}
+            </button>
+            {briefingText && <p className="rounded-xl bg-slate-50 dark:bg-emerald-950/30 p-4 text-sm leading-7 text-slate-700 dark:text-slate-200">{briefingText}</p>}
+          </div>
+          <TodayEssentials />
+        </section>
+      )}
     </div>
   );
 };
