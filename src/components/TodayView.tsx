@@ -127,7 +127,7 @@ interface TodayViewProps {
   onToggleHabitDate: (habitId: string, dateKey: string) => void;
   onAddHabit: (title: string, owner: OwnerRole) => void;
   onDeleteHabit: (id: string) => void;
-  onAddShoppingItem: (title: string, category?: ShoppingCategory, note?: string) => void;
+  onAddShoppingItem: (title: string, category?: ShoppingCategory, note?: string, quantity?: number) => void;
   onAddShoppingItems: (titles: string[], category?: ShoppingCategory, note?: string) => void;
   onToggleShoppingItem: (id: string) => void;
   onDeleteShoppingItem: (id: string) => void;
@@ -501,7 +501,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
           schedules={schedules}
           onQuickAdd={(item) => {
             if (item.kind === 'shopping') {
-              onAddShoppingItem(item.title, 'grocery', [item.quantity > 1 ? 'تعداد: ' + item.quantity : '', item.detail].filter(Boolean).join(' · '));
+              onAddShoppingItem(item.title, 'grocery', item.detail, item.quantity);
             } else if (item.kind === 'bill') {
               onAddBill({title:item.title,amount:item.amount,kind:'bill',dueDateKey:getTodayKey(),cycle:'once',note:item.detail || undefined});
             } else if (item.kind === 'expense') {
