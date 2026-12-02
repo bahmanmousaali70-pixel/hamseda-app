@@ -54,6 +54,7 @@ interface NativeCallerPayload {
 
 interface RoozhayeNativePlugin {
   getNativeCapabilities(): Promise<NativeCapabilities>;
+  getCurrentLocation(): Promise<{latitude:number;longitude:number}>;
   requestAssistantRole(): Promise<{available: boolean; held: boolean; accepted?: boolean; message?: string}>;
   openAssistantSettings(): Promise<{ok: boolean; openedAction?: string; message?: string}>;
   requestPermissionsAndMiuiSetup(): Promise<NativeCapabilities>;
@@ -300,6 +301,11 @@ export async function requestAssistantRoleNative(): Promise<{available: boolean;
   } catch {
     return null;
   }
+}
+
+export async function getCurrentLocationNative(): Promise<{latitude:number;longitude:number} | null> {
+  if (!isNativeAndroid() || !RoozhayeNative?.getCurrentLocation) return null;
+  return await RoozhayeNative.getCurrentLocation();
 }
 
 export async function requestNativePermissionsAndMiuiSetup(): Promise<NativeCapabilities | null> {
