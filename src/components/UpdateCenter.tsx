@@ -313,11 +313,22 @@ export const UpdateCenter: React.FC = () => {
                       if (st) setApkStatus(st);
                       if (st?.preparedReady) {
                         setApkBusy(false);
-                        setApkHint(`نسخه ${st.preparedVersion} آماده است؛ صفحه نصب اندروید باز می‌شود.`);
-                        await installOrCheckApkUpdateNative().catch(() => {});
+                        setApkHint(`نسخه ${st.preparedVersion} آماده است؛ در حال بازکردن نصب‌کننده اندروید…`);
+                        try {
+                          const launch = await installOrCheckApkUpdateNative();
+                          if (launch?.action === 'permission_required') {
+                            setApkHint('برای نمایش پنجره نصب اندروید، مجوز «نصب برنامه‌های ناشناس» را فعال کن و دوباره دکمه نصب را بزن.');
+                          } else if (launch?.action === 'installer_opened') {
+                            setApkHint(`پنجره نصب اندروید برای نسخه ${launch.preparedVersion} باز شد.`);
+                          } else {
+                            setApkHint('فایل آماده است؛ برای بازکردن پنجره نصب، دوباره دکمه نصب را بزن.');
+                          }
+                        } catch (launchError) {
+                          setError(launchError instanceof Error ? launchError.message : 'بازکردن نصب‌کننده اندروید ناموفق بود.');
+                        }
                         return;
                       }
-                      if (attempts < 40 && st?.workerActive) {
+                      if (attempts < 180 && st?.workerActive) {
                         window.setTimeout(() => void poll(), 3000);
                       } else {
                         setApkBusy(false);
