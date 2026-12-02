@@ -93,7 +93,7 @@ export const UpdateCenter: React.FC = () => {
   const latestVersion = release ? release.tag_name.replace(/^dev-v/, '') : '';
   const apk = release?.assets?.find((asset) => asset.name.endsWith('.apk'));
   const isWebUpToDate = Boolean(release && compareVersions(latestVersion, current) <= 0);
-  const installedApkVersion = normalizeAppVersion(apkStatus?.binaryVersion); 
+  const installedApkVersion = normalizeAppVersion(apkStatus?.binaryVersion);
   const isApkOutdated = Boolean(native && apk && installedApkVersion !== '0.0.0' && release && compareVersions(latestVersion, installedApkVersion) > 0);
 
   const installCandidate = async (candidate: {
