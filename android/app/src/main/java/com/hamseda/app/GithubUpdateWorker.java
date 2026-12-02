@@ -135,24 +135,10 @@ public class GithubUpdateWorker extends Worker {
         install.setDataAndType(uri,"application/vnd.android.package-archive");
         install.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_GRANT_READ_URI_PERMISSION);
 
-        boolean canRequestInstalls = Build.VERSION.SDK_INT < Build.VERSION_CODES.O
-            || context.getPackageManager().canRequestPackageInstalls();
-        boolean alreadyAutoPrompted = tag.equals(state.getString("auto_prompted_tag",""));
-
-        // If Refigho is visible, install permission is granted, and we haven't already auto-launched
-        // this version's installer in this cycle, open Android's installer directly once.
-        if(MainActivity.isInForeground() && canRequestInstalls && !alreadyAutoPrompted){
-            try{
-                state.edit().putString("auto_prompted_tag",tag).apply();
-                context.startActivity(install);
-                NotificationManagerCompat.from(context).cancel(8042);
-                announceUpdateReadyOnce(context,tag);
-                return;
-            }catch(Throwable launchError){
-                android.util.Log.w("RefighoUpdater","Could not open installer from foreground; falling back to notification",launchError);
-            }
-        }
-
+        // WorkManager is a background execution context. Android may block activity
+        // launches from it even while MainActivity is visible. Never launch the
+        // package installer from this worker; the foreground Capacitor activity
+        // polls preparedReady and opens the installer through RefighoUpdaterPlugin.
         boolean canNotify = Build.VERSION.SDK_INT < 33 ||
             ContextCompat.checkSelfPermission(context,Manifest.permission.POST_NOTIFICATIONS)==PackageManager.PERMISSION_GRANTED;
         if (canNotify) {
