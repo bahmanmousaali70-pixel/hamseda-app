@@ -48,7 +48,7 @@ export const UpdateCenter: React.FC = () => {
       const [status, nativeApkStatus, response] = await Promise.all([
         getRefighoWebUpdateStatus(),
         getApkUpdateStatusNative(),
-        fetch('https://api.github.com/repos/' + REPO + '/releases?per_page=25', {
+        fetch('https://api.github.com/repos/' + REPO + '/releases?per_page=100', {
           headers: {Accept: 'application/vnd.github+json'},
           cache: 'no-store',
         }),
@@ -221,7 +221,7 @@ export const UpdateCenter: React.FC = () => {
             <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
             {!release
               ? 'هنوز بسته به‌روزرسانی منتشر نشده است.'
-              : isUpToDate
+              : isWebUpToDate
                 ? `بخش وب رفیقو به‌روز است؛ نسخه وب فعال ${current} است.`
                 : `نسخه وب ${latestVersion} منتشر شده است، اما برای نسخه وب فعال (${current}) بسته دلتای منطبق یافت نشد؛ بسته کامل وب خودکار دانلود نمی‌شود.`}
           </p>
