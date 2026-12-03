@@ -509,18 +509,18 @@ export const TodayView: React.FC<TodayViewProps> = ({
           onRequestNotificationPermission={onRequestNotificationPermission}
           onQuickAdd={(item) => {
             if (item.kind === 'shopping') {
-              onAddShoppingItem(item.title, 'grocery', item.detail, item.quantity);
+              onAddShoppingItem(item.title, item.subtype as ShoppingCategory, item.detail, item.quantity);
             } else if (item.kind === 'bill') {
-              onAddBill({title:item.title,amount:item.amount,kind:'bill',dueDateKey:getTodayKey(),cycle:'once',note:item.detail || undefined});
+              onAddBill({title:item.title,amount:item.amount,kind:item.subtype as import('../types/app').BillKind,dueDateKey:getTodayKey(),cycle:'once',note:item.detail || undefined});
             } else if (item.kind === 'expense') {
-              onAddExpense({title:item.title,amount:item.amount,category:'other',payer:'both'});
+              onAddExpense({title:item.title,amount:item.amount,category:item.subtype as import('../types/app').ExpenseCategory,payer:'both'});
             } else if (item.kind === 'med') {
-              onAddMed({name:item.title,dosage:item.detail,time:'08:00',owner:'both',kind:'med',voiceRemind:true,enabled:true});
+              onAddMed({name:item.title,dosage:item.detail,time:'08:00',owner:'both',kind:item.subtype as import('../types/app').MedicationKind,voiceRemind:true,enabled:true});
             } else if (item.kind === 'note') {
-              onAddVaultNote({title:item.title,value:item.detail,category:'note',owner:'both'});
+              onAddVaultNote({title:item.title,value:item.detail,category:item.subtype as import('../types/app').VaultCategory,owner:'both'});
             } else {
               const parts=new Intl.DateTimeFormat('en-US-u-ca-persian',{month:'numeric',day:'numeric'}).formatToParts(new Date());
-              onAddSpecialEvent({title:item.title,kind:'occasion',jalaliMonth:Number(parts.find(x=>x.type==='month')?.value||1),jalaliDay:Number(parts.find(x=>x.type==='day')?.value||1),owner:'both',note:item.detail || undefined});
+              onAddSpecialEvent({title:item.title,kind:item.subtype as SpecialEventKind,jalaliMonth:item.jalaliMonth,jalaliDay:item.jalaliDay,owner:'both',note:item.detail || undefined});
             }
           }}
         />

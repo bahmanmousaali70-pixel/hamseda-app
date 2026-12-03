@@ -303,7 +303,7 @@ service cloud.firestore {
         && data.keys().hasOnly(['id', 'title', 'kind', 'jalaliMonth', 'jalaliDay', 'jalaliYear', 'owner', 'note', 'clientCreatedAt', 'authorUid', 'updatedByUid', 'createdAt', 'updatedAt'])
         && data.id is string && data.id == eventId && isValidId(data.id)
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 180
-        && data.kind is string && data.kind in ['birthday', 'anniversary', 'occasion']
+        && data.kind is string && data.kind in ['birthday', 'anniversary', 'death_anniversary', 'monthiversary', 'occasion']
         && data.jalaliMonth is number && data.jalaliMonth >= 1 && data.jalaliMonth <= 12
         && data.jalaliDay is number && data.jalaliDay >= 1 && data.jalaliDay <= 31
         && (!('jalaliYear' in data) || (data.jalaliYear is number && data.jalaliYear >= 1300 && data.jalaliYear <= 1500))

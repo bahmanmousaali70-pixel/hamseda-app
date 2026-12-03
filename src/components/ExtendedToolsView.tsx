@@ -518,8 +518,10 @@ interface SpecialEventsPanelProps {
 
 const EVENT_KIND_LABELS: Record<SpecialEventKind, string> = {
   birthday: 'تولد',
-  anniversary: 'سالگرد',
-  occasion: 'مناسبت مهم',
+  anniversary: 'سالگرد ازدواج',
+  death_anniversary: 'سالگرد فوت',
+  monthiversary: 'ماه‌گرد',
+  occasion: 'مناسبت دیگر',
 };
 
 export const SpecialEventsPanel: React.FC<SpecialEventsPanelProps> = ({
@@ -625,8 +627,10 @@ export const SpecialEventsPanel: React.FC<SpecialEventsPanelProps> = ({
           className="sm:col-span-2 min-h-[44px] px-3 rounded-xl border border-[#DFDBD0] dark:border-emerald-900 bg-white dark:bg-[#0B1312] text-xs font-medium text-slate-800 dark:text-slate-200"
         >
           <option value="birthday">تولد</option>
-          <option value="anniversary">سالگرد</option>
-          <option value="occasion">مناسبت</option>
+          <option value="anniversary">سالگرد ازدواج</option>
+          <option value="death_anniversary">سالگرد فوت</option>
+          <option value="monthiversary">ماه‌گرد</option>
+          <option value="occasion">مناسبت دیگر</option>
         </select>
         <select
           value={jalaliMonth}

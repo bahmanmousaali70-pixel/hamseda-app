@@ -199,7 +199,7 @@ export interface PackingItem {
   createdAt: number;
 }
 
-export type SpecialEventKind = 'birthday' | 'anniversary' | 'occasion';
+export type SpecialEventKind = 'birthday' | 'anniversary' | 'death_anniversary' | 'monthiversary' | 'occasion';
 
 export interface SpecialEventItem {
   id: string;
