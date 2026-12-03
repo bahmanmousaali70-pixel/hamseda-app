@@ -386,6 +386,9 @@ export type AssistantActionType =
   | 'add_bill'
   | 'add_medication'
   | 'add_vault_note'
+  | 'add_travel_item'
+  | 'add_home_chore'
+  | 'add_meal_plan'
   | 'daily_briefing'
   | 'open_drive_mode'
   | 'daily_english';
@@ -417,6 +420,14 @@ export interface AssistantCommandResult {
   medicationKind?: MedicationKind;
   vaultNoteTitle?: string;
   vaultNoteValue?: string;
+  packingTitle?: string;
+  packingTemplate?: PackingTemplateId;
+  choreTitle?: string;
+  choreArea?: string;
+  choreIntervalDays?: number;
+  mealDay?: WeekdayId;
+  mealType?: 'lunch' | 'dinner' | 'ingredients';
+  mealText?: string;
   briefingMode?: 'morning' | 'evening';
   downloadUrl?: string;
   downloadTitle?: string;

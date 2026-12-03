@@ -797,6 +797,25 @@ export function parseOfflineAssistantCommand(
     if (title) return {action:'add_vault_note',vaultNoteTitle:title,vaultNoteValue:'ثبت‌شده با فرمان صوتی',replyText:'یادداشت در فید یکپارچه ذخیره شد.'};
   }
 
+  if (/(چک\s*لیست سفر|وسایل سفر|چمدان)/.test(norm) && /(اضافه کن|ثبت کن|بنویس|بذار)/.test(norm)) {
+    const title = commandRaw.replace(/(چک\s*لیست سفر|وسایل سفر|چمدان|اضافه کن|ثبت کن|بنویس|بذار|به|در|توی|رو|را)/g,' ').replace(/\s+/g,' ').trim();
+    return {action:'add_travel_item',packingTitle:title||'وسیله سفر',packingTemplate:/پرواز|هواپیما|هوایی/.test(norm)?'flight':/کمپ|طبیعت|کوه/.test(norm)?'camp':'road',replyText:'مورد سفر به چک‌لیست سفر اضافه شد.'};
+  }
+  if (/(کار خانه|کارهای خانه|نظافت|تمیزکاری|سرویس خانه)/.test(norm) && /(اضافه کن|ثبت کن|یادآوری کن|بنویس)/.test(norm)) {
+    const title = commandRaw.replace(/(کار خانه|کارهای خانه|نظافت|تمیزکاری|سرویس خانه|اضافه کن|ثبت کن|یادآوری کن|بنویس|هر|روز)/g,' ').replace(/\d+/g,' ').replace(/\s+/g,' ').trim();
+    const interval = Number(persianDigitsToAscii(commandRaw).match(/(\d+)\s*روز/)?.[1]||7);
+    const area = /آشپزخانه/.test(norm)?'آشپزخانه':/حمام|سرویس/.test(norm)?'حمام و سرویس':/اتاق|پذیرایی/.test(norm)?'پذیرایی و اتاق‌ها':'سایر کارهای خانه';
+    return {action:'add_home_chore',choreTitle:title||'کار خانه',choreArea:area,choreIntervalDays:Math.max(1,interval),replyText:'کار خانه در فهرست مشترک ثبت شد.'};
+  }
+  if (/(ناهار|شام|مواد لازم|برنامه غذایی)/.test(norm) && /(ثبت کن|اضافه کن|بنویس|برنامه ریزی کن)/.test(norm)) {
+    const dayMap:Record<string,WeekdayId>={'شنبه':'sat','یکشنبه':'sun','دوشنبه':'mon','سه شنبه':'tue','سه‌شنبه':'tue','چهارشنبه':'wed','پنجشنبه':'thu','جمعه':'fri'};
+    const dayToken=Object.keys(dayMap).find(day=>norm.includes(day));
+    const weekday=dayToken?dayMap[dayToken]:(['sun','mon','tue','wed','thu','fri','sat'][new Date().getDay()] as WeekdayId);
+    const mealType=/(مواد لازم)/.test(norm)?'ingredients':/(شام)/.test(norm)?'dinner':'lunch';
+    const title=commandRaw.replace(/(ناهار|شام|مواد لازم|برنامه غذایی|برای|روز|شنبه|یکشنبه|دوشنبه|سه‌شنبه|سه شنبه|چهارشنبه|پنجشنبه|جمعه|ثبت کن|اضافه کن|بنویس|برنامه ریزی کن|رو|را)/g,' ').replace(/\s+/g,' ').trim();
+    if(title)return {action:'add_meal_plan',mealDay:weekday,mealType,mealText:title,replyText:'برنامه غذایی در فید یکپارچه ذخیره شد.'};
+  }
+
   // 11. Add Goal
   const goalMatch = commandRaw.match(/(?:هدف|کار|یادآور)\s*(?:جدید\s*)?(?:اضافه کن|ثبت کن|بنویس)[:،]?\s*(.+)$/);
   if (goalMatch?.[1]?.trim()) {

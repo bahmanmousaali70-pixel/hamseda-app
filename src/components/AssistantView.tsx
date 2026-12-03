@@ -71,6 +71,8 @@ import type {
   BillKind,
   MedicationKind,
   VaultCategory,
+  PackingTemplateId,
+  WeekdayId,
 } from '../types/app';
 import {
   getPartnerNameForDevice,
@@ -115,6 +117,9 @@ interface AssistantViewProps {
   onAddBillEntry:(input:{title:string;amount:number;kind:BillKind})=>void;
   onAddMedication:(input:{name:string;dosage:string;time:string;kind:MedicationKind})=>void;
   onAddVaultNote:(input:{title:string;value:string;category:VaultCategory})=>void;
+  onAddPackingItem:(title:string,template:PackingTemplateId)=>void;
+  onAddHomeChore:(input:{title:string;area:string;intervalDays:number})=>void;
+  onSaveMealPlan:(input:{day:WeekdayId;type:'lunch'|'dinner'|'ingredients';text:string})=>void;
   onBuildDailyBriefing: (mode: 'morning' | 'evening') => Promise<string>;
   onSpeakDailyEnglish?: () => void;
   onOpenDriveMode: () => void;
@@ -182,6 +187,9 @@ const ACTION_LABELS: Partial<Record<AssistantActionType, string>> = {
   add_bill: 'ثبت قبض و پرداخت',
   add_medication: 'ثبت دارو یا نوبت',
   add_vault_note: 'ثبت یادداشت',
+  add_travel_item: 'افزودن وسیله به چک‌لیست سفر',
+  add_home_chore: 'ثبت کار خانه',
+  add_meal_plan: 'ثبت برنامه غذایی',
   daily_briefing: 'گزارش هوشمند ۳۰ ثانیه‌ای',
   daily_english: 'مرور ۵ عبارت انگلیسی',
   open_drive_mode: 'حالت ایمن رانندگی',
@@ -256,6 +264,9 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
   onAddBillEntry,
   onAddMedication,
   onAddVaultNote,
+  onAddPackingItem,
+  onAddHomeChore,
+  onSaveMealPlan,
   onBuildDailyBriefing,
   onSpeakDailyEnglish,
   onOpenDriveMode,
@@ -534,6 +545,12 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
           onAddMedication({name:result.medicationName,dosage:result.medicationDosage||'',time:result.medicationTime||'08:00',kind:result.medicationKind||'med'});
         } else if (result.action === 'add_vault_note' && result.vaultNoteTitle) {
           onAddVaultNote({title:result.vaultNoteTitle,value:result.vaultNoteValue||'',category:'note'});
+        } else if (result.action === 'add_travel_item' && result.packingTitle) {
+          onAddPackingItem(result.packingTitle,result.packingTemplate||'road');
+        } else if (result.action === 'add_home_chore' && result.choreTitle) {
+          onAddHomeChore({title:result.choreTitle,area:result.choreArea||'سایر کارهای خانه',intervalDays:result.choreIntervalDays||7});
+        } else if (result.action === 'add_meal_plan' && result.mealDay && result.mealType && result.mealText) {
+          onSaveMealPlan({day:result.mealDay,type:result.mealType,text:result.mealText});
         } else if (result.action === 'add_expense' && result.expenseAmount && result.expenseAmount > 0) {
           onAddExpenseEntry(
             result.expenseTitle?.trim() || 'هزینه روزانه',

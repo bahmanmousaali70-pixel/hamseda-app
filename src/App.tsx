@@ -2914,6 +2914,13 @@ export default function App() {
             onAddBillEntry={(input) => handleAddBill({...input,dueDateKey:getTodayKey(),cycle:'once'})}
             onAddMedication={(input) => handleAddMed({name:input.name,dosage:input.dosage,time:input.time,owner:deviceOwner==='zari'?'zari':'man',kind:input.kind,voiceRemind:true,enabled:true})}
             onAddVaultNote={(input) => handleAddVaultNote({title:input.title,value:input.value,category:input.category,owner:deviceOwner==='zari'?'zari':'man'})}
+            onAddPackingItem={(title,template) => handleAddPackingItem(title,template,deviceOwner==='zari'?'zari':'man')}
+            onAddHomeChore={(input) => handleAddChore({...input,owner:deviceOwner==='zari'?'zari':'man'})}
+            onSaveMealPlan={(input) => {
+              const labels:Record<string,string>={sat:'شنبه',sun:'یکشنبه',mon:'دوشنبه',tue:'سه‌شنبه',wed:'چهارشنبه',thu:'پنجشنبه',fri:'جمعه'};
+              const current=meals.find(m=>m.id===input.day);
+              handleSaveMealDay({...current,id:input.day,dayLabel:labels[input.day],lunch:input.type==='lunch'?input.text:(current?.lunch||''),dinner:input.type==='dinner'?input.text:(current?.dinner||''),ingredients:input.type==='ingredients'?input.text:(current?.ingredients||'')});
+            }}
             onAddExpenseEntry={(title, amount, category: ExpenseCategory) =>
               handleAddExpense({
                 title,
