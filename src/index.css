@@ -468,3 +468,55 @@ table {
     padding-right: env(safe-area-inset-right, 0px);
   }
 }
+
+
+/* Responsive top bar: never crop action buttons or overlap desktop navigation. */
+#root .app-shell > header {
+  width: 100%;
+  max-width: 100%;
+  overflow: visible;
+}
+#root .app-shell > header > div {
+  box-sizing: border-box;
+  min-width: 0;
+}
+#root .app-shell > header nav[aria-label="ناوبری اصلی"] {
+  min-width: 0;
+}
+#root .app-shell > header button {
+  flex-shrink: 0;
+}
+@media (max-width: 639px) {
+  #root .app-shell > header > div {
+    padding-inline: max(0.65rem, env(safe-area-inset-left, 0px));
+    row-gap: 0.55rem;
+  }
+  #root .app-shell > header > div > div:first-child {
+    flex: 0 0 auto;
+  }
+  #root .app-shell > header > div > div:nth-child(3) {
+    flex: 1 1 100%;
+    width: 100%;
+    justify-content: center;
+    gap: 0.45rem;
+  }
+  #root .app-shell > header > div > div:nth-child(3) > button,
+  #root .app-shell > header > div > div:nth-child(3) > div > button {
+    min-height: 40px;
+  }
+}
+@media (min-width: 640px) and (max-width: 1023px) {
+  #root .app-shell > header > div > div:nth-child(3) {
+    flex: 1 1 60%;
+  }
+}
+@media (min-width: 1024px) and (max-width: 1535px) {
+  #root .app-shell > header > div > div:nth-child(3) {
+    flex: 1 1 auto;
+  }
+}
+@media (min-width: 1536px) {
+  #root .app-shell > header > div > div:nth-child(3) {
+    flex: 0 1 auto;
+  }
+}
