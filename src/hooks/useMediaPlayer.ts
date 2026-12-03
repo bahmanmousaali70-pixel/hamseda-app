@@ -6,6 +6,11 @@ import type {MusicTrack} from '../types/app';
 export type RadioCategory = 'iran' | 'world' | 'chill' | 'persian_music' | 'custom';
 
 const RADIO_STORAGE_KEY = 'rmz_radio_stations_v1';
+function isRestrictedRadioStation(station:Pick<MusicTrack,'title'|'artist'|'tags'>):boolean{
+ const normalized=(`${station.title} ${station.artist||''} ${station.tags||''}`).toLocaleLowerCase('fa').replace(/[يى]/g,'ی').replace(/ك/g,'ک').replace(/[\u064B-\u065F\u0670\u0640]/g,'').replace(/[^\p{L}\p{N}]+/gu,' ').trim().replace(/\s+/g,' ');
+ const words=new Set(normalized.split(' '));
+ return normalized.includes('زن زندگی آزادی')||normalized.includes('woman life freedom')||(words.has('زن')&&words.has('زندگی')&&words.has('آزادی'))||(words.has('woman')&&words.has('life')&&words.has('freedom'));
+}
 
 function openExternalSafe(url: string): void {
   try {
@@ -93,7 +98,7 @@ export function useMediaPlayer(opts: {
   const [radioStations, setRadioStations] = useState<MusicTrack[]>(() => {
     try {
       const raw = localStorage.getItem(RADIO_STORAGE_KEY);
-      return raw ? (JSON.parse(raw) as MusicTrack[]) : [];
+      return raw ? (JSON.parse(raw) as MusicTrack[]).filter((station)=>!isRestrictedRadioStation(station)) : [];
     } catch {
       return [];
     }
@@ -575,7 +580,7 @@ export function useMediaPlayer(opts: {
         }
         const data = parsed.data;
         if (!res.ok) throw new Error(data.error || 'خطا در دریافت رادیوها');
-        const list = Array.isArray(data.stations) ? data.stations : [];
+        const list = Array.isArray(data.stations) ? data.stations.filter((station)=>!isRestrictedRadioStation(station)) : [];
         stopRadioPlayback();
         setCurrentRadioIndex(-1);
         setRadioStations(list);

@@ -2214,6 +2214,8 @@ function normalizeRadioFilterText(value: string): string {
 
 function isBlockedRadioStation(station: Pick<ServerMusicTrack, 'title' | 'artist' | 'tags'>): boolean {
   const haystack = ` ${normalizeRadioFilterText(`${station.title} ${station.artist} ${station.tags || ''}`)} `;
+  const tokens = new Set(normalizeRadioFilterText(`${station.title} ${station.artist} ${station.tags || ''}`).split(' '));
+  if ((tokens.has('زن') && tokens.has('زندگی') && tokens.has('آزادی')) || (tokens.has('woman') && tokens.has('life') && tokens.has('freedom'))) return true;
   return BLOCKED_RADIO_TERMS.some((term) => {
     const normalizedTerm = normalizeRadioFilterText(term);
     return normalizedTerm.length > 0 && haystack.includes(` ${normalizedTerm} `);
