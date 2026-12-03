@@ -45,7 +45,7 @@ export const UnifiedTodayFeed:React.FC<Props>=({shoppingItems,expenses,bills,med
   expenses.forEach(x=>rows.push({id:'expense:'+x.id,kind:'finance',title:x.title,detail:'هزینه ثبت‌شده',date:x.dateKey,amount:x.amount}));
   bills.forEach(x=>rows.push({id:'bill:'+x.id,kind:'finance',title:x.title,detail:x.note||'پرداخت و قبض',date:x.dueDateKey,status:x.paid?'پرداخت‌شده':'پرداخت‌نشده',done:x.paid,amount:x.amount}));
   meds.forEach(x=>rows.push({id:'med:'+x.id,kind:'health',title:x.name,detail:x.dosage|| (x.kind==='appointment'?'نوبت':'دارو'),date:x.time,status:x.enabled?'فعال':'غیرفعال'}));
-  events.forEach(x=>rows.push({id:'event:'+x.id,kind:'events',title:x.title,detail:x.kind==='birthday'?'تولد':x.kind==='anniversary'?'سالگرد ازدواج':'مناسبت',date:`${x.jalaliYear?x.jalaliYear+'/' : ''}${x.jalaliMonth}/${x.jalaliDay}`}));
+  events.forEach(x=>rows.push({id:'event:'+x.id,kind:'events',title:x.title,detail:x.kind==='birthday'?'تولد':x.kind==='anniversary'?'سالگرد ازدواج':x.kind==='death_anniversary'?'سالگرد فوت':x.kind==='monthiversary'?'ماه‌گرد':'مناسبت دیگر',date:`${x.jalaliYear?x.jalaliYear+'/' : ''}${x.jalaliMonth}/${x.jalaliDay}`}));
   notes.forEach(x=>rows.push({id:'note:'+x.id,kind:'notes',title:x.title,detail:x.value||'یادداشت'}));
   goals.forEach(x=>rows.push({id:'goal:'+x.id,kind:'plans',title:x.title,detail:'برنامه روز',date:x.dateKey,status:x.completed?'تکمیل‌شده':'در انتظار',done:x.completed}));
   schedules.filter(x=>x.enabled).forEach(x=>rows.push({id:'schedule:'+x.id,kind:'plans',title:x.title,detail:'یادآوری زمان‌بندی‌شده',date:x.time,status:x.days==='daily'?'هر روز':x.days==='weekdays'?'روزهای کاری':'آخر هفته'}));

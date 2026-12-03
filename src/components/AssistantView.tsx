@@ -68,6 +68,9 @@ import type {
   TodaySubSection,
   VoiceName,
   SpecialEventKind,
+  BillKind,
+  MedicationKind,
+  VaultCategory,
 } from '../types/app';
 import {
   getPartnerNameForDevice,
@@ -109,6 +112,9 @@ interface AssistantViewProps {
   onAddShoppingItems: (titles: string[], category?: ShoppingCategory, note?: string) => void;
   onAddExpenseEntry: (title: string, amount: number, category: ExpenseCategory) => void;
   onAddSpecialEvent: (input:{title:string;kind:SpecialEventKind;jalaliMonth:number;jalaliDay:number;owner:'man'|'zari'|'both'})=>void;
+  onAddBillEntry:(input:{title:string;amount:number;kind:BillKind})=>void;
+  onAddMedication:(input:{name:string;dosage:string;time:string;kind:MedicationKind})=>void;
+  onAddVaultNote:(input:{title:string;value:string;category:VaultCategory})=>void;
   onBuildDailyBriefing: (mode: 'morning' | 'evening') => Promise<string>;
   onSpeakDailyEnglish?: () => void;
   onOpenDriveMode: () => void;
@@ -173,6 +179,9 @@ const ACTION_LABELS: Partial<Record<AssistantActionType, string>> = {
   add_shopping_item: 'افزودن به لیست خرید',
   add_expense: 'ثبت هزینه روزانه',
   add_special_event: 'ثبت مناسبت شمسی',
+  add_bill: 'ثبت قبض و پرداخت',
+  add_medication: 'ثبت دارو یا نوبت',
+  add_vault_note: 'ثبت یادداشت',
   daily_briefing: 'گزارش هوشمند ۳۰ ثانیه‌ای',
   daily_english: 'مرور ۵ عبارت انگلیسی',
   open_drive_mode: 'حالت ایمن رانندگی',
@@ -244,6 +253,9 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
   onAddShoppingItems,
   onAddExpenseEntry,
   onAddSpecialEvent,
+  onAddBillEntry,
+  onAddMedication,
+  onAddVaultNote,
   onBuildDailyBriefing,
   onSpeakDailyEnglish,
   onOpenDriveMode,
@@ -516,6 +528,12 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
           onAddShoppingItems(result.shoppingItems, 'grocery');
         } else if (result.action === 'add_special_event' && result.specialEventTitle && result.specialEventKind && result.specialEventMonth && result.specialEventDay) {
           onAddSpecialEvent({title:result.specialEventTitle,kind:result.specialEventKind, jalaliMonth:result.specialEventMonth,jalaliDay:result.specialEventDay,owner:deviceOwner==='zari'?'zari':'man'});
+        } else if (result.action === 'add_bill' && result.billTitle && result.billAmount !== undefined) {
+          onAddBillEntry({title:result.billTitle,amount:result.billAmount,kind:result.billKind||'bill'});
+        } else if (result.action === 'add_medication' && result.medicationName) {
+          onAddMedication({name:result.medicationName,dosage:result.medicationDosage||'',time:result.medicationTime||'08:00',kind:result.medicationKind||'med'});
+        } else if (result.action === 'add_vault_note' && result.vaultNoteTitle) {
+          onAddVaultNote({title:result.vaultNoteTitle,value:result.vaultNoteValue||'',category:'note'});
         } else if (result.action === 'add_expense' && result.expenseAmount && result.expenseAmount > 0) {
           onAddExpenseEntry(
             result.expenseTitle?.trim() || 'هزینه روزانه',

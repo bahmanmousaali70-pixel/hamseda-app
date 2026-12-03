@@ -383,6 +383,9 @@ export type AssistantActionType =
   | 'add_shopping_item'
   | 'add_expense'
   | 'add_special_event'
+  | 'add_bill'
+  | 'add_medication'
+  | 'add_vault_note'
   | 'daily_briefing'
   | 'open_drive_mode'
   | 'daily_english';
@@ -405,6 +408,15 @@ export interface AssistantCommandResult {
   specialEventKind?: SpecialEventKind;
   specialEventMonth?: number;
   specialEventDay?: number;
+  billTitle?: string;
+  billAmount?: number;
+  billKind?: BillKind;
+  medicationName?: string;
+  medicationDosage?: string;
+  medicationTime?: string;
+  medicationKind?: MedicationKind;
+  vaultNoteTitle?: string;
+  vaultNoteValue?: string;
   briefingMode?: 'morning' | 'evening';
   downloadUrl?: string;
   downloadTitle?: string;

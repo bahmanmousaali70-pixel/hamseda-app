@@ -2911,6 +2911,9 @@ export default function App() {
             }
             onAddShoppingItems={handleAddShoppingItems}
             onAddSpecialEvent={(input) => handleAddSpecialEvent({...input, owner: input.owner})}
+            onAddBillEntry={(input) => handleAddBill({...input,dueDateKey:getTodayKey(),cycle:'once'})}
+            onAddMedication={(input) => handleAddMed({name:input.name,dosage:input.dosage,time:input.time,owner:deviceOwner==='zari'?'zari':'man',kind:input.kind,voiceRemind:true,enabled:true})}
+            onAddVaultNote={(input) => handleAddVaultNote({title:input.title,value:input.value,category:input.category,owner:deviceOwner==='zari'?'zari':'man'})}
             onAddExpenseEntry={(title, amount, category: ExpenseCategory) =>
               handleAddExpense({
                 title,

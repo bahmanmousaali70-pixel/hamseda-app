@@ -773,6 +773,30 @@ export function parseOfflineAssistantCommand(
     };
   }
 
+  // Voice registration for bills, medication/appointments and notes.
+  if (/(قبض|قسط|اشتراک|بیمه)/.test(norm) && /(ثبت کن|اضافه کن|یادآوری کن|بنویس)/.test(norm)) {
+    const raw = persianDigitsToAscii(commandRaw);
+    const amountMatch = raw.match(/(\d[\d,]*)\s*(میلیون|هزار|تومان|تومن)?/);
+    if (!amountMatch) return {action:'answer',replyText:'برای ثبت قبض یا قسط، مبلغش را هم بگو؛ مثلاً قبض برق را با مبلغ ۵۰۰ هزار تومان ثبت کن.'};
+    let amount = Number(amountMatch[1].replace(/,/g,'')) || 0;
+    if (amountMatch[2]==='میلیون') amount*=1000000; else if (amountMatch[2]==='هزار') amount*=1000;
+    const title = commandRaw.replace(/\d[\d,]*\s*(میلیون|هزار|تومان|تومن)?/g,' ').replace(/(قبض|قسط|اشتراک|بیمه|ثبت کن|اضافه کن|یادآوری کن|بنویس|رو|را|برای|به مبلغ)/g,' ').replace(/\s+/g,' ').trim();
+    return {action:'add_bill',billTitle:title||'پرداخت جدید',billAmount:Math.max(0,Math.round(amount)),billKind:/قسط/.test(norm)?'installment':/اشتراک/.test(norm)?'subscription':'bill',replyText:'مورد مالی در فید یکپارچه ثبت شد.'};
+  }
+  if (/(دارو|قرص|نوبت پزشک|ویزیت)/.test(norm) && /(ثبت کن|اضافه کن|یادآوری کن|بنویس)/.test(norm)) {
+    const raw = persianDigitsToAscii(commandRaw);
+    const timeMatch = raw.match(/(?:ساعت\s*)?(\d{1,2})(?::(\d{2}))?/);
+    const time = timeMatch ? String(Math.min(23,Number(timeMatch[1]))).padStart(2,'0')+':'+String(Math.min(59,Number(timeMatch[2]||0))).padStart(2,'0') : '08:00';
+    const name = commandRaw.replace(/(دارو|قرص|نوبت پزشک|ویزیت|ثبت کن|اضافه کن|یادآوری کن|بنویس|ساعت|\d{1,2}[:٫.]?\d{0,2}|رو|را)/g,' ').replace(/\s+/g,' ').trim();
+    const dosage = (commandRaw.match(/[۰-۹\d]+\s*(?:میلی‌گرم|میلی گرم|گرم|عدد|قرص)/)||[])[0]||'';
+    const kind = /(نوبت پزشک|ویزیت)/.test(norm)?'appointment':'med';
+    return {action:'add_medication',medicationName:name||'داروی جدید',medicationDosage:dosage,medicationTime:time,medicationKind:kind,replyText:'مورد سلامت در فید یکپارچه ثبت شد.'};
+  }
+  if (/(یادداشت|یادم باشه|یادم بماند)/.test(norm) && /(ثبت کن|بنویس|یادداشت کن|یادم باشه|یادم بماند)/.test(norm)) {
+    const title = commandRaw.replace(/(لطفاً|لطفا|یادداشت کن|یادداشت|ثبت کن|بنویس|یادم باشه|یادم بماند|رو|را)/g,' ').replace(/\s+/g,' ').trim();
+    if (title) return {action:'add_vault_note',vaultNoteTitle:title,vaultNoteValue:'ثبت‌شده با فرمان صوتی',replyText:'یادداشت در فید یکپارچه ذخیره شد.'};
+  }
+
   // 11. Add Goal
   const goalMatch = commandRaw.match(/(?:هدف|کار|یادآور)\s*(?:جدید\s*)?(?:اضافه کن|ثبت کن|بنویس)[:،]?\s*(.+)$/);
   if (goalMatch?.[1]?.trim()) {
