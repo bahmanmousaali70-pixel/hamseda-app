@@ -32,17 +32,20 @@ export const UpdateCenter: React.FC = () => {
   const check = useCallback(async () => {
     setBusy(true); setError('');
     try {
-      const response = await fetch('https://api.github.com/repos/' + REPO + '/releases?per_page=20', {
+      const response = await fetch('https://api.github.com/repos/' + REPO + '/releases?per_page=100&page=1', {
         headers: {Accept: 'application/vnd.github+json'},
         cache: 'no-store',
       });
       if (!response.ok) throw new Error('دریافت اطلاعات نسخه جدید از سرور ممکن نشد.');
       const releases = await response.json() as Release[];
-      const latest = releases.find(item =>
-        item.prerelease && item.tag_name.startsWith('dev-v') &&
-        item.assets?.some(asset => asset.name === 'refigho-web-full.zip') &&
-        item.assets?.some(asset => asset.name === 'refigho-web-delta.zip')
-      );
+      const candidates = releases
+        .filter(item =>
+          item.prerelease && item.tag_name.startsWith('dev-v') &&
+          item.assets?.some(asset => asset.name === 'refigho-web-full.zip') &&
+          item.assets?.some(asset => asset.name === 'refigho-web-delta.zip')
+        )
+        .sort((a, b) => compareVersions(b.tag_name, a.tag_name));
+      const latest = candidates[0] || null;
       setRelease(latest || null);
       setChecked(true);
     } catch (cause) {
