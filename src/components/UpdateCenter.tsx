@@ -83,7 +83,26 @@ export const UpdateCenter: React.FC = () => {
         baseVersion: update.baseVersion,
       });
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'نصب بسته به‌روزرسانی ناموفق بود.');
+      // A delta can be valid but target a different installed web base (for
+      // example after an APK reinstall). Retry once with the signed full bundle.
+      const full = release.assets?.find(asset => asset.name === 'refigho-web-full.zip');
+      const fullSha = bodyValue(release.body || '', 'Web full SHA-256');
+      if (update.mode === 'delta' && full && /^[a-f0-9]{64}$/i.test(fullSha)) {
+        try {
+          await installRefighoWebUpdate({
+            url: full.browser_download_url,
+            sha256: fullSha,
+            version: release.tag_name.replace(/^dev-v/, ''),
+            mode: 'full',
+          });
+          return;
+        } catch (fullCause) {
+          const message = fullCause instanceof Error ? fullCause.message : 'خطای نامشخص';
+          setError('بسته افزایشی با نسخه نصب‌شده سازگار نبود و نصب بسته کامل هم ناموفق شد: ' + message);
+        }
+      } else {
+        setError(cause instanceof Error ? cause.message : 'نصب بسته به‌روزرسانی ناموفق بود.');
+      }
       setInstalling(false);
     }
   };
