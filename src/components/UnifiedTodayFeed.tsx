@@ -39,14 +39,14 @@ export const UnifiedTodayFeed:React.FC<Props>=({shoppingItems,expenses,bills,med
  const cells=useMemo(()=>calendarCells(calendarAnchor),[calendarAnchor]);
  const entries=useMemo(()=>{
   const rows:FeedEntry[]=[];
-  shoppingItems.forEach(x=>rows.push({id:'shop:'+x.id,kind:'shopping',title:x.title,detail:x.note||'فهرست خرید',status:x.checked?'انجام‌شده':'در انتظار',done:x.checked,quantity:x.quantity}));
+  shoppingItems.forEach(x=>rows.push({id:'shop:'+x.id,kind:'shopping',title:x.title,detail:x.note||({grocery:'خرید روزانه و خوراکی',home:'وسایل خانه',health:'لوازم سلامت',note:'سایر موارد خرید'}[x.category]||'فهرست خرید'),status:x.checked?'انجام‌شده':'در انتظار',done:x.checked,quantity:x.quantity}));
   packing.forEach(x=>rows.push({id:'pack:'+x.id,kind:'shopping',title:x.title,detail:'وسایل سفر',status:x.checked?'آماده':'باقی‌مانده',done:x.checked}));
   chores.forEach(x=>rows.push({id:'chore:'+x.id,kind:'shopping',title:x.title,detail:x.area||'کار خانه',date:x.nextDueDateKey,status:'موعد انجام'}));
-  expenses.forEach(x=>rows.push({id:'expense:'+x.id,kind:'finance',title:x.title,detail:'هزینه ثبت‌شده',date:x.dateKey,amount:x.amount}));
-  bills.forEach(x=>rows.push({id:'bill:'+x.id,kind:'finance',title:x.title,detail:x.note||'پرداخت و قبض',date:x.dueDateKey,status:x.paid?'پرداخت‌شده':'پرداخت‌نشده',done:x.paid,amount:x.amount}));
-  meds.forEach(x=>rows.push({id:'med:'+x.id,kind:'health',title:x.name,detail:x.dosage|| (x.kind==='appointment'?'نوبت':'دارو'),date:x.time,status:x.enabled?'فعال':'غیرفعال'}));
+  expenses.forEach(x=>rows.push({id:'expense:'+x.id,kind:'finance',title:x.title,detail:({food:'خوراک و خرید',bills:'قبوض و خدمات',transport:'حمل‌ونقل',health:'سلامت و درمان',family:'خانواده و هدیه',other:'سایر هزینه‌ها'}[x.category]||'هزینه ثبت‌شده'),date:x.dateKey,amount:x.amount}));
+  bills.forEach(x=>rows.push({id:'bill:'+x.id,kind:'finance',title:x.title,detail:(x.note||({bill:'قبض خدمات',installment:'قسط',vehicle:'هزینه خودرو',subscription:'اشتراک'}[x.kind]||'پرداخت و قبض')),date:x.dueDateKey,status:x.paid?'پرداخت‌شده':'پرداخت‌نشده',done:x.paid,amount:x.amount}));
+  meds.forEach(x=>rows.push({id:'med:'+x.id,kind:'health',title:x.name,detail:[x.kind==='appointment'?'نوبت پزشک':'دارو',x.dosage].filter(Boolean).join(' · '),date:x.time,status:x.enabled?'فعال':'غیرفعال'}));
   events.forEach(x=>rows.push({id:'event:'+x.id,kind:'events',title:x.title,detail:x.kind==='birthday'?'تولد':x.kind==='anniversary'?'سالگرد ازدواج':x.kind==='death_anniversary'?'سالگرد فوت':x.kind==='monthiversary'?'ماه‌گرد':'مناسبت دیگر',date:`${x.jalaliYear?x.jalaliYear+'/' : ''}${x.jalaliMonth}/${x.jalaliDay}`}));
-  notes.forEach(x=>rows.push({id:'note:'+x.id,kind:'notes',title:x.title,detail:x.value||'یادداشت'}));
+  notes.forEach(x=>rows.push({id:'note:'+x.id,kind:'notes',title:x.title,detail:[({bank:'اطلاعات بانکی',home:'اطلاعات خانه',ids:'مدارک و شناسه‌ها',note:'یادداشت معمولی'}[x.category]||'یادداشت'),x.value].filter(Boolean).join(' · ')}));
   goals.forEach(x=>rows.push({id:'goal:'+x.id,kind:'plans',title:x.title,detail:'برنامه روز',date:x.dateKey,status:x.completed?'تکمیل‌شده':'در انتظار',done:x.completed}));
   schedules.filter(x=>x.enabled).forEach(x=>rows.push({id:'schedule:'+x.id,kind:'plans',title:x.title,detail:'یادآوری زمان‌بندی‌شده',date:x.time,status:x.days==='daily'?'هر روز':x.days==='weekdays'?'روزهای کاری':'آخر هفته'}));
   meals.filter(x=>x.lunch||x.dinner||x.ingredients).forEach(x=>rows.push({id:'meal:'+x.id,kind:'shopping',title:x.dayLabel,detail:[x.lunch&&'ناهار: '+x.lunch,x.dinner&&'شام: '+x.dinner,x.ingredients&&'مواد لازم: '+x.ingredients].filter(Boolean).join(' · ')}));
