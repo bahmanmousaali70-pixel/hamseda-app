@@ -786,7 +786,7 @@ export function parseOfflineAssistantCommand(
   }
   if (/(دارو|قرص|نوبت پزشک|ویزیت)/.test(norm) && /(ثبت کن|اضافه کن|یادآوری کن|بنویس)/.test(norm)) {
     const raw = persianDigitsToAscii(commandRaw);
-    const timeMatch = raw.match(/(?:ساعت\s*)?(\d{1,2})(?::(\d{2}))?/);
+    const timeMatch = raw.match(/ساعت\s*(\d{1,2})(?::(\d{2}))?/);
     const time = timeMatch ? String(Math.min(23,Number(timeMatch[1]))).padStart(2,'0')+':'+String(Math.min(59,Number(timeMatch[2]||0))).padStart(2,'0') : '08:00';
     const name = commandRaw.replace(/(دارو|قرص|نوبت پزشک|ویزیت|ثبت کن|اضافه کن|یادآوری کن|بنویس|ساعت|\d{1,2}[:٫.]?\d{0,2}|رو|را)/g,' ').replace(/\s+/g,' ').trim();
     const dosage = (commandRaw.match(/[۰-۹\d]+\s*(?:میلی‌گرم|میلی گرم|گرم|عدد|قرص)/)||[])[0]||'';
