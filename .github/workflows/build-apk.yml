@@ -311,6 +311,30 @@ jobs:
           name: refigho-apk
           path: refigho.apk
 
+      - name: Ensure development release tag points to this feature commit
+        if: github.ref != 'refs/heads/main' && github.ref != 'refs/heads/master'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          TAG="dev-v${APP_VERSION}"
+          API="repos/bahmanmousaali70-pixel/hamseda-app"
+          EXPECTED="${GITHUB_SHA}"
+          EXISTING="$(gh api "${API}/git/ref/tags/${TAG}" --jq '.object.sha' 2>/dev/null || true)"
+          if [ -n "${EXISTING}" ] && [ "${EXISTING}" != "${EXPECTED}" ]; then
+            echo "Tag ${TAG} already points to ${EXISTING}; replacing stale release/tag with this feature commit."
+            RELEASE_ID="$(gh api "${API}/releases/tags/${TAG}" --jq '.id' 2>/dev/null || true)"
+            if [ -n "${RELEASE_ID}" ]; then gh api --method DELETE "${API}/releases/${RELEASE_ID}"; fi
+            gh api --method DELETE "${API}/git/refs/tags/${TAG}"
+            EXISTING=""
+          fi
+          if [ -z "${EXISTING}" ]; then
+            gh api --method POST "${API}/git/refs" -f ref="refs/tags/${TAG}" -f sha="${EXPECTED}"
+          fi
+          ACTUAL="$(gh api "${API}/git/ref/tags/${TAG}" --jq '.object.sha')"
+          test "${ACTUAL}" = "${EXPECTED}" || { echo "Release tag does not point to this workflow commit"; exit 1; }
+          echo "Verified ${TAG} -> ${ACTUAL}"
+ 
       - name: Publish Development APK to GitHub Pre-release
         if: github.ref != 'refs/heads/main' && github.ref != 'refs/heads/master'
         uses: softprops/action-gh-release@v2
