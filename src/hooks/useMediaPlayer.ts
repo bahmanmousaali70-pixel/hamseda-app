@@ -9,7 +9,7 @@ const RADIO_STORAGE_KEY = 'rmz_radio_stations_v1';
 function isRestrictedRadioStation(station:Pick<MusicTrack,'title'|'artist'|'tags'>):boolean{
  const normalized=(`${station.title} ${station.artist||''} ${station.tags||''}`).toLocaleLowerCase('fa').replace(/[يى]/g,'ی').replace(/ك/g,'ک').replace(/[\u064B-\u065F\u0670\u0640]/g,'').replace(/[^\p{L}\p{N}]+/gu,' ').trim().replace(/\s+/g,' ');
  const words=new Set(normalized.split(' '));
- return normalized.includes('زن زندگی آزادی')||normalized.includes('woman life freedom')||(words.has('زن')&&words.has('زندگی')&&words.has('آزادی'))||(words.has('woman')&&words.has('life')&&words.has('freedom'));
+ return normalized.includes('زن زندگی آزادی')||normalized.includes('woman life freedom')||normalized.includes('zan zendegi azadi')||normalized.includes('radio zza')||words.has('zza')||(words.has('zan')&&words.has('zendegi')&&words.has('azadi'))||(words.has('زن')&&words.has('زندگی')&&words.has('آزادی'))||(words.has('woman')&&words.has('life')&&words.has('freedom'));
 }
 
 function openExternalSafe(url: string): void {
@@ -551,7 +551,7 @@ export function useMediaPlayer(opts: {
         setCurrentRadioIndex((prev) => prev - 1);
       }
       setRadioStations((prev) => prev.filter((s) => s.id !== stationId));
-      onStatusToast(`رادیو «${removedTitle}» حذف شد (هر زمان با جستجو دوباره برمی‌گردد).`);
+      onStatusToast(`رادیو «${removedTitle}» از فهرست این گوشی حذف شد.`);
     },
     [radioStations, currentRadioIndex, stopRadioPlayback, onStatusToast]
   );
