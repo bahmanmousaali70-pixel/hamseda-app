@@ -72,6 +72,7 @@ import type {
   MedicationKind,
   VaultCategory,
   PackingTemplateId,
+  WeekdayId,
 } from '../types/app';
 import {
   getPartnerNameForDevice,
