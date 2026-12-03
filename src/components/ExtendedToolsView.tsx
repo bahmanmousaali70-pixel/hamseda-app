@@ -736,7 +736,7 @@ export const SpecialEventsPanel: React.FC<SpecialEventsPanelProps> = ({
                     className="min-h-[40px] px-3.5 rounded-xl border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                   >
                     <MessageSquareHeart className="w-3.5 h-3.5" />
-                    <span>ساخت پیام تبریک</span>
+                    <span>{ev.kind==='death_anniversary' ? 'ساخت پیام یادبود' : 'ساخت پیام تبریک'}</span>
                   </button>
                   <button
                     type="button"

@@ -518,8 +518,17 @@ export const TodayView: React.FC<TodayViewProps> = ({
               onAddMed({name:item.title,dosage:item.detail,time:'08:00',owner:'both',kind:item.subtype as import('../types/app').MedicationKind,voiceRemind:true,enabled:true});
             } else if (item.kind === 'note') {
               onAddVaultNote({title:item.title,value:item.detail,category:item.subtype as import('../types/app').VaultCategory,owner:'both'});
+            } else if (item.kind === 'travel') {
+              onAddPackingItem(item.title,item.subtype as PackingTemplateId,'both');
+            } else if (item.kind === 'chore') {
+              onAddChore({title:item.title,area:item.subtype,intervalDays:item.intervalDays,owner:'both'});
+            } else if (item.kind === 'meal') {
+              const dayLabel=({sat:'شنبه',sun:'یکشنبه',mon:'دوشنبه',tue:'سه‌شنبه',wed:'چهارشنبه',thu:'پنجشنبه',fri:'جمعه'} as Record<string,string>)[item.weekday]||'شنبه';
+              const existing=meals.find(x=>x.id===item.weekday);
+              onSaveMealDay({...existing,id:item.weekday as import('../types/app').WeekdayId,dayLabel,lunch: item.subtype==='lunch'?item.title:(existing?.lunch||''),dinner:item.subtype==='dinner'?item.title:(existing?.dinner||''),ingredients:item.subtype==='ingredients'?item.title:(existing?.ingredients||'')});
+            } else if (item.kind === 'goal') {
+              onAddGoal({title:item.title,owner:'both',scope:'home',category:item.subtype as GoalCategory,timeBlock:'morning',priority:'normal'});
             } else {
-              const parts=new Intl.DateTimeFormat('en-US-u-ca-persian',{month:'numeric',day:'numeric'}).formatToParts(new Date());
               onAddSpecialEvent({title:item.title,kind:item.subtype as SpecialEventKind,jalaliMonth:item.jalaliMonth,jalaliDay:item.jalaliDay,owner:'both',note:item.detail || undefined});
             }
           }}
