@@ -29,7 +29,7 @@ import java.util.regex.Pattern;
 
 public class GithubUpdateWorker extends Worker {
     private static final String CHANNEL_ID = "refigho_apk_updates";
-    private static final String RELEASES_URL = "https://api.github.com/repos/bahmanmousaali70-pixel/hamseda-app/releases?per_page=30";
+    private static final String RELEASES_URL = "https://api.github.com/repos/bahmanmousaali70-pixel/hamseda-app/releases?per_page=100&page=1";
     private static final long MAX_APK_BYTES = 512L * 1024L * 1024L;
 
     public GithubUpdateWorker(@NonNull Context context, @NonNull WorkerParameters params) { super(context, params); }
@@ -46,10 +46,16 @@ public class GithubUpdateWorker extends Worker {
             if(c.getResponseCode()!=200) return Result.retry();
             JSONArray releases = new JSONArray(readText(c.getInputStream(), 8*1024*1024));
             JSONObject selected = null;
+            String selectedVersion = "0.0.0";
             for(int i=0;i<releases.length();i++){
                 JSONObject r=releases.getJSONObject(i);
                 String tag=r.optString("tag_name","");
-                if(r.optBoolean("prerelease",false) && tag.startsWith("dev-v") && !r.optBoolean("draft",false)){ selected=r; break; }
+                if(!r.optBoolean("prerelease",false) || r.optBoolean("draft",false) || !tag.startsWith("dev-v")) continue;
+                String candidateVersion=tag.substring("dev-v".length());
+                if(selected==null || isNewer(candidateVersion,selectedVersion)){
+                    selected=r;
+                    selectedVersion=candidateVersion;
+                }
             }
             if(selected==null) return Result.success();
             String tag=selected.optString("tag_name","");
