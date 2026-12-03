@@ -57,6 +57,7 @@ interface RoozhayeNativePlugin {
   getCurrentLocation(): Promise<{latitude:number;longitude:number}>;
   requestAssistantRole(): Promise<{available: boolean; held: boolean; accepted?: boolean; message?: string}>;
   openAssistantSettings(): Promise<{ok: boolean; openedAction?: string; message?: string}>;
+  openBluetoothSettings(): Promise<{ok: boolean; message?: string}>;
   requestPermissionsAndMiuiSetup(): Promise<NativeCapabilities>;
   requestSmsPermissionsOnly(): Promise<NativeCapabilities>;
   openBatteryAndAutostartSettings(): Promise<NativeCapabilities>;
@@ -291,6 +292,16 @@ export async function openAssistantSettingsNative(): Promise<{ok: boolean; messa
     return {ok: Boolean(result.ok), message: result.message};
   } catch {
     return {ok: false, message: 'باز کردن تنظیمات دستیار ممکن نشد.'};
+  }
+}
+
+export async function openBluetoothSettingsNative(): Promise<boolean> {
+  if (!isNativeAndroid()) return false;
+  try {
+    const result = await RoozhayeNative.openBluetoothSettings();
+    return Boolean(result.ok);
+  } catch {
+    return false;
   }
 }
 
