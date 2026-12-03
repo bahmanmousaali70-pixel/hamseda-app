@@ -204,6 +204,27 @@ public class RoozhayeNativePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void openBluetoothSettings(PluginCall call) {
+        JSObject result = new JSObject();
+        try {
+            Intent intent = new Intent(Settings.ACTION_BLUETOOTH_SETTINGS);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            if (intent.resolveActivity(getContext().getPackageManager()) == null) {
+                result.put("ok", false);
+                result.put("message", "تنظیمات بلوتوث در این دستگاه در دسترس نیست.");
+            } else {
+                getContext().startActivity(intent);
+                result.put("ok", true);
+                result.put("message", "تنظیمات بلوتوث باز شد.");
+            }
+        } catch (Exception error) {
+            result.put("ok", false);
+            result.put("message", "باز کردن تنظیمات بلوتوث ممکن نشد.");
+        }
+        call.resolve(result);
+    }
+
+    @PluginMethod
     public void requestAssistantRole(PluginCall call) {
         JSObject result = new JSObject();
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
