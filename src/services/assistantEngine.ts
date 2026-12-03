@@ -748,6 +748,31 @@ export function parseOfflineAssistantCommand(
     }
   }
 
+  // Voice registration of Jalali events (birthday, marriage/death anniversary, monthiversary).
+  if (/(تولد|سالگرد ازدواج|سالگرد فوت|ماه\s*گرد|ماه‌گرد|مناسبت)/.test(norm) && /(ثبت کن|اضافه کن|یادآوری کن|یادم بنداز|بنویس)/.test(norm)) {
+    const asciiEvent = persianDigitsToAscii(commandRaw);
+    const jalaliMonths = ['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور','مهر','آبان','آذر','دی','بهمن','اسفند'];
+    const monthPattern = /(فروردین|اردیبهشت|خرداد|تیر|مرداد|شهریور|مهر|آبان|آذر|دی|بهمن|اسفند)/;
+    const dateMatch = asciiEvent.match(/(\d{1,2})\s*(?:ام\s*)?(فروردین|اردیبهشت|خرداد|تیر|مرداد|شهریور|مهر|آبان|آذر|دی|بهمن|اسفند)/);
+    if (!dateMatch) {
+      return {action:'answer',replyText:'حتماً ثبتش می‌کنم؛ فقط روز و ماه شمسی را هم بگو. مثلاً: تولد مادر را ۲۵ آذر ثبت کن.'};
+    }
+    const kind = /سالگرد فوت|یادبود/.test(norm) ? 'death_anniversary' : /ماه\s*گرد|ماه‌گرد/.test(norm) ? 'monthiversary' : /سالگرد ازدواج|سالگرد عروسی/.test(norm) ? 'anniversary' : /تولد/.test(norm) ? 'birthday' : 'occasion';
+    const monthIndex = jalaliMonths.indexOf(dateMatch[2]) + 1;
+    const title = commandRaw
+      .replace(/(لطفاً|لطفا|میشه|می‌شه|ثبت کن|اضافه کن|یادآوری کن|یادم بنداز|بنویس|رو|را|در|توی|برای)/g,' ')
+      .replace(/\d{1,2}\s*(?:ام\s*)?(فروردین|اردیبهشت|خرداد|تیر|مرداد|شهریور|مهر|آبان|آذر|دی|بهمن|اسفند)/g,' ')
+      .replace(/\s+/g,' ').trim();
+    return {
+      action:'add_special_event',
+      specialEventTitle:title || (kind==='birthday'?'تولد':kind==='anniversary'?'سالگرد ازدواج':kind==='death_anniversary'?'سالگرد فوت':kind==='monthiversary'?'ماه‌گرد':'مناسبت'),
+      specialEventKind:kind,
+      specialEventMonth:monthIndex,
+      specialEventDay:Math.min(31,Math.max(1,Number(dateMatch[1]))),
+      replyText:'مناسبت شمسی در فید یکپارچه ثبت شد.'
+    };
+  }
+
   // 11. Add Goal
   const goalMatch = commandRaw.match(/(?:هدف|کار|یادآور)\s*(?:جدید\s*)?(?:اضافه کن|ثبت کن|بنویس)[:،]?\s*(.+)$/);
   if (goalMatch?.[1]?.trim()) {

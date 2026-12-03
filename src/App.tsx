@@ -2910,6 +2910,7 @@ export default function App() {
               })
             }
             onAddShoppingItems={handleAddShoppingItems}
+            onAddSpecialEvent={(input) => handleAddSpecialEvent({...input, owner: input.owner})}
             onAddExpenseEntry={(title, amount, category: ExpenseCategory) =>
               handleAddExpense({
                 title,

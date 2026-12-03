@@ -67,6 +67,7 @@ import type {
   SyncedPhoneContact,
   TodaySubSection,
   VoiceName,
+  SpecialEventKind,
 } from '../types/app';
 import {
   getPartnerNameForDevice,
@@ -107,6 +108,7 @@ interface AssistantViewProps {
   onAddGoalTitle: (title: string) => void;
   onAddShoppingItems: (titles: string[], category?: ShoppingCategory, note?: string) => void;
   onAddExpenseEntry: (title: string, amount: number, category: ExpenseCategory) => void;
+  onAddSpecialEvent: (input:{title:string;kind:SpecialEventKind;jalaliMonth:number;jalaliDay:number;owner:'man'|'zari'|'both'})=>void;
   onBuildDailyBriefing: (mode: 'morning' | 'evening') => Promise<string>;
   onSpeakDailyEnglish?: () => void;
   onOpenDriveMode: () => void;
@@ -170,6 +172,7 @@ const ACTION_LABELS: Partial<Record<AssistantActionType, string>> = {
   add_goal: 'افزودن هدف امروز',
   add_shopping_item: 'افزودن به لیست خرید',
   add_expense: 'ثبت هزینه روزانه',
+  add_special_event: 'ثبت مناسبت شمسی',
   daily_briefing: 'گزارش هوشمند ۳۰ ثانیه‌ای',
   daily_english: 'مرور ۵ عبارت انگلیسی',
   open_drive_mode: 'حالت ایمن رانندگی',
@@ -240,6 +243,7 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
   onAddGoalTitle,
   onAddShoppingItems,
   onAddExpenseEntry,
+  onAddSpecialEvent,
   onBuildDailyBriefing,
   onSpeakDailyEnglish,
   onOpenDriveMode,
@@ -510,6 +514,8 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
           onAddGoalTitle(result.goalTitle.trim());
         } else if (result.action === 'add_shopping_item' && result.shoppingItems && result.shoppingItems.length > 0) {
           onAddShoppingItems(result.shoppingItems, 'grocery');
+        } else if (result.action === 'add_special_event' && result.specialEventTitle && result.specialEventKind && result.specialEventMonth && result.specialEventDay) {
+          onAddSpecialEvent({title:result.specialEventTitle,kind:result.specialEventKind, jalaliMonth:result.specialEventMonth,jalaliDay:result.specialEventDay,owner:deviceOwner==='zari'?'zari':'man'});
         } else if (result.action === 'add_expense' && result.expenseAmount && result.expenseAmount > 0) {
           onAddExpenseEntry(
             result.expenseTitle?.trim() || 'هزینه روزانه',

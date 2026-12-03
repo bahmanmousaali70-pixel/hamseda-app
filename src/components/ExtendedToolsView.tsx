@@ -545,9 +545,18 @@ export const SpecialEventsPanel: React.FC<SpecialEventsPanelProps> = ({
   const selfName = deviceOwner === 'zari' ? partnerName : myName;
   const otherName = deviceOwner === 'zari' ? myName : partnerName;
 
+  const daysUntilMonthlyJalaliDay = (day:number) => {
+    const today = new Date();
+    for (let offset=0; offset<=31; offset++) {
+      const candidate = new Date(today.getFullYear(),today.getMonth(),today.getDate()+offset,12);
+      const parts = new Intl.DateTimeFormat('en-US-u-ca-persian',{day:'numeric'}).formatToParts(candidate);
+      if (Number(parts.find(p=>p.type==='day')?.value||0)===day) return offset;
+    }
+    return 31;
+  };
   const sortedEvents = useMemo(() => {
     return events
-      .map((ev) => ({ev, daysLeft: getDaysUntilJalaliEvent(ev.jalaliMonth, ev.jalaliDay)}))
+      .map((ev) => ({ev, daysLeft: ev.kind==='monthiversary' ? daysUntilMonthlyJalaliDay(ev.jalaliDay) : getDaysUntilJalaliEvent(ev.jalaliMonth, ev.jalaliDay)}))
       .sort((a, b) => a.daysLeft - b.daysLeft || b.ev.createdAt - a.ev.createdAt);
   }, [events]);
 
@@ -580,7 +589,7 @@ export const SpecialEventsPanel: React.FC<SpecialEventsPanelProps> = ({
       const mName = JALALI_MONTHS.find((m) => m.month === ev.jalaliMonth)?.name ?? '';
       return daysLeft === 0
         ? `امروز ${ev.title} است`
-        : `${toPersianDigits(daysLeft)} روز تا ${ev.title} در ${toPersianDigits(ev.jalaliDay)} ${mName}`;
+        : ev.kind==='monthiversary' ? `${toPersianDigits(daysLeft)} روز تا ماه‌گرد ${ev.title}` : `${toPersianDigits(daysLeft)} روز تا ${ev.title} در ${toPersianDigits(ev.jalaliDay)} ${mName}`;
     });
     onSpeakText(`تقویم مناسبت‌های پیش‌رو: ${top.join('؛ ')}.`, 'مناسبت‌ها و تولدهای پیش‌رو', 'custom');
   };

@@ -382,6 +382,7 @@ export type AssistantActionType =
   | 'add_gratitude'
   | 'add_shopping_item'
   | 'add_expense'
+  | 'add_special_event'
   | 'daily_briefing'
   | 'open_drive_mode'
   | 'daily_english';
@@ -400,6 +401,10 @@ export interface AssistantCommandResult {
   expenseTitle?: string;
   expenseAmount?: number;
   expenseCategory?: ExpenseCategory;
+  specialEventTitle?: string;
+  specialEventKind?: SpecialEventKind;
+  specialEventMonth?: number;
+  specialEventDay?: number;
   briefingMode?: 'morning' | 'evening';
   downloadUrl?: string;
   downloadTitle?: string;
