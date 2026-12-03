@@ -1,6 +1,7 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {
   BellRing,
+  Bluetooth,
   Check,
   Clock,
   Copy,
@@ -41,6 +42,7 @@ import type {
   VoiceName,
 } from '../types/app';
 import {getPartnerNameForDevice, getSelfName} from '../utils/deviceIdentity';
+import {openBluetoothSettingsNative} from '../services/nativeAndroidBridge';
 import {GTA6StreamsView} from './GTA6StreamsView';
 import {PodcastLibraryView} from './PodcastLibraryView';
 import {SearchArtworkGrid, type SearchArtworkItem} from './SearchArtworkGrid';
@@ -994,6 +996,21 @@ export const NightAndMessagesView: React.FC<NightAndMessagesViewProps> = ({
                   className="min-w-[44px] min-h-[44px] rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer"
                 >
                   <SkipBack className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void openBluetoothSettingsNative().then((ok) => {
+                      onStatusToast(ok
+                        ? 'تنظیمات بلوتوث باز شد؛ ضبط ماشین یا اسپیکر را متصل کن. صدای پخش به خروجی بلوتوث متصل‌شده می‌رود.'
+                        : 'اتصال بلوتوث از نسخه اندروید رفیقو در دسترس نیست.');
+                    });
+                  }}
+                  aria-label="اتصال بلوتوث"
+                  title="اتصال به ضبط ماشین یا اسپیکر بلوتوثی"
+                  className="min-w-[44px] min-h-[44px] rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer"
+                >
+                  <Bluetooth className="w-4 h-4" />
                 </button>
                 <button
                   type="button"
