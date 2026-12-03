@@ -8,6 +8,7 @@ import type {
   ExpenseCategory,
   MorningMessage,
   SyncedPhoneContact,
+  WeekdayId,
 } from '../types/app';
 import {
   extractCommandAfterWakeWord,
