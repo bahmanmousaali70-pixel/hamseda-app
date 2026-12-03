@@ -320,11 +320,16 @@ jobs:
           TAG="dev-v${APP_VERSION}"
           API="repos/bahmanmousaali70-pixel/hamseda-app"
           EXPECTED="${GITHUB_SHA}"
-          EXISTING="$(gh api "${API}/git/ref/tags/${TAG}" --jq '.object.sha' 2>/dev/null || true)"
+          EXISTING=""
+          if gh api "${API}/git/ref/tags/${TAG}" --jq '.object.sha' > /tmp/refigho-tag-sha.txt 2>/dev/null; then
+            EXISTING="$(cat /tmp/refigho-tag-sha.txt)"
+          fi
           if [ -n "${EXISTING}" ] && [ "${EXISTING}" != "${EXPECTED}" ]; then
-            echo "Tag ${TAG} already points to ${EXISTING}; replacing stale release/tag with this feature commit."
-            RELEASE_ID="$(gh api "${API}/releases/tags/${TAG}" --jq '.id' 2>/dev/null || true)"
-            if [ -n "${RELEASE_ID}" ]; then gh api --method DELETE "${API}/releases/${RELEASE_ID}"; fi
+            echo "Tag ${TAG} points to stale commit ${EXISTING}; replacing it."
+            if gh api "${API}/releases/tags/${TAG}" --jq '.id' > /tmp/refigho-release-id.txt 2>/dev/null; then
+              RELEASE_ID="$(cat /tmp/refigho-release-id.txt)"
+              if [ -n "${RELEASE_ID}" ]; then gh api --method DELETE "${API}/releases/${RELEASE_ID}"; fi
+            fi
             gh api --method DELETE "${API}/git/refs/tags/${TAG}"
             EXISTING=""
           fi
@@ -334,7 +339,7 @@ jobs:
           ACTUAL="$(gh api "${API}/git/ref/tags/${TAG}" --jq '.object.sha')"
           test "${ACTUAL}" = "${EXPECTED}" || { echo "Release tag does not point to this workflow commit"; exit 1; }
           echo "Verified ${TAG} -> ${ACTUAL}"
- 
+
       - name: Publish Development APK to GitHub Pre-release
         if: github.ref != 'refs/heads/main' && github.ref != 'refs/heads/master'
         uses: softprops/action-gh-release@v2
