@@ -29,7 +29,7 @@ import java.util.regex.Pattern;
 
 public class GithubUpdateWorker extends Worker {
     private static final String CHANNEL_ID = "refigho_apk_updates";
-    private static final String RELEASES_URL = "https://api.github.com/repos/bahmanmousaali70-pixel/hamseda-app/releases?per_page=100&page=1";
+    private static final String RELEASES_URL = "https://api.github.com/repos/bahmanmousaali70-pixel/hamseda-app/releases?per_page=100&page=";
     private static final long MAX_APK_BYTES = 512L * 1024L * 1024L;
 
     public GithubUpdateWorker(@NonNull Context context, @NonNull WorkerParameters params) { super(context, params); }
@@ -39,12 +39,7 @@ public class GithubUpdateWorker extends Worker {
         File work = null;
         try {
             Context context = getApplicationContext();
-            c = (HttpURLConnection)new URL(RELEASES_URL).openConnection();
-            c.setConnectTimeout(15000); c.setReadTimeout(25000);
-            c.setRequestProperty("Accept","application/vnd.github+json");
-            c.setRequestProperty("User-Agent","Refigho-APK-Delta-Updater");
-            if(c.getResponseCode()!=200) return Result.retry();
-            JSONArray releases = new JSONArray(readText(c.getInputStream(), 8*1024*1024));
+            JSONArray releases = fetchReleases();
             JSONObject selected = null;
             String selectedVersion = "0.0.0";
             for(int i=0;i<releases.length();i++){
@@ -119,6 +114,26 @@ public class GithubUpdateWorker extends Worker {
         } finally {
             if(c!=null)c.disconnect();
         }
+    }
+
+    private JSONArray fetchReleases() throws Exception {
+        JSONArray all = new JSONArray();
+        for (int page = 1; page <= 10; page++) {
+            HttpURLConnection connection = (HttpURLConnection)new URL(RELEASES_URL + page).openConnection();
+            connection.setConnectTimeout(15000);
+            connection.setReadTimeout(25000);
+            connection.setRequestProperty("Accept","application/vnd.github+json");
+            connection.setRequestProperty("User-Agent","Refigho-APK-Delta-Updater");
+            try {
+                if (connection.getResponseCode() != 200) throw new IOException("GitHub releases HTTP " + connection.getResponseCode());
+                JSONArray batch = new JSONArray(readText(connection.getInputStream(), 8*1024*1024));
+                for (int i = 0; i < batch.length(); i++) all.put(batch.getJSONObject(i));
+                if (batch.length() < 100) break;
+            } finally {
+                connection.disconnect();
+            }
+        }
+        return all;
     }
 
     private void showInstallNotification(Context context,File apk,String version,String tag)throws Exception{
