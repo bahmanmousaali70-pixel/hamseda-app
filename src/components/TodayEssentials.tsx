@@ -40,6 +40,7 @@ export const TodayEssentials:React.FC=()=>{
   setSavedWeather(updated);
  };
  useEffect(()=>{
+  void refreshAllWeather();
   const tick=()=>{if(document.visibilityState==='visible')void refreshAllWeather();};
   const id=window.setInterval(tick,30*60*1000);
   window.addEventListener('online',tick);
