@@ -519,16 +519,6 @@ export async function getBlockedSmsSendersNative(): Promise<string[]> {
   } catch { return []; }
 }
 
-export async function getBlockedSmsSendersNative(): Promise<string[]> {
-  if (!isNativeAndroid()) {
-    try { return (localStorage.getItem('rmz_sms_blocked_senders') || '').split(/[\\n,;]+/).map((value) => value.trim()).filter(Boolean); }
-    catch { return []; }
-  }
-  try {
-    const result = await RoozhayeNative.getBlockedSmsSenders();
-    return Array.isArray(result.senders) ? result.senders.map((value) => String(value).trim()).filter(Boolean) : [];
-  } catch { return []; }
-}
 
 export async function syncCallersToNative(callers: CallerContact[]): Promise<void> {
   if (!isNativeAndroid()) return;
