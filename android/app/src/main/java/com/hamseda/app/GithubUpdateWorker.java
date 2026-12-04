@@ -186,22 +186,37 @@ public class GithubUpdateWorker extends Worker {
         return null;
     }
     private void download(String source,File target,long max)throws Exception{
-        String current=source;
-        for(int hop=0;hop<8;hop++){
-            URL u=new URL(current);String host=u.getHost().toLowerCase(Locale.ROOT);
-            if(!"https".equalsIgnoreCase(u.getProtocol()) || !(host.equals("refigho.ai.studio")||host.equals("github.com")||host.endsWith(".githubusercontent.com")))throw new IOException("Untrusted update host");
-            HttpURLConnection c=(HttpURLConnection)u.openConnection();c.setInstanceFollowRedirects(false);c.setConnectTimeout(20000);c.setReadTimeout(120000);c.setRequestProperty("User-Agent","Refigho-APK-Delta-Updater");
-            int status=c.getResponseCode();
-            if(status>=300&&status<400){String loc=c.getHeaderField("Location");c.disconnect();if(loc==null)throw new IOException("Missing redirect");current=new URL(u,loc).toString();continue;}
-            if(status!=200){c.disconnect();throw new IOException("Asset download HTTP "+status);}
-            long total=0;
-            try(InputStream in=c.getInputStream();FileOutputStream out=new FileOutputStream(target)){byte[] b=new byte[65536];int n;while((n=in.read(b))!=-1){total+=n;if(total>max)throw new IOException("Update asset exceeds size limit");out.write(b,0,n);}}
-            finally{c.disconnect();}
-            if(total==0)throw new IOException("Downloaded update asset is empty");
-            return;
+        File partial=new File(target.getAbsolutePath()+".part");
+        Exception last=null;
+        for(int attempt=1;attempt<=4;attempt++){
+            String current=source;
+            try{
+                for(int hop=0;hop<8;hop++){
+                    URL u=new URL(current);String host=u.getHost().toLowerCase(Locale.ROOT);
+                    if(!"https".equalsIgnoreCase(u.getProtocol()) || !(host.equals("refigho.ai.studio")||host.equals("github.com")||host.endsWith(".githubusercontent.com")))throw new IOException("Untrusted update host");
+                    HttpURLConnection c=(HttpURLConnection)u.openConnection();c.setInstanceFollowRedirects(false);c.setConnectTimeout(15000);c.setReadTimeout(120000);c.setRequestProperty("User-Agent","Refigho-APK-Delta-Updater/1.1");
+                    long offset=partial.isFile()?partial.length():0L;
+                    if(offset>0)c.setRequestProperty("Range","bytes="+offset+"-");
+                    int status=c.getResponseCode();
+                    if(status>=300&&status<400){String loc=c.getHeaderField("Location");c.disconnect();if(loc==null)throw new IOException("Missing redirect");current=new URL(u,loc).toString();continue;}
+                    if(status!=200&&status!=206){c.disconnect();throw new IOException("Asset download HTTP "+status);}
+                    boolean append=status==206&&offset>0;
+                    if(status==206&&offset>0){String range=c.getHeaderField("Content-Range");if(range==null||!range.startsWith("bytes "+offset+"-")){c.disconnect();throw new IOException("Invalid resumed asset range");}}
+                    if(!append&&partial.exists()&&!partial.delete()){c.disconnect();throw new IOException("Cannot restart partial asset");}
+                    long total=append?offset:0L;
+                    try(InputStream in=c.getInputStream();FileOutputStream out=new FileOutputStream(partial,append)){byte[] bytes=new byte[65536];int n;while((n=in.read(bytes))!=-1){total+=n;if(total>max)throw new IOException("Update asset exceeds size limit");out.write(bytes,0,n);}}
+                    finally{c.disconnect();}
+                    if(total==0)throw new IOException("Downloaded update asset is empty");
+                    if(target.exists()&&!target.delete())throw new IOException("Cannot replace previous asset");
+                    if(!partial.renameTo(target))throw new IOException("Cannot finalize downloaded asset");
+                    return;
+                }
+                throw new IOException("Too many redirects");
+            }catch(Exception error){last=error;if(attempt<4){try{Thread.sleep(700L*attempt);}catch(InterruptedException interrupted){Thread.currentThread().interrupt();throw interrupted;}}}
         }
-        throw new IOException("Too many redirects");
+        throw last==null?new IOException("Asset download failed"):last;
     }
+
     private String sha256(File f)throws Exception{
         MessageDigest d=MessageDigest.getInstance("SHA-256");
         try(InputStream in=new FileInputStream(f)){byte[] b=new byte[65536];int n;while((n=in.read(b))!=-1)d.update(b,0,n);}
