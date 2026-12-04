@@ -90,6 +90,68 @@ function translateCategoryLabel(category: string): string {
   return CATEGORY_FA_MAP[clean.toLowerCase()] || clean;
 }
 
+type DirectItunesEntry = {
+  collectionId?: number;
+  collectionName?: string;
+  artistName?: string;
+  feedUrl?: string;
+  artworkUrl600?: string;
+  artworkUrl100?: string;
+  collectionViewUrl?: string;
+  primaryGenreName?: string;
+  trackName?: string;
+  episodeUrl?: string;
+  releaseDate?: string;
+  trackTimeMillis?: number;
+  description?: string;
+  shortDescription?: string;
+};
+
+async function searchPodcastCatalogDirect(term: string): Promise<PodcastItem[]> {
+  const searchUrl = new URL('https://itunes.apple.com/search');
+  searchUrl.searchParams.set('term', term);
+  searchUrl.searchParams.set('entity', 'podcast');
+  searchUrl.searchParams.set('limit', '10');
+  searchUrl.searchParams.set('country', 'US');
+  const response = await fetch(searchUrl.toString(), {signal: AbortSignal.timeout(9000)});
+  if (!response.ok) throw new Error('فهرست عمومی پادکست پاسخ نداد.');
+  const payload = await response.json() as {results?: DirectItunesEntry[]};
+  const entries = (payload.results || []).filter((item) => Number.isFinite(item.collectionId) && item.collectionId);
+  const podcasts = await Promise.all(entries.slice(0, 10).map(async (entry): Promise<PodcastItem | null> => {
+    try {
+      const lookupUrl = new URL('https://itunes.apple.com/lookup');
+      lookupUrl.searchParams.set('id', String(entry.collectionId));
+      lookupUrl.searchParams.set('entity', 'podcastEpisode');
+      lookupUrl.searchParams.set('limit', '25');
+      const lookup = await fetch(lookupUrl.toString(), {signal: AbortSignal.timeout(9000)});
+      if (!lookup.ok) return null;
+      const data = await lookup.json() as {results?: DirectItunesEntry[]};
+      const episodes = (data.results || []).slice(1).filter((item) => /^https?:\/\//i.test(String(item.episodeUrl || ''))).map((item) => ({
+        title: item.trackName || 'قسمت بدون عنوان',
+        audioUrl: String(item.episodeUrl),
+        publishedAt: item.releaseDate,
+        description: item.shortDescription || item.description || '',
+        duration: item.trackTimeMillis ? String(Math.round(item.trackTimeMillis / 1000)) : undefined,
+      }));
+      if (!episodes.length) return null;
+      return {
+        id: `itunes-${entry.collectionId}`,
+        title: entry.collectionName || 'پادکست بدون عنوان',
+        author: entry.artistName || '',
+        artworkUrl: entry.artworkUrl600 || entry.artworkUrl100 || '',
+        feedUrl: entry.feedUrl || '',
+        externalUrl: entry.collectionViewUrl || '',
+        category: entry.primaryGenreName || '',
+        totalEpisodes: episodes.length,
+        episodes,
+      };
+    } catch {
+      return null;
+    }
+  }));
+  return podcasts.filter((item): item is PodcastItem => Boolean(item));
+}
+
 function normalizeSearchFa(value: string): string {
   return value
     .replace(/ي/g, 'ی')
@@ -177,73 +239,59 @@ export const PodcastLibraryView: React.FC<{
 
   const search = async (value = query) => {
     const term = value.trim();
-    if (!term) {
-      onStatusToast('نام یا موضوع پادکست را وارد کن.');
-      return;
-    }
-    if (!isOnline) {
-      onStatusToast('برای جستجوی پادکست‌های تازه اتصال اینترنت لازم است.');
-      return;
-    }
+    if (!term) { onStatusToast('نام یا موضوع پادکست را وارد کن.'); return; }
+    if (!isOnline) { onStatusToast('برای جستجوی پادکست‌های تازه اتصال اینترنت لازم است.'); return; }
     setBusy(true);
     try {
-      const endpoints = [
-        ...new Set([
-          apiUrl('/api/podcast-search'),
-          'https://refigho.ai.studio/api/podcast-search',
-        ]),
-      ];
-      let response: Response | null = null;
-      let lastNetworkError: unknown = null;
-      for (const endpoint of endpoints) {
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 25000);
-        try {
-          const candidate = await fetch(endpoint, {
-            method: 'POST',
-            headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({query: term}),
-            signal: controller.signal,
-          });
-          response = candidate;
-          if (candidate.status === 404) continue;
-          break;
-        } catch (networkError) {
-          lastNetworkError = networkError;
-        } finally {
-          clearTimeout(timer);
+      let found: PodcastItem[] = [];
+      let directError: unknown = null;
+      // Search Apple Podcasts directly from the phone first; this path does not use Refigho's backend.
+      try { found = await searchPodcastCatalogDirect(term); } catch (error) { directError = error; }
+
+      if (!found.length) {
+        const endpoints = [...new Set([apiUrl('/api/podcast-search'), 'https://refigho.ai.studio/api/podcast-search'])];
+        let response: Response | null = null;
+        let lastNetworkError: unknown = null;
+        for (const endpoint of endpoints) {
+          const controller = new AbortController();
+          const timer = window.setTimeout(() => controller.abort(), 25000);
+          try {
+            const candidate = await fetch(endpoint, {
+              method: 'POST', headers: {'Content-Type': 'application/json'},
+              body: JSON.stringify({query: term}), signal: controller.signal,
+            });
+            response = candidate;
+            if (candidate.status === 404) continue;
+            break;
+          } catch (networkError) { lastNetworkError = networkError; }
+          finally { window.clearTimeout(timer); }
         }
+        if (!response || response.status === 404) {
+          throw new Error(lastNetworkError || directError
+            ? 'جستجوی مستقیم و سرویس پشتیبان پادکست در این شبکه در دسترس نیست.'
+            : 'مسیر جستجوی پادکست پیدا نشد.');
+        }
+        const parsed = await safeReadJsonResponse<PodcastSearchResponse>(response);
+        if (!response.ok || parsed.isHtml || !parsed.data) throw new Error(parsed.data?.error || 'پاسخ نامعتبر از سرویس پادکست دریافت شد.');
+        found = Array.isArray(parsed.data.podcasts) ? parsed.data.podcasts : [];
+        setCoreQuery(parsed.data.coreQuery?.trim() || '');
+      } else {
+        setCoreQuery(term);
       }
-      if (!response || response.status === 404) {
-        throw new Error(
-          lastNetworkError
-            ? 'ارتباط با سرور پادکست برقرار نشد. ممکن است سرویس هنوز منتشر نشده باشد یا اتصال سرور قطع باشد.'
-            : 'مسیر جستجوی پادکست روی سرور پیدا نشد؛ سرور رفیقو باید به‌روزرسانی شود.'
-        );
-      }
-      const parsed = await safeReadJsonResponse<PodcastSearchResponse>(response);
-      if (!response.ok || parsed.isHtml || !parsed.data) {
-        throw new Error(parsed.data?.error || 'پاسخ نامعتبر از سرویس پادکست دریافت شد.');
-      }
-      const found = Array.isArray(parsed.data.podcasts) ? parsed.data.podcasts : [];
+
       setPodcasts(found);
       try { localStorage.setItem(PODCAST_CACHE_KEY, JSON.stringify(found)); } catch { /* cache is best-effort */ }
-      setCoreQuery(parsed.data.coreQuery?.trim() || '');
       setSelectedCategory('all');
       setEpisodeFilter('');
       setShowOtherIds({});
-      const firstPlayable = found.find((p) => p.episodes.length > 0);
+      const firstPlayable = found.find((podcast) => podcast.episodes.length > 0);
       setExpandedIds(firstPlayable ? {[firstPlayable.id]: true} : {});
-      onStatusToast(
-        found.length
-          ? `${toPersianDigits(found.length)} مجموعه پیدا شد؛ روی هر مجموعه بزن تا قسمت‌های مرتبط باز شود.`
-          : 'پادکستی با این عبارت پیدا نشد.'
-      );
+      onStatusToast(found.length
+        ? `${toPersianDigits(found.length)} مجموعه پیدا شد؛ روی هر مجموعه بزن تا قسمت‌های مرتبط باز شود.`
+        : 'پادکستی با این عبارت پیدا نشد.');
     } catch (error) {
       onStatusToast(error instanceof Error ? error.message : 'جستجوی پادکست انجام نشد.');
-    } finally {
-      setBusy(false);
-    }
+    } finally { setBusy(false); }
   };
 
   const runPodcastDiagnostics = async () => {
