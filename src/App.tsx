@@ -303,6 +303,8 @@ export default function App() {
       } else if (action === 'add') {
         setTodaySubSection('shopping_meals');
         setActiveTab('today');
+      } else if (action === 'sync') {
+        setActiveTab('sync');
       }
       (window as Window & {__refighoWidgetAction?: string}).__refighoWidgetAction = undefined;
     };
