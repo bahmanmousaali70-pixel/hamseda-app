@@ -10,14 +10,13 @@ const RADIO_STORAGE_KEY = 'rmz_radio_stations_v1';
 function directMediaCandidates(item: MusicTrack): string[] {
   const values = [item.streamUrl, ...(item.fallbackStreamUrls || []), ...(item.alternateStreamUrls || [])];
   return Array.from(new Set(values.map((value) => String(value || '').trim()).filter((value) => {
-    if (!value || value.startsWith('/api/audio-proxy')) return false;
-    if (value.startsWith('/api/')) return true;
+    if (!value || value.startsWith('/api/')) return false;
     try { const parsed = new URL(value); return parsed.protocol === 'https:' || parsed.protocol === 'http:'; } catch { return false; }
   })));
 }
 
 function resolveDirectMediaUrl(url: string): string {
-  return url.startsWith('/api/') ? apiUrl(url) : url;
+  return url;
 }
 function isRestrictedRadioStation(station:Pick<MusicTrack,'title'|'artist'|'tags'>):boolean{
  const normalized=(`${station.title} ${station.artist||''} ${station.tags||''}`).toLocaleLowerCase('fa').replace(/[يى]/g,'ی').replace(/ك/g,'ک').replace(/[\u064B-\u065F\u0670\u0640]/g,'').replace(/[^\p{L}\p{N}]+/gu,' ').trim().replace(/\s+/g,' ');
