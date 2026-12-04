@@ -2194,11 +2194,11 @@ export default function App() {
   };
 
   // Bills CRUD
-  const handleAddBill = (input: Omit<BillReminderItem, 'id' | 'createdAt' | 'paid'>) => {
+  const handleAddBill = (input: Omit<BillReminderItem, 'id' | 'createdAt' | 'paid'>, paid = false) => {
     const created: BillReminderItem = {
       ...input,
       id: `bill-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      paid: false,
+      paid,
       createdAt: Date.now(),
     };
     setBills((prev) => [created, ...prev]);
@@ -2911,7 +2911,7 @@ export default function App() {
             }
             onAddShoppingItems={handleAddShoppingItems}
             onAddSpecialEvent={(input) => handleAddSpecialEvent({...input, owner: input.owner})}
-            onAddBillEntry={(input) => handleAddBill({...input,dueDateKey:getTodayKey(),cycle:'once'})}
+            onAddBillEntry={(input) => handleAddBill({title:input.title,amount:input.amount,kind:input.kind,dueDateKey:getTodayKey(),cycle:'once'},input.paid===true)}
             onAddMedication={(input) => handleAddMed({name:input.name,dosage:input.dosage,time:input.time,owner:deviceOwner==='zari'?'zari':'man',kind:input.kind,voiceRemind:true,enabled:true})}
             onAddVaultNote={(input) => handleAddVaultNote({title:input.title,value:input.value,category:input.category,owner:deviceOwner==='zari'?'zari':'man'})}
             onAddPackingItem={(title,template) => handleAddPackingItem(title,template,deviceOwner==='zari'?'zari':'man')}
