@@ -2878,6 +2878,7 @@ export default function App() {
             onAddGoal={handleAddGoal}
             onToggleGoal={handleToggleGoal}
             onDeleteGoal={handleDeleteGoal}
+            onEditGoal={handleEditGoal}
             onCarryOverPastGoals={handleCarryOverPastGoals}
             onToggleHabitDate={handleToggleHabitDate}
             onAddHabit={handleAddHabit}
@@ -2914,6 +2915,7 @@ export default function App() {
             onToggleMedTakenToday={handleToggleMedTakenToday}
             onToggleMedEnabled={handleToggleMedEnabled}
             onDeleteMed={handleDeleteMed}
+            onEditMed={handleEditMed}
             onSaveMealDay={handleSaveMealDay}
             onAddVaultNote={handleAddVaultNote}
             onDeleteVaultNote={handleDeleteVaultNote}
@@ -2922,13 +2924,16 @@ export default function App() {
             onAddPackingPreset={handleAddPackingPreset}
             onTogglePackingItem={handleTogglePackingItem}
             onDeletePackingItem={handleDeletePackingItem}
+            onEditPackingItem={handleEditPackingItem}
             onSendPackingToShopping={handleSendPackingToShopping}
             onAddSpecialEvent={handleAddSpecialEvent}
             onDeleteSpecialEvent={handleDeleteSpecialEvent}
+            onEditSpecialEvent={handleEditSpecialEvent}
             onCreateWishMessage={handleCreateWishMessage}
             onAddChore={handleAddChore}
             onMarkChoreDoneToday={handleMarkChoreDoneToday}
             onDeleteChore={handleDeleteChore}
+            onEditChore={handleEditChore}
             onToggleEnglishLearned={handleToggleEnglishLearned}
             onSpeakDailyEnglish={handleSpeakDailyEnglish}
             onChangePersonalityFocus={setPersonalityFocus}
