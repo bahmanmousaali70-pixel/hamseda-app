@@ -2965,7 +2965,7 @@ async function probeMediaSource(source: unknown): Promise<MediaDiagnosticResult>
   const item = source && typeof source === 'object' ? source as Record<string, unknown> : {};
   const id = typeof item.id === 'string' ? item.id.slice(0, 120) : crypto.randomUUID();
   const title = typeof item.title === 'string' ? item.title.slice(0, 120) : 'منبع بدون نام';
-  const kind = item.kind === 'podcast' || item.kind === 'music' ? item.kind : 'radio';
+  const kind: MediaDiagnosticKind = item.kind === 'podcast' ? 'podcast' : item.kind === 'music' ? 'music' : 'radio';
   const startedAt = Date.now();
   const rawInput = typeof item.url === 'string' ? item.url.trim() : '';
   let target = rawInput;
