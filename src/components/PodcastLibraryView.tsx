@@ -22,6 +22,7 @@ import {SearchArtworkGrid, type SearchArtworkItem} from './SearchArtworkGrid';
 interface PodcastEpisode {
   title: string;
   audioUrl: string;
+  fallbackAudioUrls?: string[];
   publishedAt?: string;
   description?: string;
   duration?: string;
@@ -143,7 +144,8 @@ export const PodcastLibraryView: React.FC<{
   const [diagnosticResults, setDiagnosticResults] = useState<Array<{id:string;title:string;outcome:string;status?:number;elapsedMs:number;contentType?:string;reason:string}>>([]);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const usedProxyRef = useRef(false);
+  const directCandidatesRef = useRef<string[]>([]);
+  const directCandidateIndexRef = useRef(0);
   const pendingResumeTimeRef = useRef<number>(0);
   const lastSavedStampRef = useRef<number>(0);
   const cardRefs = useRef<Record<string, HTMLElement | null>>({});
@@ -241,26 +243,48 @@ export const PodcastLibraryView: React.FC<{
       [...podcast.episodes, ...(podcast.otherEpisodes || [])].map((episode, index) => ({
         id: `${podcast.id}-${index}-${episode.title}`.slice(0, 120),
         title: `${podcast.title} — ${episode.title}`,
-        kind: 'podcast',
-        url: episode.audioUrl,
+        urls: [episode.audioUrl, ...(episode.fallbackAudioUrls || [])].filter((url) => /^https?:\\/\\//i.test(url)),
       }))
-    ).slice(0, 24);
+    ).filter((item) => item.urls.length > 0).slice(0, 12);
     if (!sources.length) { onStatusToast('قسمت مستقیمی برای آزمایش پیدا نشد.'); return; }
     setDiagnosticsBusy(true);
     setDiagnosticResults([]);
-    try {
-      const response = await fetch(apiUrl('/api/media-diagnostics'), {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({sources}),
-      });
-      const parsed = await safeReadJsonResponse<{results?: typeof diagnosticResults; playable?: number; failed?: number}>(response);
-      if (!response.ok || parsed.isHtml || !parsed.data?.results) throw new Error('گزارش سلامت پادکست‌ها دریافت نشد.');
-      setDiagnosticResults(parsed.data.results);
-      onStatusToast(`تست پادکست‌ها تمام شد؛ ${toPersianDigits(parsed.data.playable ?? 0)} منبع قابل دسترسی و ${toPersianDigits(parsed.data.failed ?? 0)} منبع دارای خطا.`);
-    } catch (error) {
-      onStatusToast(error instanceof Error ? error.message : 'آزمایش پادکست‌ها انجام نشد.');
-    } finally { setDiagnosticsBusy(false); }
+    const results: typeof diagnosticResults = [];
+    for (const source of sources) {
+      let outcome = 'connection_error';
+      let elapsedMs = 0;
+      let chosenUrl = '';
+      for (const url of source.urls) {
+        const startedAt = Date.now();
+        const probe = new Audio();
+        probe.preload = 'metadata';
+        const result = await new Promise<'playable' | 'timeout' | 'connection_error'>((resolve) => {
+          let settled = false;
+          const finish = (value: 'playable' | 'timeout' | 'connection_error') => {
+            if (settled) return;
+            settled = true;
+            window.clearTimeout(timer);
+            probe.oncanplay = null; probe.onerror = null; probe.onloadedmetadata = null;
+            probe.pause(); probe.removeAttribute('src'); probe.load();
+            resolve(value);
+          };
+          const timer = window.setTimeout(() => finish('timeout'), 9000);
+          probe.oncanplay = () => finish('playable');
+          probe.onloadedmetadata = () => finish('playable');
+          probe.onerror = () => finish('connection_error');
+          probe.src = url;
+          probe.load();
+        });
+        elapsedMs += Date.now() - startedAt;
+        if (result === 'playable') { outcome = 'playable'; chosenUrl = url; break; }
+        if (result === 'timeout') outcome = 'timeout';
+      }
+      results.push({id: source.id, title: source.title, outcome, elapsedMs, reason: outcome === 'playable' ? 'دسترسی مستقیم از همین گوشی تأیید شد' : outcome === 'timeout' ? 'منبع در مهلت آزمایش پاسخ نداد' : 'اتصال مستقیم به منبع برقرار نشد'});
+    }
+    setDiagnosticResults(results);
+    const playable = results.filter((item) => item.outcome === 'playable').length;
+    onStatusToast(`آزمایش روی گوشی تمام شد؛ ${toPersianDigits(playable)} منبع مستقیم قابل دسترسی از ${toPersianDigits(results.length)} منبع.`);
+    setDiagnosticsBusy(false);
   };
 
   const lastTriggerRef = useRef(0);
@@ -287,49 +311,38 @@ export const PodcastLibraryView: React.FC<{
   ) => {
     const audio = audioRef.current;
     if (!audio) return;
-
     if (selected?.episode.audioUrl === episode.audioUrl && resumeFromSec === 0) {
-      if (isPlaying) {
-        audio.pause();
-        return;
-      }
+      if (isPlaying) { audio.pause(); return; }
       if (audio.src) {
         setIsLoadingAudio(true);
-        void audio.play().catch(() => {
-          setIsLoadingAudio(false);
-          onStatusToast('امکان ادامه پخش نبود؛ دوباره تلاش کن.');
-        });
+        void audio.play().catch(() => { setIsLoadingAudio(false); onStatusToast('امکان ادامه پخش نبود؛ دوباره تلاش کن.'); });
         return;
       }
     }
-
-    const alreadyProxied = episode.audioUrl.startsWith('/api/audio-proxy');
-    const resolvedSrc = episode.audioUrl.startsWith('/api/')
-      ? apiUrl(episode.audioUrl)
-      : episode.audioUrl;
-
-    usedProxyRef.current = alreadyProxied;
+    const candidates = Array.from(new Set([episode.audioUrl, ...(episode.fallbackAudioUrls || [])]
+      .map((url) => String(url || '').trim())
+      .filter((url) => /^https?:\\/\\//i.test(url))));
+    if (!candidates.length) { onStatusToast('برای این قسمت لینک مستقیم معتبر وجود ندارد.'); return; }
+    directCandidatesRef.current = candidates;
+    directCandidateIndexRef.current = 0;
     pendingResumeTimeRef.current = resumeFromSec > 2 ? resumeFromSec : 0;
     setSelected({podcast, episode});
     setIsLoadingAudio(true);
     setIsPlaying(false);
-
-    audio.src = resolvedSrc;
+    audio.src = candidates[0];
     audio.load();
     void audio.play().catch(() => {
-      if (!usedProxyRef.current && !alreadyProxied) {
-        usedProxyRef.current = true;
-        audio.src = apiUrl(`/api/audio-proxy?url=${encodeURIComponent(episode.audioUrl)}`);
+      if (directCandidatesRef.current.length > 1) {
+        directCandidateIndexRef.current = 1;
+        audio.src = directCandidatesRef.current[1];
         audio.load();
         void audio.play().catch(() => {
-          setIsLoadingAudio(false);
-          setIsPlaying(false);
-          onStatusToast('این قسمت از منبع اصلی پخش نشد؛ قسمت دیگری را امتحان کن.');
+          setIsLoadingAudio(false); setIsPlaying(false);
+          onStatusToast('مسیرهای مستقیم این قسمت پاسخ ندادند؛ قسمت دیگری را امتحان کن.');
         });
       } else {
-        setIsLoadingAudio(false);
-        setIsPlaying(false);
-        onStatusToast('این قسمت از منبع اصلی پخش نشد؛ قسمت دیگری را امتحان کن.');
+        setIsLoadingAudio(false); setIsPlaying(false);
+        onStatusToast('این قسمت از منبع مستقیم پخش نشد؛ قسمت دیگری را امتحان کن.');
       }
     });
   };
@@ -337,23 +350,19 @@ export const PodcastLibraryView: React.FC<{
   const handleAudioError = () => {
     const audio = audioRef.current;
     if (!selected || !audio) return;
-    const rawUrl = selected.episode.audioUrl;
-    const alreadyProxied = rawUrl.startsWith('/api/audio-proxy');
-    if (!usedProxyRef.current && !alreadyProxied) {
-      usedProxyRef.current = true;
-      audio.src = apiUrl(`/api/audio-proxy?url=${encodeURIComponent(rawUrl)}`);
+    const next = directCandidateIndexRef.current + 1;
+    if (next < directCandidatesRef.current.length) {
+      directCandidateIndexRef.current = next;
+      audio.src = directCandidatesRef.current[next];
       audio.load();
-      void audio.play().catch(() => {
-        setIsLoadingAudio(false);
-        setIsPlaying(false);
-        onStatusToast('پخش این قسمت از پادکست با خطا مواجه شد.');
-      });
+      void audio.play().catch(() => { setIsLoadingAudio(false); setIsPlaying(false); });
       return;
     }
     setIsLoadingAudio(false);
     setIsPlaying(false);
-    onStatusToast('پخش این قسمت از منبع اصلی در دسترس نبود.');
+    onStatusToast('همه آدرس‌های مستقیم این قسمت ناموفق بودند؛ لینک یا شبکه را بررسی کن.');
   };
+
 
   useEffect(() => {
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
