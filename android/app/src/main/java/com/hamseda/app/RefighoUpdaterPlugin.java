@@ -182,41 +182,66 @@ public class RefighoUpdaterPlugin extends Plugin {
     }
 
     private void downloadAndVerify(String source, File target, String expected) throws Exception {
-        String current = source;
-        HttpURLConnection c = null;
-        long total = 0;
-        try {
-            for (int hop = 0; hop < 8; hop++) {
-                if (!isAllowedUrl(current)) throw new IOException("Update redirect host is not allowed");
-                c = (HttpURLConnection) new URL(current).openConnection();
-                c.setInstanceFollowRedirects(false);
-                c.setConnectTimeout(20000);
-                c.setReadTimeout(120000);
-                c.setRequestProperty("User-Agent", "Refigho-Updater/1.0");
-                int code = c.getResponseCode();
-                if (code >= 300 && code < 400) {
-                    String loc = c.getHeaderField("Location");
-                    c.disconnect(); c = null;
-                    if (loc == null) throw new IOException("Invalid download redirect");
-                    current = new URL(new URL(current), loc).toString();
-                    continue;
-                }
-                if (code != 200) throw new IOException("Download failed with HTTP " + code);
-                MessageDigest digest = MessageDigest.getInstance("SHA-256");
-                try (InputStream in = c.getInputStream(); FileOutputStream out = new FileOutputStream(target)) {
-                    byte[] buffer = new byte[65536]; int n;
-                    while ((n = in.read(buffer)) != -1) {
-                        total += n;
-                        if (total > MAX_ARCHIVE_BYTES) throw new IOException("Update archive is too large");
-                        digest.update(buffer, 0, n); out.write(buffer, 0, n);
+        File partial = new File(target.getAbsolutePath() + ".part");
+        Exception lastError = null;
+        for (int attempt = 1; attempt <= 4; attempt++) {
+            String current = source;
+            HttpURLConnection c = null;
+            try {
+                for (int hop = 0; hop < 8; hop++) {
+                    if (!isAllowedUrl(current)) throw new IOException("Update redirect host is not allowed");
+                    c = (HttpURLConnection) new URL(current).openConnection();
+                    c.setInstanceFollowRedirects(false);
+                    c.setConnectTimeout(15000);
+                    c.setReadTimeout(120000);
+                    c.setRequestProperty("User-Agent", "Refigho-Updater/1.1");
+                    long offset = partial.isFile() ? partial.length() : 0L;
+                    if (offset > 0) c.setRequestProperty("Range", "bytes=" + offset + "-");
+                    int code = c.getResponseCode();
+                    if (code >= 300 && code < 400) {
+                        String loc = c.getHeaderField("Location");
+                        c.disconnect(); c = null;
+                        if (loc == null) throw new IOException("Invalid download redirect");
+                        current = new URL(new URL(current), loc).toString();
+                        continue;
                     }
+                    if (code == 416 && partial.isFile() && sha256(partial).equals(expected)) {
+                        if (target.exists()) target.delete();
+                        if (!partial.renameTo(target)) throw new IOException("Cannot finalize resumed update");
+                        return;
+                    }
+                    if (code != 200 && code != 206) throw new IOException("Download failed with HTTP " + code);
+                    boolean append = code == 206 && offset > 0;
+                    if (code == 206 && offset > 0) {
+                        String contentRange = c.getHeaderField("Content-Range");
+                        if (contentRange == null || !contentRange.startsWith("bytes " + offset + "-")) throw new IOException("Invalid resumed download range");
+                    }
+                    if (!append && partial.exists() && !partial.delete()) throw new IOException("Cannot restart partial download");
+                    long total = append ? offset : 0L;
+                    try (InputStream in = c.getInputStream(); FileOutputStream out = new FileOutputStream(partial, append)) {
+                        byte[] buffer = new byte[65536]; int n;
+                        while ((n = in.read(buffer)) != -1) {
+                            total += n;
+                            if (total > MAX_ARCHIVE_BYTES) throw new IOException("Update archive is too large");
+                            out.write(buffer, 0, n);
+                        }
+                    }
+                    c.disconnect(); c = null;
+                    String actual = sha256(partial);
+                    if (!actual.equals(expected)) throw new IOException("Downloaded file is incomplete or SHA-256 verification failed");
+                    if (target.exists() && !target.delete()) throw new IOException("Cannot replace previous update archive");
+                    if (!partial.renameTo(target)) throw new IOException("Cannot finalize downloaded update");
+                    return;
                 }
-                String actual = toHex(digest.digest());
-                if (!actual.equals(expected)) throw new IOException("SHA-256 verification failed");
-                return;
-            }
-            throw new IOException("Too many redirects");
-        } finally { if (c != null) c.disconnect(); }
+                throw new IOException("Too many redirects");
+            } catch (Exception error) {
+                lastError = error;
+                if (attempt < 4) {
+                    try { Thread.sleep(700L * attempt); } catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); throw interrupted; }
+                }
+            } finally { if (c != null) c.disconnect(); }
+        }
+        throw lastError == null ? new IOException("Update download failed") : lastError;
     }
 
     private void unzipSafely(File zip, File outDir) throws Exception {
