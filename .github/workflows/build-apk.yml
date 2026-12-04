@@ -3,7 +3,7 @@ name: Build Android APK
 
 concurrency:
   group: refigho-android-apk-v2-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 on:
   push:
