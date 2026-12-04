@@ -38,6 +38,7 @@ public class WidgetMediaPlaybackService extends Service {
         String requestedMode = intent == null || intent.getStringExtra(EXTRA_MODE) == null ? "music" : intent.getStringExtra(EXTRA_MODE);
         if (player != null && prepared && requestedMode.equals(mode)) {
             if (player.isPlaying()) player.pause(); else player.start();
+            setPlaybackState(player.isPlaying());
             updateNotification();
             return START_NOT_STICKY;
         }
@@ -62,7 +63,7 @@ public class WidgetMediaPlaybackService extends Service {
             player.setWakeMode(getApplicationContext(), PowerManager.PARTIAL_WAKE_LOCK);
             player.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());
             prepared = false;
-            player.setOnPreparedListener(mp -> { prepared = true; mp.start(); updateNotification(); });
+            player.setOnPreparedListener(mp -> { prepared = true; mp.start(); setPlaybackState(true); updateNotification(); });
             player.setOnErrorListener((mp, what, extra) -> { stopPlayback(); stopForeground(true); stopSelf(); return true; });
             player.setDataSource(url);
             player.prepareAsync();
@@ -76,6 +77,13 @@ public class WidgetMediaPlaybackService extends Service {
             player = null;
         }
         prepared = false;
+        setPlaybackState(false);
+    }
+
+    private void setPlaybackState(boolean playing) {
+        getSharedPreferences("refigho_widget_media", Context.MODE_PRIVATE).edit()
+                .putBoolean("playing", playing).putString("active_mode", mode).apply();
+        RefighoWidgetProvider.refreshAll(this);
     }
 
     private void createChannel() {
