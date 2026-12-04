@@ -16,6 +16,7 @@ import android.widget.RemoteViews;
 
 public class RefighoWidgetProvider extends AppWidgetProvider {
     private static final String ACTION_TOGGLE_VOICE = "com.refigho.app.widget.TOGGLE_VOICE";
+    private static final String ACTION_WIDGET = "com.refigho.app.widget.OPEN";
     private static final int REQUEST_OPEN = 8101;
     private static final int REQUEST_VOICE = 8102;
 
@@ -55,6 +56,16 @@ public class RefighoWidgetProvider extends AppWidgetProvider {
         new Handler(Looper.getMainLooper()).postDelayed(() -> refreshAll(context), 700);
     }
 
+    private static PendingIntent widgetAction(Context context, String action, int requestCode) {
+        Intent launch = context.getPackageManager().getLaunchIntentForPackage(context.getPackageName());
+        if (launch == null) launch = new Intent(context, MainActivity.class);
+        launch.setClass(context, MainActivity.class);
+        launch.setAction(ACTION_WIDGET + "." + action);
+        launch.putExtra("refigho_widget_action", action);
+        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        return PendingIntent.getActivity(context, requestCode, launch, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
     private static void updateWidget(Context context, AppWidgetManager manager, int widgetId) {
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.refigho_widget);
         SharedPreferences prefs = context.getSharedPreferences("rmz_native_prefs", Context.MODE_PRIVATE);
@@ -70,8 +81,10 @@ public class RefighoWidgetProvider extends AppWidgetProvider {
         if (launch == null) launch = new Intent(context, MainActivity.class);
         launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         PendingIntent openPending = PendingIntent.getActivity(context, REQUEST_OPEN, launch, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        views.setOnClickPendingIntent(R.id.refigho_widget_music, openPending);
-        views.setOnClickPendingIntent(R.id.refigho_widget_radio, openPending);
+        views.setOnClickPendingIntent(R.id.refigho_widget_music, widgetAction(context, "music", 8111));
+        views.setOnClickPendingIntent(R.id.refigho_widget_radio, widgetAction(context, "radio", 8112));
+        views.setOnClickPendingIntent(R.id.refigho_widget_buy, widgetAction(context, "buy", 8113));
+        views.setOnClickPendingIntent(R.id.refigho_widget_add, widgetAction(context, "add", 8114));
         Intent toggle = new Intent(context, RefighoWidgetProvider.class);
         toggle.setAction(ACTION_TOGGLE_VOICE);
         PendingIntent voicePending = PendingIntent.getBroadcast(context, REQUEST_VOICE, toggle, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
