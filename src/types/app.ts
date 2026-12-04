@@ -322,6 +322,9 @@ export interface MusicTrack {
   album?: string;
   artworkUrl?: string;
   streamUrl: string;
+  /** Additional direct HTTPS/HTTP mirrors; tried on-device before moving to another item. */
+  fallbackStreamUrls?: string[];
+  alternateStreamUrls?: string[];
   durationSec?: number;
   isLiveStream?: boolean;
   country?: string;
