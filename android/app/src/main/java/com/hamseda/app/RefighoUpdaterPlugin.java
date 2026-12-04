@@ -379,9 +379,20 @@ public class RefighoUpdaterPlugin extends Plugin {
         } catch (Exception e) { return false; }
     }
 
+    private void publishDownloadProgress(String stage, long downloaded, long total) {
+        com.getcapacitor.JSObject event = new com.getcapacitor.JSObject();
+        event.put("stage", stage);
+        event.put("bytesDownloaded", downloaded);
+        event.put("totalBytes", total);
+        event.put("percent", total > 0 ? Math.min(100, (int) ((downloaded * 100L) / total)) : -1);
+        notifyListeners("downloadProgress", event);
+    }
+
     private void downloadAndVerify(String source, File target, String expected) throws Exception {
         File partial = new File(target.getAbsolutePath() + ".part");
         Exception lastError = null;
+        String progressStage = target.getName().contains(".patch") ? "apk-delta"
+                : target.getName().contains("refigho-update.apk") ? "apk-full" : "web";
         for (int attempt = 1; attempt <= 4; attempt++) {
             String current = source;
             HttpURLConnection c = null;
@@ -420,14 +431,24 @@ public class RefighoUpdaterPlugin extends Plugin {
                     }
                     if (!append && partial.exists() && !partial.delete()) throw new IOException("Cannot restart partial download");
                     long total = append ? offset : 0L;
+                    long responseLength = c.getContentLengthLong();
+                    long expectedTotal = responseLength > 0 ? (append ? offset + responseLength : responseLength) : -1L;
+                    long lastProgressAt = 0L;
+                    publishDownloadProgress(progressStage, total, expectedTotal);
                     try (InputStream in = c.getInputStream(); FileOutputStream out = new FileOutputStream(partial, append)) {
                         byte[] buffer = new byte[65536]; int n;
                         while ((n = in.read(buffer)) != -1) {
                             total += n;
                             if (total > MAX_ARCHIVE_BYTES) throw new IOException("Update archive is too large");
                             out.write(buffer, 0, n);
+                            long now = System.currentTimeMillis();
+                            if (now - lastProgressAt >= 250L) {
+                                publishDownloadProgress(progressStage, total, expectedTotal);
+                                lastProgressAt = now;
+                            }
                         }
                     }
+                    publishDownloadProgress(progressStage, total, expectedTotal);
                     c.disconnect(); c = null;
                     String actual = sha256(partial);
                     if (!actual.equals(expected)) throw new IOException("Downloaded file is incomplete or SHA-256 verification failed");
