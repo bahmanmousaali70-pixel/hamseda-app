@@ -80,7 +80,7 @@ public class WidgetMediaPlaybackService extends Service {
         Intent stop = new Intent(this, WidgetMediaPlaybackService.class).setAction(ACTION_STOP);
         PendingIntent stopPending = PendingIntent.getService(this, 4822, stop, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         return new NotificationCompat.Builder(this, CHANNEL)
-                .setSmallIcon(R.drawable.ic_hamseda_launcher)
+                .setSmallIcon(R.drawable.ic_stat_rmz)
                 .setContentTitle("رفیقو · " + ("radio".equals(mode) ? "رادیو" : "موسیقی"))
                 .setContentText(text).setOngoing(true).setOnlyAlertOnce(true)
                 .addAction(android.R.drawable.ic_media_pause, "توقف", stopPending).build();
