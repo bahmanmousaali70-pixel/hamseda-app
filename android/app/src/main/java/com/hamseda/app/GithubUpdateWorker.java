@@ -117,6 +117,19 @@ public class GithubUpdateWorker extends Worker {
     }
 
     private JSONArray fetchReleases() throws Exception {
+        // Prefer Refigho's own API host; retain GitHub as a fallback for older deployments.
+        try {
+            HttpURLConnection proxy = (HttpURLConnection)new URL("https://refigho.ai.studio/api/updates/releases").openConnection();
+            proxy.setConnectTimeout(12000);
+            proxy.setReadTimeout(25000);
+            proxy.setRequestProperty("Accept", "application/json");
+            proxy.setRequestProperty("User-Agent", "Refigho-APK-Delta-Updater/1.1");
+            try {
+                if (proxy.getResponseCode() == 200) return new JSONArray(readText(proxy.getInputStream(), 8*1024*1024));
+            } finally { proxy.disconnect(); }
+        } catch (Exception proxyError) {
+            android.util.Log.w("RefighoUpdater", "Refigho update API unavailable; trying GitHub", proxyError);
+        }
         JSONArray all = new JSONArray();
         for (int page = 1; page <= 10; page++) {
             HttpURLConnection connection = (HttpURLConnection)new URL(RELEASES_URL + page).openConnection();
@@ -129,9 +142,7 @@ public class GithubUpdateWorker extends Worker {
                 JSONArray batch = new JSONArray(readText(connection.getInputStream(), 8*1024*1024));
                 for (int i = 0; i < batch.length(); i++) all.put(batch.getJSONObject(i));
                 if (batch.length() < 100) break;
-            } finally {
-                connection.disconnect();
-            }
+            } finally { connection.disconnect(); }
         }
         return all;
     }
@@ -178,7 +189,7 @@ public class GithubUpdateWorker extends Worker {
         String current=source;
         for(int hop=0;hop<8;hop++){
             URL u=new URL(current);String host=u.getHost().toLowerCase(Locale.ROOT);
-            if(!"https".equalsIgnoreCase(u.getProtocol()) || !(host.equals("github.com")||host.endsWith(".githubusercontent.com")))throw new IOException("Untrusted update host");
+            if(!"https".equalsIgnoreCase(u.getProtocol()) || !(host.equals("refigho.ai.studio")||host.equals("github.com")||host.endsWith(".githubusercontent.com")))throw new IOException("Untrusted update host");
             HttpURLConnection c=(HttpURLConnection)u.openConnection();c.setInstanceFollowRedirects(false);c.setConnectTimeout(20000);c.setReadTimeout(120000);c.setRequestProperty("User-Agent","Refigho-APK-Delta-Updater");
             int status=c.getResponseCode();
             if(status>=300&&status<400){String loc=c.getHeaderField("Location");c.disconnect();if(loc==null)throw new IOException("Missing redirect");current=new URL(u,loc).toString();continue;}
