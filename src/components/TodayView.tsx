@@ -119,6 +119,7 @@ interface TodayViewProps {
   partnerName: string;
   deviceOwner: DeviceOwner;
   defaultVoice: VoiceName;
+  weatherCity: string;
   onChangeDefaultVoice: (voice: VoiceName) => void;
   onAddGoal: (goal: Omit<GoalItem, 'id' | 'createdAt' | 'completed' | 'dateKey'>) => void;
   onToggleGoal: (id: string) => void;
@@ -241,6 +242,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
   partnerName,
   deviceOwner,
   defaultVoice,
+  weatherCity,
   onChangeDefaultVoice,
   onAddGoal,
   onToggleGoal,
@@ -309,6 +311,19 @@ export const TodayView: React.FC<TodayViewProps> = ({
   onStopSpeech,
   onStatusToast,
 }) => {
+  const [weatherSummary,setWeatherSummary] = useState('');
+  const [weatherUpdatedAt,setWeatherUpdatedAt] = useState<number|null>(null);
+  const [weatherRefreshing,setWeatherRefreshing] = useState(false);
+  useEffect(() => {
+    let active = true;
+    const refresh = async () => { setWeatherRefreshing(true); const summary = await fetchQuickWeatherBrief(weatherCity); if (active) { setWeatherSummary(summary); if (summary) setWeatherUpdatedAt(Date.now()); setWeatherRefreshing(false); } };
+    void refresh();
+    const interval = window.setInterval(() => void refresh(), 30 * 60 * 1000);
+    const onOnline = () => void refresh();
+    const onVisible = () => { if (document.visibilityState === 'visible') void refresh(); };
+    window.addEventListener('online',onOnline); document.addEventListener('visibilitychange',onVisible);
+    return () => { active = false; window.clearInterval(interval); window.removeEventListener('online',onOnline); document.removeEventListener('visibilitychange',onVisible); };
+  }, [weatherCity]);
   const selfName = deviceOwner === 'zari' ? partnerName : myName;
   const otherName = deviceOwner === 'zari' ? myName : partnerName;
   const orderedPair = `${selfName} و ${otherName}`;
@@ -355,7 +370,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
   const handlePlaySmartBriefing = async () => {
     setBriefingLoading(true);
     const mode = new Date().getHours() >= 17 ? 'evening' : 'morning';
-    const weatherSummary = isOnline && mode === 'morning' ? await fetchQuickWeatherBrief() : '';
+    const weatherSummary = isOnline && mode === 'morning' ? await fetchQuickWeatherBrief(weatherCity) : '';
     const text = buildDailyBriefingText({
       mode,
       selfName,
@@ -580,6 +595,12 @@ export const TodayView: React.FC<TodayViewProps> = ({
             </button>
             {briefingText && <p className="rounded-xl bg-slate-50 dark:bg-emerald-950/30 p-4 text-sm leading-7 text-slate-700 dark:text-slate-200">{briefingText}</p>}
           </div>
+          <section className="luxury-card p-4 space-y-3">
+            <div className="flex items-center justify-between gap-2"><h3 className="text-sm font-extrabold text-slate-900 dark:text-white">آب‌وهوای شهر من</h3><button type="button" onClick={async()=>{setWeatherRefreshing(true);const summary=await fetchQuickWeatherBrief(weatherCity);setWeatherSummary(summary);if(summary)setWeatherUpdatedAt(Date.now());setWeatherRefreshing(false);}} disabled={weatherRefreshing} className="rounded-lg border px-3 py-1.5 text-xs font-bold disabled:opacity-50">{weatherRefreshing?'در حال تازه‌سازی…':'به‌روزرسانی'}</button></div>
+            <label className="block space-y-1"><span className="text-xs text-slate-500">شهر یا منطقه</span><input value={weatherCity} onChange={e=>onUpdateSettings({weatherCity:e.target.value})} placeholder="مثلاً گلبهار، مشهد" className="w-full min-h-10 rounded-xl border border-slate-200 dark:border-emerald-900 bg-white dark:bg-slate-900 px-3 text-sm"/></label>
+            {weatherSummary?<p className="text-sm leading-7 text-slate-700 dark:text-slate-200">{weatherSummary}</p>:<p className="text-xs text-slate-500">با اتصال اینترنت، وضعیت هوا خودکار دریافت می‌شود.</p>}
+            <p className="text-[10px] text-slate-400">{weatherUpdatedAt?'آخرین دریافت: '+new Intl.DateTimeFormat('fa-IR',{hour:'2-digit',minute:'2-digit'}).format(weatherUpdatedAt):'هنوز داده تازه‌ای دریافت نشده است.'} · به‌روزرسانی خودکار هر ۳۰ دقیقه</p>
+          </section>
           <TodayEssentials />
         </section>
       )}
