@@ -74,6 +74,72 @@ function getAlphaAiClient(): GoogleGenAI | null {
   });
 }
 
+// Refigho update proxy: mobile clients use this host instead of connecting directly to GitHub.
+const REFIGHL0_UPDATE_REPO = 'bahmanmousaali70-pixel/hamseda-app';
+const REFIGHL0_GITHUB_HEADERS = {
+  Accept: 'application/vnd.github+json',
+  'User-Agent': 'Refigho-Update-Proxy/1.0',
+  'X-GitHub-Api-Version': '2022-11-28',
+};
+
+app.get('/api/updates/releases', async (_req, res) => {
+  res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
+  try {
+    const upstream = await fetch(`https://api.github.com/repos/${REFIGHL0_UPDATE_REPO}/releases?per_page=100&page=1`, {
+      headers: REFIGHL0_GITHUB_HEADERS,
+      signal: AbortSignal.timeout(20000),
+    });
+    if (!upstream.ok) {
+      res.status(upstream.status).json({ error: 'update_metadata_upstream_failed', status: upstream.status });
+      return;
+    }
+    const releases = await upstream.json() as Array<{assets?: Array<{id?: number; browser_download_url?: string}>}>;
+    const publicBase = 'https://refigho.ai.studio';
+    for (const release of releases) {
+      for (const asset of release.assets || []) {
+        if (Number.isSafeInteger(asset.id) && (asset.id || 0) > 0) {
+          asset.browser_download_url = `${publicBase}/api/updates/assets/${asset.id}`;
+        }
+      }
+    }
+    res.json(releases);
+  } catch (error) {
+    res.status(502).json({ error: 'update_metadata_unavailable', message: error instanceof Error ? error.message : 'upstream error' });
+  }
+});
+
+app.get('/api/updates/assets/:assetId', async (req, res) => {
+  const assetId = req.params.assetId;
+  if (!/^\\d{1,20}$/.test(assetId)) {
+    res.status(400).json({ error: 'invalid_asset_id' });
+    return;
+  }
+  try {
+    const headers: Record<string, string> = { ...REFIGHL0_GITHUB_HEADERS, Accept: 'application/octet-stream' };
+    const range = req.header('range');
+    if (range && /^bytes=\\d+-\\d*$/.test(range)) headers.Range = range;
+    const upstream = await fetch(`https://api.github.com/repos/${REFIGHL0_UPDATE_REPO}/releases/assets/${assetId}`, {
+      headers,
+      redirect: 'follow',
+      signal: AbortSignal.timeout(180000),
+    });
+    if (!upstream.ok || !upstream.body) {
+      res.status(upstream.status || 502).json({ error: 'update_asset_upstream_failed', status: upstream.status });
+      return;
+    }
+    for (const name of ['content-type', 'content-length', 'content-range', 'accept-ranges', 'etag', 'last-modified']) {
+      const value = upstream.headers.get(name);
+      if (value) res.setHeader(name, value);
+    }
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.status(upstream.status);
+    Readable.fromWeb(upstream.body as import('stream/web').ReadableStream).pipe(res);
+  } catch (error) {
+    if (!res.headersSent) res.status(502).json({ error: 'update_asset_unavailable', message: error instanceof Error ? error.message : 'upstream error' });
+    else res.destroy(error instanceof Error ? error : undefined);
+  }
+});
+
 app.get('/api/health', (_req, res) => {
   const hasKey = Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'MY_GEMINI_API_KEY');
   res.json({ok: true, aiReady: hasKey});
