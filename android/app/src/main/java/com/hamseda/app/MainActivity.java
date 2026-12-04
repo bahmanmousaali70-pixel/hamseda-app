@@ -59,7 +59,7 @@ public class MainActivity extends BridgeActivity {
         new android.os.Handler(getMainLooper()).postDelayed(() -> {
             try {
                 if (getBridge() != null && getBridge().getWebView() != null) {
-                    getBridge().getWebView().evaluateJavascript("window.dispatchEvent(new CustomEvent(\\\"refigho-widget-action\\\",{detail:{action:\\\"" + safeAction + "\\\"}}));", null);
+                    getBridge().getWebView().evaluateJavascript("window.dispatchEvent(new CustomEvent(\"refigho-widget-action\",{detail:{action:\"" + safeAction + "\"}}));", null);
                 }
             } catch (Exception ignored) {}
         }, 900);
