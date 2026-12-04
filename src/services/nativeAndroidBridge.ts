@@ -242,6 +242,11 @@ export async function consumeWidgetShoppingItemsNative(): Promise<string> {
   try { return (await RoozhayeNative.consumeWidgetShoppingItems()).json || '[]'; } catch { return '[]'; }
 }
 
+export async function consumeWidgetRemindersNative(): Promise<string> {
+  if (!isNativeAndroid()) return '[]';
+  try { return (await RoozhayeNative.consumeWidgetReminders()).json || '[]'; } catch { return '[]'; }
+}
+
 export async function syncWidgetMediaDataNative(musicJson: string, radioJson: string, musicIndex = -1, radioIndex = -1): Promise<void> {
   if (!isNativeAndroid()) return;
   try { await RoozhayeNative.syncWidgetMediaData({musicJson, radioJson, musicIndex, radioIndex}); } catch { /* widget sync is best-effort */ }
