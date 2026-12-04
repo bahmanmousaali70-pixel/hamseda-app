@@ -177,7 +177,8 @@ public class RoozhayeNativePlugin extends Plugin {
     public void playWidgetMedia(PluginCall call) {
         String mode = call.getString("mode", "music");
         Intent intent = new Intent(getContext(), WidgetMediaPlaybackService.class);
-        intent.setAction(WidgetMediaPlaybackService.ACTION_PLAY);
+        intent.setAction(WidgetMediaPlaybackService.ACTION_CONTROL);
+        intent.putExtra(WidgetMediaPlaybackService.EXTRA_COMMAND, "play");
         intent.putExtra(WidgetMediaPlaybackService.EXTRA_MODE, "radio".equals(mode) ? "radio" : "music");
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) getContext().startForegroundService(intent);
@@ -193,7 +194,8 @@ public class RoozhayeNativePlugin extends Plugin {
     @PluginMethod
     public void stopWidgetMedia(PluginCall call) {
         Intent intent = new Intent(getContext(), WidgetMediaPlaybackService.class);
-        intent.setAction(WidgetMediaPlaybackService.ACTION_STOP);
+        intent.setAction(WidgetMediaPlaybackService.ACTION_CONTROL);
+        intent.putExtra(WidgetMediaPlaybackService.EXTRA_COMMAND, "stop");
         try {
             getContext().startService(intent);
             JSObject result = new JSObject();
