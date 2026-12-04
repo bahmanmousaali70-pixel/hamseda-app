@@ -22,6 +22,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up Node.js 24
         uses: actions/setup-node@v4
@@ -179,8 +181,14 @@ jobs:
               for p in sorted(delta_dir.rglob("*")):
                   if p.is_file(): z.write(p,p.relative_to(delta_dir).as_posix())
           def sha(p): return hashlib.sha256(Path(p).read_bytes()).hexdigest()
+          change_lines = subprocess.check_output(
+              ["git", "log", "-6", "--pretty=format:- %s"], text=True
+          ).strip().splitlines()
           notes = [
             f"نسخه آزمایشی رفیقو {version}",
+            "",
+            "خلاصه تغییرات این نسخه:",
+            *(change_lines or ["- بهبودهای عمومی و رفع اشکال"]),
             "",
             f"Web delta base: {base_version or 'none'}",
             f"Web delta SHA-256: {sha('refigho-web-delta.zip')}",
