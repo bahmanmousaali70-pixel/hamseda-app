@@ -4,6 +4,7 @@ export type WebUpdateMode = 'full' | 'delta';
 
 interface RefighoUpdaterPlugin {
   fetchReleases(): Promise<{json: string}>;
+  getInstalledAppVersion(): Promise<{version: string; versionCode: number}>;
   downloadAndInstallApk(options: {manifestUrl: string; patchUrl?: string; fullUrl: string}): Promise<{version: string; mode: 'delta' | 'full'; size: number; installerOpened: boolean}>;
   installBundle(options: {
     url: string;
@@ -24,6 +25,13 @@ export async function fetchRefighoReleases(): Promise<unknown[]> {
   const parsed: unknown = JSON.parse(response.json);
   if (!Array.isArray(parsed)) throw new Error('پاسخ فهرست نسخه‌ها معتبر نیست.');
   return parsed;
+}
+
+export async function getRefighoInstalledVersion(): Promise<{version: string; versionCode: number}> {
+  if (!Capacitor.isNativePlatform()) {
+    throw new Error('نسخه اندروید فقط روی دستگاه نصب‌شده قابل خواندن است.');
+  }
+  return await RefighoUpdater.getInstalledAppVersion();
 }
 
 export function isNativeUpdaterAvailable(): boolean {
