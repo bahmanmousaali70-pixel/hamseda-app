@@ -131,6 +131,7 @@ interface TodayViewProps {
   onAddShoppingItems: (titles: string[], category?: ShoppingCategory, note?: string) => void;
   onToggleShoppingItem: (id: string) => void;
   onDeleteShoppingItem: (id: string) => void;
+  onEditShoppingItem: (id:string, patch:{title:string;detail:string})=>void;
   onClearCheckedShopping: () => void;
   isSpacePaired?: boolean;
   autoAlertShoppingOnAdd?: boolean;
@@ -140,9 +141,11 @@ interface TodayViewProps {
   onUpdateBudget: (amount: number) => void;
   onAddExpense: (entry: Omit<ExpenseEntry, 'id' | 'createdAt' | 'dateKey'>) => void;
   onDeleteExpense: (id: string) => void;
+  onEditExpense: (id:string, patch:{title:string;detail:string;amount:number})=>void;
   onAddBill: (bill: Omit<BillReminderItem, 'id' | 'createdAt' | 'paid'>) => void;
   onToggleBillPaid: (id: string, logAsExpense: boolean) => void;
   onDeleteBill: (id: string) => void;
+  onEditBill: (id:string, patch:{title:string;detail:string;amount:number})=>void;
   onUpdateSettings: (patch: Partial<import('../types/app').AppSettings>) => void;
   onRequestNotificationPermission: () => void;
   onToggleKeepAlive: (enabled: boolean) => void;
@@ -159,6 +162,7 @@ interface TodayViewProps {
   onSaveMealDay: (entry: MealPlanEntry) => void;
   onAddVaultNote: (item: Omit<QuickVaultNote, 'id' | 'createdAt'>) => void;
   onDeleteVaultNote: (id: string) => void;
+  onEditVaultNote: (id:string, patch:{title:string;detail:string})=>void;
   onAddPackingItem: (title: string, template: PackingTemplateId, owner: OwnerRole) => void;
   onAddPackingPreset: (template: PackingTemplateId) => void;
   onTogglePackingItem: (id: string) => void;
@@ -249,6 +253,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
   onAddShoppingItems,
   onToggleShoppingItem,
   onDeleteShoppingItem,
+  onEditShoppingItem,
   onClearCheckedShopping,
   isSpacePaired,
   autoAlertShoppingOnAdd,
@@ -258,9 +263,11 @@ export const TodayView: React.FC<TodayViewProps> = ({
   onUpdateBudget,
   onAddExpense,
   onDeleteExpense,
+  onEditExpense,
   onAddBill,
   onToggleBillPaid,
   onDeleteBill,
+  onEditBill,
   onUpdateSettings,
   onRequestNotificationPermission,
   onToggleKeepAlive,
@@ -277,6 +284,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
   onSaveMealDay,
   onAddVaultNote,
   onDeleteVaultNote,
+  onEditVaultNote,
   onAddPackingItem,
   onAddPackingPreset,
   onTogglePackingItem,
@@ -507,6 +515,26 @@ export const TodayView: React.FC<TodayViewProps> = ({
           onTestLocalAlert={onTestLocalShoppingAlert}
           notifPermission={notifPermission}
           onRequestNotificationPermission={onRequestNotificationPermission}
+          onDeleteEntry={(entryId) => {
+            const [kind,id] = entryId.split(':');
+            if (kind === 'shop') onDeleteShoppingItem(id);
+            else if (kind === 'pack') onDeletePackingItem(id);
+            else if (kind === 'chore') onDeleteChore(id);
+            else if (kind === 'expense') onDeleteExpense(id);
+            else if (kind === 'bill') onDeleteBill(id);
+            else if (kind === 'med') onDeleteMed(id);
+            else if (kind === 'event') onDeleteSpecialEvent(id);
+            else if (kind === 'note') onDeleteVaultNote(id);
+            else if (kind === 'goal') onDeleteGoal(id);
+            else if (kind === 'schedule') onDeleteSchedule(id);
+          }}
+          onEditEntry={(entryId, patch) => {
+            const [kind,id] = entryId.split(':');
+            if (kind === 'shop') onEditShoppingItem(id, {title:patch.title,detail:patch.detail});
+            else if (kind === 'expense') onEditExpense(id, patch);
+            else if (kind === 'bill') onEditBill(id, patch);
+            else if (kind === 'note') onEditVaultNote(id, {title:patch.title,detail:patch.detail});
+          }}
           onQuickAdd={(item) => {
             if (item.kind === 'shopping') {
               onAddShoppingItem(item.title, item.subtype as ShoppingCategory, item.detail, item.quantity);
