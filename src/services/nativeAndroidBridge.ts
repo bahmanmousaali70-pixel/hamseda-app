@@ -35,6 +35,7 @@ interface NativeSchedulePayload {
   time: string;
   enabled: boolean;
   days: 'daily' | 'weekdays' | 'weekends';
+  dateKey?: string;
   voiceGender: 'male' | 'female';
   voiceName?: string;
   spokenText: string;
@@ -549,6 +550,7 @@ export async function syncSchedulesToNative(
       time: s.time,
       enabled: s.enabled,
       days: s.days,
+      dateKey: s.dateKey,
       voiceGender: getVoiceGender(s.voiceName),
       voiceName: s.voiceName,
       spokenText: resolveText(s),

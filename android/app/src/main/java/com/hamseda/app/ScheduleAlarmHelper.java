@@ -58,6 +58,8 @@ public class ScheduleAlarmHelper {
                 intent.putExtra("title", item.optString("title", "رفیقو"));
                 intent.putExtra("spoken_text", item.optString("spokenText", ""));
                 intent.putExtra("days", item.optString("days", "daily"));
+                String dateKey = item.optString("dateKey", "");
+                intent.putExtra("date_key", dateKey);
                 intent.putExtra("is_male", "male".equals(item.optString("voiceGender", "female")));
                 intent.putExtra("voice_name", item.optString("voiceName", ""));
                 intent.putExtra("auto_open", item.optBoolean("autoOpen", false));
@@ -81,12 +83,21 @@ public class ScheduleAlarmHelper {
                 int minute = Integer.parseInt(parts[1]);
 
                 Calendar cal = Calendar.getInstance();
-                cal.set(Calendar.HOUR_OF_DAY, hour);
-                cal.set(Calendar.MINUTE, minute);
-                cal.set(Calendar.SECOND, 0);
-                cal.set(Calendar.MILLISECOND, 0);
-                if (cal.getTimeInMillis() <= System.currentTimeMillis() + 5000) {
-                    cal.add(Calendar.DAY_OF_YEAR, 1);
+                if (!dateKey.isEmpty()) {
+                    String[] dateParts = dateKey.split("-");
+                    if (dateParts.length != 3) continue;
+                    cal.set(Integer.parseInt(dateParts[0]), Integer.parseInt(dateParts[1]) - 1,
+                            Integer.parseInt(dateParts[2]), hour, minute, 0);
+                    cal.set(Calendar.MILLISECOND, 0);
+                    if (cal.getTimeInMillis() <= System.currentTimeMillis() + 5000) continue;
+                } else {
+                    cal.set(Calendar.HOUR_OF_DAY, hour);
+                    cal.set(Calendar.MINUTE, minute);
+                    cal.set(Calendar.SECOND, 0);
+                    cal.set(Calendar.MILLISECOND, 0);
+                    if (cal.getTimeInMillis() <= System.currentTimeMillis() + 5000) {
+                        cal.add(Calendar.DAY_OF_YEAR, 1);
+                    }
                 }
 
                 long triggerAt = cal.getTimeInMillis();

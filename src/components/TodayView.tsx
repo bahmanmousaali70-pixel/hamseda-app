@@ -532,6 +532,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
           meals={meals}
           goals={goals}
           schedules={schedules}
+          onAddSchedule={onAddSchedule}
           isSpacePaired={isSpacePaired}
           partnerName={otherName}
           autoAlertOnAdd={autoAlertShoppingOnAdd}

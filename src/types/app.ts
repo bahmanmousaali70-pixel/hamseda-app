@@ -94,6 +94,8 @@ export interface ScheduledAnnouncement {
   voiceName: VoiceName;
   customText?: string;
   days: 'daily' | 'weekdays' | 'weekends';
+  /** Gregorian YYYY-MM-DD for a one-time reminder; omitted for recurring schedules. */
+  dateKey?: string;
   lastTriggeredDate?: string;
 }
 
