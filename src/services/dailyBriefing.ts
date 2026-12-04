@@ -39,7 +39,28 @@ function formatTomanWords(amount: number): string {
   return `${toPersianDigits(Math.round(amount).toLocaleString('en-US'))} تومان`;
 }
 
-export async function fetchQuickWeatherBrief(): Promise<string> {
+export async function fetchQuickWeatherBrief(city = 'تهران'): Promise<string> {
+  const normalizedCity = city.trim().slice(0, 40) || 'تهران';
+  const cacheKey = 'refigho_weather_cache_v1:' + normalizedCity;
+  const readCache = (): {summary:string; savedAt:number} | null => {
+    try { const value = localStorage.getItem(cacheKey); if (!value) return null; const parsed = JSON.parse(value) as {summary?:unknown;savedAt?:unknown}; if (typeof parsed.summary === 'string' && typeof parsed.savedAt === 'number') return {summary:parsed.summary,savedAt:parsed.savedAt}; } catch {}
+    return null;
+  };
+  const cached = readCache();
+  try {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 6000);
+    try {
+      const res = await fetch(apiUrl('/api/quick-weather?city=' + encodeURIComponent(normalizedCity)), {method:'GET',signal:controller.signal,headers:{accept:'application/json'}});
+      if (!res.ok) return cached?.summary || '';
+      const parsed = await safeReadJsonResponse<{summary?: string}>(res);
+      if (parsed.isHtml || !parsed.data?.summary) return cached?.summary || '';
+      const summary = parsed.data.summary.trim();
+      try { localStorage.setItem(cacheKey, JSON.stringify({summary,savedAt:Date.now()})); } catch {}
+      return summary;
+    } finally { window.clearTimeout(timer); }
+  } catch { return cached?.summary || ''; }
+}
   try {
     const controller = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), 3500);
