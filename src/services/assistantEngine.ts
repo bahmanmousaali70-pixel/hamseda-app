@@ -704,6 +704,33 @@ export function parseOfflineAssistantCommand(
     }
   }
 
+  // Bills are handled before expenses to avoid classifying bill payments as generic spending.
+  const isBillCommand = /(قبض|قسط|اشتراک|بیمه)/.test(norm);
+  const isBillPaidCommand = /(پرداخت شد|پرداخت کردم|پرداخت شده|تسویه شد|تسویه کردم|واریز شد|واریز کردم)/.test(norm);
+  const isBillAddCommand = /(ثبت کن|اضافه کن|یادآوری کن|بنویس)/.test(norm);
+  if (isBillCommand && (isBillPaidCommand || isBillAddCommand)) {
+    const raw = persianDigitsToAscii(commandRaw);
+    const amountMatch = raw.match(/(\d[\d,]*)\s*(میلیون|هزار|تومان|تومن)?/);
+    let amount = amountMatch ? Number(amountMatch[1].replace(/,/g,'')) || 0 : 0;
+    if (amountMatch?.[2] === 'میلیون') amount *= 1000000;
+    else if (amountMatch?.[2] === 'هزار') amount *= 1000;
+    const title = commandRaw
+      .replace(/\d[\d,]*\s*(میلیون|هزار|تومان|تومن)?/g,' ')
+      .replace(/(قبض|قسط|اشتراک|بیمه|پرداخت شد|پرداخت کردم|پرداخت شده|تسویه شد|تسویه کردم|واریز شد|واریز کردم|پرداخت|ثبت کن|اضافه کن|یادآوری کن|بنویس|رو|را|برای|به مبلغ|انجام شد)/g,' ')
+      .replace(/\s+/g,' ').trim();
+    const billTitle = title || (/(برق)/.test(norm)?'قبض برق':/(آب)/.test(norm)?'قبض آب':/(گاز)/.test(norm)?'قبض گاز':/(اینترنت)/.test(norm)?'قبض اینترنت':/(تلفن)/.test(norm)?'قبض تلفن':'پرداخت جدید');
+    return {
+      action:'add_bill',
+      billTitle,
+      billAmount:Math.max(0,Math.round(amount)),
+      billKind:/قسط/.test(norm)?'installment':/اشتراک/.test(norm)?'subscription':'bill',
+      billPaid:isBillPaidCommand,
+      replyText:isBillPaidCommand
+        ? (amount > 0 ? `پرداخت «${billTitle}» با مبلغ ${toPersianDigits(Math.round(amount).toLocaleString('en-US'))} تومان به‌عنوان پرداخت‌شده ثبت شد.` : `پرداخت «${billTitle}» بدون ثبت مبلغ، پرداخت‌شده ثبت شد.`)
+        : (amount > 0 ? `«${billTitle}» با مبلغ ${toPersianDigits(Math.round(amount).toLocaleString('en-US'))} تومان در فهرست قبض‌ها ثبت شد.` : `«${billTitle}» بدون مبلغ در فهرست قبض‌ها ثبت شد؛ مبلغ را هر زمان خواستی می‌توانی اضافه کنی.`)
+    };
+  }
+
   // 10e. Voice Expense Log
   if (/(هزینه|خرج|خریدم|پرداخت کردم|واریز کردم)/.test(norm) && /(ثبت کن|بنویس|اضافه کن|تومن|تومان|هزار|میلیون)/.test(norm)) {
     const asciiRaw = persianDigitsToAscii(commandRaw);
@@ -774,16 +801,6 @@ export function parseOfflineAssistantCommand(
     };
   }
 
-  // Voice registration for bills, medication/appointments and notes.
-  if (/(قبض|قسط|اشتراک|بیمه)/.test(norm) && /(ثبت کن|اضافه کن|یادآوری کن|بنویس)/.test(norm)) {
-    const raw = persianDigitsToAscii(commandRaw);
-    const amountMatch = raw.match(/(\d[\d,]*)\s*(میلیون|هزار|تومان|تومن)?/);
-    if (!amountMatch) return {action:'answer',replyText:'برای ثبت قبض یا قسط، مبلغش را هم بگو؛ مثلاً قبض برق را با مبلغ ۵۰۰ هزار تومان ثبت کن.'};
-    let amount = Number(amountMatch[1].replace(/,/g,'')) || 0;
-    if (amountMatch[2]==='میلیون') amount*=1000000; else if (amountMatch[2]==='هزار') amount*=1000;
-    const title = commandRaw.replace(/\d[\d,]*\s*(میلیون|هزار|تومان|تومن)?/g,' ').replace(/(قبض|قسط|اشتراک|بیمه|ثبت کن|اضافه کن|یادآوری کن|بنویس|رو|را|برای|به مبلغ)/g,' ').replace(/\s+/g,' ').trim();
-    return {action:'add_bill',billTitle:title||'پرداخت جدید',billAmount:Math.max(0,Math.round(amount)),billKind:/قسط/.test(norm)?'installment':/اشتراک/.test(norm)?'subscription':'bill',replyText:'مورد مالی در فید یکپارچه ثبت شد.'};
-  }
   if (/(دارو|قرص|نوبت پزشک|ویزیت)/.test(norm) && /(ثبت کن|اضافه کن|یادآوری کن|بنویس)/.test(norm)) {
     const raw = persianDigitsToAscii(commandRaw);
     const timeMatch = raw.match(/ساعت\s*(\d{1,2})(?::(\d{2}))?/);
