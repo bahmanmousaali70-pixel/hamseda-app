@@ -58,6 +58,7 @@ interface SavedPodcastProgress {
 }
 
 const PODCAST_PROGRESS_KEY = 'rmz_podcast_progress_v1';
+const PODCAST_CACHE_KEY = 'rmz_podcast_catalog_cache_v1';
 
 const CATEGORY_FA_MAP: Record<string, string> = {
   fiction: 'داستان و رمان',
@@ -123,7 +124,13 @@ export const PodcastLibraryView: React.FC<{
   const [query, setQuery] = useState('پادکست فارسی');
   const [coreQuery, setCoreQuery] = useState<string>('');
   const [busy, setBusy] = useState(false);
-  const [podcasts, setPodcasts] = useState<PodcastItem[]>([]);
+  const [podcasts, setPodcasts] = useState<PodcastItem[]>(() => {
+    try {
+      const raw = localStorage.getItem(PODCAST_CACHE_KEY);
+      const cached = raw ? JSON.parse(raw) as PodcastItem[] : [];
+      return Array.isArray(cached) ? cached : [];
+    } catch { return []; }
+  });
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [episodeFilter, setEpisodeFilter] = useState<string>('');
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
@@ -220,6 +227,7 @@ export const PodcastLibraryView: React.FC<{
       }
       const found = Array.isArray(parsed.data.podcasts) ? parsed.data.podcasts : [];
       setPodcasts(found);
+      try { localStorage.setItem(PODCAST_CACHE_KEY, JSON.stringify(found)); } catch { /* cache is best-effort */ }
       setCoreQuery(parsed.data.coreQuery?.trim() || '');
       setSelectedCategory('all');
       setEpisodeFilter('');
