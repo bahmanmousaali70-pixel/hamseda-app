@@ -179,6 +179,30 @@ public class RoozhayeNativePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void setWidgetPairingData(PluginCall call) {
+        String spaceId = call.getString("spaceId", "").trim();
+        if (!spaceId.isEmpty() && !spaceId.matches("[A-Za-z0-9_-]{3,128}")) {
+            call.reject("کد فضای مشترک معتبر نیست.");
+            return;
+        }
+        getContext().getSharedPreferences("refigho_widget_pairing", Context.MODE_PRIVATE)
+                .edit().putString("space_id", spaceId).apply();
+        JSObject result = new JSObject();
+        result.put("ok", true);
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void consumeWidgetShoppingItems(PluginCall call) {
+        SharedPreferences prefs = getContext().getSharedPreferences("refigho_widget_media", Context.MODE_PRIVATE);
+        String json = prefs.getString("pending_shopping_items", "[]");
+        prefs.edit().putString("pending_shopping_items", "[]").apply();
+        JSObject result = new JSObject();
+        result.put("json", json);
+        call.resolve(result);
+    }
+
+    @PluginMethod
     public void playWidgetMedia(PluginCall call) {
         String mode = call.getString("mode", "music");
         Intent intent = new Intent(getContext(), WidgetMediaPlaybackService.class);
