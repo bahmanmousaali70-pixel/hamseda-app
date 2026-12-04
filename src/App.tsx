@@ -290,6 +290,24 @@ export default function App() {
     return 'today';
   });
   const [todaySubSection, setTodaySubSection] = useState<TodaySubSection>('planner');
+  
+  useEffect(() => {
+    const handleWidgetAction = (event: Event) => {
+      const action = (event as CustomEvent<{action?: string}>).detail?.action;
+      if (action === 'music' || action === 'radio') {
+        setActiveTab('night');
+        setAssistantMediaTrigger({tab: action === 'radio' ? 'radio' : 'tracks', nonce: Date.now()});
+      } else if (action === 'buy') {
+        setActiveTab('tariffs');
+      } else if (action === 'add') {
+        setTodaySubSection('shopping_meals');
+        setActiveTab('today');
+      }
+    };
+    window.addEventListener('refigho-widget-action', handleWidgetAction);
+    return () => window.removeEventListener('refigho-widget-action', handleWidgetAction);
+  }, []);
+
   const [driveModeOpen, setDriveModeOpen] = useState(false);
   const [pendingAssistantQuery, setPendingAssistantQuery] = useState<{text: string; nonce: number} | null>(null);
 
