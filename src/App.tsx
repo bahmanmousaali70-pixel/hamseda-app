@@ -1,4 +1,6 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+
+// Final feature build uses the installed 1.0.1022 APK as the native delta baseline.
 import {BellRing, Volume2, WifiOff, X} from 'lucide-react';
 import {AssistantView} from './components/AssistantView';
 import {CallerAnnouncerView} from './components/CallerAnnouncerView';
