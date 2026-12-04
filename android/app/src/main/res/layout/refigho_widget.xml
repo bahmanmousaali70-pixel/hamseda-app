@@ -24,7 +24,7 @@
         android:paddingTop="9dp"
         android:paddingBottom="9dp"
         android:background="@drawable/refigho_widget_button"
-        android:text="صحبت با من"
+        android:text="باز کردن رفیقو"
         android:textColor="#FFFFFF"
         android:textSize="12sp"
         android:textStyle="bold" />

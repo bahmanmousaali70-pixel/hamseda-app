@@ -2562,7 +2562,7 @@ export default function App() {
 
   const handleBuildDailyBriefing = useCallback(
     async (mode: 'morning' | 'evening') => {
-      const weatherSummary = isOnline && mode === 'morning' ? await fetchQuickWeatherBrief() : '';
+      const weatherSummary = isOnline && mode === 'morning' ? await fetchQuickWeatherBrief(settings.weatherCity || 'گلبهار، مشهد') : '';
       return buildDailyBriefingText({
         mode,
         selfName: getSelfName(settings, deviceOwner),

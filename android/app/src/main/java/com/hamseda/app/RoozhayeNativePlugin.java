@@ -421,6 +421,15 @@ public class RoozhayeNativePlugin extends Plugin {
         }
 
         final AtomicBoolean settled = new AtomicBoolean(false);
+        final Runnable listenTimeout = () -> {
+            if (!settled.compareAndSet(false, true)) return;
+            destroyActiveRecognizer();
+            JSObject timeoutResult = new JSObject();
+            timeoutResult.put("ok", false);
+            timeoutResult.put("error", "زمان گوش دادن تمام شد.");
+            call.resolve(timeoutResult);
+        };
+        mainHandler.postDelayed(listenTimeout, 20000L);
         mainHandler.post(() -> {
             destroyActiveRecognizer();
 
@@ -469,6 +478,7 @@ public class RoozhayeNativePlugin extends Plugin {
                             startVoskOnceRecognition(ctx, call, settled, error);
                             return;
                         }
+                        mainHandler.removeCallbacks(listenTimeout);
                         if (!settled.compareAndSet(false, true)) return;
                         JSObject ret = new JSObject();
                         ret.put("ok", false);
@@ -479,6 +489,7 @@ public class RoozhayeNativePlugin extends Plugin {
 
                     @Override
                     public void onResults(Bundle results) {
+                        mainHandler.removeCallbacks(listenTimeout);
                         if (!settled.compareAndSet(false, true)) return;
                         destroyRecognizerIfCurrent(recognizer);
                         ArrayList<String> matches = results != null
