@@ -198,6 +198,7 @@ public class GithubUpdateWorker extends Worker {
                     long offset=partial.isFile()?partial.length():0L;
                     if(offset>0)c.setRequestProperty("Range","bytes="+offset+"-");
                     int status=c.getResponseCode();
+                    if(status==416&&partial.isFile()&&partial.length()>0){c.disconnect();if(target.exists())target.delete();if(!partial.renameTo(target))throw new IOException("Cannot finalize completed resumed asset");return;}
                     if(status>=300&&status<400){String loc=c.getHeaderField("Location");c.disconnect();if(loc==null)throw new IOException("Missing redirect");current=new URL(u,loc).toString();continue;}
                     if(status!=200&&status!=206){c.disconnect();throw new IOException("Asset download HTTP "+status);}
                     boolean append=status==206&&offset>0;
