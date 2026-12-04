@@ -323,7 +323,7 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
   useEffect(() => {
     let disposed = false;
     let handle: {remove:()=>Promise<void>} | null = null;
-    void addSpeechLevelListenerNative(level => { if (!disposed) setSpeechRms(level); }).then(value => { handle = value; });
+    void addSpeechLevelListenerNative(level => { if (!disposed) setSpeechRms(level); }).then(value => { if (disposed) { if (value) void value.remove(); } else { handle = value; } });
     return () => { disposed = true; if (handle) void handle.remove(); };
   }, []);
 
