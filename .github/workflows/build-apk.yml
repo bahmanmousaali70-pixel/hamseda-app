@@ -245,6 +245,9 @@ jobs:
           if [ "$GITHUB_REF" = "refs/heads/feature/refigho-1.0.2-today-updates" ]; then
             # The user-confirmed installed baseline is 1.0.1022; generate the native patch from these exact APK bytes.
             BASE_TAG="dev-v1.0.1022"
+          elif [ "$GITHUB_REF" = "refs/heads/feature/refigho-1056-widget-weather-feed" ]; then
+            # Confirmed installed baseline for this branch is 1.0.1064; keep the next APK delta compatible.
+            BASE_TAG="dev-v1.0.1064"
           else
             BASE_TAG="$(gh release list --limit 50 --json tagName,isPrerelease --jq '.[] | select(.isPrerelease == true) | .tagName' | grep '^dev-v' | grep -v "^dev-v${APP_VERSION}$" | head -n 1 || true)"
           fi
