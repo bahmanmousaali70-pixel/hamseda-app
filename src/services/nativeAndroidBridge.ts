@@ -57,6 +57,8 @@ interface RoozhayeNativePlugin {
   addListener(eventName: 'speechLevel', listenerFunc: (event: {rms:number}) => void): Promise<PluginListenerHandle>;
   getNativeCapabilities(): Promise<NativeCapabilities>;
   syncWidgetMediaData(options: {musicJson: string; radioJson: string; musicIndex: number; radioIndex: number}): Promise<{ok: boolean}>;
+  setWidgetPairingData(options: {spaceId: string}): Promise<{ok: boolean}>;
+  consumeWidgetShoppingItems(): Promise<{json: string}>;
   playWidgetMedia(options: {mode: 'music' | 'radio'}): Promise<{ok: boolean}>;
   stopWidgetMedia(): Promise<{ok: boolean}>;
   getCurrentLocation(): Promise<{latitude:number;longitude:number}>;
@@ -229,6 +231,16 @@ interface RoozhayeNativePlugin {
 
 const RoozhayeNative = registerPlugin<RoozhayeNativePlugin>('RoozhayeNative');
 
+
+export async function setWidgetPairingDataNative(spaceId: string): Promise<void> {
+  if (!isNativeAndroid()) return;
+  try { await RoozhayeNative.setWidgetPairingData({spaceId}); } catch { /* widget sharing data is best-effort */ }
+}
+
+export async function consumeWidgetShoppingItemsNative(): Promise<string> {
+  if (!isNativeAndroid()) return '[]';
+  try { return (await RoozhayeNative.consumeWidgetShoppingItems()).json || '[]'; } catch { return '[]'; }
+}
 
 export async function syncWidgetMediaDataNative(musicJson: string, radioJson: string, musicIndex = -1, radioIndex = -1): Promise<void> {
   if (!isNativeAndroid()) return;
