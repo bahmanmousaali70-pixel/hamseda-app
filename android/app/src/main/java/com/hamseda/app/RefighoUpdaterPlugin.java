@@ -28,6 +28,47 @@ public class RefighoUpdaterPlugin extends Plugin {
     private static final int MAX_ENTRIES = 20000;
 
     @PluginMethod
+    public void fetchReleases(PluginCall call) {
+        new Thread(() -> {
+            HttpURLConnection connection = null;
+            try {
+                URL endpoint = new URL("https://api.github.com/repos/bahmanmousaali70-pixel/hamseda-app/releases?per_page=100&page=1");
+                connection = (HttpURLConnection) endpoint.openConnection();
+                connection.setRequestMethod("GET");
+                connection.setConnectTimeout(15000);
+                connection.setReadTimeout(20000);
+                connection.setRequestProperty("Accept", "application/vnd.github+json");
+                connection.setRequestProperty("User-Agent", "Refigho-Android-Updater/1.0");
+                connection.setRequestProperty("X-GitHub-Api-Version", "2022-11-28");
+                int status = connection.getResponseCode();
+                InputStream stream = status >= 200 && status < 300 ? connection.getInputStream() : connection.getErrorStream();
+                ByteArrayOutputStream output = new ByteArrayOutputStream();
+                if (stream != null) {
+                    try (InputStream input = stream) {
+                        byte[] buffer = new byte[8192];
+                        int count;
+                        while ((count = input.read(buffer)) != -1) {
+                            if (output.size() + count > 5 * 1024 * 1024) throw new IOException("Release metadata is too large");
+                            output.write(buffer, 0, count);
+                        }
+                    }
+                }
+                String responseBody = output.toString("UTF-8");
+                if (status < 200 || status >= 300) {
+                    throw new IOException("GitHub API HTTP " + status + (responseBody.isEmpty() ? "" : ": " + responseBody.substring(0, Math.min(240, responseBody.length()))));
+                }
+                com.getcapacitor.JSObject result = new com.getcapacitor.JSObject();
+                result.put("json", responseBody);
+                call.resolve(result);
+            } catch (Exception error) {
+                call.reject("دریافت فهرست نسخه‌ها از گیت‌هاب ناموفق بود: " + (error.getMessage() == null ? "خطای شبکه" : error.getMessage()), "RELEASE_FETCH_FAILED", error);
+            } finally {
+                if (connection != null) connection.disconnect();
+            }
+        }, "RefighoReleaseCheck").start();
+    }
+
+    @PluginMethod
     public void installBundle(PluginCall call) {
         final String url = call.getString("url", "");
         final String sha = call.getString("sha256", "").toLowerCase(Locale.ROOT);
