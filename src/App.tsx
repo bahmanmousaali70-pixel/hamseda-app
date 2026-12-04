@@ -123,6 +123,7 @@ import {
   syncServerBaseUrlToNative,
   setWidgetPairingDataNative,
   consumeWidgetShoppingItemsNative,
+  consumeWidgetRemindersNative,
   type NativeCapabilities,
 } from './services/nativeAndroidBridge';
 import {
@@ -2164,6 +2165,59 @@ export default function App() {
       }
     }
   };
+
+  useEffect(() => {
+    let consuming = false;
+    const consumePendingWidgetReminders = async () => {
+      if (consuming) return;
+      consuming = true;
+      try {
+        const raw = await consumeWidgetRemindersNative();
+        const pending = JSON.parse(raw) as Array<{
+          id?: string; title?: string; customText?: string; time?: string;
+          dateKey?: string; voiceName?: string; days?: 'daily' | 'weekdays' | 'weekends';
+          enabled?: boolean;
+        }>;
+        const created: ScheduledAnnouncement[] = pending
+          .filter((item) => typeof item.id === 'string' && typeof item.title === 'string' && item.title.trim())
+          .map((item) => ({
+            id: item.id!,
+            title: item.title!.trim(),
+            topic: 'custom',
+            customText: item.customText?.trim() || item.title!.trim(),
+            time: item.time || '08:00',
+            dateKey: item.dateKey,
+            days: item.days || 'daily',
+            enabled: item.enabled !== false,
+            voiceName: (item.voiceName || settings.defaultVoice) as VoiceName,
+          }));
+        if (created.length) {
+          setSchedules((prev) => {
+            const ids = new Set(prev.map((item) => item.id));
+            return [...created.filter((item) => !ids.has(item.id)), ...prev];
+          });
+          if (spaceInfo && isCloudSpaceHydrated(spaceInfo.spaceId)) {
+            created.forEach((item) => { pushScheduleToCloud(spaceInfo.spaceId, item).catch(() => {}); });
+          }
+          showToast(`${toPersianDigits(created.length)} یادآور از ویجت ثبت و به رفیقو اضافه شد.`);
+        }
+      } catch {
+        // Ignore invalid queued widget reminders without affecting app startup.
+      } finally {
+        consuming = false;
+      }
+    };
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void consumePendingWidgetReminders();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onVisible);
+    void consumePendingWidgetReminders();
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onVisible);
+    };
+  }, [spaceInfo?.spaceId, showToast, settings.defaultVoice]);
 
   useEffect(() => {
     let consuming = false;
