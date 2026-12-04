@@ -2083,7 +2083,9 @@ function isSafePublicAudioUrl(rawUrl: string): URL | null {
 
 function wrapRadioStreamUrl(rawUrl: string): string {
   const cleaned = rawUrl.trim();
-  if (cleaned.startsWith('http://')) {
+  // Route both HTTP and HTTPS audio through Refigho's stream gateway.
+  // This keeps the phone from having to reach third-party audio hosts directly.
+  if (/^https?:\/\//i.test(cleaned)) {
     return `/api/audio-proxy?url=${encodeURIComponent(cleaned)}`;
   }
   return cleaned;
@@ -3358,15 +3360,19 @@ app.post('/api/podcast-search', async (req, res) => {
 
   const checkDirectAudioAlive = async (url: string): Promise<boolean> => {
     try {
+      // Many podcast/CDN hosts reject HEAD while supporting normal streaming GET.
+      // A tiny ranged GET is a more reliable availability probe and avoids downloading an episode.
       const r = await fetch(url, {
-        method: 'HEAD',
-        headers: {'User-Agent': 'Refigho/1.0'},
+        method: 'GET',
+        headers: {'User-Agent': 'Refigho/1.0', Range: 'bytes=0-1'},
         redirect: 'follow',
-        signal: AbortSignal.timeout(3000),
+        signal: AbortSignal.timeout(5000),
       });
-      if (!r.ok && r.status !== 206) return false;
       const ct = (r.headers.get('content-type') || '').toLowerCase();
-      return !ct.includes('json') && !ct.includes('html') && !ct.includes('xml');
+      const validStatus = r.ok || r.status === 206;
+      const validType = !ct.includes('json') && !ct.includes('html') && !ct.includes('xml');
+      try { await r.body?.cancel(); } catch { /* best-effort close */ }
+      return validStatus && validType;
     } catch {
       return false;
     }
