@@ -81,6 +81,15 @@ export async function fetchQuickWeatherBrief(city = 'تهران'): Promise<strin
   }
 }
 
+export function getQuickWeatherCacheTimestamp(city = 'تهران'): number | null {
+  try {
+    const raw = localStorage.getItem('refigho_weather_cache_v1:' + (city.trim().slice(0,40) || 'تهران'));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as {savedAt?:unknown};
+    return typeof parsed.savedAt === 'number' ? parsed.savedAt : null;
+  } catch { return null; }
+}
+
 export function buildDailyBriefingText(input: DailyBriefingInput): string {
   const todayKey = getTodayKey();
   const jalaliToday = formatJalaliFull(new Date());

@@ -2337,7 +2337,8 @@ export default function App() {
   const handleEditMed = (id:string, patch:{title:string;detail:string}) => {
     const current = meds.find((item) => item.id === id);
     if (!current) return;
-    const updated = {...current,name:patch.title.trim() || current.name,dosage:patch.detail.trim()};
+    const cleanDosage = patch.detail.trim().replace(/^(دارو|نوبت پزشک)\\s*·?\\s*/,'');
+    const updated = {...current,name:patch.title.trim() || current.name,dosage:cleanDosage};
     setMeds((prev) => prev.map((item) => item.id === id ? updated : item));
     if (spaceInfo && isCloudSpaceHydrated(spaceInfo.spaceId)) pushMedicationToCloud(spaceInfo.spaceId,updated).catch(()=>{});
   };
@@ -2491,7 +2492,9 @@ export default function App() {
   const handleEditSpecialEvent = (id:string, patch:{title:string;detail:string}) => {
     const current = specialEvents.find((item) => item.id === id);
     if (!current) return;
-    const updated = {...current,title:patch.title.trim() || current.title,note:patch.detail.trim() || undefined};
+    const kindLabel = current.kind === 'birthday' ? 'تولد' : current.kind === 'anniversary' ? 'سالگرد ازدواج' : current.kind === 'death_anniversary' ? 'سالگرد فوت' : current.kind === 'monthiversary' ? 'ماه‌گرد' : 'مناسبت دیگر';
+    const nextNote = patch.detail.trim() === kindLabel ? current.note : (patch.detail.trim() || undefined);
+    const updated = {...current,title:patch.title.trim() || current.title,note:nextNote};
     setSpecialEvents((prev) => prev.map((item) => item.id === id ? updated : item));
     if (spaceInfo && isCloudSpaceHydrated(spaceInfo.spaceId)) pushSpecialEventToCloud(spaceInfo.spaceId,updated).catch(()=>{});
   };

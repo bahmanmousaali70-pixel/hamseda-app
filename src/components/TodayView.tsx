@@ -35,7 +35,7 @@ import {
   toPersianDigits,
   VOICE_PERSONAS,
 } from '../data/persianLibrary';
-import {buildDailyBriefingText, fetchQuickWeatherBrief} from '../services/dailyBriefing';
+import {buildDailyBriefingText, fetchQuickWeatherBrief, getQuickWeatherCacheTimestamp} from '../services/dailyBriefing';
 import {playSoftChime} from '../services/speechEngine';
 import type {
   BillReminderItem,
@@ -326,7 +326,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
   const [weatherRefreshing,setWeatherRefreshing] = useState(false);
   useEffect(() => {
     let active = true;
-    const refresh = async () => { setWeatherRefreshing(true); const summary = await fetchQuickWeatherBrief(weatherCity); if (active) { setWeatherSummary(summary); if (summary) setWeatherUpdatedAt(Date.now()); setWeatherRefreshing(false); } };
+    const refresh = async () => { setWeatherRefreshing(true); const summary = await fetchQuickWeatherBrief(weatherCity); if (active) { setWeatherSummary(summary); if (summary) setWeatherUpdatedAt(getQuickWeatherCacheTimestamp(weatherCity) || Date.now()); setWeatherRefreshing(false); } };
     void refresh();
     const interval = window.setInterval(() => void refresh(), 30 * 60 * 1000);
     const onOnline = () => void refresh();
