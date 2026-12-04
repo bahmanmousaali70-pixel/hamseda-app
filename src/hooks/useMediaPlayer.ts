@@ -40,7 +40,7 @@ async function queryRadioBrowserDirect(params: URLSearchParams): Promise<RadioBr
       });
       if (!response.ok) continue;
       const data = await response.json() as RadioBrowserStation[];
-      if (Array.isArray(data)) return data;
+      if (Array.isArray(data) && data.length > 0) return data;
     } catch {
       // Try another public Radio Browser mirror; Android's active VPN/network route is respected.
     }
@@ -66,12 +66,12 @@ async function discoverRadioWithoutBackend(category: RadioCategory, query: strin
   for (const station of groups.flat()) {
     const streamUrl = String(station.url_resolved || station.url || '').trim();
     const title = String(station.name || '').trim();
-    if (!title || !/^https?:\\/\\//i.test(streamUrl) || seen.has(streamUrl)) continue;
+    if (!title || !/^https?:\/\//i.test(streamUrl) || seen.has(streamUrl)) continue;
     const track: MusicTrack = {
       id: String(station.stationuuid || streamUrl),
       title,
       artist: [station.country, station.language].filter(Boolean).join(' · ') || 'رادیو اینترنتی',
-      artworkUrl: /^https?:\\/\\//i.test(String(station.favicon || '')) ? station.favicon : undefined,
+      artworkUrl: /^https?:\/\//i.test(String(station.favicon || '')) ? station.favicon : undefined,
       streamUrl,
       fallbackStreamUrls: station.url && station.url !== streamUrl ? [station.url] : [],
       isLiveStream: true,
