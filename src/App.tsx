@@ -2844,6 +2844,7 @@ export default function App() {
             onAddShoppingItems={handleAddShoppingItems}
             onToggleShoppingItem={handleToggleShoppingItem}
             onDeleteShoppingItem={handleDeleteShoppingItem}
+            onEditShoppingItem={handleEditShoppingItem}
             onClearCheckedShopping={handleClearCheckedShopping}
             isSpacePaired={Boolean(spaceInfo && isCloudSpaceHydrated(spaceInfo.spaceId))}
             autoAlertShoppingOnAdd={autoAlertShoppingOnAdd}
@@ -2853,9 +2854,11 @@ export default function App() {
             onUpdateBudget={setMonthlyBudget}
             onAddExpense={handleAddExpense}
             onDeleteExpense={handleDeleteExpense}
+            onEditExpense={handleEditExpense}
             onAddBill={handleAddBill}
             onToggleBillPaid={handleToggleBillPaid}
             onDeleteBill={handleDeleteBill}
+            onEditBill={handleEditBill}
             onUpdateSettings={handleUpdateSettings}
             onRequestNotificationPermission={requestNotificationPermission}
             onToggleKeepAlive={handleToggleKeepAlive}
@@ -2872,6 +2875,7 @@ export default function App() {
             onSaveMealDay={handleSaveMealDay}
             onAddVaultNote={handleAddVaultNote}
             onDeleteVaultNote={handleDeleteVaultNote}
+            onEditVaultNote={handleEditVaultNote}
             onAddPackingItem={handleAddPackingItem}
             onAddPackingPreset={handleAddPackingPreset}
             onTogglePackingItem={handleTogglePackingItem}
