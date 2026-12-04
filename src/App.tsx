@@ -121,6 +121,8 @@ import {
   syncCallersToNative,
   syncSchedulesToNative,
   syncServerBaseUrlToNative,
+  setWidgetPairingDataNative,
+  consumeWidgetShoppingItemsNative,
   type NativeCapabilities,
 } from './services/nativeAndroidBridge';
 import {
@@ -952,6 +954,10 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem(STORAGE_KEYS.shopping, JSON.stringify(shoppingItems));
   }, [shoppingItems]);
+
+  useEffect(() => {
+    void setWidgetPairingDataNative(spaceInfo?.spaceId || '');
+  }, [spaceInfo?.spaceId]);
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEYS.expenses, JSON.stringify(expenses));
@@ -2158,6 +2164,50 @@ export default function App() {
       }
     }
   };
+
+  useEffect(() => {
+    let consuming = false;
+    const consumePendingWidgetShopping = async () => {
+      if (consuming) return;
+      consuming = true;
+      try {
+        const raw = await consumeWidgetShoppingItemsNative();
+        const pending = JSON.parse(raw) as Array<{title?: string; note?: string; quantity?: number; category?: ShoppingCategory}>;
+        const created = pending
+          .filter((item) => typeof item.title === 'string' && item.title.trim())
+          .map((item) => ({
+            id: `sh-widget-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            title: item.title!.trim(),
+            note: item.note?.trim() || undefined,
+            quantity: Math.max(1, Math.floor(item.quantity || 1)),
+            category: item.category || 'grocery',
+            checked: false,
+            createdAt: Date.now(),
+          }));
+        if (created.length) {
+          setShoppingItems((prev) => [...created, ...prev]);
+          if (spaceInfo && isCloudSpaceHydrated(spaceInfo.spaceId)) {
+            created.forEach((item) => { pushShoppingToCloud(spaceInfo.spaceId, item).catch(() => {}); });
+          }
+          showToast(`${toPersianDigits(created.length)} مورد ثبت‌شده از ویجت به لیست خرید اضافه شد.`);
+        }
+      } catch {
+        // Keep normal app startup unaffected by malformed widget queue data.
+      } finally {
+        consuming = false;
+      }
+    };
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void consumePendingWidgetShopping();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onVisible);
+    void consumePendingWidgetShopping();
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onVisible);
+    };
+  }, [spaceInfo?.spaceId, showToast]);
 
   const handleAddShoppingItems = (titles: string[], category: ShoppingCategory = 'grocery', note?: string) => {
     const created: ShoppingItem[] = [];
