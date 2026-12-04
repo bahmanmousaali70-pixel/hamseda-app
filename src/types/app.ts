@@ -414,6 +414,7 @@ export interface AssistantCommandResult {
   billTitle?: string;
   billAmount?: number;
   billKind?: BillKind;
+  billPaid?: boolean;
   medicationName?: string;
   medicationDosage?: string;
   medicationTime?: string;
