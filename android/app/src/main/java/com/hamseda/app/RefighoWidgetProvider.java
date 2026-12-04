@@ -109,6 +109,11 @@ public class RefighoWidgetProvider extends AppWidgetProvider {
                 : "دستیار صوتی: خاموش";
         views.setTextViewText(R.id.refigho_widget_status, status);
         views.setTextViewText(R.id.refigho_widget_voice, voiceEnabled ? "قطع کردن" : "وصل کردن");
+        SharedPreferences mediaPrefs = context.getSharedPreferences("refigho_widget_media", Context.MODE_PRIVATE);
+        boolean mediaPlaying = mediaPrefs.getBoolean("playing", false);
+        String activeMode = mediaPrefs.getString("active_mode", "");
+        views.setTextViewText(R.id.refigho_widget_music, mediaPlaying && "music".equals(activeMode) ? "Ⅱ موسیقی" : "♫ موسیقی");
+        views.setTextViewText(R.id.refigho_widget_radio, mediaPlaying && "radio".equals(activeMode) ? "Ⅱ رادیو" : "◉ رادیو");
         Intent launch = context.getPackageManager().getLaunchIntentForPackage(context.getPackageName());
         if (launch == null) launch = new Intent(context, MainActivity.class);
         launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
