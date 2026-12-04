@@ -143,6 +143,9 @@ export function useMediaPlayer(opts: {
           title: item.title,
           artist: item.artist || '',
           url: item.streamUrl.startsWith('/api/') ? apiUrl(item.streamUrl) : item.streamUrl,
+          proxyUrl: item.streamUrl.startsWith('/api/audio-proxy')
+            ? ''
+            : apiUrl(`/api/audio-proxy?url=${encodeURIComponent(item.streamUrl)}`),
         }));
     void syncWidgetMediaDataNative(
       JSON.stringify(toWidgetQueue(tracks)),
