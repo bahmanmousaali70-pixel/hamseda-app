@@ -715,6 +715,7 @@ public class WakeWordForegroundService extends Service {
             destroyEdit.putString("wake_service_state", "stopped");
         }
         destroyEdit.apply();
+        RefighoWidgetProvider.refreshAll(this);
         super.onDestroy();
     }
 
