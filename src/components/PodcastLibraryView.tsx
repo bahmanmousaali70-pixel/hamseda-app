@@ -243,7 +243,7 @@ export const PodcastLibraryView: React.FC<{
       [...podcast.episodes, ...(podcast.otherEpisodes || [])].map((episode, index) => ({
         id: `${podcast.id}-${index}-${episode.title}`.slice(0, 120),
         title: `${podcast.title} — ${episode.title}`,
-        urls: [episode.audioUrl, ...(episode.fallbackAudioUrls || [])].filter((url) => /^https?:\\/\\//i.test(url)),
+        urls: [episode.audioUrl, ...(episode.fallbackAudioUrls || [])].filter((url) => /^https?:\/\//i.test(url)),
       }))
     ).filter((item) => item.urls.length > 0).slice(0, 12);
     if (!sources.length) { onStatusToast('قسمت مستقیمی برای آزمایش پیدا نشد.'); return; }
@@ -321,7 +321,7 @@ export const PodcastLibraryView: React.FC<{
     }
     const candidates = Array.from(new Set([episode.audioUrl, ...(episode.fallbackAudioUrls || [])]
       .map((url) => String(url || '').trim())
-      .filter((url) => /^https?:\\/\\//i.test(url))));
+      .filter((url) => /^https?:\/\//i.test(url))));
     if (!candidates.length) { onStatusToast('برای این قسمت لینک مستقیم معتبر وجود ندارد.'); return; }
     directCandidatesRef.current = candidates;
     directCandidateIndexRef.current = 0;
