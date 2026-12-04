@@ -160,11 +160,16 @@ public class RoozhayeNativePlugin extends Plugin {
     public void syncWidgetMediaData(PluginCall call) {
         String musicJson = call.getString("musicJson", "[]");
         String radioJson = call.getString("radioJson", "[]");
+        int musicIndex = call.getInt("musicIndex", -1);
+        int radioIndex = call.getInt("radioIndex", -1);
         try {
             new org.json.JSONArray(musicJson);
             new org.json.JSONArray(radioJson);
-            getContext().getSharedPreferences("refigho_widget_media", Context.MODE_PRIVATE)
-                    .edit().putString("music_queue", musicJson).putString("radio_queue", radioJson).apply();
+            SharedPreferences.Editor editor = getContext().getSharedPreferences("refigho_widget_media", Context.MODE_PRIVATE)
+                    .edit().putString("music_queue", musicJson).putString("radio_queue", radioJson);
+            if (musicIndex >= 0) editor.putInt("music_index", musicIndex);
+            if (radioIndex >= 0) editor.putInt("radio_index", radioIndex);
+            editor.apply();
             JSObject result = new JSObject();
             result.put("ok", true);
             call.resolve(result);
