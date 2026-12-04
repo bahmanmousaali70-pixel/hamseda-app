@@ -261,7 +261,6 @@ export const PodcastLibraryView: React.FC<{
     for (const source of sources) {
       let outcome = 'connection_error';
       let elapsedMs = 0;
-      let chosenUrl = '';
       for (const url of source.urls) {
         const startedAt = Date.now();
         const probe = new Audio();
@@ -284,7 +283,7 @@ export const PodcastLibraryView: React.FC<{
           probe.load();
         });
         elapsedMs += Date.now() - startedAt;
-        if (result === 'playable') { outcome = 'playable'; chosenUrl = url; break; }
+        if (result === 'playable') { outcome = 'playable'; break; }
         if (result === 'timeout') outcome = 'timeout';
       }
       results.push({id: source.id, title: source.title, outcome, elapsedMs, reason: outcome === 'playable' ? 'دسترسی مستقیم از همین گوشی تأیید شد' : outcome === 'timeout' ? 'منبع در مهلت آزمایش پاسخ نداد' : 'اتصال مستقیم به منبع برقرار نشد'});
