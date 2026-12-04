@@ -294,7 +294,7 @@ export const NightAndMessagesView: React.FC<NightAndMessagesViewProps> = ({
       title: item.title,
       kind: mediaTab === 'radio' ? 'radio' as const : 'music' as const,
       urls: [item.streamUrl, ...(item.fallbackStreamUrls || []), ...(item.alternateStreamUrls || [])]
-        .filter((url) => /^https?:\\/\\//i.test(url)),
+        .filter((url) => /^https?:\/\//i.test(url)),
     }));
     if (!sources.length) { onStatusToast('منبع مستقیمی برای آزمایش پیدا نشد.'); return; }
     setMediaDiagnosticsBusy(true);
