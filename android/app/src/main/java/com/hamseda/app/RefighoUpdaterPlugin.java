@@ -205,10 +205,14 @@ public class RefighoUpdaterPlugin extends Plugin {
                         current = new URL(new URL(current), loc).toString();
                         continue;
                     }
-                    if (code == 416 && partial.isFile() && sha256(partial).equals(expected)) {
-                        if (target.exists()) target.delete();
-                        if (!partial.renameTo(target)) throw new IOException("Cannot finalize resumed update");
-                        return;
+                    if (code == 416 && partial.isFile()) {
+                        if (sha256(partial).equals(expected)) {
+                            if (target.exists()) target.delete();
+                            if (!partial.renameTo(target)) throw new IOException("Cannot finalize resumed update");
+                            return;
+                        }
+                        partial.delete();
+                        throw new IOException("Server rejected the resume range; restarting download");
                     }
                     if (code != 200 && code != 206) throw new IOException("Download failed with HTTP " + code);
                     boolean append = code == 206 && offset > 0;
