@@ -622,6 +622,16 @@ export function useMediaPlayer(opts: {
     [isOnline, stopRadioPlayback, onStatusToast]
   );
 
+  // Refresh an undersized cached radio list once online so the widget is not limited
+  // to the two stations that may have been saved by an older build.
+  const autoRadioFetchRef = useRef(false);
+  useEffect(() => {
+    if (!autoRadioFetchRef.current && isOnline && !radioBusy && radioStations.length < 8) {
+      autoRadioFetchRef.current = true;
+      void handleFetchRadio(radioCategory);
+    }
+  }, [isOnline, radioBusy, radioStations.length, radioCategory, handleFetchRadio]);
+
   const handleMusicError = useCallback(() => {
     const track = activeMusicTrack;
     const el = musicAudioRef.current;
