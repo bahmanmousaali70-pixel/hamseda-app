@@ -110,14 +110,14 @@ app.get('/api/updates/releases', async (_req, res) => {
 
 app.get('/api/updates/assets/:assetId', async (req, res) => {
   const assetId = req.params.assetId;
-  if (!/^\\d{1,20}$/.test(assetId)) {
+  if (!/^\d{1,20}$/.test(assetId)) {
     res.status(400).json({ error: 'invalid_asset_id' });
     return;
   }
   try {
     const headers: Record<string, string> = { ...REFIGHL0_GITHUB_HEADERS, Accept: 'application/octet-stream' };
     const range = req.header('range');
-    if (range && /^bytes=\\d+-\\d*$/.test(range)) headers.Range = range;
+    if (range && /^bytes=\d+-\d*$/.test(range)) headers.Range = range;
     const upstream = await fetch(`https://api.github.com/repos/${REFIGHL0_UPDATE_REPO}/releases/assets/${assetId}`, {
       headers,
       redirect: 'follow',
