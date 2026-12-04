@@ -8,6 +8,7 @@ import {
   SkipBack,
   SkipForward,
   Square,
+  X,
 } from 'lucide-react';
 import type {PersistentMediaPlayer} from '../hooks/useMediaPlayer';
 
@@ -29,6 +30,7 @@ export const PersistentMiniPlayer: React.FC<PersistentMiniPlayerProps> = ({
   visible,
   onOpenMediaTab,
 }) => {
+  const [collapsed, setCollapsed] = React.useState(false);
   if (!visible) return null;
 
   const isRadio = player.activePlayerMode === 'radio';
@@ -38,6 +40,22 @@ export const PersistentMiniPlayer: React.FC<PersistentMiniPlayerProps> = ({
   const currentIndex = isRadio ? player.currentRadioIndex : player.currentMusicIndex;
 
   if (!activeItem || (!isPlaying && !isLoading && currentIndex < 0)) return null;
+
+  if (collapsed) {
+    return (
+      <button
+        type="button"
+        onClick={() => setCollapsed(false)}
+        className="fixed bottom-[76px] lg:bottom-5 left-3 z-[60] flex items-center gap-2 rounded-full border border-cyan-200/25 bg-[#071B22]/95 px-4 py-3 text-white shadow-[0_12px_35px_rgba(2,12,20,0.45)] backdrop-blur-2xl"
+        aria-label="باز کردن پلیر شناور"
+        dir="rtl"
+      >
+        {isRadio ? <Radio className="h-4 w-4 text-cyan-200" /> : <Disc3 className="h-4 w-4 text-cyan-200" />}
+        <span className="max-w-[150px] truncate text-xs font-bold">{activeItem.title}</span>
+        {isPlaying && <span className="h-2 w-2 rounded-full bg-emerald-300" />}
+      </button>
+    );
+  }
 
   const progress = !isRadio && player.musicDurationSec > 0
     ? Math.min(100, Math.max(0, (player.musicTimeSec / player.musicDurationSec) * 100))
@@ -73,6 +91,15 @@ export const PersistentMiniPlayer: React.FC<PersistentMiniPlayerProps> = ({
       <div className="pointer-events-none absolute -top-16 -left-10 h-36 w-36 rounded-full bg-cyan-400/10 blur-3xl" />
       <div className="pointer-events-none absolute -bottom-20 right-10 h-36 w-36 rounded-full bg-emerald-400/10 blur-3xl" />
 
+      <button
+        type="button"
+        onClick={() => setCollapsed(true)}
+        aria-label="جمع کردن پلیر شناور"
+        title="بستن پلیر شناور"
+        className="absolute left-2 top-2 z-10 flex h-7 w-7 items-center justify-center rounded-full border border-white/10 bg-black/25 text-white/65 transition hover:border-rose-200/30 hover:bg-rose-400/15 hover:text-rose-100"
+      >
+        <X className="h-3.5 w-3.5" />
+      </button>
       <div className="relative flex items-center gap-3 px-3.5 pt-3.5 pb-2.5">
         <button
           type="button"
