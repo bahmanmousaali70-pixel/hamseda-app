@@ -296,7 +296,7 @@ export default function App() {
       const action = (event as CustomEvent<{action?: string}>).detail?.action;
       if (action === 'music' || action === 'radio') {
         setActiveTab('night');
-        setAssistantMediaTrigger({tab: action === 'radio' ? 'radio' : 'tracks', nonce: Date.now()});
+        setAssistantMediaTrigger({tab: action === 'radio' ? 'radio' : 'tracks', query: action === 'radio' ? 'iran' : undefined, nonce: Date.now()});
       } else if (action === 'buy') {
         setActiveTab('tariffs');
       } else if (action === 'add') {
