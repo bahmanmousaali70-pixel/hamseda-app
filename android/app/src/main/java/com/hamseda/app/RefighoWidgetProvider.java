@@ -15,7 +15,7 @@ import android.widget.RemoteViews;
 public class RefighoWidgetProvider extends AppWidgetProvider {
     private static final String ACTION_TOGGLE_VOICE = "com.refigho.app.widget.TOGGLE_VOICE";
     private static final int REQUEST_OPEN = 8101;
-    private static final int REQUEST_VOICE = 8102;\n    private static final int REQUEST_MUSIC = 8103;\n    private static final int REQUEST_RADIO = 8104;
+    private static final int REQUEST_VOICE = 8102;
 
     @Override
     public void onUpdate(Context context, AppWidgetManager manager, int[] appWidgetIds) {
