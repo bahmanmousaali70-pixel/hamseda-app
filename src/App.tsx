@@ -1044,6 +1044,30 @@ export default function App() {
     return () => document.removeEventListener('visibilitychange', onVisibility);
   }, []);
 
+  // Keep the native background service aligned with the user's saved preference.
+  // Capacitor WebView reloads after app updates, so restore it on startup and whenever
+  // the app returns to the foreground instead of relying on a one-time toggle tap.
+  useEffect(() => {
+    if (!nativeCaps.isNative || !settings.backgroundKeepAlive) return;
+
+    let disposed = false;
+    const ensureBackgroundService = () => {
+      if (document.visibilityState !== 'visible') return;
+      void setNativeKeepAliveService(true).then((running) => {
+        if (!disposed) {
+          setNativeCaps((prev) => ({...prev, keepAliveRunning: running}));
+        }
+      });
+    };
+
+    ensureBackgroundService();
+    document.addEventListener('visibilitychange', ensureBackgroundService);
+    return () => {
+      disposed = true;
+      document.removeEventListener('visibilitychange', ensureBackgroundService);
+    };
+  }, [nativeCaps.isNative, settings.backgroundKeepAlive]);
+
   const [cloudAuthError, setCloudAuthError] = useState<string | null>(null);
   const [cloudRetryNonce, setCloudRetryNonce] = useState(0);
 
