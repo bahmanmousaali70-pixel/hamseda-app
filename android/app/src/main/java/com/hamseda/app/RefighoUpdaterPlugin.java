@@ -251,9 +251,16 @@ public class RefighoUpdaterPlugin extends Plugin {
                         throw new IOException("مشخصات دلتا APK معتبر نیست.");
                     }
                     File patch = new File(work, "refigho.apk.patch");
-                    downloadAndVerify(patchUrl, patch, patchSha);
-                    ApkDeltaPatcher.apply(currentApk, patch, finalApk);
-                    downloadMode = "delta";
+                    try {
+                        downloadAndVerify(patchUrl, patch, patchSha);
+                        ApkDeltaPatcher.apply(currentApk, patch, finalApk);
+                        downloadMode = "delta";
+                    } catch (Exception deltaError) {
+                        if (fullUrl.isEmpty()) throw deltaError;
+                        if (finalApk.exists()) finalApk.delete();
+                        downloadAndVerify(fullUrl, finalApk, targetSha);
+                        downloadMode = "full";
+                    }
                 } else {
                     if (fullUrl.isEmpty()) throw new IOException("نسخه نصب‌شده با پایه دلتا یکی نیست و فایل APK کامل در دسترس نیست.");
                     downloadAndVerify(fullUrl, finalApk, targetSha);
