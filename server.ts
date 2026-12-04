@@ -4123,7 +4123,8 @@ function withPromiseTimeout<T>(promise: Promise<T>, ms: number, label: string): 
 }
 
 app.get('/api/quick-weather', async (req, res) => {
-  const city = typeof req.query?.city === 'string' && req.query.city.trim() ? req.query.city.trim().slice(0, 40) : 'تهران';
+  const city = typeof req.query?.city === 'string' ? req.query.city.trim().slice(0, 40) : '';
+  if (!city) { res.status(400).json({summary: ''}); return; }
   try {
     const summary = await fetchWeatherSummaryIfRelevant(`آب و هوای ${city}`);
     res.json({summary});
