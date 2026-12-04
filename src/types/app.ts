@@ -275,6 +275,7 @@ export interface AppSettings {
   myName: string;
   partnerName: string;
   assistantName: string;
+  weatherCity: string;
   assistantWakeWordEnabled: boolean;
   backgroundKeepAlive: boolean;
   announceCalls: boolean;
