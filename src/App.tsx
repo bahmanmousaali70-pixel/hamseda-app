@@ -223,6 +223,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   myName: 'من',
   partnerName: 'همراه',
   assistantName: 'رفیقو',
+  weatherCity: 'گلبهار، مشهد',
   assistantWakeWordEnabled: false,
   backgroundKeepAlive: false,
   announceCalls: true,
@@ -2832,6 +2833,7 @@ export default function App() {
             partnerName={settings.partnerName}
             deviceOwner={deviceOwner}
             defaultVoice={settings.defaultVoice}
+            weatherCity={settings.weatherCity || 'گلبهار، مشهد'}
             onChangeDefaultVoice={(voice) => handleUpdateSettings({defaultVoice: voice})}
             onAddGoal={handleAddGoal}
             onToggleGoal={handleToggleGoal}
