@@ -50,8 +50,7 @@ public class RefighoWidgetProvider extends AppWidgetProvider {
         }
         if (ACTION_MEDIA_STOP.equals(intent.getAction())) {
             Intent service = new Intent(context, WidgetMediaPlaybackService.class);
-            service.setAction(WidgetMediaPlaybackService.ACTION_STOP);
-            try { context.startService(service); } catch (Exception ignored) {}
+            try { context.stopService(service); } catch (Exception ignored) {}
             return;
         }
         if (!ACTION_TOGGLE_VOICE.equals(intent.getAction())) return;
