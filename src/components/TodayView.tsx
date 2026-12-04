@@ -124,6 +124,7 @@ interface TodayViewProps {
   onAddGoal: (goal: Omit<GoalItem, 'id' | 'createdAt' | 'completed' | 'dateKey'>) => void;
   onToggleGoal: (id: string) => void;
   onDeleteGoal: (id: string) => void;
+  onEditGoal: (id:string,title:string)=>void;
   onCarryOverPastGoals: () => void;
   onToggleHabitDate: (habitId: string, dateKey: string) => void;
   onAddHabit: (title: string, owner: OwnerRole) => void;
@@ -160,6 +161,7 @@ interface TodayViewProps {
   onToggleMedTakenToday: (id: string) => void;
   onToggleMedEnabled: (id: string) => void;
   onDeleteMed: (id: string) => void;
+  onEditMed: (id:string,patch:{title:string;detail:string})=>void;
   onSaveMealDay: (entry: MealPlanEntry) => void;
   onAddVaultNote: (item: Omit<QuickVaultNote, 'id' | 'createdAt'>) => void;
   onDeleteVaultNote: (id: string) => void;
@@ -168,6 +170,7 @@ interface TodayViewProps {
   onAddPackingPreset: (template: PackingTemplateId) => void;
   onTogglePackingItem: (id: string) => void;
   onDeletePackingItem: (id: string) => void;
+  onEditPackingItem: (id:string,title:string)=>void;
   onSendPackingToShopping: (titles: string[]) => void;
   onAddSpecialEvent: (input: {
     title: string;
@@ -178,10 +181,12 @@ interface TodayViewProps {
     note?: string;
   }) => void;
   onDeleteSpecialEvent: (id: string) => void;
+  onEditSpecialEvent: (id:string,patch:{title:string;detail:string})=>void;
   onCreateWishMessage: (event: SpecialEventItem) => void;
   onAddChore: (input: {title: string; area: string; intervalDays: number; owner: OwnerRole}) => void;
   onMarkChoreDoneToday: (id: string) => void;
   onDeleteChore: (id: string) => void;
+  onEditChore: (id:string,patch:{title:string;detail:string})=>void;
   onToggleEnglishLearned: (id: string) => void;
   onSpeakDailyEnglish: () => void;
   onChangePersonalityFocus: (focus: PersonalityFocusId) => void;
@@ -247,6 +252,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
   onAddGoal,
   onToggleGoal,
   onDeleteGoal,
+  onEditGoal,
   onCarryOverPastGoals,
   onToggleHabitDate,
   onAddHabit,
@@ -283,6 +289,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
   onToggleMedTakenToday,
   onToggleMedEnabled,
   onDeleteMed,
+  onEditMed,
   onSaveMealDay,
   onAddVaultNote,
   onDeleteVaultNote,
@@ -291,13 +298,16 @@ export const TodayView: React.FC<TodayViewProps> = ({
   onAddPackingPreset,
   onTogglePackingItem,
   onDeletePackingItem,
+  onEditPackingItem,
   onSendPackingToShopping,
   onAddSpecialEvent,
   onDeleteSpecialEvent,
+  onEditSpecialEvent,
   onCreateWishMessage,
   onAddChore,
   onMarkChoreDoneToday,
   onDeleteChore,
+  onEditChore,
   onToggleEnglishLearned,
   onSpeakDailyEnglish,
   onChangePersonalityFocus,
@@ -542,6 +552,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
             else if (kind === 'note') onDeleteVaultNote(id);
             else if (kind === 'goal') onDeleteGoal(id);
             else if (kind === 'schedule') onDeleteSchedule(id);
+            else if (kind === 'meal') return;
           }}
           onEditEntry={(entryId, patch) => {
             const [kind,id] = entryId.split(':');
@@ -549,6 +560,12 @@ export const TodayView: React.FC<TodayViewProps> = ({
             else if (kind === 'expense') onEditExpense(id, patch);
             else if (kind === 'bill') onEditBill(id, patch);
             else if (kind === 'note') onEditVaultNote(id, {title:patch.title,detail:patch.detail});
+            else if (kind === 'goal') onEditGoal(id,patch.title);
+            else if (kind === 'med') onEditMed(id,patch);
+            else if (kind === 'event') onEditSpecialEvent(id,patch);
+            else if (kind === 'pack') onEditPackingItem(id,patch.title);
+            else if (kind === 'chore') onEditChore(id,patch);
+            else if (kind === 'schedule') onUpdateSchedule(id,{title:patch.title});
           }}
           onQuickAdd={(item) => {
             if (item.kind === 'shopping') {

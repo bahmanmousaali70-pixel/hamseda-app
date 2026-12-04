@@ -1908,6 +1908,14 @@ export default function App() {
     }
   };
 
+  const handleEditGoal = (id:string, title:string) => {
+    const current = goals.find((item) => item.id === id);
+    if (!current) return;
+    const updated = {...current,title:title.trim() || current.title};
+    setGoals((prev) => prev.map((item) => item.id === id ? updated : item));
+    if (spaceInfo && isCloudSpaceHydrated(spaceInfo.spaceId)) pushGoalToCloud(spaceInfo.spaceId,updated).catch(()=>{});
+  };
+
   const handleCarryOverPastGoals = () => {
     const todayKey = getTodayKey();
     let movedCount = 0;
@@ -2326,6 +2334,14 @@ export default function App() {
     }
   };
 
+  const handleEditMed = (id:string, patch:{title:string;detail:string}) => {
+    const current = meds.find((item) => item.id === id);
+    if (!current) return;
+    const updated = {...current,name:patch.title.trim() || current.name,dosage:patch.detail.trim()};
+    setMeds((prev) => prev.map((item) => item.id === id ? updated : item));
+    if (spaceInfo && isCloudSpaceHydrated(spaceInfo.spaceId)) pushMedicationToCloud(spaceInfo.spaceId,updated).catch(()=>{});
+  };
+
   // Meal Planner Save
   const handleSaveMealDay = (entry: MealPlanEntry) => {
     setMeals((prev) => prev.map((m) => (m.id === entry.id ? entry : m)));
@@ -2427,6 +2443,14 @@ export default function App() {
     }
   };
 
+  const handleEditPackingItem = (id:string, title:string) => {
+    const current = packingItems.find((item) => item.id === id);
+    if (!current) return;
+    const updated = {...current,title:title.trim() || current.title};
+    setPackingItems((prev) => prev.map((item) => item.id === id ? updated : item));
+    if (spaceInfo && isCloudSpaceHydrated(spaceInfo.spaceId)) pushPackingToCloud(spaceInfo.spaceId,updated).catch(()=>{});
+  };
+
   const handleSendPackingToShopping = (titles: string[]) => {
     handleAddShoppingItems(titles, 'home', 'از چک‌لیست سفر');
     showToast(`${toPersianDigits(titles.length)} مورد باقیمانده سفر به لیست خرید ارسال شد.`);
@@ -2462,6 +2486,14 @@ export default function App() {
     if (spaceInfo && isCloudSpaceHydrated(spaceInfo.spaceId)) {
       deleteSpecialEventFromCloud(spaceInfo.spaceId, id).catch(() => {});
     }
+  };
+
+  const handleEditSpecialEvent = (id:string, patch:{title:string;detail:string}) => {
+    const current = specialEvents.find((item) => item.id === id);
+    if (!current) return;
+    const updated = {...current,title:patch.title.trim() || current.title,note:patch.detail.trim() || undefined};
+    setSpecialEvents((prev) => prev.map((item) => item.id === id ? updated : item));
+    if (spaceInfo && isCloudSpaceHydrated(spaceInfo.spaceId)) pushSpecialEventToCloud(spaceInfo.spaceId,updated).catch(()=>{});
   };
 
   const handleCreateWishMessage = (ev: SpecialEventItem) => {
@@ -2521,6 +2553,14 @@ export default function App() {
     if (spaceInfo && isCloudSpaceHydrated(spaceInfo.spaceId)) {
       deleteHomeChoreFromCloud(spaceInfo.spaceId, id).catch(() => {});
     }
+  };
+
+  const handleEditChore = (id:string, patch:{title:string;detail:string}) => {
+    const current = homeChores.find((item) => item.id === id);
+    if (!current) return;
+    const updated = {...current,title:patch.title.trim() || current.title,area:patch.detail.trim() || current.area};
+    setHomeChores((prev) => prev.map((item) => item.id === id ? updated : item));
+    if (spaceInfo && isCloudSpaceHydrated(spaceInfo.spaceId)) pushHomeChoreToCloud(spaceInfo.spaceId,updated).catch(()=>{});
   };
 
   // Daily English & Personality Exercises handlers
