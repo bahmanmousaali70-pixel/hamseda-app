@@ -203,6 +203,16 @@ public class RoozhayeNativePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void consumeWidgetReminders(PluginCall call) {
+        SharedPreferences prefs = getContext().getSharedPreferences("rmz_native_prefs", Context.MODE_PRIVATE);
+        String json = prefs.getString("pending_widget_reminders", "[]");
+        prefs.edit().putString("pending_widget_reminders", "[]").apply();
+        JSObject result = new JSObject();
+        result.put("json", json);
+        call.resolve(result);
+    }
+
+    @PluginMethod
     public void playWidgetMedia(PluginCall call) {
         String mode = call.getString("mode", "music");
         Intent intent = new Intent(getContext(), WidgetMediaPlaybackService.class);
