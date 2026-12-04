@@ -1,8 +1,16 @@
-import {Capacitor, registerPlugin} from '@capacitor/core';
+import {Capacitor, registerPlugin, type PluginListenerHandle} from '@capacitor/core';
 
 export type WebUpdateMode = 'full' | 'delta';
 
+export interface RefighoDownloadProgress {
+  stage: 'web' | 'apk-delta' | 'apk-full';
+  bytesDownloaded: number;
+  totalBytes: number;
+  percent: number;
+}
+
 interface RefighoUpdaterPlugin {
+  addListener(eventName: 'downloadProgress', listenerFunc: (event: RefighoDownloadProgress) => void): Promise<PluginListenerHandle>;
   fetchReleases(): Promise<{json: string}>;
   getInstalledAppVersion(): Promise<{version: string; versionCode: number}>;
   downloadAndInstallApk(options: {manifestUrl: string; patchUrl?: string; fullUrl: string}): Promise<{version: string; mode: 'delta' | 'full'; size: number; installerOpened: boolean}>;
@@ -16,6 +24,13 @@ interface RefighoUpdaterPlugin {
 }
 
 const RefighoUpdater = registerPlugin<RefighoUpdaterPlugin>('RefighoUpdater');
+
+export async function addRefighoDownloadProgressListener(
+  listener: (event: RefighoDownloadProgress) => void
+): Promise<PluginListenerHandle | null> {
+  if (!Capacitor.isNativePlatform()) return null;
+  return await RefighoUpdater.addListener('downloadProgress', listener);
+}
 
 export async function fetchRefighoReleases(): Promise<unknown[]> {
   if (!Capacitor.isNativePlatform()) {
