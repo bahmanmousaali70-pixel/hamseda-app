@@ -194,6 +194,7 @@ public class WakeWordForegroundService extends Service {
             editor.remove("wake_service_error");
         }
         editor.apply();
+        RefighoWidgetProvider.refreshAll(context);
     }
 
     public static boolean start(Context context, String name) {
