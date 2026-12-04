@@ -4,6 +4,7 @@ export type WebUpdateMode = 'full' | 'delta';
 
 interface RefighoUpdaterPlugin {
   fetchReleases(): Promise<{json: string}>;
+  downloadAndInstallApk(options: {manifestUrl: string; patchUrl?: string; fullUrl: string}): Promise<{version: string; mode: 'delta' | 'full'; size: number; installerOpened: boolean}>;
   installBundle(options: {
     url: string;
     sha256: string;
@@ -40,4 +41,18 @@ export async function installRefighoWebUpdate(options: {
     throw new Error('به‌روزرسانی مستقیم فقط در نسخه نصب‌شده اندروید در دسترس است.');
   }
   await RefighoUpdater.installBundle(options);
+}
+
+
+export async function installRefighoApkUpdate(options: {
+  manifestUrl: string;
+  patchUrl?: string;
+  fullUrl: string;
+}): Promise<{version: string; mode: 'delta' | 'full'; size: number}> {
+  if (!Capacitor.isNativePlatform()) {
+    throw new Error('نصب مستقیم APK فقط در نسخه اندروید رفیقو در دسترس است.');
+  }
+  const result = await RefighoUpdater.downloadAndInstallApk(options);
+  if (!result.installerOpened) throw new Error('پنجره نصب اندروید باز نشد.');
+  return {version: result.version, mode: result.mode, size: result.size};
 }
