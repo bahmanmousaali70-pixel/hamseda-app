@@ -225,8 +225,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   myName: 'من',
   partnerName: 'همراه',
   assistantName: 'رفیقو',
-  weatherCity: '',
-  weatherRefreshMinutes: 30,
+  weatherCity: 'گلبهار، مشهد',
   assistantWakeWordEnabled: false,
   backgroundKeepAlive: false,
   announceCalls: true,
@@ -2608,7 +2607,7 @@ export default function App() {
 
   const handleBuildDailyBriefing = useCallback(
     async (mode: 'morning' | 'evening') => {
-      const weatherSummary = isOnline && mode === 'morning' && settings.weatherCity.trim() ? await fetchQuickWeatherBrief(settings.weatherCity) : '';
+      const weatherSummary = isOnline && mode === 'morning' ? await fetchQuickWeatherBrief(settings.weatherCity || 'گلبهار، مشهد') : '';
       return buildDailyBriefingText({
         mode,
         selfName: getSelfName(settings, deviceOwner),
@@ -2879,8 +2878,7 @@ export default function App() {
             partnerName={settings.partnerName}
             deviceOwner={deviceOwner}
             defaultVoice={settings.defaultVoice}
-            weatherCity={settings.weatherCity}
-            weatherRefreshMinutes={settings.weatherRefreshMinutes ?? 30}
+            weatherCity={settings.weatherCity || 'گلبهار، مشهد'}
             onChangeDefaultVoice={(voice) => handleUpdateSettings({defaultVoice: voice})}
             onAddGoal={handleAddGoal}
             onToggleGoal={handleToggleGoal}

@@ -39,9 +39,8 @@ function formatTomanWords(amount: number): string {
   return `${toPersianDigits(Math.round(amount).toLocaleString('en-US'))} تومان`;
 }
 
-export async function fetchQuickWeatherBrief(city = ''): Promise<string> {
-  const normalizedCity = city.trim().slice(0, 40);
-  if (!normalizedCity) return '';
+export async function fetchQuickWeatherBrief(city = 'تهران'): Promise<string> {
+  const normalizedCity = city.trim().slice(0, 40) || 'تهران';
   const cacheKey = 'refigho_weather_cache_v1:' + normalizedCity;
   const readCache = (): {summary:string; savedAt:number} | null => {
     try { const value = localStorage.getItem(cacheKey); if (!value) return null; const parsed = JSON.parse(value) as {summary?:unknown;savedAt?:unknown}; if (typeof parsed.summary === 'string' && typeof parsed.savedAt === 'number') return {summary:parsed.summary,savedAt:parsed.savedAt}; } catch {}
@@ -63,10 +62,9 @@ export async function fetchQuickWeatherBrief(city = ''): Promise<string> {
   } catch { return cached?.summary || ''; }
 }
 
-export function getQuickWeatherCacheTimestamp(city = ''): number | null {
-  if (!city.trim()) return null;
+export function getQuickWeatherCacheTimestamp(city = 'تهران'): number | null {
   try {
-    const raw = localStorage.getItem('refigho_weather_cache_v1:' + city.trim().slice(0,40));
+    const raw = localStorage.getItem('refigho_weather_cache_v1:' + (city.trim().slice(0,40) || 'تهران'));
     if (!raw) return null;
     const parsed = JSON.parse(raw) as {savedAt?:unknown};
     return typeof parsed.savedAt === 'number' ? parsed.savedAt : null;

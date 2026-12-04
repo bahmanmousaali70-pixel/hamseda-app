@@ -120,7 +120,6 @@ interface TodayViewProps {
   deviceOwner: DeviceOwner;
   defaultVoice: VoiceName;
   weatherCity: string;
-  weatherRefreshMinutes: 30 | 60;
   onChangeDefaultVoice: (voice: VoiceName) => void;
   onAddGoal: (goal: Omit<GoalItem, 'id' | 'createdAt' | 'completed' | 'dateKey'>) => void;
   onToggleGoal: (id: string) => void;
@@ -249,7 +248,6 @@ export const TodayView: React.FC<TodayViewProps> = ({
   deviceOwner,
   defaultVoice,
   weatherCity,
-  weatherRefreshMinutes,
   onChangeDefaultVoice,
   onAddGoal,
   onToggleGoal,
@@ -328,27 +326,14 @@ export const TodayView: React.FC<TodayViewProps> = ({
   const [weatherRefreshing,setWeatherRefreshing] = useState(false);
   useEffect(() => {
     let active = true;
-    const city = weatherCity.trim();
-    if (!city) { setWeatherSummary(''); setWeatherUpdatedAt(null); setWeatherRefreshing(false); return; }
-    const refresh = async () => {
-      if (!navigator.onLine) return;
-      setWeatherRefreshing(true);
-      const summary = await fetchQuickWeatherBrief(city);
-      if (active) {
-        if (summary) setWeatherSummary(summary);
-        const cachedAt = getQuickWeatherCacheTimestamp(city);
-        if (cachedAt) setWeatherUpdatedAt(cachedAt);
-        setWeatherRefreshing(false);
-      }
-    };
+    const refresh = async () => { setWeatherRefreshing(true); const summary = await fetchQuickWeatherBrief(weatherCity); if (active) { setWeatherSummary(summary); if (summary) setWeatherUpdatedAt(getQuickWeatherCacheTimestamp(weatherCity) || Date.now()); setWeatherRefreshing(false); } };
     void refresh();
-    const interval = window.setInterval(() => void refresh(), weatherRefreshMinutes * 60 * 1000);
+    const interval = window.setInterval(() => void refresh(), 30 * 60 * 1000);
     const onOnline = () => void refresh();
     const onVisible = () => { if (document.visibilityState === 'visible') void refresh(); };
-    window.addEventListener('online',onOnline);
-    document.addEventListener('visibilitychange',onVisible);
+    window.addEventListener('online',onOnline); document.addEventListener('visibilitychange',onVisible);
     return () => { active = false; window.clearInterval(interval); window.removeEventListener('online',onOnline); document.removeEventListener('visibilitychange',onVisible); };
-  }, [weatherCity, weatherRefreshMinutes]);
+  }, [weatherCity]);
   const selfName = deviceOwner === 'zari' ? partnerName : myName;
   const otherName = deviceOwner === 'zari' ? myName : partnerName;
   const orderedPair = `${selfName} و ${otherName}`;
@@ -628,10 +613,10 @@ export const TodayView: React.FC<TodayViewProps> = ({
             {briefingText && <p className="rounded-xl bg-slate-50 dark:bg-emerald-950/30 p-4 text-sm leading-7 text-slate-700 dark:text-slate-200">{briefingText}</p>}
           </div>
           <section className="luxury-card p-4 space-y-3">
-            <div className="flex items-center justify-between gap-2"><h3 className="text-sm font-extrabold text-slate-900 dark:text-white">آب‌وهوای من</h3><button type="button" onClick={async()=>{if(!weatherCity.trim()||!navigator.onLine)return;setWeatherRefreshing(true);const summary=await fetchQuickWeatherBrief(weatherCity);if(summary)setWeatherSummary(summary);const cachedAt=getQuickWeatherCacheTimestamp(weatherCity);if(cachedAt)setWeatherUpdatedAt(cachedAt);setWeatherRefreshing(false);}} disabled={weatherRefreshing||!weatherCity.trim()||!isOnline} className="rounded-lg border px-3 py-1.5 text-xs font-bold disabled:opacity-50">{weatherRefreshing?'در حال تازه‌سازی…':'به‌روزرسانی'}</button></div>
+            <div className="flex items-center justify-between gap-2"><h3 className="text-sm font-extrabold text-slate-900 dark:text-white">آب‌وهوای شهر من</h3><button type="button" onClick={async()=>{setWeatherRefreshing(true);const summary=await fetchQuickWeatherBrief(weatherCity);setWeatherSummary(summary);if(summary)setWeatherUpdatedAt(Date.now());setWeatherRefreshing(false);}} disabled={weatherRefreshing} className="rounded-lg border px-3 py-1.5 text-xs font-bold disabled:opacity-50">{weatherRefreshing?'در حال تازه‌سازی…':'به‌روزرسانی'}</button></div>
             <label className="block space-y-1"><span className="text-xs text-slate-500">شهر یا منطقه</span><input value={weatherCity} onChange={e=>onUpdateSettings({weatherCity:e.target.value})} placeholder="مثلاً گلبهار، مشهد" className="w-full min-h-10 rounded-xl border border-slate-200 dark:border-emerald-900 bg-white dark:bg-slate-900 px-3 text-sm"/></label>
-            {weatherSummary?<p className="text-sm leading-7 text-slate-700 dark:text-slate-200">{weatherSummary}</p>:<p className="text-xs text-slate-500">{weatherCity.trim()?'با اتصال اینترنت، وضعیت آب‌وهوا دریافت و به‌روز می‌شود.':'ابتدا شهر دلخواهت را جستجو و وارد کن؛ هیچ شهری خودکار انتخاب نمی‌شود.'}</p>}
-            <div className="flex flex-wrap items-center justify-between gap-2"><label className="flex items-center gap-2 text-[11px] text-slate-500"><span>بازه به‌روزرسانی</span><select value={weatherRefreshMinutes} onChange={e=>onUpdateSettings({weatherRefreshMinutes:Number(e.target.value) as 30|60})} className="rounded-lg border border-slate-200 dark:border-emerald-900 bg-white dark:bg-slate-900 px-2 py-1"><option value={30}>هر ۳۰ دقیقه</option><option value={60}>هر ۶۰ دقیقه</option></select></label><p className="text-[10px] text-slate-400">{weatherUpdatedAt?'آخرین دریافت: '+new Intl.DateTimeFormat('fa-IR',{dateStyle:'short',timeStyle:'short'}).format(weatherUpdatedAt):'هنوز داده تازه‌ای دریافت نشده است.'}{!isOnline?' · آفلاین؛ آخرین داده حفظ می‌شود.':''}</p></div>
+            {weatherSummary?<p className="text-sm leading-7 text-slate-700 dark:text-slate-200">{weatherSummary}</p>:<p className="text-xs text-slate-500">با اتصال اینترنت، وضعیت هوا خودکار دریافت می‌شود.</p>}
+            <p className="text-[10px] text-slate-400">{weatherUpdatedAt?'آخرین دریافت: '+new Intl.DateTimeFormat('fa-IR',{hour:'2-digit',minute:'2-digit'}).format(weatherUpdatedAt):'هنوز داده تازه‌ای دریافت نشده است.'} · به‌روزرسانی خودکار هر ۳۰ دقیقه</p>
           </section>
           <TodayEssentials />
         </section>

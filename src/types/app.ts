@@ -276,7 +276,6 @@ export interface AppSettings {
   partnerName: string;
   assistantName: string;
   weatherCity: string;
-  weatherRefreshMinutes: 30 | 60;
   assistantWakeWordEnabled: boolean;
   backgroundKeepAlive: boolean;
   announceCalls: boolean;
