@@ -53,6 +53,7 @@ interface NativeCallerPayload {
 }
 
 interface RoozhayeNativePlugin {
+  addListener(eventName: 'speechLevel', listenerFunc: (event: {rms:number}) => void): Promise<PluginListenerHandle>;
   getNativeCapabilities(): Promise<NativeCapabilities>;
   getCurrentLocation(): Promise<{latitude:number;longitude:number}>;
   requestAssistantRole(): Promise<{available: boolean; held: boolean; accepted?: boolean; message?: string}>;
@@ -825,6 +826,16 @@ export async function listenOncePersianNative(): Promise<{
   } catch (err) {
     return {ok: false, error: err instanceof Error ? err.message : 'خطای میکروفون'};
   }
+}
+
+export async function addSpeechLevelListenerNative(listener: (level:number)=>void): Promise<PluginListenerHandle|null> {
+  if (!isNativeAndroid()) return null;
+  try {
+    return await RoozhayeNative.addListener('speechLevel', event => {
+      const normalized = Math.max(0, Math.min(1, (event.rms + 2) / 12));
+      listener(normalized);
+    });
+  } catch { return null; }
 }
 
 export async function startNativeWakeWordService(assistantName: string): Promise<{ok: boolean; permissionRequired?: boolean; message?: string}> {

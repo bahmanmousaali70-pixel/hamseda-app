@@ -39,6 +39,7 @@ import {
 } from '../services/assistantEngine';
 import {
   consumePendingWakeCommandNative,
+  addSpeechLevelListenerNative,
   executeDeviceActionNative,
   getOfflineEngineStatusesNative,
   getWakeWordStatusNative,
@@ -287,6 +288,7 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
   const [textInput, setTextInput] = useState('');
   const [isBusy, setIsBusy] = useState(false);
   const [isListeningOnce, setIsListeningOnce] = useState(false);
+  const [speechRms,setSpeechRms] = useState(0);
   const [isWakeListening, setIsWakeListening] = useState(false);
   const [wakeStatus, setWakeStatus] = useState<WakeWordStatusNative>({
     enabled: false,
@@ -317,6 +319,13 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
   useEffect(() => {
     setAssistantNameDraft(settings.assistantName?.trim() || 'رفیقو');
   }, [settings.assistantName]);
+
+  useEffect(() => {
+    let disposed = false;
+    let handle: {remove:()=>Promise<void>} | null = null;
+    void addSpeechLevelListenerNative(level => { if (!disposed) setSpeechRms(level); }).then(value => { handle = value; });
+    return () => { disposed = true; if (handle) void handle.remove(); };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -768,10 +777,17 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
             const recognizedCommand = evaluated.find(
               (item) => item.result && item.result.action !== 'answer'
             );
-            await executeUtterance(
-              (callLike || recognizedCommand || evaluated[0]).transcript,
-              true
-            );
+            const selectedTranscript = (callLike || recognizedCommand || evaluated[0]).transcript;
+            const commands = selectedTranscript
+              .split(/(?:[،؛,]|\s+و سپس\s+|\s+بعدش\s+|\s+سپس\s+)/)
+              .map(part => part.trim())
+              .filter(part => part.length > 2)
+              .slice(0, 4);
+            if (commands.length > 1) {
+              for (const command of commands) await executeUtterance(command, true);
+            } else {
+              await executeUtterance(selectedTranscript, true);
+            }
           }
         } else if (res.error && res.errorCode !== 6 && res.errorCode !== 7) {
           onStatusToast(res.error);
@@ -953,6 +969,11 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
                   : `صحبت با ${assistantName}`}
               </span>
             </button>
+            {(isListeningOnce || isSpeaking) && (
+              <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800" aria-label="سطح صدای واقعی میکروفون">
+                <div className="h-full rounded-full bg-teal-500 transition-[width] duration-100" style={{width: (isListeningOnce ? Math.max(5, Math.round(speechRms * 100)) : isSpeaking ? 45 : 0) + '%'}} />
+              </div>
+            )}
 
             {isSpeaking && (
               <button
