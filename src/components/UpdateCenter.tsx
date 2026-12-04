@@ -86,7 +86,7 @@ export const UpdateCenter: React.FC = () => {
       return {asset: full, sha256: fullSha, mode: 'full' as WebUpdateMode, baseVersion: ''};
     }
     return null;
-  }, [release, current, installedNativeVersion, native]);
+  }, [release, current]);
 
   const apkManifest = release?.assets?.find(asset => asset.name === 'update-manifest.json');
   const apkPatch = release?.assets?.find(asset => asset.name === 'refigho.apk.patch');
@@ -148,7 +148,6 @@ export const UpdateCenter: React.FC = () => {
     }
   };
 
-  const apk = release?.assets?.find(asset => asset.name.endsWith('.apk'));
   return (
     <section className="rounded-2xl border border-emerald-200 dark:border-emerald-900 bg-emerald-50/70 dark:bg-emerald-950/30 p-4 space-y-3" dir="rtl">
       <div className="flex items-center justify-between gap-3">
@@ -164,7 +163,7 @@ export const UpdateCenter: React.FC = () => {
       {!busy && (apkUpdateAvailable || update) && (
         <div className="space-y-2">
           <p className="text-sm font-bold text-emerald-800 dark:text-emerald-200">بسته به‌روزرسانی {release?.tag_name.replace('dev-v', '')} آماده است.</p>
-          <p className="text-xs text-slate-600 dark:text-slate-300">{update.mode === 'delta' ? 'فقط فایل‌های تغییرکرده دریافت می‌شوند.' : 'برای هماهنگ‌شدن نسخه‌ها، بسته کامل محتوای برنامه دریافت می‌شود.'}</p>
+          <p className="text-xs text-slate-600 dark:text-slate-300">{update?.mode === 'delta' ? 'محتوای وب به‌صورت افزایشی قابل دریافت است.' : 'نسخه نصبی اندروید به‌روزرسانی می‌شود.'}</p>
           {native && apkUpdateAvailable ? (
             <button onClick={() => void installApk()} disabled={installing} className="inline-flex items-center gap-2 rounded-xl bg-emerald-800 text-white px-4 py-2.5 text-sm font-bold disabled:opacity-60">
               <Download className="w-4 h-4"/>{installing ? 'در حال دریافت و آماده‌سازی APK…' : 'دریافت دلتا APK و بازکردن نصب'}
