@@ -12,6 +12,7 @@ import android.media.AudioAttributes;
 import android.media.MediaPlayer;
 import android.os.Build;
 import android.os.IBinder;
+import android.os.PowerManager;
 import androidx.core.app.NotificationCompat;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -58,6 +59,7 @@ public class WidgetMediaPlaybackService extends Service {
             stopPlayback();
             startForeground(NOTIFICATION_ID, buildNotification("در حال آماده‌سازی: " + title));
             player = new MediaPlayer();
+            player.setWakeMode(getApplicationContext(), PowerManager.PARTIAL_WAKE_LOCK);
             player.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());
             prepared = false;
             player.setOnPreparedListener(mp -> { prepared = true; mp.start(); updateNotification(); });
