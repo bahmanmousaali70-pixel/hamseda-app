@@ -2946,6 +2946,127 @@ app.post('/api/radio-stations', async (req, res) => {
   }
 });
 
+type MediaDiagnosticKind = 'radio' | 'music' | 'podcast';
+type MediaDiagnosticResult = {
+  id: string;
+  title: string;
+  kind: MediaDiagnosticKind;
+  outcome: 'playable' | 'restricted' | 'not_found' | 'upstream_error' | 'not_audio' | 'empty_stream' | 'timeout' | 'connection_error' | 'invalid_url';
+  status?: number;
+  elapsedMs: number;
+  contentType?: string;
+  bytesRead?: number;
+  rangeSupported?: boolean;
+  finalHost?: string;
+  reason: string;
+};
+
+async function probeMediaSource(source: unknown): Promise<MediaDiagnosticResult> {
+  const item = source && typeof source === 'object' ? source as Record<string, unknown> : {};
+  const id = typeof item.id === 'string' ? item.id.slice(0, 120) : crypto.randomUUID();
+  const title = typeof item.title === 'string' ? item.title.slice(0, 120) : 'منبع بدون نام';
+  const kind = item.kind === 'podcast' || item.kind === 'music' ? item.kind : 'radio';
+  const startedAt = Date.now();
+  const rawInput = typeof item.url === 'string' ? item.url.trim() : '';
+  let target = rawInput;
+
+  try {
+    if (target.startsWith('/api/audio-proxy')) {
+      target = new URL(target, 'https://refigho.ai.studio').searchParams.get('url') || '';
+    } else if (/^https?:\/\/refigho\.ai\.studio\/api\/audio-proxy/i.test(target)) {
+      target = new URL(target).searchParams.get('url') || '';
+    }
+  } catch {
+    target = '';
+  }
+
+  const safeUrl = isSafePublicAudioUrl(target);
+  if (!safeUrl) {
+    return {id, title, kind, outcome: 'invalid_url', elapsedMs: Date.now() - startedAt, reason: 'نشانی منبع معتبر یا عمومی نیست.'};
+  }
+
+  try {
+    const response = await fetch(safeUrl.href, {
+      method: 'GET',
+      headers: {
+        'User-Agent': 'Refigho-Media-Diagnostics/1.0',
+        Accept: 'audio/*, application/ogg, application/octet-stream, */*;q=0.5',
+        Range: 'bytes=0-4095',
+        'Accept-Encoding': 'identity',
+      },
+      redirect: 'follow',
+      signal: AbortSignal.timeout(8000),
+    });
+    const elapsedMs = Date.now() - startedAt;
+    const contentType = (response.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+    const rangeSupported = response.status === 206 || /bytes/i.test(response.headers.get('accept-ranges') || '');
+    const finalHost = (() => { try { return new URL(response.url || safeUrl.href).hostname; } catch { return safeUrl.hostname; } })();
+    let bytesRead = 0;
+    if (response.body) {
+      const reader = response.body.getReader();
+      try {
+        const first = await reader.read();
+        bytesRead = first.value?.byteLength || 0;
+      } finally {
+        try { await reader.cancel(); } catch { /* probe intentionally closes after first chunk */ }
+      }
+    }
+
+    let outcome: MediaDiagnosticResult['outcome'] = 'playable';
+    let reason = 'سرور پاسخ صوتی داده و ابتدای جریان دریافت شد.';
+    if (response.status === 401 || response.status === 403) {
+      outcome = 'restricted'; reason = 'منبع دسترسی را رد کرد (نیازمند مجوز، هدر یا محدودیت منطقه‌ای).';
+    } else if (response.status === 404 || response.status === 410) {
+      outcome = 'not_found'; reason = 'نشانی منبع پیدا نشد یا حذف شده است.';
+    } else if (response.status === 429 || response.status >= 500) {
+      outcome = 'upstream_error'; reason = 'سرور منبع موقتاً خطا می‌دهد یا درخواست‌ها را محدود کرده است.';
+    } else if (!response.ok && response.status !== 206) {
+      outcome = 'upstream_error'; reason = 'سرور منبع پاسخ موفقی نداد.';
+    } else if (contentType.includes('text/html') || contentType.includes('application/json') || contentType.includes('text/xml')) {
+      outcome = 'not_audio'; reason = 'به‌جای فایل یا جریان صوتی، صفحه وب یا داده متنی برگشت.';
+    } else if (bytesRead === 0) {
+      outcome = 'empty_stream'; reason = 'پاسخ دریافت شد اما داده صوتی در ابتدای جریان نرسید.';
+    }
+
+    return {id, title, kind, outcome, status: response.status, elapsedMs, contentType: contentType || undefined, bytesRead, rangeSupported, finalHost, reason};
+  } catch (error) {
+    const elapsedMs = Date.now() - startedAt;
+    const message = error instanceof Error ? error.name : '';
+    const timedOut = message === 'TimeoutError' || message === 'AbortError';
+    return {
+      id, title, kind, outcome: timedOut ? 'timeout' : 'connection_error', elapsedMs,
+      reason: timedOut ? 'منبع در مهلت ۸ ثانیه پاسخ نداد.' : 'اتصال از سرور رفیقو به منبع برقرار نشد.',
+    };
+  }
+}
+
+app.post('/api/media-diagnostics', async (req, res) => {
+  const rawSources = Array.isArray(req.body?.sources) ? req.body.sources.slice(0, 24) : [];
+  if (rawSources.length === 0) {
+    res.status(400).json({error: 'برای آزمایش، حداقل یک منبع لازم است.'});
+    return;
+  }
+
+  const results: MediaDiagnosticResult[] = [];
+  let nextIndex = 0;
+  const worker = async () => {
+    while (nextIndex < rawSources.length) {
+      const index = nextIndex++;
+      results[index] = await probeMediaSource(rawSources[index]);
+    }
+  };
+  await Promise.all(Array.from({length: Math.min(4, rawSources.length)}, () => worker()));
+
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({
+    checkedAt: Date.now(),
+    total: results.length,
+    playable: results.filter((item) => item.outcome === 'playable').length,
+    failed: results.filter((item) => item.outcome !== 'playable').length,
+    results,
+  });
+});
+
 app.get('/api/audio-proxy', async (req, res) => {
   const target = typeof req.query?.url === 'string' ? req.query.url : '';
   const parsedUrl = isSafePublicAudioUrl(target);
