@@ -110,17 +110,21 @@ public class WidgetMediaPlaybackService extends Service {
                 }
             });
             player.setOnErrorListener((mp, what, extra) -> {
-                publishDetails("پخش ناموفق بود: " + title);
+                publishDetails("پخش «" + title + "» ناموفق بود؛ ایستگاه یا قطعه بعدی را امتحان کن");
                 stopPlayerOnly();
+                setPlaybackState(false);
                 stopForeground(true);
+                stopSelf();
                 return true;
             });
             player.setDataSource(url);
             player.prepareAsync();
         } catch (Exception error) {
-            publishDetails("خطا در پخش: " + title);
+            publishDetails("خطا در پخش «" + title + "»");
             stopPlayerOnly();
+            setPlaybackState(false);
             stopForeground(true);
+            stopSelf();
         }
     }
 
