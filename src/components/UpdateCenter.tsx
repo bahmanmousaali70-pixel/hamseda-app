@@ -1,6 +1,6 @@
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {Bell, CheckCircle2, Download, RefreshCw, ShieldCheck} from 'lucide-react';
-import {installRefighoWebUpdate, isNativeUpdaterAvailable, type WebUpdateMode} from '../services/nativeUpdater';
+import {fetchRefighoReleases, installRefighoWebUpdate, isNativeUpdaterAvailable, type WebUpdateMode} from '../services/nativeUpdater';
 
 type ReleaseAsset = {name: string; browser_download_url: string; size: number};
 type Release = {tag_name: string; html_url: string; body?: string; assets?: ReleaseAsset[]; prerelease: boolean; created_at: string};
@@ -32,17 +32,18 @@ export const UpdateCenter: React.FC = () => {
   const check = useCallback(async () => {
     setBusy(true); setError('');
     try {
-      const releases: Release[] = [];
-      for (let page = 1; page <= 10; page++) {
-        const response = await fetch('https://api.github.com/repos/' + REPO + '/releases?per_page=100&page=' + page, {
-          headers: {Accept: 'application/vnd.github+json'},
-          cache: 'no-store',
-        });
-        if (!response.ok) throw new Error('دریافت اطلاعات نسخه جدید از سرور ممکن نشد.');
-        const batch = await response.json() as Release[];
-        releases.push(...batch);
-        if (batch.length < 100) break;
-      }
+      // On Android, use the native HTTP client to avoid WebView CORS/network fetch failures.
+      // The current development release is always within the first 100 GitHub releases.
+      const releases: Release[] = native
+        ? await fetchRefighoReleases() as Release[]
+        : await (async () => {
+            const response = await fetch('https://api.github.com/repos/' + REPO + '/releases?per_page=100&page=1', {
+              headers: {Accept: 'application/vnd.github+json'},
+              cache: 'no-store',
+            });
+            if (!response.ok) throw new Error('دریافت اطلاعات نسخه جدید از سرور ممکن نشد (HTTP ' + response.status + ').');
+            return await response.json() as Release[];
+          })();
       const candidates = releases
         .filter(item =>
           item.prerelease && item.tag_name.startsWith('dev-v') &&
