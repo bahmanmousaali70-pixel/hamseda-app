@@ -17,6 +17,8 @@ import android.widget.RemoteViews;
 public class RefighoWidgetProvider extends AppWidgetProvider {
     private static final String ACTION_TOGGLE_VOICE = "com.refigho.app.widget.TOGGLE_VOICE";
     private static final String ACTION_WIDGET = "com.refigho.app.widget.OPEN";
+    private static final String ACTION_MEDIA_PLAY = "com.refigho.app.widget.PLAY_MEDIA";
+    private static final String ACTION_MEDIA_STOP = "com.refigho.app.widget.STOP_MEDIA";
     private static final int REQUEST_OPEN = 8101;
     private static final int REQUEST_VOICE = 8102;
 
@@ -34,7 +36,25 @@ public class RefighoWidgetProvider extends AppWidgetProvider {
     @Override
     public void onReceive(Context context, Intent intent) {
         super.onReceive(context, intent);
-        if (intent == null || !ACTION_TOGGLE_VOICE.equals(intent.getAction())) return;
+        if (intent == null) return;
+        if (ACTION_MEDIA_PLAY.equals(intent.getAction())) {
+            String mode = intent.getStringExtra("mode");
+            Intent service = new Intent(context, WidgetMediaPlaybackService.class);
+            service.setAction(WidgetMediaPlaybackService.ACTION_PLAY);
+            service.putExtra(WidgetMediaPlaybackService.EXTRA_MODE, "radio".equals(mode) ? "radio" : "music");
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(service);
+                else context.startService(service);
+            } catch (Exception ignored) {}
+            return;
+        }
+        if (ACTION_MEDIA_STOP.equals(intent.getAction())) {
+            Intent service = new Intent(context, WidgetMediaPlaybackService.class);
+            service.setAction(WidgetMediaPlaybackService.ACTION_STOP);
+            try { context.startService(service); } catch (Exception ignored) {}
+            return;
+        }
+        if (!ACTION_TOGGLE_VOICE.equals(intent.getAction())) return;
         SharedPreferences prefs = context.getSharedPreferences("rmz_native_prefs", Context.MODE_PRIVATE);
         String serviceState = prefs.getString("wake_service_state", "stopped");
         boolean serviceActive = "preparing".equals(serviceState) || "listening".equals(serviceState);
@@ -54,6 +74,19 @@ public class RefighoWidgetProvider extends AppWidgetProvider {
         refreshAll(context);
         // Starting a foreground service is asynchronous; refresh again after it records its state.
         new Handler(Looper.getMainLooper()).postDelayed(() -> refreshAll(context), 700);
+    }
+
+    private static PendingIntent mediaAction(Context context, String mode, int requestCode) {
+        Intent play = new Intent(context, RefighoWidgetProvider.class);
+        play.setAction(ACTION_MEDIA_PLAY);
+        play.putExtra("mode", mode);
+        return PendingIntent.getBroadcast(context, requestCode, play, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    private static PendingIntent stopMediaAction(Context context) {
+        Intent stop = new Intent(context, RefighoWidgetProvider.class);
+        stop.setAction(ACTION_MEDIA_STOP);
+        return PendingIntent.getBroadcast(context, 8115, stop, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
     private static PendingIntent widgetAction(Context context, String action, int requestCode) {
@@ -81,8 +114,9 @@ public class RefighoWidgetProvider extends AppWidgetProvider {
         if (launch == null) launch = new Intent(context, MainActivity.class);
         launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         PendingIntent openPending = PendingIntent.getActivity(context, REQUEST_OPEN, launch, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        views.setOnClickPendingIntent(R.id.refigho_widget_music, widgetAction(context, "music", 8111));
-        views.setOnClickPendingIntent(R.id.refigho_widget_radio, widgetAction(context, "radio", 8112));
+        views.setOnClickPendingIntent(R.id.refigho_widget_music, mediaAction(context, "music", 8111));
+        views.setOnClickPendingIntent(R.id.refigho_widget_radio, mediaAction(context, "radio", 8112));
+        views.setOnClickPendingIntent(R.id.refigho_widget_stop, stopMediaAction(context));
         views.setOnClickPendingIntent(R.id.refigho_widget_buy, widgetAction(context, "buy", 8113));
         views.setOnClickPendingIntent(R.id.refigho_widget_add, widgetAction(context, "add", 8114));
         Intent toggle = new Intent(context, RefighoWidgetProvider.class);
