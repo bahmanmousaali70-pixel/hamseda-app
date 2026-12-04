@@ -2,7 +2,7 @@
 name: Build Android APK
 
 concurrency:
-  group: refigho-android-apk-${{ github.ref }}
+  group: refigho-android-apk-v2-${{ github.ref }}
   cancel-in-progress: false
 
 on:
@@ -239,8 +239,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          sudo apt-get update
-          sudo apt-get install -y bsdiff
+          if ! command -v bsdiff >/dev/null 2>&1; then sudo apt-get install -y bsdiff; fi
           APK="android/app/build/outputs/apk/release/app-release.apk"
           mkdir -p /tmp/refigho-apk-delta
           if [ "$GITHUB_REF" = "refs/heads/feature/refigho-1.0.2-today-updates" ]; then
