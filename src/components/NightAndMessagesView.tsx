@@ -289,23 +289,54 @@ export const NightAndMessagesView: React.FC<NightAndMessagesViewProps> = ({
 
   const runMediaDiagnostics = async () => {
     const list = mediaTab === 'radio' ? radioStations : tracks;
-    const sources = list.filter((item) => Boolean(item.streamUrl)).slice(0, 24).map((item) => ({
-      id: item.id, title: item.title, kind: mediaTab === 'radio' ? 'radio' : 'music', url: item.streamUrl,
+    const sources = list.filter((item) => Boolean(item.streamUrl)).slice(0, 12).map((item) => ({
+      id: item.id,
+      title: item.title,
+      kind: mediaTab === 'radio' ? 'radio' as const : 'music' as const,
+      urls: [item.streamUrl, ...(item.fallbackStreamUrls || []), ...(item.alternateStreamUrls || [])]
+        .filter((url) => /^https?:\\/\\//i.test(url)),
     }));
     if (!sources.length) { onStatusToast('منبع مستقیمی برای آزمایش پیدا نشد.'); return; }
     setMediaDiagnosticsBusy(true);
     setMediaDiagnostics([]);
-    try {
-      const response = await fetch(apiUrl('/api/media-diagnostics'), {
-        method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({sources}),
+    const results: MediaDiagnosticItem[] = [];
+    for (const source of sources) {
+      let outcome = 'connection_error';
+      let elapsedMs = 0;
+      for (const url of Array.from(new Set(source.urls))) {
+        const startedAt = Date.now();
+        const probe = new Audio();
+        probe.preload = 'metadata';
+        const result = await new Promise<'playable' | 'timeout' | 'connection_error'>((resolve) => {
+          let settled = false;
+          const finish = (value: 'playable' | 'timeout' | 'connection_error') => {
+            if (settled) return;
+            settled = true;
+            window.clearTimeout(timer);
+            probe.oncanplay = null; probe.onloadedmetadata = null; probe.onerror = null;
+            probe.pause(); probe.removeAttribute('src'); probe.load();
+            resolve(value);
+          };
+          const timer = window.setTimeout(() => finish('timeout'), 9000);
+          probe.oncanplay = () => finish('playable');
+          probe.onloadedmetadata = () => finish('playable');
+          probe.onerror = () => finish('connection_error');
+          probe.src = url;
+          probe.load();
+        });
+        elapsedMs += Date.now() - startedAt;
+        if (result === 'playable') { outcome = 'playable'; break; }
+        if (result === 'timeout') outcome = 'timeout';
+      }
+      results.push({
+        id: source.id, title: source.title, kind: source.kind, outcome, elapsedMs,
+        reason: outcome === 'playable' ? 'دسترسی مستقیم از همین گوشی تأیید شد' : outcome === 'timeout' ? 'منبع در مهلت آزمایش پاسخ نداد' : 'اتصال مستقیم به منبع برقرار نشد',
       });
-      const parsed = await safeReadJsonResponse<{results?: MediaDiagnosticItem[]; playable?: number; failed?: number}>(response);
-      if (!response.ok || parsed.isHtml || !parsed.data?.results) throw new Error('گزارش سلامت منابع از سرور دریافت نشد.');
-      setMediaDiagnostics(parsed.data.results);
-      onStatusToast(`آزمایش تمام شد؛ ${toPersianDigits(parsed.data.playable ?? 0)} منبع قابل دسترسی و ${toPersianDigits(parsed.data.failed ?? 0)} منبع دارای خطا.`);
-    } catch (error) {
-      onStatusToast(error instanceof Error ? error.message : 'آزمایش منابع انجام نشد.');
-    } finally { setMediaDiagnosticsBusy(false); }
+    }
+    setMediaDiagnostics(results);
+    const playable = results.filter((item) => item.outcome === 'playable').length;
+    onStatusToast(`آزمایش روی گوشی تمام شد؛ ${toPersianDigits(playable)} منبع مستقیم قابل دسترسی از ${toPersianDigits(results.length)} منبع.`);
+    setMediaDiagnosticsBusy(false);
   };
 
   const handleGenerateSpecialMessage = async () => {
