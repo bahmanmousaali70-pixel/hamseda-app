@@ -61,25 +61,6 @@ export async function fetchQuickWeatherBrief(city = 'تهران'): Promise<strin
     } finally { window.clearTimeout(timer); }
   } catch { return cached?.summary || ''; }
 }
-  try {
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 3500);
-    try {
-      const res = await fetch(apiUrl('/api/quick-weather'), {
-        method: 'GET',
-        signal: controller.signal,
-      });
-      if (!res.ok) return '';
-      const parsed = await safeReadJsonResponse<{summary?: string}>(res);
-      if (parsed.isHtml || !parsed.data?.summary) return '';
-      return parsed.data.summary.trim();
-    } finally {
-      window.clearTimeout(timer);
-    }
-  } catch {
-    return '';
-  }
-}
 
 export function getQuickWeatherCacheTimestamp(city = 'تهران'): number | null {
   try {
