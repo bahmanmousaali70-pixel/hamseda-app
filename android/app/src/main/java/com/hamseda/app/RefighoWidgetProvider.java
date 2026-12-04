@@ -15,7 +15,7 @@ import android.widget.RemoteViews;
 public class RefighoWidgetProvider extends AppWidgetProvider {
     private static final String ACTION_TOGGLE_VOICE = "com.refigho.app.widget.TOGGLE_VOICE";
     private static final int REQUEST_OPEN = 8101;
-    private static final int REQUEST_VOICE = 8102;
+    private static final int REQUEST_VOICE = 8102;\n    private static final int REQUEST_MUSIC = 8103;\n    private static final int REQUEST_RADIO = 8104;
 
     @Override
     public void onUpdate(Context context, AppWidgetManager manager, int[] appWidgetIds) {
@@ -54,7 +54,8 @@ public class RefighoWidgetProvider extends AppWidgetProvider {
         if (launch == null) launch = new Intent(context, MainActivity.class);
         launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         PendingIntent openPending = PendingIntent.getActivity(context, REQUEST_OPEN, launch, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        views.setOnClickPendingIntent(R.id.refigho_widget_open, openPending);
+        views.setOnClickPendingIntent(R.id.refigho_widget_music, openPending);
+        views.setOnClickPendingIntent(R.id.refigho_widget_radio, openPending);
         Intent toggle = new Intent(context, RefighoWidgetProvider.class);
         toggle.setAction(ACTION_TOGGLE_VOICE);
         PendingIntent voicePending = PendingIntent.getBroadcast(context, REQUEST_VOICE, toggle, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
