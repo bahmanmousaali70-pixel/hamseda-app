@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
-    android:minWidth="220dp"
-    android:minHeight="112dp"
-    android:minResizeWidth="180dp"
-    android:minResizeHeight="100dp"
+    android:minWidth="120dp"
+    android:minHeight="52dp"
+    android:minResizeWidth="110dp"
+    android:minResizeHeight="48dp"
     android:updatePeriodMillis="1800000"
     android:initialLayout="@layout/refigho_widget"
     android:resizeMode="horizontal|vertical"
