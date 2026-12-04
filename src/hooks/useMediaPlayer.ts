@@ -136,21 +136,19 @@ export function useMediaPlayer(opts: {
   }, [rawMusicTracks]);
 
   useEffect(() => {
-    const toWidgetQueue = (items: MusicTrack[], radioOnly = false, selectedIndex = -1) => {
-      const ordered = selectedIndex >= 0 && selectedIndex < items.length
-        ? [items[selectedIndex], ...items.filter((_, index) => index !== selectedIndex)]
-        : items;
-      return ordered
+    const toWidgetQueue = (items: MusicTrack[], radioOnly = false) =>
+      items
         .filter((item) => Boolean(item.streamUrl) && (!radioOnly || !isRestrictedRadioStation(item)))
         .map((item) => ({
           title: item.title,
           artist: item.artist || '',
           url: item.streamUrl.startsWith('/api/') ? apiUrl(item.streamUrl) : item.streamUrl,
         }));
-    };
     void syncWidgetMediaDataNative(
-      JSON.stringify(toWidgetQueue(tracks, false, currentMusicIndex)),
-      JSON.stringify(toWidgetQueue(radioStations, true, currentRadioIndex))
+      JSON.stringify(toWidgetQueue(tracks)),
+      JSON.stringify(toWidgetQueue(radioStations, true)),
+      currentMusicIndex,
+      currentRadioIndex
     );
   }, [tracks, radioStations, currentMusicIndex, currentRadioIndex]);
 
