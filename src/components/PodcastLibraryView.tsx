@@ -2,6 +2,7 @@ import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
   ChevronDown,
   ChevronUp,
+  Check,
   ExternalLink,
   Filter,
   Headphones,
@@ -138,6 +139,8 @@ export const PodcastLibraryView: React.FC<{
   const [selected, setSelected] = useState<{podcast: PodcastItem; episode: PodcastEpisode} | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [isLoadingAudio, setIsLoadingAudio] = useState(false);
+  const [diagnosticsBusy, setDiagnosticsBusy] = useState(false);
+  const [diagnosticResults, setDiagnosticResults] = useState<Array<{id:string;title:string;outcome:string;status?:number;elapsedMs:number;contentType?:string;reason:string}>>([]);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const usedProxyRef = useRef(false);
@@ -231,6 +234,33 @@ export const PodcastLibraryView: React.FC<{
     } finally {
       setBusy(false);
     }
+  };
+
+  const runPodcastDiagnostics = async () => {
+    const sources = podcasts.flatMap((podcast) =>
+      [...podcast.episodes, ...(podcast.otherEpisodes || [])].map((episode, index) => ({
+        id: `${podcast.id}-${index}-${episode.title}`.slice(0, 120),
+        title: `${podcast.title} — ${episode.title}`,
+        kind: 'podcast',
+        url: episode.audioUrl,
+      }))
+    ).slice(0, 24);
+    if (!sources.length) { onStatusToast('قسمت مستقیمی برای آزمایش پیدا نشد.'); return; }
+    setDiagnosticsBusy(true);
+    setDiagnosticResults([]);
+    try {
+      const response = await fetch(apiUrl('/api/media-diagnostics'), {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({sources}),
+      });
+      const parsed = await safeReadJsonResponse<{results?: typeof diagnosticResults; playable?: number; failed?: number}>(response);
+      if (!response.ok || parsed.isHtml || !parsed.data?.results) throw new Error('گزارش سلامت پادکست‌ها دریافت نشد.');
+      setDiagnosticResults(parsed.data.results);
+      onStatusToast(`تست پادکست‌ها تمام شد؛ ${toPersianDigits(parsed.data.playable ?? 0)} منبع قابل دسترسی و ${toPersianDigits(parsed.data.failed ?? 0)} منبع دارای خطا.`);
+    } catch (error) {
+      onStatusToast(error instanceof Error ? error.message : 'آزمایش پادکست‌ها انجام نشد.');
+    } finally { setDiagnosticsBusy(false); }
   };
 
   const lastTriggerRef = useRef(0);
@@ -677,6 +707,35 @@ export const PodcastLibraryView: React.FC<{
         }}
         onError={handleAudioError}
       />
+
+      {podcasts.length > 0 && (
+        <div className="rounded-xl border border-cyan-500/20 bg-cyan-500/5 p-3 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="text-xs font-bold text-slate-700 dark:text-slate-200">سلامت لینک‌های پادکست</div>
+            <button type="button" onClick={() => void runPodcastDiagnostics()} disabled={diagnosticsBusy}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-3 py-2 text-[11px] font-bold text-cyan-800 dark:text-cyan-200 disabled:opacity-50">
+              {diagnosticsBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
+              {diagnosticsBusy ? 'در حال آزمایش...' : 'تست سلامت قسمت‌ها'}
+            </button>
+          </div>
+          {diagnosticResults.length > 0 && (
+            <div className="max-h-64 space-y-1.5 overflow-y-auto">
+              {diagnosticResults.map((item) => (
+                <div key={item.id} className="flex items-start justify-between gap-3 rounded-lg bg-white/70 dark:bg-black/15 px-2.5 py-2 text-[11px]">
+                  <div className="min-w-0">
+                    <div className="truncate font-semibold text-slate-800 dark:text-slate-100">{item.title}</div>
+                    <div className="mt-0.5 text-slate-500 dark:text-slate-400">{item.reason}</div>
+                    <div className="text-[10px] text-slate-400" dir="ltr">{item.status ? `HTTP ${item.status} · ` : ''}{item.contentType || 'MIME نامشخص'} · {item.elapsedMs}ms</div>
+                  </div>
+                  <span className={item.outcome === 'playable' ? 'shrink-0 text-emerald-600 dark:text-emerald-300 font-bold' : 'shrink-0 text-rose-600 dark:text-rose-300 font-bold'}>
+                    {item.outcome === 'playable' ? 'قابل پخش' : item.outcome === 'restricted' ? 'محدودیت دسترسی' : item.outcome === 'not_found' ? 'آدرس خراب' : item.outcome === 'timeout' ? 'پاسخ نداد' : item.outcome === 'not_audio' ? 'غیرصوتی' : 'خطای اتصال'}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {podcasts.length > 0 ? (
         <div className="space-y-4">
