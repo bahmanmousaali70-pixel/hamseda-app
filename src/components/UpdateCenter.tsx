@@ -1,6 +1,6 @@
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {Bell, CheckCircle2, Download, RefreshCw, ShieldCheck} from 'lucide-react';
-import {fetchRefighoReleases, installRefighoWebUpdate, isNativeUpdaterAvailable, type WebUpdateMode} from '../services/nativeUpdater';
+import {fetchRefighoReleases, installRefighoApkUpdate, installRefighoWebUpdate, isNativeUpdaterAvailable, type WebUpdateMode} from '../services/nativeUpdater';
 
 type ReleaseAsset = {name: string; browser_download_url: string; size: number};
 type Release = {tag_name: string; html_url: string; body?: string; assets?: ReleaseAsset[]; prerelease: boolean; created_at: string};
@@ -26,6 +26,7 @@ export const UpdateCenter: React.FC = () => {
   const [installing, setInstalling] = useState(false);
   const [error, setError] = useState('');
   const [checked, setChecked] = useState(false);
+  const [notice, setNotice] = useState('');
   const current = document.querySelector('meta[name="app-version"]')?.getAttribute('content') || '0.0.0';
   const native = isNativeUpdaterAvailable();
 
@@ -48,7 +49,9 @@ export const UpdateCenter: React.FC = () => {
         .filter(item =>
           item.prerelease && item.tag_name.startsWith('dev-v') &&
           item.assets?.some(asset => asset.name === 'refigho-web-full.zip') &&
-          item.assets?.some(asset => asset.name === 'refigho-web-delta.zip')
+          item.assets?.some(asset => asset.name === 'refigho-web-delta.zip') &&
+          item.assets?.some(asset => asset.name === 'update-manifest.json') &&
+          item.assets?.some(asset => asset.name === 'refigho.apk')
         )
         .sort((a, b) => compareVersions(b.tag_name, a.tag_name));
       const latest = candidates[0] || null;
@@ -79,6 +82,30 @@ export const UpdateCenter: React.FC = () => {
     }
     return null;
   }, [release, current]);
+
+  const apkManifest = release?.assets?.find(asset => asset.name === 'update-manifest.json');
+  const apkPatch = release?.assets?.find(asset => asset.name === 'refigho.apk.patch');
+  const apkFull = release?.assets?.find(asset => asset.name === 'refigho.apk');
+  const apkUpdateAvailable = !!release && !!apkManifest && !!apkFull &&
+    compareVersions(release.tag_name.replace(/^dev-v/, ''), current) > 0;
+
+  const installApk = async () => {
+    if (!apkManifest || !apkFull) return;
+    setInstalling(true); setError(''); setNotice('');
+    try {
+      const result = await installRefighoApkUpdate({
+        manifestUrl: apkManifest.browser_download_url,
+        patchUrl: apkPatch?.browser_download_url,
+        fullUrl: apkFull.browser_download_url,
+      });
+      const mb = (result.size / (1024 * 1024)).toFixed(1);
+      setNotice('نسخه ' + result.version + ' آماده نصب است (' + (result.mode === 'delta' ? 'دلتا' : 'بسته کامل') + '، ' + mb + ' مگابایت). پنجره نصب اندروید باز شد.');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'دریافت یا آماده‌سازی APK ناموفق بود.');
+    } finally {
+      setInstalling(false);
+    }
+  };
 
   const install = async () => {
     if (!update || !release) return;
@@ -129,30 +156,36 @@ export const UpdateCenter: React.FC = () => {
         </button>
       </div>
       {busy && <p className="text-xs text-slate-500">در حال بررسی نسخه جدید…</p>}
-      {!busy && update && (
+      {!busy && (apkUpdateAvailable || update) && (
         <div className="space-y-2">
           <p className="text-sm font-bold text-emerald-800 dark:text-emerald-200">بسته به‌روزرسانی {release?.tag_name.replace('dev-v', '')} آماده است.</p>
           <p className="text-xs text-slate-600 dark:text-slate-300">{update.mode === 'delta' ? 'فقط فایل‌های تغییرکرده دریافت می‌شوند.' : 'برای هماهنگ‌شدن نسخه‌ها، بسته کامل محتوای برنامه دریافت می‌شود.'}</p>
-          {native ? (
-            <button onClick={() => void install()} disabled={installing} className="inline-flex items-center gap-2 rounded-xl bg-emerald-800 text-white px-4 py-2.5 text-sm font-bold disabled:opacity-60">
-              <Download className="w-4 h-4"/>{installing ? 'در حال دریافت و اعمال…' : 'دریافت و نصب به‌روزرسانی'}
+          {native && apkUpdateAvailable ? (
+            <button onClick={() => void installApk()} disabled={installing} className="inline-flex items-center gap-2 rounded-xl bg-emerald-800 text-white px-4 py-2.5 text-sm font-bold disabled:opacity-60">
+              <Download className="w-4 h-4"/>{installing ? 'در حال دریافت و آماده‌سازی APK…' : 'دریافت دلتا APK و بازکردن نصب'}
             </button>
-          ) : (
+          ) : !native ? (
             <a className="inline-flex items-center gap-2 rounded-xl bg-emerald-800 text-white px-4 py-2.5 text-sm font-bold" href={release?.html_url} target="_blank" rel="noreferrer">
               <Download className="w-4 h-4"/> مشاهده نسخه
             </a>
+          ) : <p className="text-xs text-amber-700">فایل نصبی این انتشار هنوز آماده یا کامل نیست.</p>}
+          {native && update && (
+            <button onClick={() => void install()} disabled={installing} className="block text-xs underline text-slate-600 dark:text-slate-300 disabled:opacity-50">
+              فقط به‌روزرسانی محتوای داخل برنامه
+            </button>
           )}
         </div>
       )}
-      {!busy && checked && !update && (
+      {!busy && checked && !apkUpdateAvailable && !update && (
         <p className="text-xs text-slate-600 dark:text-slate-300 flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-700"/> {release ? 'رفیقو به‌روز است.' : 'هنوز بسته به‌روزرسانی سازگار منتشر نشده است.'}</p>
       )}
+      {notice && <p className="text-xs text-emerald-700 dark:text-emerald-300">{notice}</p>}
       {error && <p className="text-xs text-rose-600">{error}</p>}
       <div className="flex items-start gap-2 rounded-xl bg-white/60 dark:bg-black/10 p-3">
         <ShieldCheck className="w-4 h-4 mt-0.5 shrink-0 text-emerald-700"/>
-        <p className="text-[11px] text-slate-600 dark:text-slate-300">بسته قبل از اعمال با SHA-256 بررسی می‌شود و نسخه قبلی اطلاعات شخصی را حفظ می‌کند. تغییرات رابط و منطق وب به‌صورت بسته افزایشی می‌آیند؛ تغییرات کد بومی اندروید، مجوزها و سرویس‌ها همچنان به APK کامل نیاز دارند.</p>
+        <p className="text-[11px] text-slate-600 dark:text-slate-300">دلتا APK فقط وقتی استفاده می‌شود که نسخه و اثرانگشت فایل پایه دقیقاً با APK نصب‌شده یکی باشد؛ در غیر این صورت بسته کامل دریافت می‌شود. فایل نهایی از نظر SHA-256، شناسه برنامه، شماره نسخه و امضای دیجیتال بررسی می‌شود و سپس پنجره نصب اندروید باز می‌شود.</p>
       </div>
-      {apk && <p className="text-[10px] text-slate-500">برای تغییرات بومی اندروید، APK کامل همین نسخه در <a className="underline" href={release?.html_url} target="_blank" rel="noreferrer">صفحه انتشار</a> قرار می‌گیرد.</p>}
+      {apkFull && <p className="text-[10px] text-slate-500">در صورت ناسازگاری دلتا، APK کامل به‌صورت خودکار جایگزین می‌شود.</p>}
     </section>
   );
 };
