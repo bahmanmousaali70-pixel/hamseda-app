@@ -24,6 +24,7 @@ public class WidgetMediaPlaybackService extends Service {
     private static final int NOTIFICATION_ID = 4821;
     private MediaPlayer player;
     private String mode = "music";
+    private boolean prepared = false;
     private String title = "رفیقو";
 
     @Override public void onCreate() { super.onCreate(); createChannel(); }
@@ -33,7 +34,13 @@ public class WidgetMediaPlaybackService extends Service {
         if (ACTION_STOP.equals(action)) {
             stopPlayback(); stopForeground(true); stopSelf(); return START_NOT_STICKY;
         }
-        if (intent != null) mode = intent.getStringExtra(EXTRA_MODE) == null ? "music" : intent.getStringExtra(EXTRA_MODE);
+        String requestedMode = intent == null || intent.getStringExtra(EXTRA_MODE) == null ? "music" : intent.getStringExtra(EXTRA_MODE);
+        if (player != null && prepared && requestedMode.equals(mode)) {
+            if (player.isPlaying()) player.pause(); else player.start();
+            updateNotification();
+            return START_NOT_STICKY;
+        }
+        mode = requestedMode;
         playFromSavedQueue();
         return START_NOT_STICKY;
     }
@@ -52,7 +59,8 @@ public class WidgetMediaPlaybackService extends Service {
             startForeground(NOTIFICATION_ID, buildNotification("در حال آماده‌سازی: " + title));
             player = new MediaPlayer();
             player.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());
-            player.setOnPreparedListener(mp -> { mp.start(); updateNotification(); });
+            prepared = false;
+            player.setOnPreparedListener(mp -> { prepared = true; mp.start(); updateNotification(); });
             player.setOnErrorListener((mp, what, extra) -> { stopPlayback(); stopForeground(true); stopSelf(); return true; });
             player.setDataSource(url);
             player.prepareAsync();
@@ -65,6 +73,7 @@ public class WidgetMediaPlaybackService extends Service {
             try { player.reset(); player.release(); } catch (Exception ignored) {}
             player = null;
         }
+        prepared = false;
     }
 
     private void createChannel() {
