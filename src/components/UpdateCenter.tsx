@@ -59,7 +59,7 @@ export const UpdateCenter: React.FC = () => {
     } finally {
       setBusy(false);
     }
-  }, []);
+  }, [native]);
 
   useEffect(() => { void check(); }, [check]);
 
