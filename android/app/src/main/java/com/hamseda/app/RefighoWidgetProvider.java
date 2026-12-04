@@ -85,13 +85,11 @@ public class RefighoWidgetProvider extends AppWidgetProvider {
     }
 
     private static PendingIntent widgetAction(Context c, String action, int request) {
-        Intent launch = c.getPackageManager().getLaunchIntentForPackage(c.getPackageName());
-        if (launch == null) launch = new Intent(c, MainActivity.class);
-        launch.setClass(c, MainActivity.class);
-        launch.setAction(ACTION_WIDGET + "." + action);
-        launch.putExtra("refigho_widget_action", action);
-        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        return PendingIntent.getActivity(c, request, launch, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        Intent quickAction = new Intent(c, WidgetQuickActionActivity.class);
+        quickAction.setAction(ACTION_WIDGET + "." + action);
+        quickAction.putExtra("action", action);
+        quickAction.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        return PendingIntent.getActivity(c, request, quickAction, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
     private static void bindMedia(RemoteViews v, Context c, String mode) {
@@ -123,6 +121,8 @@ public class RefighoWidgetProvider extends AppWidgetProvider {
         boolean playing = media.getBoolean("playing", false);
         String musicTitle = media.getString("music_title", "آماده پخش از کتابخانه موسیقی");
         String radioTitle = media.getString("radio_title", "آماده پخش ایستگاه‌های رادیویی");
+        String widgetFeedback = media.getString("last_widget_action", "");
+        v.setTextViewText(R.id.refigho_widget_feedback, widgetFeedback);
         v.setTextViewText(R.id.refigho_widget_music_details, musicTitle);
         v.setTextViewText(R.id.refigho_widget_radio_details, radioTitle);
         v.setTextViewText(R.id.refigho_widget_music, playing && "music".equals(activeMode) ? "مکث" : "پخش");
