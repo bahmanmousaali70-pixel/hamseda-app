@@ -706,7 +706,7 @@ export function parseOfflineAssistantCommand(
 
   // Bills are handled before expenses to avoid classifying bill payments as generic spending.
   const isBillCommand = /(قبض|قسط|اشتراک|بیمه)/.test(norm);
-  const isBillPaidCommand = /(پرداخت شد|پرداخت کردم|پرداخت شده|تسویه شد|تسویه کردم|واریز شد|واریز کردم)/.test(norm);
+  const isBillPaidCommand = /(پرداخت شد|پرداخت کردم|پرداخت شده|پرداخت.*انجام شد|تسویه شد|تسویه کردم|واریز شد|واریز کردم)/.test(norm);
   const isBillAddCommand = /(ثبت کن|اضافه کن|یادآوری کن|بنویس)/.test(norm);
   if (isBillCommand && (isBillPaidCommand || isBillAddCommand)) {
     const raw = persianDigitsToAscii(commandRaw);
