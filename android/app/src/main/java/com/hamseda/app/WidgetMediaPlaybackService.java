@@ -28,6 +28,8 @@ public class WidgetMediaPlaybackService extends Service {
     private boolean prepared = false;
     private String title = "رفیقو";
     private String artist = "";
+    private String fallbackUrl = "";
+    private boolean fallbackAttempted = false;
     private JSONArray queue = new JSONArray();
     private int index = 0;
 
@@ -84,48 +86,64 @@ public class WidgetMediaPlaybackService extends Service {
             if (queue.length() == 0) { stopPlayback(); return; }
             JSONObject item = queue.getJSONObject(index);
             String url = item.optString("url", "").trim();
+            fallbackUrl = item.optString("proxyUrl", "").trim();
+            fallbackAttempted = false;
             title = item.optString("title", "بدون عنوان");
             artist = item.optString("artist", "");
             publishDetails(title + (artist.isEmpty() ? "" : " · " + artist));
             if (url.isEmpty()) throw new IllegalStateException("آدرس پخش خالی است");
-            stopPlayerOnly();
             startForeground(NOTIFICATION_ID, buildNotification("در حال آماده‌سازی: " + title));
-            player = new MediaPlayer();
-            player.setWakeMode(getApplicationContext(), PowerManager.PARTIAL_WAKE_LOCK);
-            player.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());
-            prepared = false;
-            player.setOnPreparedListener(mp -> {
-                prepared = true;
-                mp.start();
-                setPlaybackState(true);
-                updateNotification();
-            });
-            player.setOnCompletionListener(mp -> {
-                if ("music".equals(mode) && queue.length() > 1) {
-                    index = (index + 1) % queue.length();
-                    playCurrent();
-                } else {
-                    setPlaybackState(false);
-                    updateNotification();
-                }
-            });
-            player.setOnErrorListener((mp, what, extra) -> {
-                publishDetails("پخش «" + title + "» ناموفق بود؛ ایستگاه یا قطعه بعدی را امتحان کن");
-                stopPlayerOnly();
-                setPlaybackState(false);
-                stopForeground(true);
-                stopSelf();
-                return true;
-            });
-            player.setDataSource(url);
-            player.prepareAsync();
+            prepareUrl(url);
         } catch (Exception error) {
-            publishDetails("خطا در پخش «" + title + "»");
-            stopPlayerOnly();
-            setPlaybackState(false);
-            stopForeground(true);
-            stopSelf();
+            failCurrentPlayback();
         }
+    }
+
+    private void prepareUrl(String source) throws Exception {
+        stopPlayerOnly();
+        player = new MediaPlayer();
+        player.setWakeMode(getApplicationContext(), PowerManager.PARTIAL_WAKE_LOCK);
+        player.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());
+        prepared = false;
+        player.setOnPreparedListener(mp -> {
+            prepared = true;
+            mp.start();
+            setPlaybackState(true);
+            updateNotification();
+        });
+        player.setOnCompletionListener(mp -> {
+            if ("music".equals(mode) && queue.length() > 1) {
+                index = (index + 1) % queue.length();
+                playCurrent();
+            } else {
+                setPlaybackState(false);
+                updateNotification();
+            }
+        });
+        player.setOnErrorListener((mp, what, extra) -> {
+            if (!fallbackAttempted && !fallbackUrl.isEmpty() && !fallbackUrl.equals(source)) {
+                fallbackAttempted = true;
+                publishDetails("تلاش دوباره برای پخش «" + title + "»");
+                try {
+                    prepareUrl(fallbackUrl);
+                    return true;
+                } catch (Exception ignored) {
+                    // Fall through to the normal failure state.
+                }
+            }
+            failCurrentPlayback();
+            return true;
+        });
+        player.setDataSource(source);
+        player.prepareAsync();
+    }
+
+    private void failCurrentPlayback() {
+        publishDetails("پخش «" + title + "» ناموفق بود؛ قطعه یا ایستگاه دیگری را امتحان کن");
+        stopPlayerOnly();
+        setPlaybackState(false);
+        stopForeground(true);
+        stopSelf();
     }
 
     private void stopPlayerOnly() {
