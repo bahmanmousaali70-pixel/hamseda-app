@@ -157,6 +157,54 @@ public class RoozhayeNativePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void syncWidgetMediaData(PluginCall call) {
+        String musicJson = call.getString("musicJson", "[]");
+        String radioJson = call.getString("radioJson", "[]");
+        try {
+            new org.json.JSONArray(musicJson);
+            new org.json.JSONArray(radioJson);
+            getContext().getSharedPreferences("refigho_widget_media", Context.MODE_PRIVATE)
+                    .edit().putString("music_queue", musicJson).putString("radio_queue", radioJson).apply();
+            JSObject result = new JSObject();
+            result.put("ok", true);
+            call.resolve(result);
+        } catch (Exception error) {
+            call.reject("اطلاعات پخش ویجت معتبر نیست.", error);
+        }
+    }
+
+    @PluginMethod
+    public void playWidgetMedia(PluginCall call) {
+        String mode = call.getString("mode", "music");
+        Intent intent = new Intent(getContext(), WidgetMediaPlaybackService.class);
+        intent.setAction(WidgetMediaPlaybackService.ACTION_PLAY);
+        intent.putExtra(WidgetMediaPlaybackService.EXTRA_MODE, "radio".equals(mode) ? "radio" : "music");
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) getContext().startForegroundService(intent);
+            else getContext().startService(intent);
+            JSObject result = new JSObject();
+            result.put("ok", true);
+            call.resolve(result);
+        } catch (Exception error) {
+            call.reject("شروع پخش مستقل ویجت ممکن نشد.", error);
+        }
+    }
+
+    @PluginMethod
+    public void stopWidgetMedia(PluginCall call) {
+        Intent intent = new Intent(getContext(), WidgetMediaPlaybackService.class);
+        intent.setAction(WidgetMediaPlaybackService.ACTION_STOP);
+        try {
+            getContext().startService(intent);
+            JSObject result = new JSObject();
+            result.put("ok", true);
+            call.resolve(result);
+        } catch (Exception error) {
+            call.reject("توقف پخش ویجت ناموفق بود.", error);
+        }
+    }
+
+    @PluginMethod
     public void getNativeCapabilities(PluginCall call) {
         call.resolve(buildCapsObject());
     }
