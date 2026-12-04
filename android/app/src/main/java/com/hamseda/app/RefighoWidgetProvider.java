@@ -1,4 +1,4 @@
-package com.hamseda.app;
+package com.refigho.app;
 
 import android.app.PendingIntent;
 import android.appwidget.AppWidgetManager;
