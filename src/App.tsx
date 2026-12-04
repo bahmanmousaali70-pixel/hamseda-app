@@ -2337,7 +2337,7 @@ export default function App() {
   const handleEditMed = (id:string, patch:{title:string;detail:string}) => {
     const current = meds.find((item) => item.id === id);
     if (!current) return;
-    const cleanDosage = patch.detail.trim().replace(/^(دارو|نوبت پزشک)\\s*·?\\s*/,'');
+    const cleanDosage = patch.detail.trim().replace(/^(دارو|نوبت پزشک)\s*·?\s*/,'');
     const updated = {...current,name:patch.title.trim() || current.name,dosage:cleanDosage};
     setMeds((prev) => prev.map((item) => item.id === id ? updated : item));
     if (spaceInfo && isCloudSpaceHydrated(spaceInfo.spaceId)) pushMedicationToCloud(spaceInfo.spaceId,updated).catch(()=>{});
