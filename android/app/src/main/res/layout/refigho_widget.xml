@@ -163,7 +163,7 @@
             android:layout_marginStart="4dp"
             android:gravity="center"
             android:background="@drawable/refigho_widget_button"
-            android:text="همگام‌سازی دستگاه‌ها"
+            android:text="اشتراک دستگاه دوم"
             android:textColor="#FFFFFF"
             android:textSize="10sp"
             android:textStyle="bold" />
