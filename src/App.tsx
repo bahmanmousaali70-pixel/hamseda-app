@@ -225,7 +225,8 @@ const DEFAULT_SETTINGS: AppSettings = {
   myName: 'من',
   partnerName: 'همراه',
   assistantName: 'رفیقو',
-  weatherCity: 'گلبهار، مشهد',
+  weatherCity: '',
+  weatherRefreshMinutes: 30,
   assistantWakeWordEnabled: false,
   backgroundKeepAlive: false,
   announceCalls: true,
@@ -339,6 +340,8 @@ export default function App() {
     return {
       ...DEFAULT_SETTINGS,
       ...saved,
+      weatherCity: typeof saved.weatherCity === 'string' && !['گلبهار، مشهد', 'تهران'].includes(saved.weatherCity.trim()) ? saved.weatherCity : '',
+      weatherRefreshMinutes: saved.weatherRefreshMinutes === 60 ? 60 : 30,
       theme: normalizeThemeId(saved.theme),
       defaultVoice: sanitizeVoiceName(saved.defaultVoice, DEFAULT_SETTINGS.defaultVoice),
       myName: normalizedMyName,
@@ -2607,7 +2610,7 @@ export default function App() {
 
   const handleBuildDailyBriefing = useCallback(
     async (mode: 'morning' | 'evening') => {
-      const weatherSummary = isOnline && mode === 'morning' ? await fetchQuickWeatherBrief(settings.weatherCity || 'گلبهار، مشهد') : '';
+      const weatherSummary = isOnline && mode === 'morning' && settings.weatherCity.trim() ? await fetchQuickWeatherBrief(settings.weatherCity) : '';
       return buildDailyBriefingText({
         mode,
         selfName: getSelfName(settings, deviceOwner),
@@ -2878,7 +2881,8 @@ export default function App() {
             partnerName={settings.partnerName}
             deviceOwner={deviceOwner}
             defaultVoice={settings.defaultVoice}
-            weatherCity={settings.weatherCity || 'گلبهار، مشهد'}
+            weatherCity={settings.weatherCity}
+            weatherRefreshMinutes={settings.weatherRefreshMinutes ?? 30}
             onChangeDefaultVoice={(voice) => handleUpdateSettings({defaultVoice: voice})}
             onAddGoal={handleAddGoal}
             onToggleGoal={handleToggleGoal}

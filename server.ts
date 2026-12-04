@@ -4123,12 +4123,31 @@ function withPromiseTimeout<T>(promise: Promise<T>, ms: number, label: string): 
 }
 
 app.get('/api/quick-weather', async (req, res) => {
-  const city = typeof req.query?.city === 'string' && req.query.city.trim() ? req.query.city.trim().slice(0, 40) : 'تهران';
+  const city = typeof req.query?.city === 'string' ? req.query.city.trim().slice(0, 40) : '';
+  if (!city) { res.status(400).json({summary: ''}); return; }
   try {
-    const summary = await fetchWeatherSummaryIfRelevant(`آب و هوای ${city}`);
-    res.json({summary});
+    const geoResponse = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(city)}&count=1&language=fa&format=json`, {signal: AbortSignal.timeout(7000)});
+    if (!geoResponse.ok) throw new Error('weather geocoding unavailable');
+    const geo = await geoResponse.json() as {results?: Array<{latitude:number;longitude:number;name:string;country?:string}>};
+    const place = geo.results?.[0];
+    if (!place) { res.status(404).json({summary: ''}); return; }
+    const weatherUrl = `https://api.open-meteo.com/v1/forecast?latitude=${place.latitude}&longitude=${place.longitude}&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m&timezone=auto`;
+    const weatherResponse = await fetch(weatherUrl, {signal: AbortSignal.timeout(7000)});
+    if (!weatherResponse.ok) throw new Error('weather forecast unavailable');
+    const weather = await weatherResponse.json() as {current?:{time?:string;temperature_2m?:number;relative_humidity_2m?:number;apparent_temperature?:number;weather_code?:number;wind_speed_10m?:number}};
+    const current = weather.current;
+    if (!current || typeof current.temperature_2m !== 'number') throw new Error('weather data missing');
+    const code = current.weather_code ?? -1;
+    const condition = code === 0 ? 'صاف' : code <= 3 ? 'کمی تا نیمه‌ابری' : code <= 48 ? 'مه‌آلود' : code <= 67 ? 'بارانی' : code <= 77 ? 'برفی' : code <= 82 ? 'رگبار' : code <= 86 ? 'بارش برف' : code >= 95 ? 'رعدوبرق' : 'متغیر';
+    const temp = Math.round(current.temperature_2m);
+    const feels = typeof current.apparent_temperature === 'number' ? Math.round(current.apparent_temperature) : temp;
+    const humidity = typeof current.relative_humidity_2m === 'number' ? Math.round(current.relative_humidity_2m) : null;
+    const wind = typeof current.wind_speed_10m === 'number' ? Math.round(current.wind_speed_10m) : null;
+    const observedAt = current.time || '';
+    const summary = `${place.name}${place.country ? '، '+place.country : ''}: ${condition} · دما ${temp}° · دمای احساسی ${feels}°${humidity === null ? '' : ' · رطوبت '+humidity+'٪'}${wind === null ? '' : ' · سرعت باد '+wind+' کیلومتر بر ساعت'}${observedAt ? ' · زمان داده '+observedAt.replace('T',' ') : ''}`;
+    res.json({summary, city: place.name, temperatureC: temp, feelsLikeC: feels, humidityPercent: humidity, windKph: wind, condition, observedAt});
   } catch {
-    res.json({summary: ''});
+    res.status(502).json({summary: ''});
   }
 });
 
