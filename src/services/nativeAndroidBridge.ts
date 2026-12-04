@@ -56,6 +56,9 @@ interface NativeCallerPayload {
 interface RoozhayeNativePlugin {
   addListener(eventName: 'speechLevel', listenerFunc: (event: {rms:number}) => void): Promise<PluginListenerHandle>;
   getNativeCapabilities(): Promise<NativeCapabilities>;
+  syncWidgetMediaData(options: {musicJson: string; radioJson: string}): Promise<{ok: boolean}>;
+  playWidgetMedia(options: {mode: 'music' | 'radio'}): Promise<{ok: boolean}>;
+  stopWidgetMedia(): Promise<{ok: boolean}>;
   getCurrentLocation(): Promise<{latitude:number;longitude:number}>;
   requestAssistantRole(): Promise<{available: boolean; held: boolean; accepted?: boolean; message?: string}>;
   openAssistantSettings(): Promise<{ok: boolean; openedAction?: string; message?: string}>;
@@ -225,6 +228,22 @@ interface RoozhayeNativePlugin {
 }
 
 const RoozhayeNative = registerPlugin<RoozhayeNativePlugin>('RoozhayeNative');
+
+
+export async function syncWidgetMediaDataNative(musicJson: string, radioJson: string): Promise<void> {
+  if (!isNativeAndroid()) return;
+  try { await RoozhayeNative.syncWidgetMediaData({musicJson, radioJson}); } catch { /* widget sync is best-effort */ }
+}
+
+export async function playWidgetMediaNative(mode: 'music' | 'radio'): Promise<boolean> {
+  if (!isNativeAndroid()) return false;
+  try { return Boolean((await RoozhayeNative.playWidgetMedia({mode})).ok); } catch { return false; }
+}
+
+export async function stopWidgetMediaNative(): Promise<boolean> {
+  if (!isNativeAndroid()) return false;
+  try { return Boolean((await RoozhayeNative.stopWidgetMedia()).ok); } catch { return false; }
+}
 
 export function isNativeAndroid(): boolean {
   return Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
