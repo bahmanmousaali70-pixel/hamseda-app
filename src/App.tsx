@@ -2162,6 +2162,14 @@ export default function App() {
     }
   };
 
+  const handleEditShoppingItem = (id: string, patch: {title:string; detail:string}) => {
+    const current = shoppingItems.find((item) => item.id === id);
+    if (!current) return;
+    const updated = {...current, title:patch.title.trim() || current.title, note:patch.detail.trim() || undefined};
+    setShoppingItems((prev) => prev.map((item) => item.id === id ? updated : item));
+    if (spaceInfo && isCloudSpaceHydrated(spaceInfo.spaceId)) pushShoppingToCloud(spaceInfo.spaceId, updated).catch(() => {});
+  };
+
   const handleClearCheckedShopping = () => {
     const removedIds = shoppingItems.filter((it) => it.checked).map((it) => it.id);
     setShoppingItems((prev) => prev.filter((it) => !it.checked));
@@ -2191,6 +2199,14 @@ export default function App() {
     if (spaceInfo && isCloudSpaceHydrated(spaceInfo.spaceId)) {
       deleteExpenseFromCloud(spaceInfo.spaceId, id).catch(() => {});
     }
+  };
+
+  const handleEditExpense = (id: string, patch: {title:string; detail:string; amount:number}) => {
+    const current = expenses.find((item) => item.id === id);
+    if (!current || !Number.isFinite(patch.amount) || patch.amount < 0) return;
+    const updated = {...current, title:patch.title.trim() || current.title, amount:patch.amount};
+    setExpenses((prev) => prev.map((item) => item.id === id ? updated : item));
+    if (spaceInfo && isCloudSpaceHydrated(spaceInfo.spaceId)) pushExpenseToCloud(spaceInfo.spaceId, updated).catch(() => {});
   };
 
   // Bills CRUD
@@ -2248,6 +2264,14 @@ export default function App() {
     if (spaceInfo && isCloudSpaceHydrated(spaceInfo.spaceId)) {
       deleteBillFromCloud(spaceInfo.spaceId, id).catch(() => {});
     }
+  };
+
+  const handleEditBill = (id: string, patch: {title:string; detail:string; amount:number}) => {
+    const current = bills.find((item) => item.id === id);
+    if (!current || !Number.isFinite(patch.amount) || patch.amount < 0) return;
+    const updated = {...current, title:patch.title.trim() || current.title, note:patch.detail.trim() || undefined, amount:patch.amount};
+    setBills((prev) => prev.map((item) => item.id === id ? updated : item));
+    if (spaceInfo && isCloudSpaceHydrated(spaceInfo.spaceId)) pushBillToCloud(spaceInfo.spaceId, updated).catch(() => {});
   };
 
   // Medications CRUD
@@ -2327,6 +2351,14 @@ export default function App() {
     if (spaceInfo && isCloudSpaceHydrated(spaceInfo.spaceId)) {
       deleteVaultNoteFromCloud(spaceInfo.spaceId, id).catch(() => {});
     }
+  };
+
+  const handleEditVaultNote = (id: string, patch: {title:string; detail:string}) => {
+    const current = vaultNotes.find((item) => item.id === id);
+    if (!current) return;
+    const updated = {...current, title:patch.title.trim() || current.title, value:patch.detail};
+    setVaultNotes((prev) => prev.map((item) => item.id === id ? updated : item));
+    if (spaceInfo && isCloudSpaceHydrated(spaceInfo.spaceId)) pushVaultNoteToCloud(spaceInfo.spaceId, updated).catch(() => {});
   };
 
   // Packing Checklist CRUD
