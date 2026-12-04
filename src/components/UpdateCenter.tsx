@@ -1,6 +1,7 @@
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
+import type {PluginListenerHandle} from '@capacitor/core';
 import {Bell, CheckCircle2, Download, RefreshCw, ShieldCheck} from 'lucide-react';
-import {fetchRefighoReleases, getRefighoInstalledVersion, installRefighoApkUpdate, installRefighoWebUpdate, isNativeUpdaterAvailable, type WebUpdateMode} from '../services/nativeUpdater';
+import {addRefighoDownloadProgressListener, fetchRefighoReleases, getRefighoInstalledVersion, installRefighoApkUpdate, installRefighoWebUpdate, isNativeUpdaterAvailable, type RefighoDownloadProgress, type WebUpdateMode} from '../services/nativeUpdater';
 
 type ReleaseAsset = {name: string; browser_download_url: string; size: number};
 type Release = {tag_name: string; html_url: string; body?: string; assets?: ReleaseAsset[]; prerelease: boolean; created_at: string};
@@ -28,6 +29,7 @@ export const UpdateCenter: React.FC = () => {
   const [checked, setChecked] = useState(false);
   const [notice, setNotice] = useState('');
   const [installedNativeVersion, setInstalledNativeVersion] = useState('');
+  const [downloadProgress, setDownloadProgress] = useState<RefighoDownloadProgress | null>(null);
   const current = document.querySelector('meta[name="app-version"]')?.getAttribute('content') || '0.0.0';
   const native = isNativeUpdaterAvailable();
 
@@ -69,6 +71,22 @@ export const UpdateCenter: React.FC = () => {
     }
   }, [native]);
 
+  useEffect(() => {
+    if (!native) return;
+    let cancelled = false;
+    let handle: PluginListenerHandle | null = null;
+    void addRefighoDownloadProgressListener(event => {
+      if (!cancelled) setDownloadProgress(event);
+    }).then(value => {
+      if (cancelled) void value?.remove();
+      else handle = value;
+    }).catch(() => undefined);
+    return () => {
+      cancelled = true;
+      void handle?.remove();
+    };
+  }, [native]);
+
   useEffect(() => { void check(); }, [check]);
 
   const update = useMemo(() => {
@@ -96,7 +114,7 @@ export const UpdateCenter: React.FC = () => {
 
   const installApk = async () => {
     if (!apkManifest || !apkFull) return;
-    setInstalling(true); setError(''); setNotice('');
+    setInstalling(true); setError(''); setNotice(''); setDownloadProgress(null);
     try {
       const result = await installRefighoApkUpdate({
         manifestUrl: apkManifest.browser_download_url,
@@ -114,7 +132,7 @@ export const UpdateCenter: React.FC = () => {
 
   const install = async () => {
     if (!update || !release) return;
-    setInstalling(true); setError('');
+    setInstalling(true); setError(''); setDownloadProgress(null);
     try {
       await installRefighoWebUpdate({
         url: update.asset.browser_download_url,
@@ -160,6 +178,18 @@ export const UpdateCenter: React.FC = () => {
         </button>
       </div>
       {busy && <p className="text-xs text-slate-500">در حال بررسی نسخه جدید…</p>}
+      {installing && downloadProgress && (
+        <div className="space-y-1 rounded-xl bg-white/70 dark:bg-black/20 p-3" aria-live="polite">
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <span>{downloadProgress.stage === 'web' ? 'دریافت فایل‌های برنامه' : downloadProgress.stage === 'apk-delta' ? 'دریافت دلتا APK' : 'دریافت APK کامل'}</span>
+            <b className="tabular-nums">{downloadProgress.percent >= 0 ? downloadProgress.percent + '٪' : 'در حال دریافت'}</b>
+          </div>
+          <div className="h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700">
+            <div className="h-full rounded-full bg-emerald-600 transition-all duration-200" style={{width: (downloadProgress.percent >= 0 ? downloadProgress.percent : 3) + '%'}}/>
+          </div>
+          <p className="text-[10px] text-slate-500 tabular-nums">{(downloadProgress.bytesDownloaded / (1024 * 1024)).toFixed(2)} مگابایت{downloadProgress.totalBytes > 0 ? ' از ' + (downloadProgress.totalBytes / (1024 * 1024)).toFixed(2) + ' مگابایت' : ' دریافت‌شده'}</p>
+        </div>
+      )}
       {!busy && (apkUpdateAvailable || update) && (
         <div className="space-y-2">
           <p className="text-sm font-bold text-emerald-800 dark:text-emerald-200">بسته به‌روزرسانی {release?.tag_name.replace('dev-v', '')} آماده است.</p>
