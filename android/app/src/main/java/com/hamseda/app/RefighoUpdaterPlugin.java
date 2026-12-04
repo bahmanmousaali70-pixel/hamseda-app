@@ -172,6 +172,20 @@ public class RefighoUpdaterPlugin extends Plugin {
 
 
     @PluginMethod
+    public void getInstalledAppVersion(PluginCall call) {
+        try {
+            PackageInfo info = getContext().getPackageManager().getPackageInfo(getContext().getPackageName(), 0);
+            long code = android.os.Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : info.versionCode;
+            com.getcapacitor.JSObject result = new com.getcapacitor.JSObject();
+            result.put("version", info.versionName == null ? "" : info.versionName);
+            result.put("versionCode", code);
+            call.resolve(result);
+        } catch (Exception error) {
+            call.reject("خواندن نسخه نصب‌شده اندروید ممکن نشد.", "INSTALLED_VERSION_FAILED", error);
+        }
+    }
+
+    @PluginMethod
     public void downloadAndInstallApk(PluginCall call) {
         final String manifestUrl = call.getString("manifestUrl", "");
         final String patchUrl = call.getString("patchUrl", "");
