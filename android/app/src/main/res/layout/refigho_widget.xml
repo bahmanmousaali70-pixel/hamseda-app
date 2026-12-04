@@ -127,4 +127,15 @@
             android:textSize="11sp"
             android:textStyle="bold" />
     </LinearLayout>
+    <TextView
+        android:id="@+id/refigho_widget_stop"
+        android:layout_width="match_parent"
+        android:layout_height="34dp"
+        android:layout_marginTop="6dp"
+        android:gravity="center"
+        android:background="@drawable/refigho_widget_button"
+        android:text="توقف پخش"
+        android:textColor="#FFFFFF"
+        android:textSize="10sp"
+        android:textStyle="bold" />
 </LinearLayout>
