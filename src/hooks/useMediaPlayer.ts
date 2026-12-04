@@ -2,7 +2,6 @@ import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {toPersianDigits} from '../data/persianLibrary';
 import {apiUrl, safeReadJsonResponse} from '../services/apiConfig';
 import type {MusicTrack} from '../types/app';
-import {syncWidgetMediaDataNative} from '../services/nativeAndroidBridge';
 
 export type RadioCategory = 'iran' | 'world' | 'chill' | 'persian_music' | 'custom';
 
@@ -134,26 +133,6 @@ export function useMediaPlayer(opts: {
   const tracks = useMemo(() => {
     return rawMusicTracks.filter((t) => !t.isLiveStream && t.source !== 'radio' && Boolean(t.streamUrl));
   }, [rawMusicTracks]);
-
-  useEffect(() => {
-    const toWidgetQueue = (items: MusicTrack[], radioOnly = false) =>
-      items
-        .filter((item) => Boolean(item.streamUrl) && (!radioOnly || !isRestrictedRadioStation(item)))
-        .map((item) => ({
-          title: item.title,
-          artist: item.artist || '',
-          url: item.streamUrl.startsWith('/api/') ? apiUrl(item.streamUrl) : item.streamUrl,
-          proxyUrl: item.streamUrl.startsWith('/api/audio-proxy')
-            ? ''
-            : apiUrl(`/api/audio-proxy?url=${encodeURIComponent(item.streamUrl)}`),
-        }));
-    void syncWidgetMediaDataNative(
-      JSON.stringify(toWidgetQueue(tracks)),
-      JSON.stringify(toWidgetQueue(radioStations, true)),
-      currentMusicIndex,
-      currentRadioIndex
-    );
-  }, [tracks, radioStations, currentMusicIndex, currentRadioIndex]);
 
   const activeMusicTrack =
     currentMusicIndex >= 0 && currentMusicIndex < tracks.length ? tracks[currentMusicIndex] : null;
@@ -621,16 +600,6 @@ export function useMediaPlayer(opts: {
     },
     [isOnline, stopRadioPlayback, onStatusToast]
   );
-
-  // Refresh an undersized cached radio list once online so the widget is not limited
-  // to the two stations that may have been saved by an older build.
-  const autoRadioFetchRef = useRef(false);
-  useEffect(() => {
-    if (!autoRadioFetchRef.current && isOnline && !radioBusy && radioStations.length < 8) {
-      autoRadioFetchRef.current = true;
-      void handleFetchRadio(radioCategory);
-    }
-  }, [isOnline, radioBusy, radioStations.length, radioCategory, handleFetchRadio]);
 
   const handleMusicError = useCallback(() => {
     const track = activeMusicTrack;
