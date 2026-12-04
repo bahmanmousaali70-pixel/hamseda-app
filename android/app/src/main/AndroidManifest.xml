@@ -121,13 +121,6 @@
             android:stopWithTask="false" />
 
         <service
-            android:name=".WidgetMediaPlaybackService"
-            android:enabled="true"
-            android:exported="false"
-            android:foregroundServiceType="mediaPlayback"
-            android:stopWithTask="false" />
-
-        <service
             android:name=".WakeWordForegroundService"
             android:enabled="true"
             android:exported="false"
