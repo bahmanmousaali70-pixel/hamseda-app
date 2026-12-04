@@ -1,6 +1,6 @@
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {Bell, CheckCircle2, Download, RefreshCw, ShieldCheck} from 'lucide-react';
-import {fetchRefighoReleases, installRefighoApkUpdate, installRefighoWebUpdate, isNativeUpdaterAvailable, type WebUpdateMode} from '../services/nativeUpdater';
+import {fetchRefighoReleases, getRefighoInstalledVersion, installRefighoApkUpdate, installRefighoWebUpdate, isNativeUpdaterAvailable, type WebUpdateMode} from '../services/nativeUpdater';
 
 type ReleaseAsset = {name: string; browser_download_url: string; size: number};
 type Release = {tag_name: string; html_url: string; body?: string; assets?: ReleaseAsset[]; prerelease: boolean; created_at: string};
@@ -27,6 +27,7 @@ export const UpdateCenter: React.FC = () => {
   const [error, setError] = useState('');
   const [checked, setChecked] = useState(false);
   const [notice, setNotice] = useState('');
+  const [installedNativeVersion, setInstalledNativeVersion] = useState('');
   const current = document.querySelector('meta[name="app-version"]')?.getAttribute('content') || '0.0.0';
   const native = isNativeUpdaterAvailable();
 
@@ -35,6 +36,10 @@ export const UpdateCenter: React.FC = () => {
     try {
       // On Android, use the native HTTP client to avoid WebView CORS/network fetch failures.
       // The current development release is always within the first 100 GitHub releases.
+      if (native) {
+        const installed = await getRefighoInstalledVersion();
+        setInstalledNativeVersion(installed.version);
+      }
       const releases: Release[] = native
         ? await fetchRefighoReleases() as Release[]
         : await (async () => {
@@ -81,13 +86,13 @@ export const UpdateCenter: React.FC = () => {
       return {asset: full, sha256: fullSha, mode: 'full' as WebUpdateMode, baseVersion: ''};
     }
     return null;
-  }, [release, current]);
+  }, [release, current, installedNativeVersion, native]);
 
   const apkManifest = release?.assets?.find(asset => asset.name === 'update-manifest.json');
   const apkPatch = release?.assets?.find(asset => asset.name === 'refigho.apk.patch');
   const apkFull = release?.assets?.find(asset => asset.name === 'refigho.apk');
   const apkUpdateAvailable = !!release && !!apkManifest && !!apkFull &&
-    compareVersions(release.tag_name.replace(/^dev-v/, ''), current) > 0;
+    compareVersions(release.tag_name.replace(/^dev-v/, ''), native ? (installedNativeVersion || current) : current) > 0;
 
   const installApk = async () => {
     if (!apkManifest || !apkFull) return;
