@@ -1,4 +1,4 @@
-import React, {useMemo, useRef, useState} from 'react';
+import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {
   BookUser,
   CheckCircle2,
@@ -28,8 +28,10 @@ import {
 } from '../services/audioLibraryDb';
 import {
   getVoiceGender,
+  getBlockedSmsSendersNative,
   isNativeAndroid,
   precacheNativeWav,
+  saveSmsAnnouncementPolicyNative,
   readDeviceContactsNative,
   saveLearnedPhoneticsNative,
   testNativeCallAnnouncement,
@@ -244,6 +246,31 @@ export const CallerAnnouncerView: React.FC<CallerAnnouncerViewProps> = ({
   const [smsSender, setSmsSender] = useState(`${partnerOther} جان`);
   const [smsBody, setSmsBody] = useState('سلام عزیزم، سر راهم نون و میوه گرفتم.');
   const [smsTesting, setSmsTesting] = useState(false);
+  const [blockedSmsSenders, setBlockedSmsSenders] = useState<string[]>([]);
+  const [blockedSenderDraft, setBlockedSenderDraft] = useState('');
+  const [blockedListLoading, setBlockedListLoading] = useState(false);
+  const refreshBlockedSmsSenders = async () => {
+    setBlockedListLoading(true);
+    setBlockedSmsSenders(await getBlockedSmsSendersNative());
+    setBlockedListLoading(false);
+  };
+  useEffect(() => { void refreshBlockedSmsSenders(); }, []);
+  const persistBlockedSmsSenders = async (senders: string[]) => {
+    const unique = Array.from(new Set(senders.map((value) => value.trim()).filter(Boolean)));
+    setBlockedSmsSenders(unique);
+    const blockedSenders = unique.join('\\n');
+    try { localStorage.setItem('rmz_sms_blocked_senders', blockedSenders); } catch {}
+    await saveSmsAnnouncementPolicyNative({
+      blockedSenders,
+      blockedKeywords: localStorage.getItem('rmz_sms_blocked_keywords') ?? 'تبریک برنده شدید\\nجایزه رایگان\\nخرید شارژ\\nوام فوری',
+      importantSenders: localStorage.getItem('rmz_sms_important_senders') ?? '',
+      quietHours: Number(localStorage.getItem('rmz_sms_quiet_hours') ?? '0'),
+      summarize: localStorage.getItem('rmz_sms_summarize') !== 'false',
+      filterOperatorPromotions: localStorage.getItem('rmz_sms_filter_operator_promotions') !== 'false',
+      skipBankAndOtp: localStorage.getItem('rmz_sms_skip_bank_and_otp') !== 'false',
+    });
+    try { localStorage.setItem('rmz_sms_policy_synced_v2', '1'); } catch {}
+  };
 
   // Add Contact Form
   const [name, setName] = useState('');
@@ -773,6 +800,12 @@ export const CallerAnnouncerView: React.FC<CallerAnnouncerViewProps> = ({
               <span className="text-xs sm:text-sm font-semibold">خواندن فرستنده و متن پیامک ورودی (SMS)</span>
               <span className="text-xs font-bold">{announceSms ? 'روشن' : 'خاموش'}</span>
             </button>
+
+            <div className="rounded-xl border border-slate-200 dark:border-emerald-900/60 bg-slate-50 dark:bg-emerald-950/20 p-3 space-y-3">
+              <div className="flex items-center justify-between gap-2"><strong className="text-xs font-bold text-slate-900 dark:text-white">فهرست شماره‌های مسدودشده پیامک</strong><button type="button" onClick={() => void refreshBlockedSmsSenders()} disabled={blockedListLoading} className="rounded-lg border px-2.5 py-1.5 text-[11px] font-bold disabled:opacity-50">{blockedListLoading?'در حال دریافت…':'تازه‌سازی فهرست'}</button></div>
+              <div className="flex gap-2"><input value={blockedSenderDraft} onChange={e=>setBlockedSenderDraft(e.target.value)} placeholder="شماره یا نام فرستنده" className="min-w-0 flex-1 rounded-lg border border-slate-200 dark:border-emerald-900 bg-white dark:bg-slate-900 px-3 py-2 text-xs"/><button type="button" onClick={()=>{const value=blockedSenderDraft.trim();if(!value)return;void persistBlockedSmsSenders([...blockedSmsSenders,value]);setBlockedSenderDraft('');}} className="rounded-lg bg-emerald-700 px-3 py-2 text-xs font-bold text-white">افزودن</button></div>
+              {blockedSmsSenders.length ? <ul className="space-y-1.5">{blockedSmsSenders.map((sender,index)=><li key={sender+index} className="flex items-center justify-between gap-2 rounded-lg bg-white dark:bg-slate-900 px-3 py-2 text-xs"><span dir="auto" className="break-all">{sender}</span><button type="button" aria-label="حذف از فهرست مسدودی" onClick={()=>void persistBlockedSmsSenders(blockedSmsSenders.filter((_,i)=>i!==index))} className="rounded-md p-1 text-rose-600"><Trash2 className="h-4 w-4"/></button></li>)}</ul> : <p className="text-[11px] text-slate-500">هنوز فرستنده‌ای مسدود نشده است. گزینه «مسدود کن» در اعلان پیامک هم به این فهرست اضافه می‌شود.</p>}
+            </div>
 
             <div className="rounded-xl border border-emerald-200/80 dark:border-emerald-900/60 bg-emerald-50/70 dark:bg-emerald-950/25 p-3 text-xs leading-6 text-slate-700 dark:text-slate-300">
               <strong className="text-emerald-900 dark:text-emerald-200">حریم خصوصی بانکی فعال است:</strong>{' '}

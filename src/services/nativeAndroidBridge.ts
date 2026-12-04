@@ -89,6 +89,7 @@ interface RoozhayeNativePlugin {
     skipBankAndOtp?: boolean;
   }): Promise<{ok: boolean; quietUntil?: number}>;
   getBlockedSmsSenders(): Promise<{senders: string[]}>;
+  getBlockedSmsSenders(): Promise<{senders: string[]}>;
   syncCallers(options: {callersJson: string}): Promise<{count: number}>;
   syncSchedules(options: {schedulesJson: string}): Promise<{count: number}>;
   wasScheduleFiredNatively(options: {scheduleId: string; todayKey: string}): Promise<{fired: boolean}>;
@@ -511,6 +512,17 @@ export async function getBlockedSmsSendersNative(): Promise<string[]> {
       return (localStorage.getItem('rmz_sms_blocked_senders') || '')
         .split(/[\\n,;]+/).map((value) => value.trim()).filter(Boolean);
     } catch { return []; }
+  }
+  try {
+    const result = await RoozhayeNative.getBlockedSmsSenders();
+    return Array.isArray(result.senders) ? result.senders.map((value) => String(value).trim()).filter(Boolean) : [];
+  } catch { return []; }
+}
+
+export async function getBlockedSmsSendersNative(): Promise<string[]> {
+  if (!isNativeAndroid()) {
+    try { return (localStorage.getItem('rmz_sms_blocked_senders') || '').split(/[\\n,;]+/).map((value) => value.trim()).filter(Boolean); }
+    catch { return []; }
   }
   try {
     const result = await RoozhayeNative.getBlockedSmsSenders();

@@ -1668,6 +1668,22 @@ public class RoozhayeNativePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void getBlockedSmsSenders(PluginCall call) {
+        SharedPreferences prefs = getContext().getSharedPreferences("rmz_native_prefs", Context.MODE_PRIVATE);
+        String raw = prefs.getString("sms_blocked_senders", "");
+        JSONArray senders = new JSONArray();
+        if (raw != null) {
+            for (String item : raw.split("[\\n,;]+")) {
+                String value = item == null ? "" : item.trim();
+                if (!value.isEmpty()) senders.put(value);
+            }
+        }
+        JSObject result = new JSObject();
+        result.put("senders", senders);
+        call.resolve(result);
+    }
+
+    @PluginMethod
     public void syncCallers(PluginCall call) {
         String json = call.getString("callersJson", "[]");
         SharedPreferences prefs = getContext().getSharedPreferences("rmz_native_prefs", Context.MODE_PRIVATE);
