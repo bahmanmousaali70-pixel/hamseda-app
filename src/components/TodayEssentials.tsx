@@ -1,4 +1,4 @@
-import React, {useEffect, useState} from 'react';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {Clock3, Cloud, CloudDrizzle, CloudRain, CloudSnow, MapPin, Search, Sun, Trash2} from 'lucide-react';
 import {toPersianDigits} from '../data/persianLibrary';
 import {getCurrentLocationNative, isNativeAndroid} from '../services/nativeAndroidBridge';
@@ -21,6 +21,9 @@ export const TodayEssentials:React.FC=()=>{
  const [city,setCity]=useState('');
  const [place,setPlace]=useState<Place|null>(null);
  const [weather,setWeather]=useState<Current|null>(null);
+ const placeRef=useRef<Place|null>(null);
+ const weatherRef=useRef<Current|null>(null);
+ useEffect(()=>{placeRef.current=place;weatherRef.current=weather;},[place,weather]);
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState('');
  const [savedWeather,setSavedWeather]=useState<SavedWeather[]>(()=>{try{return JSON.parse(localStorage.getItem('refigho_weather_cards_v1')||'[]') as SavedWeather[];}catch{return [];}});
@@ -29,16 +32,17 @@ export const TodayEssentials:React.FC=()=>{
  const [clockResults,setClockResults]=useState<Place[]>([]);
  useEffect(()=>{const id=window.setInterval(()=>setNow(new Date()),1000);return()=>window.clearInterval(id);},[]);
  useEffect(()=>{try{localStorage.setItem('refigho_weather_cards_v1',JSON.stringify(savedWeather));}catch{}},[savedWeather]);
- const refreshAllWeather=async()=>{
+ const refreshAllWeather=useCallback(async()=>{
   if(!navigator.onLine)return;
-  if(place&&weather){
-   try{const latest=await fetchCurrentWeather(place.latitude,place.longitude);setWeather(latest);}catch{/* keep last known weather while offline or on provider error */}
+  const currentPlace=placeRef.current;
+  const currentWeather=weatherRef.current;
+  if(currentPlace&&currentWeather){
+   try{const latest=await fetchCurrentWeather(currentPlace.latitude,currentPlace.longitude);setWeather(latest);}catch{/* keep last known weather while offline or on provider error */}
   }
-  setSavedWeather(old=>old);
   const stored=(()=>{try{return JSON.parse(localStorage.getItem('refigho_weather_cards_v1')||'[]') as SavedWeather[];}catch{return [] as SavedWeather[];}})();
   const updated=await Promise.all(stored.map(async item=>{try{return {...item,weather:await fetchCurrentWeather(item.place.latitude,item.place.longitude)};}catch{return item;}}));
   setSavedWeather(updated);
- };
+ },[]);
  useEffect(()=>{
   void refreshAllWeather();
   const tick=()=>{if(document.visibilityState==='visible')void refreshAllWeather();};
@@ -46,7 +50,8 @@ export const TodayEssentials:React.FC=()=>{
   window.addEventListener('online',tick);
   document.addEventListener('visibilitychange',tick);
   return()=>{window.clearInterval(id);window.removeEventListener('online',tick);document.removeEventListener('visibilitychange',tick);};
- },[place,weather]);
+ },[refreshAllWeather]);
+ useEffect(()=>{if(place?.latitude!==undefined&&place?.longitude!==undefined)void refreshAllWeather();},[place?.latitude,place?.longitude,refreshAllWeather]);
  const saveCurrentWeather=()=>{if(!place||!weather)return;const id=String(place.latitude)+','+String(place.longitude);setSavedWeather(old=>[{id,place,weather},...old.filter(x=>x.id!==id)]);};
  const findPlace=async(q:string)=>{const r=await fetch('https://geocoding-api.open-meteo.com/v1/search?name='+encodeURIComponent(q)+'&count=10&language=fa&format=json');if(!r.ok)throw new Error('جست‌وجوی شهر ناموفق بود.');const data=await r.json();const found=(data.results??[]) as Place[];return found.find(x=>x.timezone)||found[0]||null;};
  const searchWeather=async()=>{if(!city.trim())return;setBusy(true);setError('');try{const found=await findPlace(city.trim());if(!found)throw new Error('شهر پیدا نشد؛ نام شهر را دقیق‌تر بنویس.');const current=await fetchCurrentWeather(found.latitude,found.longitude);setPlace(found);setWeather(current);}catch(e){setError(e instanceof Error?e.message:'خطا در دریافت اطلاعات');}finally{setBusy(false);}};
