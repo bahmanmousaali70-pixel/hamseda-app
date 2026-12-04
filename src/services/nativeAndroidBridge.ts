@@ -59,6 +59,7 @@ interface RoozhayeNativePlugin {
   syncWidgetMediaData(options: {musicJson: string; radioJson: string; musicIndex: number; radioIndex: number}): Promise<{ok: boolean}>;
   setWidgetPairingData(options: {spaceId: string}): Promise<{ok: boolean}>;
   consumeWidgetShoppingItems(): Promise<{json: string}>;
+  consumeWidgetReminders(): Promise<{json: string}>();
   playWidgetMedia(options: {mode: 'music' | 'radio'}): Promise<{ok: boolean}>;
   stopWidgetMedia(): Promise<{ok: boolean}>;
   getCurrentLocation(): Promise<{latitude:number;longitude:number}>;
