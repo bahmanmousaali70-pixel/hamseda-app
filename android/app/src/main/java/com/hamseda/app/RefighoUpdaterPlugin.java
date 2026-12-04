@@ -1,6 +1,13 @@
 package com.refigho.app;
 
 import android.content.Context;
+import android.content.Intent;
+import android.net.Uri;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
+import android.content.pm.Signature;
+import android.content.pm.SigningInfo;
+import androidx.core.content.FileProvider;
 import android.content.SharedPreferences;
 import android.os.Handler;
 import android.os.Looper;
@@ -161,6 +168,176 @@ public class RefighoUpdaterPlugin extends Plugin {
                 if (work != null) deleteRecursively(work);
             }
         }, "RefighoUpdater").start();
+    }
+
+
+    @PluginMethod
+    public void downloadAndInstallApk(PluginCall call) {
+        final String manifestUrl = call.getString("manifestUrl", "");
+        final String patchUrl = call.getString("patchUrl", "");
+        final String fullUrl = call.getString("fullUrl", "");
+        if (!isAllowedUrl(manifestUrl) || (!patchUrl.isEmpty() && !isAllowedUrl(patchUrl)) ||
+                (!fullUrl.isEmpty() && !isAllowedUrl(fullUrl))) {
+            call.reject("نشانی دریافت APK معتبر نیست.", "INVALID_APK_URL");
+            return;
+        }
+        new Thread(() -> {
+            File work = null;
+            try {
+                Context context = getContext();
+                if (android.os.Build.VERSION.SDK_INT >= 26 &&
+                        !context.getPackageManager().canRequestPackageInstalls()) {
+                    Intent settings = new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                            Uri.parse("package:" + context.getPackageName()));
+                    settings.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    context.startActivity(settings);
+                    throw new IOException("برای نصب به‌روزرسانی، اجازه نصب برنامه از رفیقو را در تنظیمات فعال کن و دوباره دکمه دریافت را بزن.");
+                }
+
+                work = new File(context.getCacheDir(), "refigho-apk-update");
+                if (work.exists()) deleteRecursively(work);
+                if (!work.mkdirs()) throw new IOException("ساخت پوشه موقت نصب ممکن نشد.");
+
+                JSONObject manifest = new JSONObject(fetchText(manifestUrl, 1024 * 1024));
+                if (!"refigho-apk-delta-v1".equals(manifest.optString("format")) ||
+                        !"com.refigho.app".equals(manifest.optString("packageName"))) {
+                    throw new IOException("مانیفست APK متعلق به رفیقو نیست.");
+                }
+                String targetVersion = manifest.optString("targetVersion", "");
+                String targetSha = manifest.optString("targetSha256", "").toLowerCase(Locale.ROOT);
+                long targetSize = manifest.optLong("targetSize", -1);
+                long targetCode = manifest.optLong("targetVersionCode", -1);
+                if (!targetVersion.matches("\\d+\\.\\d+\\.\\d+") ||
+                        !targetSha.matches("[a-f0-9]{64}") || targetSize < 1 ||
+                        targetSize > MAX_ARCHIVE_BYTES || targetCode < 1) {
+                    throw new IOException("مشخصات نسخه جدید در مانیفست معتبر نیست.");
+                }
+
+                PackageManager pm = context.getPackageManager();
+                PackageInfo installed = pm.getPackageInfo(context.getPackageName(),
+                        android.os.Build.VERSION.SDK_INT >= 28 ? PackageManager.GET_SIGNING_CERTIFICATES : PackageManager.GET_SIGNATURES);
+                long installedCode = android.os.Build.VERSION.SDK_INT >= 28 ? installed.getLongVersionCode() : installed.versionCode;
+                if (installedCode >= targetCode) throw new IOException("این نسخه یا نسخه جدیدتر از قبل نصب شده است.");
+
+                File currentApk = new File(context.getApplicationInfo().sourceDir);
+                String installedSha = sha256(currentApk);
+                String baseVersion = manifest.optString("baseVersion", "");
+                String baseSha = manifest.optString("baseSha256", "").toLowerCase(Locale.ROOT);
+                String mode = manifest.optString("mode", "");
+                boolean exactBase = "bsdiff".equals(mode) && !baseVersion.isEmpty() &&
+                        baseVersion.equals(installed.versionName) && baseSha.matches("[a-f0-9]{64}") &&
+                        baseSha.equals(installedSha) && !patchUrl.isEmpty();
+
+                File finalApk = new File(work, "refigho-update.apk");
+                String downloadMode;
+                if (exactBase) {
+                    String patchSha = manifest.optString("patchSha256", "").toLowerCase(Locale.ROOT);
+                    long patchSize = manifest.optLong("patchSize", -1);
+                    if (!patchSha.matches("[a-f0-9]{64}") || patchSize < 1 || patchSize > MAX_ARCHIVE_BYTES) {
+                        throw new IOException("مشخصات دلتا APK معتبر نیست.");
+                    }
+                    File patch = new File(work, "refigho.apk.patch");
+                    downloadAndVerify(patchUrl, patch, patchSha);
+                    ApkDeltaPatcher.apply(currentApk, patch, finalApk);
+                    downloadMode = "delta";
+                } else {
+                    if (fullUrl.isEmpty()) throw new IOException("نسخه نصب‌شده با پایه دلتا یکی نیست و فایل APK کامل در دسترس نیست.");
+                    downloadAndVerify(fullUrl, finalApk, targetSha);
+                    downloadMode = "full";
+                }
+
+                if (!finalApk.isFile() || finalApk.length() != targetSize || !sha256(finalApk).equals(targetSha)) {
+                    throw new IOException("بررسی سلامت APK بازسازی‌شده ناموفق بود.");
+                }
+
+                int archiveFlags = android.os.Build.VERSION.SDK_INT >= 28
+                        ? PackageManager.GET_SIGNING_CERTIFICATES : PackageManager.GET_SIGNATURES;
+                PackageInfo archive = pm.getPackageArchiveInfo(finalApk.getAbsolutePath(), archiveFlags);
+                if (archive == null || !context.getPackageName().equals(archive.packageName) ||
+                        !targetVersion.equals(archive.versionName)) {
+                    throw new IOException("شناسه یا نسخه APK دریافت‌شده با رفیقو مطابقت ندارد.");
+                }
+                long archiveCode = android.os.Build.VERSION.SDK_INT >= 28 ? archive.getLongVersionCode() : archive.versionCode;
+                if (archiveCode != targetCode || !sameSigningCertificate(installed, archive)) {
+                    throw new IOException("نسخه یا امضای APK با برنامه نصب‌شده مطابقت ندارد؛ نصب برای امنیت متوقف شد.");
+                }
+
+                Uri apkUri = FileProvider.getUriForFile(context,
+                        context.getPackageName() + ".fileprovider", finalApk);
+                Intent install = new Intent(Intent.ACTION_VIEW);
+                install.setDataAndType(apkUri, "application/vnd.android.package-archive");
+                install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                context.startActivity(install);
+
+                com.getcapacitor.JSObject result = new com.getcapacitor.JSObject();
+                result.put("version", targetVersion);
+                result.put("mode", downloadMode);
+                result.put("size", finalApk.length());
+                result.put("installerOpened", true);
+                call.resolve(result);
+            } catch (Exception error) {
+                call.reject("آماده‌سازی نصب APK ناموفق بود: " +
+                        (error.getMessage() == null ? "خطای ناشناخته" : error.getMessage()),
+                        "APK_UPDATE_FAILED", error);
+            }
+        }, "RefighoApkInstaller").start();
+    }
+
+    private String fetchText(String source, int maxBytes) throws Exception {
+        String current = source;
+        for (int hop = 0; hop < 8; hop++) {
+            if (!isAllowedUrl(current)) throw new IOException("Update manifest redirect host is not allowed");
+            HttpURLConnection c = (HttpURLConnection) new URL(current).openConnection();
+            c.setInstanceFollowRedirects(false);
+            c.setConnectTimeout(15000);
+            c.setReadTimeout(30000);
+            c.setRequestProperty("User-Agent", "Refigho-Android-Updater/1.2");
+            int status = c.getResponseCode();
+            if (status >= 300 && status < 400) {
+                String location = c.getHeaderField("Location");
+                c.disconnect();
+                if (location == null) throw new IOException("Invalid manifest redirect");
+                current = new URL(new URL(current), location).toString();
+                continue;
+            }
+            if (status < 200 || status >= 300) {
+                c.disconnect();
+                throw new IOException("Manifest download failed with HTTP " + status);
+            }
+            try (InputStream in = c.getInputStream(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+                byte[] buffer = new byte[8192];
+                int n;
+                while ((n = in.read(buffer)) != -1) {
+                    if (out.size() + n > maxBytes) throw new IOException("APK manifest is too large");
+                    out.write(buffer, 0, n);
+                }
+                return out.toString("UTF-8");
+            } finally {
+                c.disconnect();
+            }
+        }
+        throw new IOException("Too many manifest redirects");
+    }
+
+    private boolean sameSigningCertificate(PackageInfo installed, PackageInfo archive) throws Exception {
+        Signature[] oldSigners;
+        Signature[] newSigners;
+        if (android.os.Build.VERSION.SDK_INT >= 28) {
+            SigningInfo oldInfo = installed.signingInfo;
+            SigningInfo newInfo = archive.signingInfo;
+            if (oldInfo == null || newInfo == null) return false;
+            oldSigners = oldInfo.getApkContentsSigners();
+            newSigners = newInfo.getApkContentsSigners();
+        } else {
+            oldSigners = installed.signatures;
+            newSigners = archive.signatures;
+        }
+        if (oldSigners == null || newSigners == null || oldSigners.length == 0 || newSigners.length == 0) return false;
+        java.util.Set<String> oldHashes = new java.util.HashSet<>();
+        java.util.Set<String> newHashes = new java.util.HashSet<>();
+        for (Signature s : oldSigners) oldHashes.add(toHex(MessageDigest.getInstance("SHA-256").digest(s.toByteArray())));
+        for (Signature s : newSigners) newHashes.add(toHex(MessageDigest.getInstance("SHA-256").digest(s.toByteArray())));
+        return oldHashes.equals(newHashes);
     }
 
     private String currentWebVersion(Context context) throws Exception {
