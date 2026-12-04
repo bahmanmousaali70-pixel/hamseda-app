@@ -42,8 +42,16 @@ public class RefighoWidgetProvider extends AppWidgetProvider {
             service.putExtra(WidgetMediaPlaybackService.EXTRA_MODE, "radio".equals(mode) ? "radio" : "music");
             service.putExtra(WidgetMediaPlaybackService.EXTRA_COMMAND, command == null ? "play" : command);
             try {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(service);
-                else context.startService(service);
+                if ("stop".equals(command)) {
+                    context.stopService(service);
+                    SharedPreferences media = context.getSharedPreferences("refigho_widget_media", Context.MODE_PRIVATE);
+                    media.edit().putBoolean("playing", false).putString("active_mode", mode).apply();
+                    refreshAll(context);
+                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    context.startForegroundService(service);
+                } else {
+                    context.startService(service);
+                }
             } catch (Exception ignored) {}
             return;
         }
