@@ -292,8 +292,9 @@ export default function App() {
   const [todaySubSection, setTodaySubSection] = useState<TodaySubSection>('planner');
   
   useEffect(() => {
-    const handleWidgetAction = (event: Event) => {
-      const action = (event as CustomEvent<{action?: string}>).detail?.action;
+    const handleWidgetAction = (event: Event | string) => {
+      const action = typeof event === 'string' ? event : (event as CustomEvent<{action?: string}>).detail?.action;
+      if (!action) return;
       if (action === 'music' || action === 'radio') {
         setActiveTab('night');
         setAssistantMediaTrigger({tab: action === 'radio' ? 'radio' : 'tracks', query: action === 'radio' ? 'iran' : undefined, nonce: Date.now()});
@@ -303,8 +304,11 @@ export default function App() {
         setTodaySubSection('shopping_meals');
         setActiveTab('today');
       }
+      (window as Window & {__refighoWidgetAction?: string}).__refighoWidgetAction = undefined;
     };
     window.addEventListener('refigho-widget-action', handleWidgetAction);
+    const pendingWidgetAction = (window as Window & {__refighoWidgetAction?: string}).__refighoWidgetAction;
+    if (pendingWidgetAction) handleWidgetAction(pendingWidgetAction);
     return () => window.removeEventListener('refigho-widget-action', handleWidgetAction);
   }, []);
 
