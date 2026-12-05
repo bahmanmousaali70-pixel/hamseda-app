@@ -70,6 +70,14 @@ Existing implementation includes:
 - Do not deploy Cloud Run or publish an APK until code review, build checks, and Myket response/test are complete.
 - User wants a real installable/delta APK where compatible, not an artifact ZIP. Delta eligibility must be verified against the exact installed baseline/signing identity.
 
+## Additional audit findings
+- `MainActivity.java` explicitly registers `MyketIapPlugin`.
+- `AndroidManifest.xml` declares a package-visibility query for `ir.mservices.market` through the `marketApplicationId` manifest placeholder; verify the merged manifest in the actual release build.
+- Server code still defines `WALLET_HMAC_KEY` with a random-process fallback when `WALLET_SIGNING_SECRET` is missing. The Myket intent/verify routes call `requireStableMyketConfiguration()`, but the broader wallet API also uses the same HMAC key. Recommended hardening: fail closed at server startup (or centralize a strict key loader) rather than silently generating a new random key. This is a code-review item; no change has been made.
+- Myket verify handler checks product SKU, package name `com.refigho.app`, purchase state, developer payload binding/expiry, RSA receipt signature, and token-based idempotency. End-to-end validation against actual Myket receipts is still required.
+- The Firestore purchase-credit path uses an atomic commit with create/update preconditions and retries selected conflict/server statuses. Concurrency tests are still required.
+- Client calls server verification before consuming the Myket purchase; restore flow queries inventory and retries pending receipts. Confirm actual SDK behavior and failure recovery on a Myket-installed test device.
+
 ## Current status
 - IAM role check: confirmed by user screenshot.
 - Cloud Run variables: user reports adding `MYKET_IAB_PUBLIC_KEY` and `WALLET_SIGNING_SECRET`; values intentionally not recorded.
