@@ -37,56 +37,75 @@ public class RefighoUpdaterPlugin extends Plugin {
     @PluginMethod
     public void fetchReleases(PluginCall call) {
         new Thread(() -> {
-            HttpURLConnection connection = null;
-            // Prefer Refigho's streaming asset proxy. It rewrites release asset URLs
-            // to the existing Cloud Run endpoint, avoiding large direct GitHub downloads.
-            // GitHub's public API remains the fallback if the Refigho endpoint is unavailable.
-            String[] endpoints = new String[] {
-                "https://refigho.ai.studio/api/updates/releases",
-                "https://api.github.com/repos/bahmanmousaali70-pixel/hamseda-app/releases?per_page=100&page=1"
-            };
             Exception lastError = null;
-            for (String endpoint : endpoints) {
-                try {
-                    connection = (HttpURLConnection) new URL(endpoint).openConnection();
-                    connection.setRequestMethod("GET");
-                    connection.setConnectTimeout(12000);
-                    connection.setReadTimeout(25000);
-                    connection.setRequestProperty("Accept", "application/vnd.github+json");
-                    connection.setRequestProperty("User-Agent", "Refigho-Android-Updater/1.1");
-                    connection.setRequestProperty("X-GitHub-Api-Version", "2022-11-28");
-                    int status = connection.getResponseCode();
-                    InputStream stream = status >= 200 && status < 300 ? connection.getInputStream() : connection.getErrorStream();
-                    ByteArrayOutputStream output = new ByteArrayOutputStream();
-                    if (stream != null) {
-                        try (InputStream input = stream) {
-                            byte[] buffer = new byte[8192];
-                            int count;
-                            while ((count = input.read(buffer)) != -1) {
-                                if (output.size() + count > 5 * 1024 * 1024) throw new IOException("Release metadata is too large");
-                                output.write(buffer, 0, count);
-                            }
-                        }
-                    }
-                    String responseBody = output.toString("UTF-8");
-                    if (status < 200 || status >= 300) throw new IOException("Update metadata HTTP " + status);
-                    new JSONArray(responseBody);
-                    com.getcapacitor.JSObject result = new com.getcapacitor.JSObject();
-                    result.put("json", responseBody);
-                    result.put("source", endpoint.startsWith("https://refigho.ai.studio/") ? "refigho" : "github-fallback");
-                    call.resolve(result);
-                    return;
-                } catch (Exception error) {
-                    lastError = error;
-                } finally {
-                    if (connection != null) { connection.disconnect(); connection = null; }
-                }
+            String proxyEndpoint = "https://refigho.ai.studio/api/updates/releases";
+            String githubBase = "https://api.github.com/repos/bahmanmousaali70-pixel/hamseda-app/releases";
+            try {
+                JSONArray releases = fetchReleasePages(proxyEndpoint, false);
+                com.getcapacitor.JSObject result = new com.getcapacitor.JSObject();
+                result.put("json", releases.toString());
+                result.put("source", "refigho");
+                call.resolve(result);
+                return;
+            } catch (Exception error) {
+                lastError = error;
             }
-            call.reject("بررسی نسخه جدید از سرور رفیقو و مسیر جایگزین ناموفق بود: " + (lastError == null || lastError.getMessage() == null ? "خطای شبکه" : lastError.getMessage()), "RELEASE_FETCH_FAILED", lastError);
+            try {
+                JSONArray releases = fetchReleasePages(githubBase, true);
+                com.getcapacitor.JSObject result = new com.getcapacitor.JSObject();
+                result.put("json", releases.toString());
+                result.put("source", "github-fallback");
+                call.resolve(result);
+                return;
+            } catch (Exception error) {
+                lastError = error;
+            }
+            call.reject("بررسی نسخه جدید از سرور رفیقو و مسیر جایگزین ناموفق بود: " +
+                    (lastError == null || lastError.getMessage() == null ? "خطای شبکه" : lastError.getMessage()),
+                    "RELEASE_FETCH_FAILED", lastError);
         }, "RefighoReleaseCheck").start();
     }
 
-    @PluginMethod
+    private JSONArray fetchReleasePages(String endpoint, boolean paginated) throws Exception {
+        JSONArray combined = new JSONArray();
+        int maxPages = paginated ? 10 : 1;
+        for (int page = 1; page <= maxPages; page++) {
+            String pageUrl = paginated ? endpoint + "?per_page=100&page=" + page : endpoint;
+            HttpURLConnection connection = null;
+            try {
+                connection = (HttpURLConnection) new URL(pageUrl).openConnection();
+                connection.setRequestMethod("GET");
+                connection.setConnectTimeout(12000);
+                connection.setReadTimeout(25000);
+                connection.setRequestProperty("Accept", "application/vnd.github+json");
+                connection.setRequestProperty("User-Agent", "Refigho-Android-Updater/1.2");
+                connection.setRequestProperty("X-GitHub-Api-Version", "2022-11-28");
+                int status = connection.getResponseCode();
+                InputStream stream = status >= 200 && status < 300 ? connection.getInputStream() : connection.getErrorStream();
+                ByteArrayOutputStream output = new ByteArrayOutputStream();
+                if (stream != null) {
+                    try (InputStream input = stream) {
+                        byte[] buffer = new byte[8192];
+                        int count;
+                        while ((count = input.read(buffer)) != -1) {
+                            if (output.size() + count > 5 * 1024 * 1024) throw new IOException("Release metadata is too large");
+                            output.write(buffer, 0, count);
+                        }
+                    }
+                }
+                String responseBody = output.toString("UTF-8");
+                if (status < 200 || status >= 300) throw new IOException("Update metadata HTTP " + status);
+                JSONArray batch = new JSONArray(responseBody);
+                for (int i = 0; i < batch.length(); i++) combined.put(batch.get(i));
+                if (!paginated || batch.length() < 100) break;
+            } finally {
+                if (connection != null) connection.disconnect();
+            }
+        }
+        return combined;
+    }
+
+        @PluginMethod
     public void installBundle(PluginCall call) {
         final String url = call.getString("url", "");
         final String sha = call.getString("sha256", "").toLowerCase(Locale.ROOT);
