@@ -528,7 +528,8 @@ async function creditVerifiedMyketPurchase(
   sku: string,
   purchase: Record<string, any>
 ): Promise<{wallet: AuthoritativeWalletRecord; alreadyCredited: boolean}> {
-  const purchaseToken = typeof purchase.token === 'string' ? purchase.token : '';
+  const purchaseToken = typeof purchase.token === 'string' ? purchase.token :
+    typeof purchase.purchaseToken === 'string' ? purchase.purchaseToken : '';
   if (!purchaseToken || purchaseToken.length > 4096) throw new Error('توکن خرید مایکت معتبر نیست.');
   const tokenHash = crypto.createHash('sha256').update(purchaseToken).digest('hex');
   const walletPath = 'refighoWallets/' + encodeURIComponent(uid);
