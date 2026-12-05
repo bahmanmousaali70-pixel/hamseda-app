@@ -193,8 +193,14 @@ public class RefighoUpdaterPlugin extends Plugin {
         final String manifestUrl = call.getString("manifestUrl", "");
         final String patchUrl = call.getString("patchUrl", "");
         final String fullUrl = call.getString("fullUrl", "");
+        final String manifestFallbackUrl = call.getString("manifestFallbackUrl", "");
+        final String patchFallbackUrl = call.getString("patchFallbackUrl", "");
+        final String fullFallbackUrl = call.getString("fullFallbackUrl", "");
         if (!isAllowedUrl(manifestUrl) || (!patchUrl.isEmpty() && !isAllowedUrl(patchUrl)) ||
-                (!fullUrl.isEmpty() && !isAllowedUrl(fullUrl))) {
+                (!fullUrl.isEmpty() && !isAllowedUrl(fullUrl)) ||
+                (!manifestFallbackUrl.isEmpty() && !isAllowedUrl(manifestFallbackUrl)) ||
+                (!patchFallbackUrl.isEmpty() && !isAllowedUrl(patchFallbackUrl)) ||
+                (!fullFallbackUrl.isEmpty() && !isAllowedUrl(fullFallbackUrl))) {
             call.reject("نشانی دریافت APK معتبر نیست.", "INVALID_APK_URL");
             return;
         }
@@ -215,7 +221,7 @@ public class RefighoUpdaterPlugin extends Plugin {
                 if (work.exists()) deleteRecursively(work);
                 if (!work.mkdirs()) throw new IOException("ساخت پوشه موقت نصب ممکن نشد.");
 
-                JSONObject manifest = new JSONObject(fetchText(manifestUrl, 1024 * 1024));
+                JSONObject manifest = new JSONObject(fetchTextWithFallback(manifestUrl, manifestFallbackUrl, 1024 * 1024));
                 if (!"refigho-apk-delta-v1".equals(manifest.optString("format")) ||
                         !"com.refigho.app".equals(manifest.optString("packageName"))) {
                     throw new IOException("مانیفست APK متعلق به رفیقو نیست.");
@@ -255,18 +261,18 @@ public class RefighoUpdaterPlugin extends Plugin {
                     }
                     File patch = new File(work, "refigho.apk.patch");
                     try {
-                        downloadAndVerify(patchUrl, patch, patchSha);
+                        downloadAndVerifyWithFallback(patchUrl, patchFallbackUrl, patch, patchSha);
                         ApkDeltaPatcher.apply(currentApk, patch, finalApk);
                         downloadMode = "delta";
                     } catch (Exception deltaError) {
                         if (fullUrl.isEmpty()) throw deltaError;
                         if (finalApk.exists()) finalApk.delete();
-                        downloadAndVerify(fullUrl, finalApk, targetSha);
+                        downloadAndVerifyWithFallback(fullUrl, fullFallbackUrl, finalApk, targetSha);
                         downloadMode = "full";
                     }
                 } else {
                     if (fullUrl.isEmpty()) throw new IOException("نسخه نصب‌شده با پایه دلتا یکی نیست و فایل APK کامل در دسترس نیست.");
-                    downloadAndVerify(fullUrl, finalApk, targetSha);
+                    downloadAndVerifyWithFallback(fullUrl, fullFallbackUrl, finalApk, targetSha);
                     downloadMode = "full";
                 }
 
@@ -316,6 +322,10 @@ public class RefighoUpdaterPlugin extends Plugin {
             c.setConnectTimeout(15000);
             c.setReadTimeout(30000);
             c.setRequestProperty("User-Agent", "Refigho-Android-Updater/1.2");
+            if ("api.github.com".equalsIgnoreCase(new URL(current).getHost())) {
+                c.setRequestProperty("Accept", "application/octet-stream");
+                c.setRequestProperty("X-GitHub-Api-Version", "2022-11-28");
+            }
             int status = c.getResponseCode();
             if (status >= 300 && status < 400) {
                 String location = c.getHeaderField("Location");
@@ -377,7 +387,7 @@ public class RefighoUpdaterPlugin extends Plugin {
             URL u = new URL(value);
             String h = u.getHost().toLowerCase(Locale.ROOT);
             return "https".equalsIgnoreCase(u.getProtocol()) &&
-                (h.equals("refigho.ai.studio") || h.equals("github.com") || h.equals("objects.githubusercontent.com") ||
+                (h.equals("refigho.ai.studio") || h.equals("github.com") || h.equals("api.github.com") || h.equals("objects.githubusercontent.com") ||
                  h.equals("release-assets.githubusercontent.com") || h.equals("github-releases.githubusercontent.com"));
         } catch (Exception e) { return false; }
     }
@@ -389,6 +399,27 @@ public class RefighoUpdaterPlugin extends Plugin {
         event.put("totalBytes", total);
         event.put("percent", total > 0 ? Math.min(100, (int) ((downloaded * 100L) / total)) : -1);
         notifyListeners("downloadProgress", event);
+    }
+
+    private String fetchTextWithFallback(String primary, String fallback, int maxBytes) throws Exception {
+        try {
+            return fetchText(primary, maxBytes);
+        } catch (Exception primaryError) {
+            if (fallback == null || fallback.isEmpty()) throw primaryError;
+            return fetchText(fallback, maxBytes);
+        }
+    }
+
+    private void downloadAndVerifyWithFallback(String primary, String fallback, File target, String expected) throws Exception {
+        try {
+            downloadAndVerify(primary, target, expected);
+        } catch (Exception primaryError) {
+            if (fallback == null || fallback.isEmpty()) throw primaryError;
+            File partial = new File(target.getAbsolutePath() + ".part");
+            if (partial.exists() && !partial.delete()) throw new IOException("Cannot clear failed partial download", primaryError);
+            if (target.exists() && !target.delete()) throw new IOException("Cannot clear failed download", primaryError);
+            downloadAndVerify(fallback, target, expected);
+        }
     }
 
     private void downloadAndVerify(String source, File target, String expected) throws Exception {
@@ -406,7 +437,11 @@ public class RefighoUpdaterPlugin extends Plugin {
                     c.setInstanceFollowRedirects(false);
                     c.setConnectTimeout(15000);
                     c.setReadTimeout(120000);
-                    c.setRequestProperty("User-Agent", "Refigho-Updater/1.1");
+                    c.setRequestProperty("User-Agent", "Refigho-Updater/1.2");
+                    if ("api.github.com".equalsIgnoreCase(new URL(current).getHost())) {
+                        c.setRequestProperty("Accept", "application/octet-stream");
+                        c.setRequestProperty("X-GitHub-Api-Version", "2022-11-28");
+                    }
                     long offset = partial.isFile() ? partial.length() : 0L;
                     if (offset > 0) c.setRequestProperty("Range", "bytes=" + offset + "-");
                     int code = c.getResponseCode();
