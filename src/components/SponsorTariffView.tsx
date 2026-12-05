@@ -10,6 +10,7 @@ import {
   ShieldCheck,
   Sparkles,
   Timer,
+  Loader2,
 } from 'lucide-react';
 import {
   COIN_COSTS,
@@ -17,7 +18,9 @@ import {
   DEFAULT_AD_REWARD_COINS,
   SPONSOR_CONTACT_PROFILE_URL,
   STARTER_COINS,
+  type WalletSnapshot,
 } from '../services/sponsorAdsService';
+import {buyMyketCoinPack, loadMyketCoinStore, type MyketCoinStore} from '../services/myketIap';
 import {toPersianDigits} from '../data/persianLibrary';
 import {SponsorAdminPanel} from './SponsorAdminPanel';
 import type {SponsorAdItem} from '../types/app';
@@ -29,6 +32,8 @@ interface SponsorTariffViewProps {
   onOpenRewardModal: () => void;
   onPreviewAd?: (ad: SponsorAdItem) => void;
   onStatusToast: (msg: string) => void;
+  coins: number;
+  onWalletUpdated: (wallet: WalletSnapshot) => void;
 }
 
 interface TariffTier {
@@ -103,10 +108,15 @@ export const SponsorTariffView: React.FC<SponsorTariffViewProps> = ({
   onOpenRewardModal,
   onPreviewAd,
   onStatusToast,
+  coins,
+  onWalletUpdated,
 }) => {
   const tapCountRef = useRef(0);
   const tapTimerRef = useRef<number | null>(null);
   const [tapProgress, setTapProgress] = useState(0);
+  const [coinStore, setCoinStore] = useState<MyketCoinStore>({available: false, packs: []});
+  const [coinStoreLoading, setCoinStoreLoading] = useState(true);
+  const [buyingSku, setBuyingSku] = useState<string | null>(null);
 
   useEffect(() => {
     return () => {
@@ -115,6 +125,38 @@ export const SponsorTariffView: React.FC<SponsorTariffViewProps> = ({
       }
     };
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    loadMyketCoinStore()
+      .then((store) => {
+        if (!active) return;
+        setCoinStore(store);
+        if (store.restoredWallet) onWalletUpdated(store.restoredWallet);
+      })
+      .catch((error) => {
+        if (active) setCoinStore({available: false, packs: [], warning: error instanceof Error ? error.message : 'دریافت بسته‌های خرید ناموفق بود.'});
+      })
+      .finally(() => { if (active) setCoinStoreLoading(false); });
+    return () => { active = false; };
+  }, [onWalletUpdated]);
+
+  const handleBuyCoinPack = async (sku: string) => {
+    if (buyingSku) return;
+    setBuyingSku(sku);
+    try {
+      const result = await buyMyketCoinPack(sku);
+      onWalletUpdated(result.wallet);
+      onStatusToast(result.alreadyCredited
+        ? 'این خرید قبلاً ثبت شده بود؛ کیف پول با سرور هماهنگ شد.'
+        : 'خرید مایکت تایید شد و سکه‌ها به کیف پول اضافه شدند.');
+      if (result.consumePending) onStatusToast('سکه‌ها ثبت شدند؛ تکمیل نهایی خرید در نوبت بازیابی انجام می‌شود.');
+    } catch (error) {
+      onStatusToast(error instanceof Error ? error.message : 'خرید مایکت انجام نشد.');
+    } finally {
+      setBuyingSku(null);
+    }
+  };
 
   // Secret 5-tap trigger known only to the owner on the header shield icon
   const handleSecretBadgeTap = () => {
@@ -213,6 +255,48 @@ export const SponsorTariffView: React.FC<SponsorTariffViewProps> = ({
             </p>
           </div>
         </div>
+      </section>
+
+      {/* Myket coin store */}
+      <section className="luxury-card p-5 sm:p-6 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2 text-emerald-800 dark:text-amber-300">
+              <Coins className="w-5 h-5" />
+              <h2 className="text-lg font-extrabold">خرید سکه از مایکت</h2>
+            </div>
+            <p className="text-xs leading-6 text-slate-600 dark:text-slate-300 mt-1">
+              موجودی فعلی شما: <strong className="text-amber-700 dark:text-amber-300">{toPersianDigits(coins)} سکه</strong>
+              {' '}· پرداخت فقط از مسیر رسمی مایکت انجام می‌شود.
+            </p>
+          </div>
+          <span className="text-[11px] text-slate-500 dark:text-slate-400">رسید خرید پیش از واریز سکه در سرور بررسی می‌شود</span>
+        </div>
+
+        {coinStoreLoading ? (
+          <div className="flex items-center gap-2 text-xs text-slate-500 py-3"><Loader2 className="w-4 h-4 animate-spin" /> در حال دریافت بسته‌های سکه از مایکت...</div>
+        ) : coinStore.packs.length > 0 ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {coinStore.packs.map((pack) => (
+              <article key={pack.sku} className="rounded-2xl border border-[var(--luxury-border)] bg-[var(--luxury-subtle)] p-4 flex flex-col gap-3">
+                <div>
+                  <div className="text-sm font-extrabold text-slate-900 dark:text-white">{pack.title}</div>
+                  <div className="text-xl font-black text-amber-700 dark:text-amber-300 mt-1">{toPersianDigits(pack.coins)} سکه</div>
+                  {pack.price && <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">قیمت مایکت: {pack.price}</div>}
+                </div>
+                <button type="button" disabled={!!buyingSku || !!coinStore.warning} onClick={() => void handleBuyCoinPack(pack.sku)} className="min-h-[44px] rounded-xl bg-emerald-800 hover:bg-emerald-900 disabled:opacity-50 text-white text-xs font-extrabold flex items-center justify-center gap-2">
+                  {buyingSku === pack.sku ? <Loader2 className="w-4 h-4 animate-spin" /> : <Coins className="w-4 h-4" />}
+                  {buyingSku === pack.sku ? 'در حال اتصال به مایکت...' : 'خرید با مایکت'}
+                </button>
+              </article>
+            ))}
+          </div>
+        ) : (
+          <div className="rounded-xl luxury-surface-subtle px-4 py-3 text-xs leading-6 text-slate-600 dark:text-slate-300">
+            بسته‌های خرید هنوز در پیکربندی امن فروشگاه تعریف نشده‌اند؛ تا آن زمان هیچ مبلغی دریافت نمی‌شود و موجودی سکه قابل خرید نیست.
+          </div>
+        )}
+        {coinStore.warning && <p className="text-xs leading-6 text-amber-700 dark:text-amber-300">{coinStore.warning}</p>}
       </section>
 
       {/* Public Tariff Table */}
