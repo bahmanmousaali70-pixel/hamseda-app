@@ -507,7 +507,7 @@ function getMyketCoinPacks(): Array<{sku: string; coins: number; title: string}>
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
     return parsed.filter((item: any) =>
-      item && typeof item.sku === 'string' && /^[a-zA-Z0-9_.-]{1,100}$/.test(item.sku) &&
+      item && typeof item.sku === 'string' && /^[a-zA-Z0-9_.-]{1,64}$/.test(item.sku) &&
       Number.isInteger(item.coins) && item.coins > 0 && item.coins <= 50000
     ).map((item: any) => ({
       sku: item.sku,
@@ -856,7 +856,10 @@ app.post('/api/myket/intent', async (req, res) => {
     if (!pack) { res.status(400).json({error: 'بسته سکه انتخاب‌شده در کاتالوگ امن مایکت تعریف نشده است.'}); return; }
     const issuedAt = Date.now();
     const developerPayload = signHmacPayload({
-      v: 1, uid: caller.uid, sku, nonce: crypto.randomBytes(16).toString('hex'),
+      v: 1,
+      uidHash: crypto.createHash('sha256').update(caller.uid).digest('base64url').slice(0, 22),
+      sku,
+      nonce: crypto.randomBytes(16).toString('base64url'),
       iat: issuedAt, exp: issuedAt + 15 * 60 * 1000,
     });
     res.json({developerPayload});
@@ -890,9 +893,10 @@ app.post('/api/myket/verify', async (req, res) => {
     if (typeof purchase.developerPayload !== 'string' || typeof receipt.developerPayload !== 'string' || purchase.developerPayload !== receipt.developerPayload) {
       res.status(400).json({error: 'شناسه پیگیری خرید با رسید مایکت یکسان نیست.'}); return;
     }
-    const intent = verifyHmacPayload<{v?: number; uid?: string; sku?: string; iat?: number; exp?: number}>(purchase.developerPayload);
+    const intent = verifyHmacPayload<{v?: number; uidHash?: string; sku?: string; iat?: number; exp?: number}>(purchase.developerPayload);
+    const expectedUidHash = crypto.createHash('sha256').update(caller.uid).digest('base64url').slice(0, 22);
     const purchaseTime = Number(purchase.purchaseTime);
-    if (!intent || intent.v !== 1 || intent.uid !== caller.uid || intent.sku !== pack.sku ||
+    if (!intent || intent.v !== 1 || intent.uidHash !== expectedUidHash || intent.sku !== pack.sku ||
         typeof intent.iat !== 'number' || typeof intent.exp !== 'number' || !Number.isFinite(purchaseTime) ||
         purchaseTime < intent.iat - 120000 || purchaseTime > intent.exp + 120000) {
       res.status(403).json({error: 'امضای درخواست خرید معتبر نیست یا مهلت آن پایان یافته است.'}); return;
