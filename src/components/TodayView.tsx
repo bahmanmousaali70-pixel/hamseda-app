@@ -496,7 +496,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
   const secs = String(secondsLeft % 60).padStart(2, '0');
 
   return (
-    <div className="space-y-6">
+    <div className="refigho-page refigho-page--today space-y-6">
       {/* صفحه امروز: دو فضای اصلی، به‌جای چند بخش پراکنده */}
       <div className="luxury-card p-2 grid grid-cols-2 gap-2">
         <button type="button" onClick={() => onChangeSubSection('planner')}
