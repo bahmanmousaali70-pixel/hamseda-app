@@ -893,3 +893,14 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .refigho-today-switcher button[class*="bg-emerald-800"] {
   box-shadow: 0 7px 18px -12px var(--luxury-accent);
 }
+
+.refigho-page--calls > section:first-child {
+  gap: 1.25rem;
+}
+.refigho-page--calls > section:first-child > div {
+  border-radius: 1.35rem;
+}
+.refigho-page--support > section,
+.refigho-page--support article {
+  border-radius: 1.35rem;
+}
