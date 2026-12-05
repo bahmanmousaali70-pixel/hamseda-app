@@ -2100,6 +2100,7 @@ interface RadioBrowserStation {
   favicon?: string;
   tags?: string;
   country?: string;
+  language?: string;
   countrycode?: string;
   codec?: string;
   bitrate?: number;
@@ -2453,7 +2454,8 @@ function mapRadioStationsToTracks(stations: RadioBrowserStation[], maxItems = 24
 
     const country = String(st.country || '').trim();
     const bitrateInfo = st.bitrate && st.bitrate > 0 ? `${st.bitrate} kbps` : '';
-    const artistParts = ['پخش زنده رادیویی', country, bitrateInfo].filter(Boolean);
+    const language = String(st.language || '').trim();
+    const artistParts = ['پخش زنده رادیویی', country, language, bitrateInfo].filter(Boolean);
 
     out.push({
       id: `radio_${st.stationuuid || crypto.createHash('md5').update(dedupeKey).digest('hex').slice(0, 12)}`,
@@ -2463,7 +2465,7 @@ function mapRadioStationsToTracks(stations: RadioBrowserStation[], maxItems = 24
       streamUrl: wrapRadioStreamUrl(parsedUrl.href),
       isLiveStream: true,
       country: country || undefined,
-      tags: String(st.tags || '').slice(0, 120) || undefined,
+      tags: String(st.tags || '').slice(0, 500) || undefined,
       source: 'radio',
       externalUrl: st.homepage && String(st.homepage).startsWith('http') ? String(st.homepage) : undefined,
     });
