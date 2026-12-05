@@ -237,7 +237,7 @@ export function readWalletSnapshot(): WalletSnapshot {
     const parsed = JSON.parse(raw) as Partial<WalletSnapshot>;
     const coins =
       typeof parsed.coins === 'number' && Number.isFinite(parsed.coins)
-        ? Math.max(0, Math.min(5000, Math.round(parsed.coins)))
+        ? Math.max(0, Math.round(parsed.coins))
         : STARTER_COINS;
     const totalAdsWatched =
       typeof parsed.totalAdsWatched === 'number' && Number.isFinite(parsed.totalAdsWatched)
