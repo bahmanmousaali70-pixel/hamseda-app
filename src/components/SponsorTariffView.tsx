@@ -141,7 +141,7 @@ export const SponsorTariffView: React.FC<SponsorTariffViewProps> = ({
   };
 
   return (
-    <div className="space-y-8">
+    <div className="refigho-page refigho-page--support space-y-8">
       {/* Public Hero & Non-Intrusive Ad Philosophy */}
       <section className="luxury-card p-6 sm:p-8 space-y-5">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
