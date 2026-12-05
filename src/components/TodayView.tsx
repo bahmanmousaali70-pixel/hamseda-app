@@ -523,7 +523,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
         </div>
       </section>
       {/* صفحه امروز: دو فضای اصلی، به‌جای چند بخش پراکنده */}
-      <div className="luxury-card p-2 grid grid-cols-2 gap-2">
+      <div className="refigho-today-switcher luxury-card p-2 grid grid-cols-2 gap-2">
         <button type="button" onClick={() => onChangeSubSection('planner')}
           className={`min-h-[48px] px-3 rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition-all ${activeSubSection === 'planner' ? 'bg-emerald-800 text-white' : 'text-slate-600 dark:text-slate-300'}`}>
           <CalendarCheck className="w-4 h-4"/> برنامه و گزارش روز
