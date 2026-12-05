@@ -85,15 +85,22 @@ const REFIGHL0_GITHUB_HEADERS = {
 app.get('/api/updates/releases', async (_req, res) => {
   res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
   try {
-    const upstream = await fetch(`https://api.github.com/repos/${REFIGHL0_UPDATE_REPO}/releases?per_page=100&page=1`, {
-      headers: REFIGHL0_GITHUB_HEADERS,
-      signal: AbortSignal.timeout(20000),
-    });
-    if (!upstream.ok) {
-      res.status(upstream.status).json({ error: 'update_metadata_upstream_failed', status: upstream.status });
-      return;
+    const releases: Array<{assets?: Array<{id?: number; browser_download_url?: string}>}> = [];
+    // GitHub orders releases by tag creation time, not publication time.
+    // Read every page so older pre-created tags cannot hide newer published builds.
+    for (let page = 1; page <= 10; page++) {
+      const upstream = await fetch(`https://api.github.com/repos/${REFIGHL0_UPDATE_REPO}/releases?per_page=100&page=${page}`, {
+        headers: REFIGHL0_GITHUB_HEADERS,
+        signal: AbortSignal.timeout(20000),
+      });
+      if (!upstream.ok) {
+        res.status(upstream.status).json({ error: 'update_metadata_upstream_failed', status: upstream.status });
+        return;
+      }
+      const batch = await upstream.json() as Array<{assets?: Array<{id?: number; browser_download_url?: string}>}>;
+      releases.push(...batch);
+      if (batch.length < 100) break;
     }
-    const releases = await upstream.json() as Array<{assets?: Array<{id?: number; browser_download_url?: string}>}>;
     const publicBase = 'https://refigho.ai.studio';
     for (const release of releases) {
       for (const asset of release.assets || []) {
