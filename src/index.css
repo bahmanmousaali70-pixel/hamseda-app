@@ -607,7 +607,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   isolation: isolate;
   width: 100%;
   max-width: 100%;
-  color: var(--luxury-text);
 }
 .refigho-page > section,
 .refigho-page > .luxury-card {
