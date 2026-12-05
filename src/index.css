@@ -1446,3 +1446,55 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .app-shell .refigho-main-content {padding-left:12px;padding-right:12px;padding-bottom:100px;}
 }
 @media(prefers-reduced-motion:reduce){.orbit-core-ring-b{animation:none!important;}}
+
+
+/* ORBIT refinements — page-specific workspaces and mobile command dock */
+.app-shell .refigho-page--media .refigho-media-hero,
+.app-shell .refigho-page--settings .refigho-settings-hero,
+.app-shell .refigho-page--family > section:first-child {
+  color:#edf6ff!important;border:1px solid rgba(112,176,218,.26)!important;border-radius:16px!important;
+  background:radial-gradient(ellipse at 85% 15%,rgba(75,129,211,.2),transparent 38%),linear-gradient(125deg,#101b2b,#0a111d 72%,#0a0f19)!important;
+  box-shadow:0 24px 70px -48px rgba(74,160,224,.52),inset 0 1px 0 rgba(255,255,255,.055)!important;
+}
+.app-shell .refigho-page--media > section:not(.refigho-media-hero),
+.app-shell .refigho-page--calls > section,
+.app-shell .refigho-page--settings > section:not(.refigho-settings-hero),
+.app-shell .refigho-page--family > section:not(:first-child),
+.app-shell .refigho-page--voices > div,
+.app-shell .refigho-page--gratitude .luxury-card,
+.app-shell .refigho-page--support .luxury-card {
+  background:linear-gradient(145deg,rgba(16,27,42,.97),rgba(8,15,25,.99))!important;
+  border:1px solid rgba(130,166,204,.16)!important;border-radius:13px!important;
+  box-shadow:0 16px 42px -34px rgba(0,0,0,.95),inset 0 1px 0 rgba(255,255,255,.035)!important;
+}
+.app-shell .refigho-page--media h1,.app-shell .refigho-page--media h2,
+.app-shell .refigho-page--calls h1,.app-shell .refigho-page--calls h2,
+.app-shell .refigho-page--settings h1,.app-shell .refigho-page--settings h2,
+.app-shell .refigho-page--family h1,.app-shell .refigho-page--family h2 {color:#edf5ff!important;}
+.app-shell .refigho-page--media button,.app-shell .refigho-page--calls button,
+.app-shell .refigho-page--settings button,.app-shell .refigho-page--family button,
+.app-shell .refigho-page--voices button,.app-shell .refigho-page--gratitude button,
+.app-shell .refigho-page--support button {border-radius:8px;}
+.app-shell .refigho-page--media .refigho-media-hero button,
+.app-shell .refigho-page--settings .refigho-settings-hero button {
+  background:linear-gradient(110deg,#15506d,#253d73)!important;border:1px solid rgba(104,229,243,.32)!important;color:#e6faff!important;
+}
+.orbit-topbar nav button {position:relative;padding-inline:12px!important;}
+.orbit-topbar nav button:hover {color:#8cecf4!important;background:rgba(104,229,243,.055)!important;}
+.orbit-topbar nav button[aria-expanded] {color:#9eeaf3!important;}
+.orbit-topbar nav button .bg-gradient-to-r {background:linear-gradient(90deg,transparent,#71e5f2,transparent)!important;}
+.orbit-topbar + nav {
+  background:rgba(6,11,19,.96)!important;border-color:rgba(127,168,207,.18)!important;
+  box-shadow:0 -12px 36px rgba(0,0,0,.32)!important;backdrop-filter:blur(24px);
+}
+.orbit-topbar + nav button {color:#7f91a8!important;border-radius:8px!important;}
+.orbit-topbar + nav button span.rounded-xl {background:transparent!important;}
+.orbit-topbar + nav button:has(.text-emerald-900) {color:#8cecf4!important;}
+.orbit-topbar + nav button:has(.text-emerald-900) span.rounded-xl {background:rgba(104,229,243,.09)!important;}
+@media(max-width:1023px){.orbit-topbar > div{min-height:58px!important;}.orbit-topbar nav{display:none!important;}}
+@media(max-width:720px){
+ .app-shell .refigho-page--media > section,.app-shell .refigho-page--calls > section,
+ .app-shell .refigho-page--settings > section,.app-shell .refigho-page--family > section {border-radius:12px!important;}
+ .app-shell .refigho-page--media .refigho-media-hero,.app-shell .refigho-page--settings .refigho-settings-hero,
+ .app-shell .refigho-page--family > section:first-child {padding:18px!important;}
+}
