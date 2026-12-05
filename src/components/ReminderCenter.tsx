@@ -71,7 +71,7 @@ export const ReminderCenter: React.FC<ReminderCenterProps> = ({
   };
 
   return (
-    <section className="space-y-5">
+    <section className="refigho-page refigho-page--reminders space-y-5">
       <div className="rounded-2xl bg-white dark:bg-[#121E1C] border border-slate-200/80 dark:border-emerald-950/70 p-4 sm:p-6 space-y-4">
         <div>
           <h2 className="text-lg font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
