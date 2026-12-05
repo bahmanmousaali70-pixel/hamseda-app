@@ -828,3 +828,47 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
     padding-right: 2rem;
   }
 }
+
+
+.refigho-today-hero {
+  min-height: 11rem;
+  display: flex;
+  align-items: center;
+}
+.refigho-today-hero h1 {
+  text-shadow: 0 2px 18px rgba(0, 0, 0, .12);
+}
+.refigho-today-hero button {
+  box-shadow: 0 10px 26px -16px rgba(0, 0, 0, .7);
+}
+.refigho-assistant-hero {
+  background:
+    radial-gradient(circle at 8% 8%, color-mix(in srgb, var(--luxury-accent) 10%, transparent), transparent 16rem),
+    var(--luxury-surface);
+}
+.refigho-media-hero {
+  background:
+    radial-gradient(circle at 92% 0%, color-mix(in srgb, var(--luxury-accent) 9%, transparent), transparent 18rem),
+    radial-gradient(circle at 4% 100%, color-mix(in srgb, var(--luxury-gold) 7%, transparent), transparent 15rem),
+    var(--luxury-surface);
+}
+.refigho-settings-hero {
+  border-radius: 1.25rem;
+  box-shadow: 0 14px 34px -28px color-mix(in srgb, var(--luxury-accent) 65%, transparent);
+}
+.dark .refigho-settings-hero {
+  background:
+    linear-gradient(120deg, color-mix(in srgb, var(--luxury-accent) 13%, var(--luxury-surface)), var(--luxury-surface));
+}
+@media (max-width: 639px) {
+  .refigho-today-hero {
+    min-height: 0;
+    padding: 1.25rem;
+  }
+  .refigho-today-hero h1 {
+    font-size: 1.55rem;
+  }
+  .refigho-today-hero button {
+    width: 100%;
+  }
+}
