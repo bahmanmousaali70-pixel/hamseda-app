@@ -113,7 +113,7 @@ export const TopBar: React.FC<TopBarProps> = ({
 
   return (
     <>
-      <header className="sticky top-0 z-30 border-b luxury-header backdrop-blur-xl">
+      <header className="refigho-topbar sticky top-0 z-30 border-b luxury-header backdrop-blur-xl">
         <div className="relative w-full max-w-7xl mx-auto px-3 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
           <div className="flex items-center gap-2.5 min-w-0 shrink-0">
             <button

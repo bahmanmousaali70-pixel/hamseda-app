@@ -1090,3 +1090,89 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .refigho-today-hero-layout { grid-template-columns: minmax(0, 1fr) 84px; }
   .refigho-companion-stage { transform: scale(.72); }
 }
+
+
+/* Navigation and media workspace — one coherent premium product language */
+.refigho-topbar {
+  border-color: color-mix(in srgb, var(--luxury-accent) 20%, var(--luxury-border));
+  background: color-mix(in srgb, var(--luxury-header) 91%, transparent);
+  box-shadow: 0 10px 35px -30px rgba(0, 14, 26, .75);
+  backdrop-filter: blur(24px) saturate(155%);
+}
+.refigho-topbar > div { min-height: 3.7rem; }
+.refigho-topbar img {
+  border: 1px solid color-mix(in srgb, var(--luxury-accent) 35%, transparent);
+  box-shadow: 0 5px 18px -8px color-mix(in srgb, var(--luxury-accent) 65%, transparent);
+}
+.refigho-topbar .refigho-premium-nav button[aria-current="page"],
+.refigho-topbar .refigho-premium-nav button:focus-visible {
+  color: var(--luxury-accent);
+  background: color-mix(in srgb, var(--luxury-accent) 9%, transparent);
+}
+.refigho-media-hero {
+  position: relative;
+  overflow: hidden;
+  border-radius: 1.65rem;
+  color: #f4fbff;
+  border: 1px solid rgba(103, 226, 218, .22);
+  background:
+    radial-gradient(ellipse at 92% 0%, rgba(33, 191, 189, .19), transparent 24rem),
+    radial-gradient(ellipse at 5% 100%, rgba(72, 118, 174, .16), transparent 21rem),
+    linear-gradient(130deg, #081923, #0d2935 58%, #10242f) !important;
+  box-shadow: 0 24px 65px -42px rgba(0, 10, 20, .85), inset 0 1px 0 rgba(255,255,255,.07);
+}
+.refigho-media-hero h1 { color: #f4fbff !important; letter-spacing: -.025em; }
+.refigho-media-hero > div:first-child > div:first-child { color: #8cebe0 !important; }
+.refigho-media-hero button {
+  min-height: 46px;
+  border-radius: 1rem;
+  border-color: rgba(145, 225, 222, .18);
+  transition: transform .18s ease, box-shadow .2s ease, background .2s ease;
+}
+.refigho-media-hero button[class*="bg-emerald-800"] {
+  background: linear-gradient(135deg, #0d7776, #14566a) !important;
+  border-color: rgba(117, 235, 225, .45) !important;
+  color: #f1fffd !important;
+  box-shadow: 0 8px 24px -14px rgba(45, 212, 191, .9);
+}
+.refigho-media-hero button:not([class*="bg-emerald-800"]) {
+  background: rgba(255,255,255,.055);
+  color: rgba(236, 249, 250, .78);
+}
+.refigho-media-hero button:not([class*="bg-emerald-800"]):hover {
+  background: rgba(255,255,255,.11);
+  border-color: rgba(117,235,225,.34);
+}
+.refigho-page--media > section:not(.refigho-media-hero) {
+  border-radius: 1.35rem;
+  border-color: var(--luxury-border);
+  box-shadow: 0 18px 50px -40px rgba(0, 20, 34, .62);
+}
+.refigho-page--media .rounded-xl,
+.refigho-page--media .rounded-2xl {
+  transition: border-color .2s ease, box-shadow .2s ease, transform .2s ease;
+}
+.refigho-page--media button:focus-visible {
+  outline: 2px solid #64ded4;
+  outline-offset: 3px;
+}
+.refigho-page--calls > section > div,
+.refigho-page--settings > section,
+.refigho-page--voices > div,
+.refigho-page--gratitude > section,
+.refigho-page--family > section {
+  border-color: var(--luxury-border);
+  box-shadow: 0 16px 45px -38px rgba(0, 18, 32, .58);
+}
+.dark .refigho-page--calls > section > div,
+.dark .refigho-page--settings > section,
+.dark .refigho-page--voices > div,
+.dark .refigho-page--gratitude > section,
+.dark .refigho-page--family > section {
+  background: linear-gradient(145deg, color-mix(in srgb, var(--luxury-surface) 94%, white 6%), var(--luxury-surface));
+}
+@media (max-width: 639px) {
+  .refigho-media-hero { border-radius: 1.25rem; padding: 1rem; }
+  .refigho-media-hero h1 { font-size: 1.15rem; line-height: 1.8; }
+  .refigho-topbar > div { padding-top: .45rem; padding-bottom: .45rem; }
+}
