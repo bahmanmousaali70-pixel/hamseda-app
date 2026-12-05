@@ -242,7 +242,7 @@ repositories {
 }
 
 dependencies {
-    implementation 'ir.myket:billing:2.3'
+    implementation 'ir.myket:billing:2.2'
     implementation 'com.google.firebase:firebase-messaging:24.1.2'
     implementation 'org.apache.commons:commons-compress:1.27.1'
     implementation fileTree(include: ['*.jar'], dir: 'libs')

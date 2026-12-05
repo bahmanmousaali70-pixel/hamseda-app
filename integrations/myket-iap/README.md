@@ -3,7 +3,7 @@
 This branch adds the native Myket Billing bridge to Refigho.
 
 - Maven repository: `https://maven.myket.ir`
-- SDK dependency: `ir.myket:billing:2.3`
+- SDK dependency: `ir.myket:billing:2.2`
 - Application ID: `com.refigho.app`
 - Myket package: `ir.mservices.market`
 - Public key is injected only through GitHub Actions secret `MYKET_IAB_PUBLIC_KEY`; it is not stored in source control.

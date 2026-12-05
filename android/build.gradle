@@ -23,6 +23,8 @@ allprojects {
     repositories {
         google()
         mavenCentral()
+        // Myket Billing SDK is published in its own Maven repository.
+        maven { url 'https://maven.myket.ir' }
     }
 }
 
