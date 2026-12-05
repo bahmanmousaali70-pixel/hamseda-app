@@ -2761,12 +2761,12 @@ export default function App() {
   };
 
   return (
-    <div className="app-shell min-h-screen flex flex-col text-slate-900 dark:text-slate-100">
+    <div className="app-shell onepage-app min-h-screen flex flex-col text-slate-900 dark:text-slate-100">
       {/* Persistent Root Media Audio Elements (isolated, mounted across all tabs) */}
       <audio ref={mediaPlayer.musicAudioRef} preload="none" {...mediaPlayer.audioEventHandlers.music} />
       <audio ref={mediaPlayer.radioAudioRef} preload="none" {...mediaPlayer.audioEventHandlers.radio} />
 
-      <TopBar
+      <div className="onepage-topbar-hidden"><TopBar
         activeTab={activeTab}
         deviceOwner={deviceOwner}
         selfName={selfName}
@@ -2786,9 +2786,11 @@ export default function App() {
         onOpenDriveMode={() => setDriveModeOpen(true)}
         onOpenOnboarding={() => setOnboardingOpen(true)}
         onSecretLogoTap={handleSecretLogoTap}
-      />
+      /></div>
 
       <main className="relative flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 pb-24 lg:pb-10">
+        {activeTab === 'today' && <LuxuryCommandCenter name={selfName} assistantName={settings.assistantName?.trim() || 'رفیقو'} online={isOnline} speaking={isSpeaking} coins={wallet.coins} onOpen={handleSelectTab} onDrive={() => setDriveModeOpen(true)} onQuickPlayMorning={quickPlayMorning} onOpenOnboarding={() => setOnboardingOpen(true)} />}
+        {activeTab !== 'today' && <div className="onepage-tool-layer"><button className="onepage-back" type="button" onClick={() => setActiveTab('today')}>بازگشت به مرکز فرماندهی</button>
         {incomingPartnerAlert && (
           <div className="mb-6 rounded-2xl border-2 border-amber-400 bg-emerald-950 text-white p-4 sm:p-5 shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="space-y-1.5 min-w-0">
@@ -3185,6 +3187,7 @@ export default function App() {
             onStatusToast={showToast}
           />
         )}
+        </div>}
       </main>
 
       <DriveModeModal
@@ -3209,7 +3212,7 @@ export default function App() {
         onStatusToast={showToast}
       />
 
-      <footer className="border-t border-[var(--luxury-border)] py-4 pb-[calc(68px+env(safe-area-inset-bottom)+8px)] lg:pb-4 px-4 text-center text-xs text-slate-500 dark:text-slate-400 space-y-1.5">
+      <footer className="onepage-footer-hidden border-t border-[var(--luxury-border)] py-4 pb-[calc(68px+env(safe-area-inset-bottom)+8px)] lg:pb-4 px-4 text-center text-xs text-slate-500 dark:text-slate-400 space-y-1.5">
         <div>
           رفیقو · برنامه‌ریزی روزانه، لیست خرید و غذا، مالی و تسویه، دارو، مناسبت‌ها، سفر، حالت رانندگی و دستیار صوتی فارسی
         </div>
