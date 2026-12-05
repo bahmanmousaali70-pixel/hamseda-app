@@ -95,9 +95,11 @@ const firebaseAppletConfig: FirebaseAppletConfig = (() => {
   }
 })();
 
-const WALLET_HMAC_KEY: Buffer = process.env.WALLET_SIGNING_SECRET?.trim()
-  ? Buffer.from(process.env.WALLET_SIGNING_SECRET.trim(), 'utf8')
-  : crypto.randomBytes(32);
+function getWalletHmacKey(): Buffer | null {
+  const secret = process.env.WALLET_SIGNING_SECRET?.trim();
+  if (!secret || Buffer.byteLength(secret, 'utf8') < 32) return null;
+  return Buffer.from(secret, 'utf8');
+}
 
 const SERVER_STARTER_COINS = 50;
 const SERVER_DAILY_BONUS_COINS = 10;
@@ -209,8 +211,10 @@ const socialSessionsMap = new Map<string, SocialMissionSessionRecord>();
 const validSpendReceipts = new Map<string, SpendReceiptRecord>();
 
 function signHmacPayload(payload: object): string {
+  const key = getWalletHmacKey();
+  if (!key) throw new Error('WALLET_SIGNING_SECRET پایدار و حداقل ۳۲ کاراکتری روی سرور تنظیم نشده است.');
   const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
-  const sig = crypto.createHmac('sha256', WALLET_HMAC_KEY).update(encoded).digest('base64url');
+  const sig = crypto.createHmac('sha256', key).update(encoded).digest('base64url');
   return `${encoded}.${sig}`;
 }
 
@@ -220,7 +224,9 @@ function verifyHmacPayload<T>(token: unknown): T | null {
   if (parts.length !== 2) return null;
   const [encoded, sig] = parts;
   if (!encoded || !sig || encoded.length > 4096 || sig.length > 256) return null;
-  const expectedSig = crypto.createHmac('sha256', WALLET_HMAC_KEY).update(encoded).digest();
+  const key = getWalletHmacKey();
+  if (!key) return null;
+  const expectedSig = crypto.createHmac('sha256', key).update(encoded).digest();
   let actualSig: Buffer;
   try {
     actualSig = Buffer.from(sig, 'base64url');
