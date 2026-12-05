@@ -520,3 +520,82 @@ table {
     flex: 0 1 auto;
   }
 }
+
+
+/* Refigho premium visual system — quiet hierarchy, refined depth, consistent touch targets */
+:root {
+  --refigho-radius: 1.35rem;
+  --refigho-glass: color-mix(in srgb, var(--luxury-surface) 88%, transparent);
+}
+.app-shell {
+  background:
+    radial-gradient(ellipse at 8% -8%, color-mix(in srgb, var(--luxury-accent) 13%, transparent), transparent 34rem),
+    radial-gradient(ellipse at 100% 18%, color-mix(in srgb, var(--luxury-gold) 8%, transparent), transparent 30rem),
+    var(--luxury-bg);
+}
+.dark .app-shell {
+  background:
+    radial-gradient(ellipse at 8% -8%, color-mix(in srgb, var(--luxury-accent) 16%, transparent), transparent 34rem),
+    radial-gradient(ellipse at 100% 18%, color-mix(in srgb, var(--luxury-gold) 9%, transparent), transparent 32rem),
+    var(--luxury-bg);
+}
+.luxury-card {
+  border-radius: var(--refigho-radius);
+  box-shadow: 0 1px 2px rgba(0,0,0,.025), 0 16px 44px -32px color-mix(in srgb, var(--luxury-accent) 42%, transparent);
+  transition: border-color .22s ease, box-shadow .22s ease, transform .22s ease;
+}
+.dark .luxury-card {
+  background: linear-gradient(145deg, color-mix(in srgb, var(--luxury-surface) 96%, white 4%), var(--luxury-surface));
+  box-shadow: 0 12px 38px -28px rgba(0,0,0,.85), inset 0 1px 0 rgba(255,255,255,.035);
+}
+.luxury-header {
+  box-shadow: 0 8px 30px -24px rgba(0,0,0,.45);
+}
+.refigho-premium-nav button {
+  padding: .62rem .95rem;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: .82rem;
+  transition: background .2s ease, border-color .2s ease, color .2s ease;
+}
+.refigho-premium-nav button:hover {
+  background: color-mix(in srgb, var(--luxury-accent) 9%, transparent);
+  border-color: var(--luxury-border);
+}
+.refigho-premium-nav button[aria-current="page"] {
+  background: color-mix(in srgb, var(--luxury-accent) 12%, transparent);
+}
+.refigho-more-trigger {
+  color: var(--luxury-accent);
+  border: 1px solid var(--luxury-border);
+  background: var(--luxury-glass);
+}
+.refigho-more-trigger:hover {
+  background: var(--luxury-subtle);
+  box-shadow: 0 8px 24px -18px var(--luxury-accent);
+}
+.luxury-dock {
+  box-shadow: 0 -12px 38px -28px rgba(0,0,0,.55);
+}
+.luxury-dock button {
+  transition: color .18s ease, transform .18s ease, background .18s ease;
+}
+.luxury-dock button:active {
+  transform: scale(.94);
+}
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+  outline: 2px solid var(--luxury-accent);
+  outline-offset: 3px;
+}
+@media (min-width: 1024px) {
+  .app-shell > main {
+    padding-top: 2rem;
+    padding-bottom: 3rem;
+  }
+}
+@media (max-width: 639px) {
+  .app-shell > main {
+    padding-top: 1rem;
+    padding-bottom: calc(5.6rem + env(safe-area-inset-bottom));
+  }
+}
