@@ -3,17 +3,27 @@ import {Bell,CheckCircle2,Download,RefreshCw} from 'lucide-react';
 type Release={tag_name:string;html_url:string;body?:string;assets?:{name:string;browser_download_url:string;size:number}[];prerelease:boolean;created_at:string};
 const REPO='bahmanmousaali70-pixel/hamseda-app';
 function version(s:string){const m=s.match(/(\d+)\.(\d+)\.(\d+)/);return m?m.slice(1).map(Number):[0,0,0];}
-function newer(a:string,b:string){const x=version(a),y=version(b);for(let i=0;i<3;i++){if(x[i]!==y[i])return x[i]>y[i];}return false;}
+function compareVersions(a:string,b:string){const x=version(a),y=version(b);for(let i=0;i<3;i++){if(x[i]!==y[i])return x[i]-y[i];}return 0;}
+function newer(a:string,b:string){return compareVersions(a,b)>0;}
 export const UpdateCenter:React.FC=()=>{
  const [release,setRelease]=useState<Release|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[checked,setChecked]=useState(false),[permission,setPermission]=useState(typeof Notification!=='undefined'?Notification.permission:'unsupported');
  const current=document.querySelector('meta[name="app-version"]')?.getAttribute('content')||'0.0.0';
  const check=useCallback(async()=>{
   setBusy(true);setError('');
   try{
-   const res=await fetch('https://api.github.com/repos/'+REPO+'/releases?per_page=15',{headers:{Accept:'application/vnd.github+json'}});
-   if(!res.ok)throw new Error('دریافت نسخه‌ها از GitHub ممکن نشد.');
-   const releases=await res.json() as Release[];
-   const latest=releases.find(x=>x.prerelease&&x.tag_name.startsWith('dev-v')&&x.assets?.some(a=>a.name.endsWith('.apk')));
+   const releases:Release[]=[];
+   // GitHub sorts releases by release/tag creation time, not publication time.
+   // Older pre-created tags can therefore hide a newly published build beyond page 1.
+   for(let page=1;page<=10;page++){
+    const res=await fetch('https://api.github.com/repos/'+REPO+'/releases?per_page=100&page='+page,{headers:{Accept:'application/vnd.github+json'}});
+    if(!res.ok)throw new Error('دریافت نسخه‌ها از GitHub ممکن نشد.');
+    const batch=await res.json() as Release[];
+    releases.push(...batch);
+    if(batch.length<100)break;
+   }
+   const latest=releases
+    .filter(x=>x.prerelease&&x.tag_name.startsWith('dev-v')&&x.assets?.some(a=>a.name==='refigho.apk'))
+    .sort((a,b)=>compareVersions(b.tag_name,a.tag_name))[0];
    setRelease(latest||null);setChecked(true);
    if(latest&&newer(latest.tag_name,current)&&typeof Notification!=='undefined'&&Notification.permission==='granted'){
     const last=localStorage.getItem('hamseda_notified_release');
