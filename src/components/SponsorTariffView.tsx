@@ -282,11 +282,24 @@ export const SponsorTariffView: React.FC<SponsorTariffViewProps> = ({
                 <div>
                   <div className="text-sm font-extrabold text-slate-900 dark:text-white">{pack.title}</div>
                   <div className="text-xl font-black text-amber-700 dark:text-amber-300 mt-1">{toPersianDigits(pack.coins)} سکه</div>
-                  {pack.price && <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">قیمت مایکت: {pack.price}</div>}
+                  {pack.price
+                    ? <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">قیمت مایکت: {pack.price}</div>
+                    : <div className="text-xs text-amber-700 dark:text-amber-300 mt-1">قیمت این محصول هنوز از مایکت دریافت نشده است</div>}
                 </div>
-                <button type="button" disabled={!!buyingSku || !!coinStore.warning} onClick={() => void handleBuyCoinPack(pack.sku)} className="min-h-[44px] rounded-xl bg-emerald-800 hover:bg-emerald-900 disabled:opacity-50 text-white text-xs font-extrabold flex items-center justify-center gap-2">
-                  {buyingSku === pack.sku ? <Loader2 className="w-4 h-4 animate-spin" /> : <Coins className="w-4 h-4" />}
-                  {buyingSku === pack.sku ? 'در حال اتصال به مایکت...' : 'خرید با مایکت'}
+                <button
+                  type="button"
+                  disabled={!!buyingSku || !!coinStore.warning || !pack.price?.trim()}
+                  onClick={() => void handleBuyCoinPack(pack.sku)}
+                  className="min-h-[44px] rounded-xl bg-emerald-800 hover:bg-emerald-900 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-extrabold flex items-center justify-center gap-2"
+                >
+                  {buyingSku === pack.sku
+                    ? <Loader2 className="w-4 h-4 animate-spin" />
+                    : <Coins className="w-4 h-4" />}
+                  {buyingSku === pack.sku
+                    ? 'در حال اتصال به مایکت...'
+                    : !pack.price?.trim()
+                      ? 'فعلاً در مایکت فعال نیست'
+                      : 'خرید با مایکت'}
                 </button>
               </article>
             ))}
