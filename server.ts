@@ -547,7 +547,7 @@ async function creditVerifiedMyketPurchase(
       return {wallet: walletFromFirestore(walletDoc), alreadyCredited: true};
     }
 
-    const current = walletDoc ? walletFromFirestore(walletDoc) : {
+    const current = walletDoc ? walletFromFirestore(walletDoc) : (serverWalletsByUid.get(uid) || {
       coins: SERVER_STARTER_COINS,
       lastDailyDate: getServerTodayDateKey(),
       adsWatched: 0,
@@ -555,7 +555,7 @@ async function creditVerifiedMyketPurchase(
       lastClaimAt: 0,
       recentAdClaims: [],
       claimedSocialMissions: [],
-    };
+    });
     current.coins = Math.min(SERVER_MAX_WALLET_COINS, current.coins + Number(purchase.__creditCoins));
     current.nonce = crypto.randomBytes(12).toString('hex');
 
@@ -849,7 +849,7 @@ app.post('/api/myket/verify', async (req, res) => {
     if (productId !== pack.sku || packageName !== 'com.refigho.app' || purchaseState !== 0) {
       res.status(400).json({error: 'محصول، بسته برنامه یا وضعیت خرید با اطلاعات مورد انتظار مطابقت ندارد.'}); return;
     }
-    if (typeof purchase.developerPayload !== 'string' || purchase.developerPayload !== receipt.developerPayload && typeof receipt.developerPayload === 'string') {
+    if (typeof purchase.developerPayload !== 'string' || typeof receipt.developerPayload !== 'string' || purchase.developerPayload !== receipt.developerPayload) {
       res.status(400).json({error: 'شناسه پیگیری خرید با رسید مایکت یکسان نیست.'}); return;
     }
     const intent = verifyHmacPayload<{v?: number; uid?: string; sku?: string; exp?: number}>(purchase.developerPayload);
