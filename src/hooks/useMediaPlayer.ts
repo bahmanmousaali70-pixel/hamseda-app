@@ -87,19 +87,27 @@ async function discoverRadioWithoutBackend(category: RadioCategory, query: strin
   return tracks;
 }
 const RESTRICTED_RADIO_TERMS = [
-  'ایران اینترنشنال', 'iran international', 'iranintl',
+  // Named Persian political/news broadcasters and stations explicitly excluded by the product owner.
+  'ایران اینترنشنال', 'iran international', 'iranintl', 'iranintl.com',
   'رادیو پارسا', 'radio parsa', 'parsa radio',
   'رادیو فردا', 'radio farda', 'radiofarda',
   'رادیو مجاهد', 'radio mojahed', 'radio mujahed',
-  'بی بی سی فارسی', 'bbc persian', 'رادیو بی بی سی',
+  'بی بی سی فارسی', 'bbc persian', 'bbc.com/persian', 'رادیو بی بی سی',
   'رادیو زمانه', 'radio zamaneh', 'rfi persian', 'رادیو فرانسه فارسی',
   'زن زندگی آزادی', 'woman life freedom', 'woman life liberty', 'zan zendegi azadi', 'zendegi azadi',
   'radio zza', 'رادیو زن زندگی آزادی',
+  // Exclude all news, political discussion, commentary and spoken-current-affairs formats.
   'politics', 'political', 'politics talk', 'political news', 'current affairs',
   'opposition', 'activist', 'activism', 'protest', 'revolution', 'regime change',
-  'government', 'parliament', 'election', 'party politics',
-  'اخبار سیاسی', 'تحلیل سیاسی', 'گفتگوی سیاسی', 'گفت و گوی سیاسی', 'مناظره سیاسی',
-  'اپوزیسیون', 'صدای اپوزیسیون', 'فعال سیاسی', 'اعتراضات سیاسی', 'سیاست', 'سیاسی',
+  'government', 'parliament', 'election', 'party politics', 'campaign',
+  'news', 'news radio', 'world news', 'iran news', 'breaking news', 'headline',
+  'talk', 'talk radio', 'talk show', 'discussion', 'debate', 'commentary',
+  'interview', 'report', 'bulletin', 'analysis', 'editorial', 'public affairs',
+  'اخبار', 'خبر', 'خبر فوری', 'خبر سیاسی', 'اخبار سیاسی', 'اخبار روز',
+  'تحلیل', 'تحلیل سیاسی', 'گفتگو', 'گفت و گو', 'گفتگوی سیاسی', 'گفت و گوی سیاسی',
+  'مناظره', 'مناظره سیاسی', 'مصاحبه', 'گزارش خبری', 'رسانه خبری', 'صدای خبر',
+  'اپوزیسیون', 'صدای اپوزیسیون', 'فعال سیاسی', 'اعتراضات سیاسی',
+  'سیاست', 'سیاسی', 'انتخابات', 'مجلس', 'دولت',
 ];
 
 function normalizeRadioFilterText(value: string): string {
@@ -433,6 +441,11 @@ export function useMediaPlayer(opts: {
     (index: number, list: MusicTrack[] = radioStations) => {
       if (index < 0 || index >= list.length) return;
       const station = list[index];
+      if (isRestrictedRadioStation(station)) {
+        onStatusToast('این ایستگاه به‌دلیل محتوای خبری یا سیاسی در رفیقو قابل پخش نیست.');
+        setRadioStations((previous) => previous.filter((item) => !isRestrictedRadioStation(item)));
+        return;
+      }
       const el = radioAudioRef.current;
       if (!el) return;
       const candidates = directMediaCandidates(station);
@@ -652,6 +665,8 @@ export function useMediaPlayer(opts: {
           list = Array.isArray(parsed.data.stations) ? parsed.data.stations.filter((station) => !isRestrictedRadioStation(station)) : [];
           notice = parsed.data.notice || '';
         }
+        // Final client-side gate: every source (direct directory or backend fallback) is filtered.
+        list = (Array.isArray(list) ? list : []).filter((station) => !isRestrictedRadioStation(station));
         stopRadioPlayback();
         setCurrentRadioIndex(-1);
         setRadioStations(list);
