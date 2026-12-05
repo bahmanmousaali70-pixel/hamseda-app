@@ -13,7 +13,7 @@ export interface MyketPurchaseReceipt {
 export interface MyketSkuDetails { sku: string; price: string; title: string; description: string; }
 export interface MyketInventoryResult { success: true; purchases: MyketPurchaseReceipt[]; skuDetails: MyketSkuDetails[]; }
 export interface MyketCoinPack { sku: string; coins: number; title: string; price?: string; }
-export interface MyketCoinStore { available: boolean; packs: MyketCoinPack[]; warning?: string; }
+export interface MyketCoinStore { available: boolean; packs: MyketCoinPack[]; warning?: string; restoredWallet?: WalletSnapshot; }
 export interface MyketPurchaseResult { wallet: WalletSnapshot; alreadyCredited: boolean; consumePending: boolean; }
 
 export interface MyketIapPlugin {
@@ -93,11 +93,12 @@ export async function loadMyketCoinStore(): Promise<MyketCoinStore> {
     const inventory = await MyketIap.queryInventory({skus: packs.map((pack) => pack.sku)});
     const details = new Map(inventory.skuDetails.map((item) => [item.sku, item]));
     const pricedPacks = packs.map((pack) => ({...pack, price: details.get(pack.sku)?.price}));
+    let restoredWallet: WalletSnapshot | undefined;
     for (const receipt of inventory.purchases) {
-      try { await verifyThenConsume(receipt); }
+      try { restoredWallet = (await verifyThenConsume(receipt)).wallet; }
       catch (error) { console.warn('Myket pending purchase recovery deferred:', error); }
     }
-    return {available: true, packs: pricedPacks};
+    return {available: true, packs: pricedPacks, restoredWallet};
   } catch (error) {
     return {available: true, packs, warning: error instanceof Error ? error.message : 'اتصال به برنامه مایکت برقرار نشد.'};
   }
