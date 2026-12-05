@@ -105,8 +105,8 @@ const RESTRICTED_RADIO_TERMS = [
 function normalizeRadioFilterText(value: string): string {
   return value.toLocaleLowerCase('fa')
     .replace(/[يى]/g, 'ی').replace(/ك/g, 'ک')
-    .replace(/[\\u064B-\\u065F\\u0670\\u0640]/g, '')
-    .replace(/[^\\p{L}\\p{N}]+/gu, ' ').trim().replace(/\\s+/g, ' ');
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replace(/\s+/g, ' ');
 }
 
 function isRestrictedRadioStation(station: Partial<MusicTrack>): boolean {
