@@ -167,7 +167,7 @@ const WALLET_HMAC_KEY: Buffer = process.env.WALLET_SIGNING_SECRET?.trim()
 
 const SERVER_STARTER_COINS = 50;
 const SERVER_DAILY_BONUS_COINS = 10;
-const SERVER_MAX_WALLET_COINS = 5000;
+
 const SERVER_AD_MAX_PER_WINDOW = 2;
 const SERVER_AD_WINDOW_MS = 3 * 60 * 60 * 1000; // 3 hours
 
@@ -407,7 +407,7 @@ function resolveOrInitWallet(uid: string, rawWalletToken?: unknown): Authoritati
       const restoredClaims = pruneAdClaims(parsed.claims, now);
       const restoredSocial = normalizeSocialClaims(parsed.socialClaims);
       state = {
-        coins: Math.max(0, Math.min(SERVER_MAX_WALLET_COINS, Math.round(parsed.coins))),
+        coins: Math.max(0, Math.round(parsed.coins)),
         lastDailyDate: parsed.lastDailyDate.slice(0, 20),
         adsWatched: Math.max(0, Math.round(parsed.adsWatched)),
         nonce: parsed.nonce,
@@ -437,7 +437,7 @@ function resolveOrInitWallet(uid: string, rawWalletToken?: unknown): Authoritati
   state.claimedSocialMissions = normalizeSocialClaims(state.claimedSocialMissions);
 
   if (state.lastDailyDate !== today) {
-    state.coins = Math.min(SERVER_MAX_WALLET_COINS, state.coins + SERVER_DAILY_BONUS_COINS);
+    state.coins = state.coins + SERVER_DAILY_BONUS_COINS;
     state.lastDailyDate = today;
     state.nonce = crypto.randomBytes(12).toString('hex');
   }
@@ -734,7 +734,7 @@ app.post('/api/ads/session/claim', async (req, res) => {
   }
 
   session.claimed = true;
-  state.coins = Math.min(SERVER_MAX_WALLET_COINS, state.coins + session.rewardCoins);
+  state.coins = state.coins + session.rewardCoins;
   state.adsWatched += 1;
   state.lastClaimAt = now;
   state.recentAdClaims = pruneAdClaims([...state.recentAdClaims, now], now);
@@ -842,7 +842,7 @@ app.post('/api/social-missions/claim', async (req, res) => {
   }
 
   session.claimed = true;
-  state.coins = Math.min(SERVER_MAX_WALLET_COINS, state.coins + session.rewardCoins);
+  state.coins = state.coins + session.rewardCoins;
   state.claimedSocialMissions = normalizeSocialClaims([
     ...state.claimedSocialMissions,
     session.missionId,
