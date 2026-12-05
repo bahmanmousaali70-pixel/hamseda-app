@@ -289,6 +289,7 @@ export default function App() {
     return 'today';
   });
   const [todaySubSection, setTodaySubSection] = useState<TodaySubSection>('planner');
+  const [showTodayTools, setShowTodayTools] = useState(false);
   const [driveModeOpen, setDriveModeOpen] = useState(false);
   const [pendingAssistantQuery, setPendingAssistantQuery] = useState<{text: string; nonce: number} | null>(null);
 
@@ -775,6 +776,12 @@ export default function App() {
   }, [showToast]);
 
   const handleSelectTab = useCallback((tab: AppTab) => {
+    if (tab === 'today') {
+      setShowTodayTools(true);
+      setActiveTab('today');
+      return;
+    }
+    setShowTodayTools(false);
     if (tab === 'admin') {
       setAdminUnlocked(true);
       setActiveTab('tariffs');
@@ -2789,8 +2796,8 @@ export default function App() {
       /></div>
 
       <main className="relative flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 pb-24 lg:pb-10">
-        {activeTab === 'today' && <LuxuryCommandCenter name={selfName} assistantName={settings.assistantName?.trim() || 'رفیقو'} online={isOnline} speaking={isSpeaking} coins={wallet.coins} onOpen={handleSelectTab} onDrive={() => setDriveModeOpen(true)} onQuickPlayMorning={quickPlayMorning} onOpenOnboarding={() => setOnboardingOpen(true)} />}
-        {activeTab !== 'today' && <div className="onepage-tool-layer"><button className="onepage-back" type="button" onClick={() => setActiveTab('today')}>بازگشت به مرکز فرماندهی</button>
+        {activeTab === 'today' && !showTodayTools && <LuxuryCommandCenter name={selfName} assistantName={settings.assistantName?.trim() || 'رفیقو'} online={isOnline} speaking={isSpeaking} coins={wallet.coins} onOpen={handleSelectTab} onDrive={() => setDriveModeOpen(true)} onQuickPlayMorning={quickPlayMorning} onOpenOnboarding={() => setOnboardingOpen(true)} />}
+        {(activeTab !== 'today' || showTodayTools) && <div className="onepage-tool-layer"><button className="onepage-back" type="button" onClick={() => { setShowTodayTools(false); setActiveTab('today'); }}>بازگشت به مرکز فرماندهی</button>
         {incomingPartnerAlert && (
           <div className="mb-6 rounded-2xl border-2 border-amber-400 bg-emerald-950 text-white p-4 sm:p-5 shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="space-y-1.5 min-w-0">
@@ -2847,7 +2854,7 @@ export default function App() {
 
         {activeTab === 'family' && <FamilyLifeSuite />}
 
-        {activeTab === 'today' && (
+        {activeTab === 'today' && showTodayTools && (
           <TodayView
             goals={goals}
             habits={habits}
