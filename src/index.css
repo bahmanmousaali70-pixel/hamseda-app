@@ -880,3 +880,16 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .refigho-page.space-y-8 > :not(:first-child) {
   margin-block-start: 0;
 }
+
+.refigho-today-switcher {
+  position: relative;
+  padding: .4rem;
+  background: color-mix(in srgb, var(--luxury-surface) 86%, var(--luxury-subtle));
+}
+.refigho-today-switcher button {
+  border-radius: .9rem;
+  min-height: 3rem;
+}
+.refigho-today-switcher button[class*="bg-emerald-800"] {
+  box-shadow: 0 7px 18px -12px var(--luxury-accent);
+}
