@@ -1176,3 +1176,48 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .refigho-media-hero h1 { font-size: 1.15rem; line-height: 1.8; }
   .refigho-topbar > div { padding-top: .45rem; padding-bottom: .45rem; }
 }
+
+
+/* Subtle motion signatures: premium, calm, and disabled for reduced-motion users */
+@keyframes refigho-orbit-breathe {
+  0%, 100% { opacity: .58; transform: rotateX(66deg) rotateZ(-18deg) scale(.96); }
+  50% { opacity: 1; transform: rotateX(66deg) rotateZ(2deg) scale(1.04); }
+}
+@keyframes refigho-orbit-gold {
+  0%, 100% { opacity: .42; transform: rotateX(66deg) rotateZ(54deg) scale(1); }
+  50% { opacity: .9; transform: rotateX(66deg) rotateZ(72deg) scale(1.08); }
+}
+@keyframes refigho-eye-glow {
+  0%, 88%, 100% { transform: translateY(-5px) scaleY(1); opacity: 1; }
+  92%, 96% { transform: translateY(-5px) scaleY(.18); opacity: .72; }
+}
+@keyframes refigho-media-glow {
+  0%, 100% { opacity: .5; transform: scale(.96); }
+  50% { opacity: .95; transform: scale(1.04); }
+}
+.refigho-orbit-one { animation: refigho-orbit-breathe 8s ease-in-out infinite; }
+.refigho-orbit-two { animation: refigho-orbit-gold 11s ease-in-out infinite; }
+.refigho-companion-eye { animation: refigho-eye-glow 5.8s ease-in-out infinite; }
+.refigho-companion-eye:nth-child(2) { animation-delay: .08s; }
+.refigho-media-hero::after {
+  content: "";
+  position: absolute;
+  top: -104px;
+  right: -70px;
+  width: 270px;
+  height: 270px;
+  border: 1px solid rgba(111, 229, 221, .14);
+  border-radius: 50%;
+  box-shadow: 0 0 0 24px rgba(111,229,221,.025), 0 0 0 58px rgba(111,229,221,.02);
+  pointer-events: none;
+  animation: refigho-media-glow 9s ease-in-out infinite;
+}
+.refigho-media-hero > * { position: relative; z-index: 1; }
+@media (prefers-reduced-motion: reduce) {
+  .refigho-orbit-one,
+  .refigho-orbit-two,
+  .refigho-companion-eye,
+  .refigho-media-hero::after {
+    animation: none !important;
+  }
+}
