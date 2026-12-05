@@ -1221,3 +1221,87 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
     animation: none !important;
   }
 }
+
+
+/* Distinctive finishing treatment for the remaining daily workspaces */
+.refigho-page--settings .refigho-settings-hero {
+  color: #f3fbff;
+  border: 1px solid rgba(113, 224, 218, .24);
+  background:
+    radial-gradient(ellipse at 92% 0%, rgba(45, 212, 191, .16), transparent 22rem),
+    linear-gradient(125deg, #0a202c, #103542) !important;
+  box-shadow: 0 22px 55px -40px rgba(0, 12, 25, .8), inset 0 1px 0 rgba(255,255,255,.07);
+}
+.refigho-page--settings .refigho-settings-hero h2,
+.refigho-page--settings .refigho-settings-hero p { color: #effbfc !important; }
+.refigho-page--settings .refigho-settings-hero button {
+  background: linear-gradient(135deg, #0b8984, #116477);
+  border: 1px solid rgba(140, 242, 230, .28);
+  box-shadow: 0 8px 24px -15px rgba(45,212,191,.8);
+}
+.refigho-page--calls > section > div,
+.refigho-page--settings > section:not(.refigho-settings-hero),
+.refigho-page--voices > div,
+.refigho-page--family > section,
+.refigho-page--gratitude > section,
+.refigho-page--support > section,
+.refigho-page--support article {
+  border-radius: 1.35rem;
+  transition: border-color .2s ease, box-shadow .2s ease;
+}
+.refigho-page--calls > section > div:hover,
+.refigho-page--settings > section:not(.refigho-settings-hero):hover,
+.refigho-page--voices > div:hover {
+  border-color: color-mix(in srgb, var(--luxury-accent) 34%, var(--luxury-border));
+  box-shadow: 0 22px 55px -42px color-mix(in srgb, var(--luxury-accent) 55%, transparent);
+}
+.refigho-page--calls button,
+.refigho-page--settings button,
+.refigho-page--voices button,
+.refigho-page--family button,
+.refigho-page--gratitude button {
+  transition: transform .16s ease, box-shadow .2s ease, border-color .2s ease, background .2s ease;
+}
+.refigho-page--calls button:not(:disabled):active,
+.refigho-page--settings button:not(:disabled):active,
+.refigho-page--voices button:not(:disabled):active,
+.refigho-page--family button:not(:disabled):active,
+.refigho-page--gratitude button:not(:disabled):active {
+  transform: scale(.975);
+}
+.refigho-page--settings input,
+.refigho-page--settings select,
+.refigho-page--settings textarea,
+.refigho-page--calls input,
+.refigho-page--calls select,
+.refigho-page--calls textarea {
+  border-color: var(--luxury-border);
+  border-radius: .9rem;
+}
+.refigho-page--settings input:focus,
+.refigho-page--settings select:focus,
+.refigho-page--settings textarea:focus,
+.refigho-page--calls input:focus,
+.refigho-page--calls select:focus,
+.refigho-page--calls textarea:focus {
+  outline: 2px solid color-mix(in srgb, var(--luxury-accent) 52%, transparent);
+  outline-offset: 1px;
+}
+.dark .refigho-page--calls > section > div,
+.dark .refigho-page--settings > section:not(.refigho-settings-hero),
+.dark .refigho-page--voices > div,
+.dark .refigho-page--family > section,
+.dark .refigho-page--gratitude > section,
+.dark .refigho-page--support > section,
+.dark .refigho-page--support article {
+  background: linear-gradient(145deg, rgba(20, 39, 51, .96), rgba(13, 27, 38, .98));
+  border-color: rgba(104, 220, 211, .15);
+}
+@media (max-width: 639px) {
+  .refigho-page--settings .refigho-settings-hero { border-radius: 1.2rem; }
+  .refigho-page--calls > section > div,
+  .refigho-page--settings > section:not(.refigho-settings-hero),
+  .refigho-page--voices > div,
+  .refigho-page--family > section,
+  .refigho-page--gratitude > section { border-radius: 1.1rem; }
+}
