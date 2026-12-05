@@ -509,6 +509,12 @@ export default function App() {
   const walletRef = useRef<WalletSnapshot>(wallet);
   walletRef.current = wallet;
 
+  const handleMyketWalletUpdated = useCallback((nextWallet: WalletSnapshot) => {
+    walletRef.current = nextWallet;
+    setWallet(nextWallet);
+    writeWalletSnapshot(nextWallet);
+  }, []);
+
   const [activeSponsorAds, setActiveSponsorAds] = useState<SponsorAdItem[]>([]);
   const exclusiveFooterSponsor = useMemo(
     () => getExclusiveFooterSponsor(activeSponsorAds),
@@ -2799,6 +2805,8 @@ export default function App() {
             onSpeakText={handleSpeakText}
             onStopSpeech={handleStopSpeech}
             onStatusToast={showToast}
+            coins={wallet.coins}
+            onWalletUpdated={handleMyketWalletUpdated}
           />
         )}
 
