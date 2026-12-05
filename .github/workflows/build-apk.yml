@@ -201,7 +201,10 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: refigho-apk
-          path: |\n            refigho.apk\n            refigho.apk.patch\n            update-manifest.json
+          path: |
+            refigho.apk
+            refigho.apk.patch
+            update-manifest.json
 
       - name: Publish Development APK to GitHub Pre-release
         if: github.ref != 'refs/heads/main' && github.ref != 'refs/heads/master'
@@ -212,7 +215,10 @@ jobs:
           body: نسخه آزمایشی شاخه توسعه رفیقو (${{ github.ref_name }}). دلتا APK از نسخه نصب‌شده 1.0.1259 ساخته و با بازسازی کامل APK اعتبارسنجی شده است.
           prerelease: true
           make_latest: false
-          files: |\n            refigho.apk\n            refigho.apk.patch\n            update-manifest.json
+          files: |
+            refigho.apk
+            refigho.apk.patch
+            update-manifest.json
           overwrite_files: true
           fail_on_unmatched_files: true
 
