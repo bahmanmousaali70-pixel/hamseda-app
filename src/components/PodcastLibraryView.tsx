@@ -619,7 +619,7 @@ export const PodcastLibraryView: React.FC<{
   };
 
   return (
-    <section className="rounded-2xl bg-white dark:bg-[#121E1C] border border-slate-200/80 dark:border-emerald-950/70 p-6 sm:p-8 space-y-5">
+    <section className="refigho-page refigho-page--podcasts rounded-2xl bg-white dark:bg-[#121E1C] border border-slate-200/80 dark:border-emerald-950/70 p-6 sm:p-8 space-y-5">
       <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
         <Podcast className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
         <span>جستجوی دسته‌بندی‌شده پادکست و کتاب صوتی از فید مستقیم ناشر</span>
