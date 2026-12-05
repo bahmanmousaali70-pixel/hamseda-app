@@ -117,8 +117,18 @@ function normalizeRadioFilterText(value: string): string {
     .replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replace(/\s+/g, ' ');
 }
 
+const MUSIC_ONLY_RADIO_TERMS = [
+  'music', 'musical', 'pop', 'jazz', 'rock', 'classical', 'electronic',
+  'dance', 'blues', 'reggae', 'metal', 'indie', 'soul', 'funk', 'ambient',
+  'chillout', 'lounge', 'instrumental', 'house', 'techno', 'disco', 'folk',
+  'traditional', 'oldies', 'easy listening', 'piano', 'soundtrack',
+  'موسیقی', 'موزیک', 'آهنگ', 'پاپ', 'سنتی', 'بی کلام', 'بی کلامی',
+  'جاز', 'راک', 'کلاسیک', 'پیانو', 'آرامش',
+];
+
 function isRestrictedRadioStation(station: Partial<MusicTrack>): boolean {
-  // Filter every discoverable identifier and descriptive field, not only the visible title.
+  // Conservative allow-through: only stations explicitly described as music are listed.
+  // This avoids relying on a directory's country/language label as proof that a station is safe.
   const normalized = normalizeRadioFilterText([
     station.id, station.title, station.artist, station.album, station.tags,
     station.country, station.externalUrl, station.streamUrl,
@@ -130,9 +140,16 @@ function isRestrictedRadioStation(station: Partial<MusicTrack>): boolean {
     (words.has('zan') && words.has('zendegi') && words.has('azadi')) ||
     words.has('zza')
   ) return true;
-  return RESTRICTED_RADIO_TERMS.some((term) => {
+  if (RESTRICTED_RADIO_TERMS.some((term) => {
     const normalizedTerm = normalizeRadioFilterText(term);
     return normalizedTerm.length > 0 && normalized.includes(normalizedTerm);
+  })) return true;
+  return !MUSIC_ONLY_RADIO_TERMS.some((term) => {
+    const normalizedTerm = normalizeRadioFilterText(term);
+    if (!normalizedTerm) return false;
+    return normalizedTerm.includes(' ')
+      ? normalized.includes(normalizedTerm)
+      : words.has(normalizedTerm);
   });
 }
 
