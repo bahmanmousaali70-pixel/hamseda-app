@@ -86,10 +86,46 @@ async function discoverRadioWithoutBackend(category: RadioCategory, query: strin
   }
   return tracks;
 }
-function isRestrictedRadioStation(station:Pick<MusicTrack,'title'|'artist'|'tags'>):boolean{
- const normalized=(`${station.title} ${station.artist||''} ${station.tags||''}`).toLocaleLowerCase('fa').replace(/[يى]/g,'ی').replace(/ك/g,'ک').replace(/[\u064B-\u065F\u0670\u0640]/g,'').replace(/[^\p{L}\p{N}]+/gu,' ').trim().replace(/\s+/g,' ');
- const words=new Set(normalized.split(' '));
- return normalized.includes('زن زندگی آزادی')||normalized.includes('woman life freedom')||normalized.includes('zan zendegi azadi')||normalized.includes('radio zza')||words.has('zza')||(words.has('zan')&&words.has('zendegi')&&words.has('azadi'))||(words.has('زن')&&words.has('زندگی')&&words.has('آزادی'))||(words.has('woman')&&words.has('life')&&words.has('freedom'));
+const RESTRICTED_RADIO_TERMS = [
+  'ایران اینترنشنال', 'iran international', 'iranintl',
+  'رادیو پارسا', 'radio parsa', 'parsa radio',
+  'رادیو فردا', 'radio farda', 'radiofarda',
+  'رادیو مجاهد', 'radio mojahed', 'radio mujahed',
+  'بی بی سی فارسی', 'bbc persian', 'رادیو بی بی سی',
+  'رادیو زمانه', 'radio zamaneh', 'rfi persian', 'رادیو فرانسه فارسی',
+  'زن زندگی آزادی', 'woman life freedom', 'woman life liberty', 'zan zendegi azadi', 'zendegi azadi',
+  'radio zza', 'رادیو زن زندگی آزادی',
+  'politics', 'political', 'politics talk', 'political news', 'current affairs',
+  'opposition', 'activist', 'activism', 'protest', 'revolution', 'regime change',
+  'government', 'parliament', 'election', 'party politics',
+  'اخبار سیاسی', 'تحلیل سیاسی', 'گفتگوی سیاسی', 'گفت و گوی سیاسی', 'مناظره سیاسی',
+  'اپوزیسیون', 'صدای اپوزیسیون', 'فعال سیاسی', 'اعتراضات سیاسی', 'سیاست', 'سیاسی',
+];
+
+function normalizeRadioFilterText(value: string): string {
+  return value.toLocaleLowerCase('fa')
+    .replace(/[يى]/g, 'ی').replace(/ك/g, 'ک')
+    .replace(/[\\u064B-\\u065F\\u0670\\u0640]/g, '')
+    .replace(/[^\\p{L}\\p{N}]+/gu, ' ').trim().replace(/\\s+/g, ' ');
+}
+
+function isRestrictedRadioStation(station: Partial<MusicTrack>): boolean {
+  // Filter every discoverable identifier and descriptive field, not only the visible title.
+  const normalized = normalizeRadioFilterText([
+    station.id, station.title, station.artist, station.album, station.tags,
+    station.country, station.externalUrl, station.streamUrl,
+  ].filter(Boolean).join(' '));
+  const words = new Set(normalized.split(' '));
+  if (
+    (words.has('زن') && words.has('زندگی') && words.has('آزادی')) ||
+    (words.has('woman') && words.has('life') && words.has('freedom')) ||
+    (words.has('zan') && words.has('zendegi') && words.has('azadi')) ||
+    words.has('zza')
+  ) return true;
+  return RESTRICTED_RADIO_TERMS.some((term) => {
+    const normalizedTerm = normalizeRadioFilterText(term);
+    return normalizedTerm.length > 0 && normalized.includes(normalizedTerm);
+  });
 }
 
 function openExternalSafe(url: string): void {
