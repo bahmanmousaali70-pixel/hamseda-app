@@ -16,7 +16,9 @@ interface Year5000HomeProps {
   onTriggerMedia: (tab: MediaTarget) => void;
 }
 
-const shortcuts = [
+type Shortcut = {label:string;sub:string;icon:React.ComponentType<{size?:number}>;action?:AppTab;media?:MediaTarget;tone:string};
+
+const shortcuts: Shortcut[] = [
   {label:'دستیار هوشمند', sub:'گفتگو و فرمان صوتی', icon:MessageCircle, action:'assistant' as const, tone:'cyan'},
   {label:'موسیقی', sub:'کتابخانه و پخش', icon:Music2, media:'tracks' as const, tone:'violet'},
   {label:'رادیو', sub:'ایستگاه‌های منتخب', icon:Radio, media:'radio' as const, tone:'blue'},
