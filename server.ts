@@ -2301,12 +2301,16 @@ function isBlockedRadioStation(station: Partial<ServerMusicTrack>): boolean {
     return normalizedTerm.length > 0 && normalized.includes(normalizedTerm);
   })) return true;
   // Unknown-format stations are withheld; a Persian/country label alone is not enough.
+  const musicDescription = normalizeRadioFilterText([
+    station.title, station.artist, station.album, station.tags, station.country,
+  ].filter(Boolean).join(' '));
+  const musicTokens = new Set(musicDescription.split(' '));
   return !MUSIC_ONLY_RADIO_TERMS.some((term) => {
     const normalizedTerm = normalizeRadioFilterText(term);
     if (!normalizedTerm) return false;
     return normalizedTerm.includes(' ')
-      ? normalized.includes(normalizedTerm)
-      : tokens.has(normalizedTerm);
+      ? musicDescription.includes(normalizedTerm)
+      : musicTokens.has(normalizedTerm);
   });
 }
 
