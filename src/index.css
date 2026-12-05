@@ -872,3 +872,11 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
     width: 100%;
   }
 }
+
+/* The page wrapper uses flex gap; neutralize Tailwind space-y margins to avoid doubled spacing. */
+.refigho-page.space-y-4 > :not(:first-child),
+.refigho-page.space-y-5 > :not(:first-child),
+.refigho-page.space-y-6 > :not(:first-child),
+.refigho-page.space-y-8 > :not(:first-child) {
+  margin-block-start: 0;
+}
