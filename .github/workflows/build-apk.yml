@@ -148,14 +148,60 @@ jobs:
           printf '%s\\n' "$NORMALIZED_ACTUAL" | grep -Fqi "$NORMALIZED_EXPECTED" || { echo "APK certificate fingerprint does not match the saved Refigho upload key"; exit 1; }
           ls -lh "$APK"
 
+      - name: Create verified native APK delta from installed 1.0.1259 baseline
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if ! command -v bsdiff >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y bsdiff
+          fi
+          APK="android/app/build/outputs/apk/release/app-release.apk"
+          BASE_TAG="dev-v1.0.1259"
+          mkdir -p /tmp/refigho-apk-delta/base
+          gh release download "$BASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern refigho.apk --dir /tmp/refigho-apk-delta/base
+          BASE_APK="/tmp/refigho-apk-delta/base/refigho.apk"
+          test -s "$BASE_APK"
+          bsdiff "$BASE_APK" "$APK" refigho.apk.patch
+          bspatch "$BASE_APK" /tmp/refigho-apk-delta/reconstructed.apk refigho.apk.patch
+          cmp "$APK" /tmp/refigho-apk-delta/reconstructed.apk
+          python3 - "$BASE_APK" "$APK" "${APP_VERSION}" <<'PY'
+          import hashlib,json,os,sys
+          from pathlib import Path
+          base,target,target_version=map(str,sys.argv[1:])
+          def sha(p):
+              h=hashlib.sha256()
+              with open(p,'rb') as f:
+                  for b in iter(lambda:f.read(1024*1024),b''): h.update(b)
+              return h.hexdigest()
+          patch=Path('refigho.apk.patch')
+          target_size=Path(target).stat().st_size
+          use_patch=patch.is_file() and patch.stat().st_size < target_size
+          if not use_patch:
+              raise SystemExit("Generated APK delta is not smaller than the full APK")
+          data={
+            'format':'refigho-apk-delta-v1','packageName':'com.refigho.app',
+            'baseVersion':'1.0.1259','baseSha256':sha(base),
+            'targetVersion':target_version,'targetVersionCode':int(os.environ['GITHUB_RUN_NUMBER']),
+            'targetSha256':sha(target),'targetSize':target_size,
+            'mode':'bsdiff','patchAsset':'refigho.apk.patch',
+            'patchSha256':sha(patch),'patchSize':patch.stat().st_size,
+            'fullAsset':'refigho.apk'
+          }
+          Path('update-manifest.json').write_text(json.dumps(data,ensure_ascii=False,indent=2)+'\\n')
+          print(json.dumps({k:v for k,v in data.items() if k not in ('baseSha256','targetSha256','patchSha256')},indent=2))
+          PY
+          ls -lh "$APK" refigho.apk.patch update-manifest.json
+
       - name: Rename APK for easy installation
         run: cp android/app/build/outputs/apk/release/app-release.apk refigho.apk
 
-      - name: Upload APK Artifact
+      - name: Upload APK and verified delta artifacts
         uses: actions/upload-artifact@v4
         with:
           name: refigho-apk
-          path: refigho.apk
+          path: |\n            refigho.apk\n            refigho.apk.patch\n            update-manifest.json
 
       - name: Publish Development APK to GitHub Pre-release
         if: github.ref != 'refs/heads/main' && github.ref != 'refs/heads/master'
@@ -163,10 +209,10 @@ jobs:
         with:
           tag_name: dev-v${{ env.APP_VERSION }}
           name: رفیقو - نسخه آزمایشی ${{ env.APP_VERSION }}
-          body: نسخه آزمایشی شاخه توسعه رفیقو (${{ github.ref_name }}). فایل حاصله را مستقیم بدون نیاز به استخراج ZIP نصب کنید.
+          body: نسخه آزمایشی شاخه توسعه رفیقو (${{ github.ref_name }}). دلتا APK از نسخه نصب‌شده 1.0.1259 ساخته و با بازسازی کامل APK اعتبارسنجی شده است.
           prerelease: true
           make_latest: false
-          files: refigho.apk
+          files: |\n            refigho.apk\n            refigho.apk.patch\n            update-manifest.json
           overwrite_files: true
           fail_on_unmatched_files: true
 
