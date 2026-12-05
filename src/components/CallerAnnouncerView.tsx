@@ -760,7 +760,7 @@ export const CallerAnnouncerView: React.FC<CallerAnnouncerViewProps> = ({
   };
 
   return (
-    <div className="space-y-8">
+    <div className="refigho-page refigho-page--calls space-y-8">
       {/* Automatic Call & SMS Toggles + SMS Simulator */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <div className="lg:col-span-5 rounded-2xl bg-white dark:bg-[#121E1C] border border-slate-200/80 dark:border-emerald-950/70 p-6 space-y-4">
