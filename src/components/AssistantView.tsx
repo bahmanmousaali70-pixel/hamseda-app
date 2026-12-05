@@ -911,7 +911,7 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
   return (
     <div className="refigho-page refigho-page--assistant space-y-6">
       {/* Identity & Name Customization */}
-      <section className="luxury-card p-6 sm:p-8">
+      <section className="refigho-assistant-hero luxury-card p-6 sm:p-8">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div>
             <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
