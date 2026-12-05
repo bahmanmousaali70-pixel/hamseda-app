@@ -86,7 +86,6 @@ import {ExpenseTrackerPanel, ShoppingChecklistPanel} from './PracticalToolsView'
 import {ReminderCenter} from './ReminderCenter';
 import {TodayEssentials} from './TodayEssentials';
 import {UnifiedTodayFeed} from './UnifiedTodayFeed';
-import {Year5000Home} from './Year5000Home';
 import type {AppTab} from '../types/app';
 
 interface TodayViewProps {
@@ -201,8 +200,6 @@ interface TodayViewProps {
   onSpeakText: (text: string, title: string, category: 'morning' | 'energy' | 'custom') => void;
   onStopSpeech: () => void;
   onStatusToast?: (msg: string) => void;
-  onOpenTab: (tab: AppTab) => void;
-  onTriggerMedia: (tab: 'tracks' | 'radio') => void;
 }
 
 const CATEGORY_LABELS: Record<GoalCategory, string> = {
@@ -324,8 +321,6 @@ export const TodayView: React.FC<TodayViewProps> = ({
   onSpeakText,
   onStopSpeech,
   onStatusToast,
-  onOpenTab,
-  onTriggerMedia,
 }) => {
   const [weatherSummary,setWeatherSummary] = useState('');
   const [weatherUpdatedAt,setWeatherUpdatedAt] = useState<number|null>(null);
@@ -514,7 +509,6 @@ export const TodayView: React.FC<TodayViewProps> = ({
 
   return (
     <div className="space-y-6">
-      <Year5000Home name={myName} online={isOnline} speaking={isSpeaking} onOpenTab={onOpenTab} onTriggerMedia={onTriggerMedia} />
       {/* صفحه امروز: دو فضای اصلی، به‌جای چند بخش پراکنده */}
       <div className="luxury-card p-2 grid grid-cols-2 gap-2">
         <button type="button" onClick={() => onChangeSubSection('planner')}
