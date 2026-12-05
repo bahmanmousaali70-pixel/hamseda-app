@@ -27,9 +27,9 @@ Set these environment variables on the existing Cloud Run service (do not create
 ]
 ```
 
-The example SKU values are placeholders and must be replaced with exact IDs from the Myket console. Never publish a pack until its SKU and coin quantity match the Myket product configuration.
+The example SKU values are placeholders and must be replaced with exact IDs from the Myket console. Register each coin pack as a **consumable one-time in-app product** (not a subscription or non-consumable item). Never publish a pack until its SKU and coin quantity match the Myket product configuration.
 
-The Cloud Run runtime service account needs Firestore read/write access to the configured database (minimum practical predefined role: `roles/datastore.user`). The server uses Cloud Run Application Default Credentials to access Firestore; no Firebase admin key is stored in the repository. Firestore client rules remain deny-by-default because writes are performed by the trusted server identity.
+The backend refuses to start the Myket checkout until it has successfully read and conditionally written the user's wallet in Firestore, so a missing service-account permission blocks payment before the user is charged. The Cloud Run runtime service account needs Firestore read/write access to the configured database (minimum practical predefined role: `roles/datastore.user`). The server uses Cloud Run Application Default Credentials to access Firestore; no Firebase admin key is stored in the repository. Firestore client rules remain deny-by-default because writes are performed by the trusted server identity.
 
 ## Purchase and recovery flow
 
