@@ -501,10 +501,19 @@ async function persistWalletToFirestore(uid: string, state: AuthoritativeWalletR
   }
 }
 
+const DEFAULT_MYKET_COIN_PACKS = [
+  {sku: 'refigho_coins_100', coins: 100, title: 'بسته ۱۰۰ سکه'},
+  {sku: 'refigho_coins_300', coins: 300, title: 'بسته ۳۰۰ سکه'},
+  {sku: 'refigho_coins_700', coins: 700, title: 'بسته ۷۰۰ سکه'},
+  {sku: 'refigho_coins_1500', coins: 1500, title: 'بسته ۱۵۰۰ سکه'},
+] as const;
+
 function getMyketCoinPacks(): Array<{sku: string; coins: number; title: string}> {
   try {
-    const raw = process.env.MYKET_COIN_PACKS || '[]';
-    const parsed = JSON.parse(raw);
+    // The environment variable can override the starter catalog after the
+    // matching consumable products have been created in the Myket console.
+    const raw = process.env.MYKET_COIN_PACKS?.trim();
+    const parsed = raw ? JSON.parse(raw) : DEFAULT_MYKET_COIN_PACKS;
     if (!Array.isArray(parsed)) return [];
     return parsed.filter((item: any) =>
       item && typeof item.sku === 'string' && /^[a-zA-Z0-9_.-]{1,64}$/.test(item.sku) &&
