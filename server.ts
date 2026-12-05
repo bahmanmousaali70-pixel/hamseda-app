@@ -183,6 +183,7 @@ const SERVER_COIN_COSTS: Record<string, {cost: number; label: string}> = {
 
 interface AuthoritativeWalletRecord {
   coins: number;
+  firestoreUpdateTime?: string;
   lastDailyDate: string;
   adsWatched: number;
   nonce: string;
@@ -464,18 +465,40 @@ function walletFromFirestore(doc: FirestoreRestDocument): AuthoritativeWalletRec
     lastClaimAt: Math.max(0, numberField('lastClaimAt', 0)),
     recentAdClaims: arrayValues('recentAdClaims').map((v: any) => Number(v.integerValue)).filter((v: number) => Number.isFinite(v)),
     claimedSocialMissions: arrayValues('claimedSocialMissions').map((v: any) => v.stringValue).filter((v: any) => typeof v === 'string'),
+    firestoreUpdateTime: doc.updateTime,
   };
 }
 
 async function persistWalletToFirestore(uid: string, state: AuthoritativeWalletRecord): Promise<void> {
   const token = await getFirestoreAdminAccessToken();
-  const response = await fetch(firestoreDocumentUrl('refighoWallets/' + encodeURIComponent(uid)), {
-    method: 'PATCH',
-    headers: {Authorization: 'Bearer ' + token, 'Content-Type': 'application/json'},
-    body: JSON.stringify({fields: firestoreWalletFields(state)}),
-    signal: AbortSignal.timeout(8000),
-  });
-  if (!response.ok) throw new Error('ذخیره کیف پول در فایراستور ناموفق بود (' + response.status + ').');
+  const documentPath = 'refighoWallets/' + encodeURIComponent(uid);
+  const projectId = firebaseAppletConfig.projectId!;
+  const databaseId = firebaseAppletConfig.firestoreDatabaseId || '(default)';
+  const response = await fetch(
+    'https://firestore.googleapis.com/v1/projects/' + encodeURIComponent(projectId) +
+    '/databases/' + encodeURIComponent(databaseId) + '/documents:commit',
+    {
+      method: 'POST',
+      headers: {Authorization: 'Bearer ' + token, 'Content-Type': 'application/json'},
+      body: JSON.stringify({writes: [{
+        update: {name: firestoreDocumentName(documentPath), fields: firestoreWalletFields(state)},
+        currentDocument: state.firestoreUpdateTime ? {updateTime: state.firestoreUpdateTime} : {exists: false},
+      }]}),
+      signal: AbortSignal.timeout(10000),
+    }
+  );
+  if (!response.ok) {
+    const detail = await response.text().catch(() => '');
+    throw new Error(response.status === 409 || response.status === 412
+      ? 'کیف پول هم‌زمان در دستگاه دیگری تغییر کرد؛ لطفاً دوباره تلاش کنید.'
+      : 'ذخیره امن کیف پول در فایراستور ناموفق بود (' + response.status + '): ' + detail.slice(0, 120));
+  }
+  const committed = await response.json().catch(() => ({})) as {writeResults?: Array<{updateTime?: string}>};
+  state.firestoreUpdateTime = committed.writeResults?.[0]?.updateTime;
+  if (!state.firestoreUpdateTime) {
+    const saved = await readFirestoreDocument(documentPath);
+    state.firestoreUpdateTime = saved?.updateTime;
+  }
 }
 
 function getMyketCoinPacks(): Array<{sku: string; coins: number; title: string}> {
@@ -596,6 +619,12 @@ async function creditVerifiedMyketPurchase(
       }
     );
     if (commit.ok) {
+      const committed = await commit.json().catch(() => ({})) as {writeResults?: Array<{updateTime?: string}>};
+      current.firestoreUpdateTime = committed.writeResults?.[0]?.updateTime;
+      if (!current.firestoreUpdateTime) {
+        const saved = await readFirestoreDocument(walletPath);
+        current.firestoreUpdateTime = saved?.updateTime;
+      }
       serverWalletsByUid.set(uid, current);
       return {wallet: current, alreadyCredited: false};
     }
@@ -612,30 +641,29 @@ async function resolveOrInitWallet(uid: string, rawWalletToken?: unknown): Promi
   const now = Date.now();
   let state = serverWalletsByUid.get(uid);
 
-  if (!state) {
-    let firestoreState: AuthoritativeWalletRecord | null = null;
-    try {
-      const stored = await readFirestoreDocument('refighoWallets/' + encodeURIComponent(uid));
-      if (stored) firestoreState = walletFromFirestore(stored);
-    } catch (error) {
-      console.warn('Persistent wallet read unavailable; using signed recovery token:', error instanceof Error ? error.message : error);
+  // Refresh from Firestore on every wallet request so Cloud Run instances do
+  // not continue spending against stale in-memory balances.
+  try {
+    const stored = await readFirestoreDocument('refighoWallets/' + encodeURIComponent(uid));
+    if (stored) {
+      state = walletFromFirestore(stored);
+    } else if (state) {
+      state.firestoreUpdateTime = undefined;
     }
+  } catch (error) {
+    console.warn('Persistent wallet read unavailable; using cached recovery state:', error instanceof Error ? error.message : error);
+  }
+
+  if (!state) {
     const parsed = verifyHmacPayload<SignedWalletTokenPayload>(rawWalletToken);
-    if (firestoreState) {
-      state = firestoreState;
-    } else if (
-      parsed &&
-      parsed.v === 1 &&
-      parsed.uid === uid &&
-      typeof parsed.coins === 'number' &&
-      Number.isFinite(parsed.coins) &&
+    if (
+      parsed && parsed.v === 1 && parsed.uid === uid &&
+      typeof parsed.coins === 'number' && Number.isFinite(parsed.coins) &&
       typeof parsed.lastDailyDate === 'string' &&
-      typeof parsed.adsWatched === 'number' &&
-      Number.isFinite(parsed.adsWatched) &&
+      typeof parsed.adsWatched === 'number' && Number.isFinite(parsed.adsWatched) &&
       typeof parsed.nonce === 'string'
     ) {
       const restoredClaims = pruneAdClaims(parsed.claims, now);
-      const restoredSocial = normalizeSocialClaims(parsed.socialClaims);
       state = {
         coins: Math.max(0, Math.min(SERVER_MAX_WALLET_COINS, Math.round(parsed.coins))),
         lastDailyDate: parsed.lastDailyDate.slice(0, 20),
@@ -643,7 +671,7 @@ async function resolveOrInitWallet(uid: string, rawWalletToken?: unknown): Promi
         nonce: parsed.nonce,
         lastClaimAt: restoredClaims.length > 0 ? restoredClaims[restoredClaims.length - 1] : 0,
         recentAdClaims: restoredClaims,
-        claimedSocialMissions: restoredSocial,
+        claimedSocialMissions: normalizeSocialClaims(parsed.socialClaims),
       };
     } else {
       state = {
@@ -660,8 +688,12 @@ async function resolveOrInitWallet(uid: string, rawWalletToken?: unknown): Promi
       const oldestKey = serverWalletsByUid.keys().next().value;
       if (oldestKey) serverWalletsByUid.delete(oldestKey);
     }
-    serverWalletsByUid.set(uid, state);
-    try { await persistWalletToFirestore(uid, state); } catch (error) {
+  }
+
+  serverWalletsByUid.set(uid, state);
+  if (!state.firestoreUpdateTime) {
+    try { await persistWalletToFirestore(uid, state); }
+    catch (error) {
       console.warn('Persistent wallet initialization deferred:', error instanceof Error ? error.message : error);
     }
   }
@@ -670,17 +702,21 @@ async function resolveOrInitWallet(uid: string, rawWalletToken?: unknown): Promi
   state.claimedSocialMissions = normalizeSocialClaims(state.claimedSocialMissions);
 
   if (state.lastDailyDate !== today) {
+    const previous = {coins: state.coins, lastDailyDate: state.lastDailyDate, nonce: state.nonce};
     state.coins = Math.min(SERVER_MAX_WALLET_COINS, state.coins + SERVER_DAILY_BONUS_COINS);
     state.lastDailyDate = today;
     state.nonce = crypto.randomBytes(12).toString('hex');
-    try { await persistWalletToFirestore(uid, state); } catch (error) {
+    try { await persistWalletToFirestore(uid, state); }
+    catch (error) {
+      state.coins = previous.coins;
+      state.lastDailyDate = previous.lastDailyDate;
+      state.nonce = previous.nonce;
       console.warn('Daily wallet bonus persistence deferred:', error instanceof Error ? error.message : error);
     }
   }
 
   return state;
 }
-
 async function verifyFirebaseCaller(req: express.Request): Promise<{uid: string; idToken: string} | null> {
   const authHeader = req.headers.authorization;
   if (typeof authHeader !== 'string' || !authHeader.startsWith('Bearer ')) {
@@ -818,9 +854,10 @@ app.post('/api/myket/intent', async (req, res) => {
     const sku = typeof req.body?.sku === 'string' ? req.body.sku.trim() : '';
     const pack = getMyketCoinPacks().find((item) => item.sku === sku);
     if (!pack) { res.status(400).json({error: 'بسته سکه انتخاب‌شده در کاتالوگ امن مایکت تعریف نشده است.'}); return; }
+    const issuedAt = Date.now();
     const developerPayload = signHmacPayload({
       v: 1, uid: caller.uid, sku, nonce: crypto.randomBytes(16).toString('hex'),
-      exp: Date.now() + 15 * 60 * 1000,
+      iat: issuedAt, exp: issuedAt + 15 * 60 * 1000,
     });
     res.json({developerPayload});
   } catch (error) {
@@ -853,9 +890,11 @@ app.post('/api/myket/verify', async (req, res) => {
     if (typeof purchase.developerPayload !== 'string' || typeof receipt.developerPayload !== 'string' || purchase.developerPayload !== receipt.developerPayload) {
       res.status(400).json({error: 'شناسه پیگیری خرید با رسید مایکت یکسان نیست.'}); return;
     }
-    const intent = verifyHmacPayload<{v?: number; uid?: string; sku?: string; exp?: number}>(purchase.developerPayload);
+    const intent = verifyHmacPayload<{v?: number; uid?: string; sku?: string; iat?: number; exp?: number}>(purchase.developerPayload);
+    const purchaseTime = Number(purchase.purchaseTime);
     if (!intent || intent.v !== 1 || intent.uid !== caller.uid || intent.sku !== pack.sku ||
-        typeof intent.exp !== 'number' || Date.now() > intent.exp) {
+        typeof intent.iat !== 'number' || typeof intent.exp !== 'number' || !Number.isFinite(purchaseTime) ||
+        purchaseTime < intent.iat - 120000 || purchaseTime > intent.exp + 120000) {
       res.status(403).json({error: 'امضای درخواست خرید معتبر نیست یا مهلت آن پایان یافته است.'}); return;
     }
     if (!verifyMyketRsaSignature(receipt.originalJson, receipt.signature)) {
@@ -917,10 +956,12 @@ app.post('/api/wallet/spend', async (req, res) => {
     return;
   }
 
+  const previousSpendState = {coins: state.coins, nonce: state.nonce};
   state.coins -= meta.cost;
   state.nonce = crypto.randomBytes(12).toString('hex');
   try { await persistWalletToFirestore(caller.uid, state); } catch (error) {
-    state.coins += meta.cost;
+    state.coins = previousSpendState.coins;
+    state.nonce = previousSpendState.nonce;
     res.status(503).json({error: 'ذخیره امن کیف پول در دسترس نیست؛ سکه‌ای کسر نشد.'});
     return;
   }
@@ -1054,6 +1095,10 @@ app.post('/api/ads/session/claim', async (req, res) => {
     return;
   }
 
+  const previousAdState = {
+    coins: state.coins, adsWatched: state.adsWatched, lastClaimAt: state.lastClaimAt,
+    recentAdClaims: [...state.recentAdClaims], nonce: state.nonce,
+  };
   session.claimed = true;
   state.coins = Math.min(SERVER_MAX_WALLET_COINS, state.coins + session.rewardCoins);
   state.adsWatched += 1;
@@ -1061,8 +1106,7 @@ app.post('/api/ads/session/claim', async (req, res) => {
   state.recentAdClaims = pruneAdClaims([...state.recentAdClaims, now], now);
   state.nonce = crypto.randomBytes(12).toString('hex');
   try { await persistWalletToFirestore(caller.uid, state); } catch (error) {
-    state.coins -= session.rewardCoins;
-    state.adsWatched = Math.max(0, state.adsWatched - 1);
+    Object.assign(state, previousAdState);
     session.claimed = false;
     res.status(503).json({error: 'ذخیره امن پاداش ممکن نشد؛ لطفاً دوباره تلاش کنید.'});
     return;
@@ -1169,6 +1213,9 @@ app.post('/api/social-missions/claim', async (req, res) => {
     return;
   }
 
+  const previousSocialState = {
+    coins: state.coins, claimedSocialMissions: [...state.claimedSocialMissions], nonce: state.nonce,
+  };
   session.claimed = true;
   state.coins = Math.min(SERVER_MAX_WALLET_COINS, state.coins + session.rewardCoins);
   state.claimedSocialMissions = normalizeSocialClaims([
@@ -1177,8 +1224,7 @@ app.post('/api/social-missions/claim', async (req, res) => {
   ]);
   state.nonce = crypto.randomBytes(12).toString('hex');
   try { await persistWalletToFirestore(caller.uid, state); } catch (error) {
-    state.coins -= session.rewardCoins;
-    state.claimedSocialMissions = state.claimedSocialMissions.filter((id) => id !== session.missionId);
+    Object.assign(state, previousSocialState);
     session.claimed = false;
     res.status(503).json({error: 'ذخیره امن پاداش ممکن نشد؛ لطفاً دوباره تلاش کنید.'});
     return;
