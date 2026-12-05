@@ -500,8 +500,8 @@ export const TodayView: React.FC<TodayViewProps> = ({
       <section className="refigho-today-hero relative isolate overflow-hidden rounded-[1.65rem] border border-emerald-900/20 dark:border-teal-200/15 bg-gradient-to-br from-[#123C31] via-[#0D5A45] to-[#102B31] p-5 sm:p-7 text-white shadow-[0_24px_60px_-32px_rgba(4,48,38,.72)]">
         <div aria-hidden="true" className="pointer-events-none absolute -left-12 -top-16 h-48 w-48 rounded-full bg-teal-300/15 blur-3xl" />
         <div aria-hidden="true" className="pointer-events-none absolute -bottom-24 right-8 h-56 w-56 rounded-full bg-amber-300/10 blur-3xl" />
-        <div className="relative flex flex-col sm:flex-row sm:items-end sm:justify-between gap-5">
-          <div className="min-w-0 space-y-3">
+        <div className="refigho-today-hero-layout relative">
+          <div className="min-w-0 space-y-3 refigho-today-copy">
             <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-[11px] font-semibold text-emerald-50 backdrop-blur">
               <Sparkles className="h-3.5 w-3.5 text-amber-200" />
               <span>{jalaliToday}</span>
@@ -520,6 +520,23 @@ export const TodayView: React.FC<TodayViewProps> = ({
             {isSpeaking ? <Square className="h-4 w-4 text-amber-200" /> : <Volume2 className="h-4 w-4 text-amber-200" />}
             {isSpeaking ? 'توقف پخش' : 'شنیدن پیام امروز'}
           </button>
+          <div className="refigho-companion-stage" aria-label="همراه هوشمند رفیقو">
+            <div className="refigho-companion-orbit refigho-orbit-one" />
+            <div className="refigho-companion-orbit refigho-orbit-two" />
+            <div className="refigho-companion-body">
+              <div className="refigho-companion-ear refigho-companion-ear-right" />
+              <div className="refigho-companion-ear refigho-companion-ear-left" />
+              <div className="refigho-companion-face">
+                <span className="refigho-companion-eye" />
+                <span className="refigho-companion-eye" />
+                <span className="refigho-companion-smile" />
+              </div>
+            </div>
+            <div className="refigho-companion-caption">
+              <span>همراه هوشمند تو</span>
+              <strong>رفیقو</strong>
+            </div>
+          </div>
         </div>
       </section>
       {/* صفحه امروز: دو فضای اصلی، به‌جای چند بخش پراکنده */}
