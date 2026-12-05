@@ -19,3 +19,12 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# Myket Billing Client
+-keep class ir.myket.billingclient.** { *; }
+-keep interface ir.myket.billingclient.** { *; }
+-keep class com.android.vending.billing.** { *; }
+-keepclassmembers class ir.myket.billingclient.util.** {
+    public <fields>;
+    public <methods>;
+}

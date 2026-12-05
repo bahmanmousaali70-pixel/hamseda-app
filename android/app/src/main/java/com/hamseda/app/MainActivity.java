@@ -30,6 +30,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(NativeAuthDiagnosticsPlugin.class);
         registerPlugin(RefighoPushPlugin.class);
         registerPlugin(RefighoUpdaterPlugin.class);
+        registerPlugin(MyketIapPlugin.class);
         super.onCreate(savedInstanceState);
         if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 7103);
