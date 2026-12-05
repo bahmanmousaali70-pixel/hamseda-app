@@ -3,7 +3,7 @@ import type {PluginListenerHandle} from '@capacitor/core';
 import {Bell, CheckCircle2, Download, RefreshCw, ShieldCheck} from 'lucide-react';
 import {addRefighoDownloadProgressListener, fetchRefighoReleases, getRefighoInstalledVersion, installRefighoApkUpdate, installRefighoWebUpdate, isNativeUpdaterAvailable, type RefighoDownloadProgress, type WebUpdateMode} from '../services/nativeUpdater';
 
-type ReleaseAsset = {name: string; browser_download_url: string; size: number};
+type ReleaseAsset = {id?: number; name: string; browser_download_url: string; size: number};
 type Release = {tag_name: string; html_url: string; body?: string; assets?: ReleaseAsset[]; prerelease: boolean; created_at: string};
 const REPO = 'bahmanmousaali70-pixel/hamseda-app';
 
@@ -126,10 +126,15 @@ export const UpdateCenter: React.FC = () => {
     if (!apkManifest || !apkFull) return;
     setInstalling(true); setError(''); setNotice(''); setDownloadProgress(null);
     try {
+      const githubAssetApiUrl = (asset?: ReleaseAsset) =>
+        asset?.id ? 'https://api.github.com/repos/' + REPO + '/releases/assets/' + asset.id : undefined;
       const result = await installRefighoApkUpdate({
         manifestUrl: apkManifest.browser_download_url,
         patchUrl: apkPatch?.browser_download_url,
         fullUrl: apkFull.browser_download_url,
+        manifestFallbackUrl: githubAssetApiUrl(apkManifest),
+        patchFallbackUrl: githubAssetApiUrl(apkPatch),
+        fullFallbackUrl: githubAssetApiUrl(apkFull),
       });
       const mb = (result.size / (1024 * 1024)).toFixed(1);
       setNotice('نسخه ' + result.version + ' آماده نصب است (' + (result.mode === 'delta' ? 'دلتا' : 'بسته کامل') + '، ' + mb + ' مگابایت). پنجره نصب اندروید باز شد.');
