@@ -2274,6 +2274,15 @@ function normalizeRadioFilterText(value: string): string {
     .replace(/\s+/g, ' ');
 }
 
+const MUSIC_ONLY_RADIO_TERMS = [
+  'music', 'musical', 'pop', 'jazz', 'rock', 'classical', 'electronic',
+  'dance', 'blues', 'reggae', 'metal', 'indie', 'soul', 'funk', 'ambient',
+  'chillout', 'lounge', 'instrumental', 'house', 'techno', 'disco', 'folk',
+  'traditional', 'oldies', 'easy listening', 'piano', 'soundtrack',
+  'موسیقی', 'موزیک', 'آهنگ', 'پاپ', 'سنتی', 'بی کلام', 'جاز', 'راک',
+  'کلاسیک', 'پیانو', 'آرامش',
+];
+
 function isBlockedRadioStation(station: Partial<ServerMusicTrack>): boolean {
   // Directory metadata can expose a station's editorial identity outside its title.
   const normalized = normalizeRadioFilterText([
@@ -2287,9 +2296,17 @@ function isBlockedRadioStation(station: Partial<ServerMusicTrack>): boolean {
     (tokens.has('zan') && tokens.has('zendegi') && tokens.has('azadi')) ||
     tokens.has('zza')
   ) return true;
-  return BLOCKED_RADIO_TERMS.some((term) => {
+  if (BLOCKED_RADIO_TERMS.some((term) => {
     const normalizedTerm = normalizeRadioFilterText(term);
     return normalizedTerm.length > 0 && normalized.includes(normalizedTerm);
+  })) return true;
+  // Unknown-format stations are withheld; a Persian/country label alone is not enough.
+  return !MUSIC_ONLY_RADIO_TERMS.some((term) => {
+    const normalizedTerm = normalizeRadioFilterText(term);
+    if (!normalizedTerm) return false;
+    return normalizedTerm.includes(' ')
+      ? normalized.includes(normalizedTerm)
+      : tokens.has(normalizedTerm);
   });
 }
 
