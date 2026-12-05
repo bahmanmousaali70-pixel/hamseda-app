@@ -7,6 +7,10 @@ def releaseStorePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
 def releaseKeyAlias = System.getenv("ANDROID_KEY_ALIAS")
 def releaseKeyPassword = System.getenv("ANDROID_KEY_PASSWORD")
 def hasReleaseSigning = releaseKeystorePath && releaseStorePassword && releaseKeyAlias && releaseKeyPassword
+// Myket public key is supplied at build time; never commit the key into source control.
+def myketPublicKey = providers.gradleProperty("MYKET_IAB_PUBLIC_KEY")
+    .orElse(providers.environmentVariable("MYKET_IAB_PUBLIC_KEY"))
+    .getOrElse("")
 
 def downloadFileWithRedirects = { String urlStr, File destFile ->
     destFile.parentFile.mkdirs()
@@ -78,7 +82,7 @@ android {
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode appVersionCode
-        versionName "1.0.${appVersionCode}"
+        versionName "1.0.${appVersionCode}"\n        manifestPlaceholders = [\n            marketApplicationId: "ir.mservices.market",\n            marketBindAddress: "ir.mservices.market.InAppBillingService.BIND",\n            marketPermission: "ir.mservices.market.BILLING"\n        ]\n        buildConfigField "String", "IAB_PUBLIC_KEY", "\\\"${myketPublicKey}\\\""
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         ndk {
             abiFilters 'arm64-v8a', 'armeabi-v7a'
@@ -231,7 +235,7 @@ repositories {
 }
 
 dependencies {
-    implementation 'com.google.firebase:firebase-messaging:24.1.2'
+    implementation 'ir.myket:billing:2.3'\n    implementation 'com.google.firebase:firebase-messaging:24.1.2'
     implementation 'org.apache.commons:commons-compress:1.27.1'
     implementation fileTree(include: ['*.jar'], dir: 'libs')
     implementation files('libs/sherpa-onnx.aar')
