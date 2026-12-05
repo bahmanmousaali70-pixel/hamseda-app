@@ -167,7 +167,7 @@ const WALLET_HMAC_KEY: Buffer = process.env.WALLET_SIGNING_SECRET?.trim()
 
 const SERVER_STARTER_COINS = 50;
 const SERVER_DAILY_BONUS_COINS = 10;
-const SERVER_MAX_WALLET_COINS = 5000;
+const SERVER_MAX_WALLET_COINS = 1_000_000;
 const SERVER_AD_MAX_PER_WINDOW = 2;
 const SERVER_AD_WINDOW_MS = 3 * 60 * 60 * 1000; // 3 hours
 
@@ -854,6 +854,15 @@ app.post('/api/myket/intent', async (req, res) => {
     const sku = typeof req.body?.sku === 'string' ? req.body.sku.trim() : '';
     const pack = getMyketCoinPacks().find((item) => item.sku === sku);
     if (!pack) { res.status(400).json({error: 'بسته سکه انتخاب‌شده در کاتالوگ امن مایکت تعریف نشده است.'}); return; }
+
+    // Never open the payment UI until this user's durable wallet can be read
+    // and conditionally written by the Cloud Run service identity.
+    const walletState = await resolveOrInitWallet(caller.uid);
+    await persistWalletToFirestore(caller.uid, walletState);
+    if (!walletState.firestoreUpdateTime) {
+      throw new Error('ذخیره پایدار کیف پول تایید نشد؛ تا آماده شدن فایراستور پرداخت شروع نمی‌شود.');
+    }
+
     const issuedAt = Date.now();
     const developerPayload = signHmacPayload({
       v: 1,
