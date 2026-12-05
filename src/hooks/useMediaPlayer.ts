@@ -144,12 +144,16 @@ function isRestrictedRadioStation(station: Partial<MusicTrack>): boolean {
     const normalizedTerm = normalizeRadioFilterText(term);
     return normalizedTerm.length > 0 && normalized.includes(normalizedTerm);
   })) return true;
+  const musicDescription = normalizeRadioFilterText([
+    station.title, station.artist, station.album, station.tags, station.country,
+  ].filter(Boolean).join(' '));
+  const musicWords = new Set(musicDescription.split(' '));
   return !MUSIC_ONLY_RADIO_TERMS.some((term) => {
     const normalizedTerm = normalizeRadioFilterText(term);
     if (!normalizedTerm) return false;
     return normalizedTerm.includes(' ')
-      ? normalized.includes(normalizedTerm)
-      : words.has(normalizedTerm);
+      ? musicDescription.includes(normalizedTerm)
+      : musicWords.has(normalizedTerm);
   });
 }
 
