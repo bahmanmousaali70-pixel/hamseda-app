@@ -22,7 +22,7 @@ export const FamilyLifeSuite: React.FC = () => {
   };
 
   return (
-    <div dir="rtl" className="space-y-6">
+    <div dir="rtl" className="refigho-page refigho-page--family space-y-6">
       <section className="relative overflow-hidden rounded-[2rem] border border-emerald-900/15 dark:border-emerald-400/15 bg-gradient-to-br from-[#102F27] via-[#0D4938] to-[#10251F] p-6 sm:p-9 text-white shadow-[0_28px_70px_-35px_rgba(5,55,39,.65)]">
         <div className="absolute -left-16 -top-20 h-64 w-64 rounded-full bg-amber-300/10 blur-3xl" />
         <div className="absolute -right-16 -bottom-24 h-64 w-64 rounded-full bg-emerald-300/10 blur-3xl" />

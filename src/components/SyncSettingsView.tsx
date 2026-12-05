@@ -477,8 +477,8 @@ export const SyncSettingsView: React.FC<SyncSettingsViewProps> = ({
   };
 
   return (
-    <div className="space-y-8">
-      <section className="rounded-2xl border border-emerald-300/70 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/25 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+    <div className="refigho-page refigho-page--settings space-y-8">
+      <section className="refigho-settings-hero rounded-2xl border border-emerald-300/70 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/25 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h2 className="text-sm font-extrabold text-emerald-900 dark:text-emerald-200">راهنمای تنظیمات و مجوزهای رفیقو</h2>
           <p className="mt-1 text-xs leading-5 text-slate-600 dark:text-slate-300">شش مرحله راه‌اندازی، از دستیار پیش‌فرض تا مجوز پنجره بازشو و اجرای پس‌زمینه.</p>

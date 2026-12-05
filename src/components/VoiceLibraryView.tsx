@@ -326,7 +326,7 @@ export const VoiceLibraryView: React.FC<VoiceLibraryViewProps> = ({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="refigho-page refigho-page--voices space-y-6">
       {/* Mode Switcher Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl bg-white dark:bg-[#121E1C] border border-slate-200/80 dark:border-emerald-950/70 p-3">
         <div className="grid grid-cols-2 gap-2 w-full sm:w-auto">

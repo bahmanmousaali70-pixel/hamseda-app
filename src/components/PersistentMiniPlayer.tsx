@@ -46,7 +46,7 @@ export const PersistentMiniPlayer: React.FC<PersistentMiniPlayerProps> = ({
       <button
         type="button"
         onClick={() => setCollapsed(false)}
-        className="fixed bottom-[76px] lg:bottom-5 left-3 z-[60] flex items-center gap-2 rounded-full border border-cyan-200/25 bg-[#071B22]/95 px-4 py-3 text-white shadow-[0_12px_35px_rgba(2,12,20,0.45)] backdrop-blur-2xl"
+        className="refigho-mini-player-collapsed orbit-mini-collapsed fixed bottom-[76px] lg:bottom-5 left-3 z-[60] flex items-center gap-2 rounded-full border border-cyan-200/25 bg-[#071B22]/95 px-4 py-3 text-white shadow-[0_12px_35px_rgba(2,12,20,0.45)] backdrop-blur-2xl"
         aria-label="باز کردن پلیر شناور"
         dir="rtl"
       >
@@ -83,7 +83,7 @@ export const PersistentMiniPlayer: React.FC<PersistentMiniPlayerProps> = ({
 
   return (
     <section
-      className="fixed bottom-[76px] lg:bottom-5 left-3 right-3 lg:left-auto lg:right-6 lg:w-[430px] z-[60] overflow-hidden rounded-[26px] border border-cyan-200/20 bg-[#071B22]/95 text-white shadow-[0_18px_55px_rgba(2,12,20,0.48)] backdrop-blur-2xl"
+      className="refigho-mini-player orbit-mini-player fixed bottom-[76px] lg:bottom-5 left-3 right-3 lg:left-auto lg:right-6 lg:w-[430px] z-[60] overflow-hidden rounded-[26px] border border-cyan-200/20 bg-[#071B22]/95 text-white shadow-[0_18px_55px_rgba(2,12,20,0.48)] backdrop-blur-2xl"
       role="region"
       aria-label="پخش‌کننده پیوسته رفیقو"
       dir="rtl"

@@ -46,30 +46,25 @@ interface TopBarProps {
 }
 
 const DESKTOP_NAV_ITEMS: {id: AppTab; label: string; subtitle: string; icon: React.FC<{className?: string}>}[] = [
-  {id: 'today', label: 'امروزِ ما', subtitle: 'اهداف، لیست خرید، مخارج و عادت‌ها', icon: Sun},
-  {id: 'family', label: 'سلامت خانواده', subtitle: 'پرونده سلامت و مراقبت‌های ضروری', icon: Users},
-  {id: 'assistant', label: 'دستیار صوتی', subtitle: 'گفت‌وگو و فرمان‌های صوتی', icon: Mic},
-  {id: 'night', label: 'رسانه و پخش', subtitle: 'موسیقی، رادیو، پادکست، فیلم و پیام‌ساز', icon: Music2},
-  {id: 'gratitude', label: 'شکرگذاری', subtitle: 'دفتر قدردانی و یادداشت مهر', icon: HeartHandshake},
-  {id: 'voice', label: 'کتابخانه صوتی', subtitle: 'صداهای آفلاین، کلون صدا و دانلود', icon: AudioLines},
-  {id: 'caller', label: 'تماس و پیامک', subtitle: 'اعلام نام تماس‌گیرنده و پیامک', icon: PhoneCall},
-  {id: 'tariffs', label: 'تعرفه تبلیغات', subtitle: 'تعرفه‌های حمایت و ثبت تبلیغ غیرمزاحم', icon: Megaphone},
-  {id: 'sync', label: 'تنظیمات', subtitle: 'همگام‌سازی ابری، زمان‌بندی و نصب', icon: Settings},
+  {id: 'today', label: 'خانه', subtitle: 'نمای کلی روز و برنامه‌ها', icon: Sun},
+  {id: 'assistant', label: 'دستیار', subtitle: 'گفت‌وگو و فرمان‌های صوتی', icon: Mic},
+  {id: 'night', label: 'رسانه', subtitle: 'موسیقی، رادیو و پادکست', icon: Music2},
+  {id: 'caller', label: 'تماس‌ها', subtitle: 'اعلام تماس و پیامک', icon: PhoneCall},
 ];
 
-const MOBILE_PRIMARY_TABS: {id: Exclude<AppTab, 'gratitude' | 'voice' | 'tariffs' | 'admin'>; label: string; icon: React.FC<{className?: string}>}[] = [
-  {id: 'today', label: 'امروز', icon: Sun},
+const MOBILE_PRIMARY_TABS: {id: Exclude<AppTab, 'gratitude' | 'voice' | 'tariffs' | 'admin' | 'sync' | 'family'>; label: string; icon: React.FC<{className?: string}>}[] = [
+  {id: 'today', label: 'خانه', icon: Sun},
   {id: 'assistant', label: 'دستیار', icon: Mic},
   {id: 'night', label: 'رسانه', icon: Music2},
-  {id: 'caller', label: 'تماس و پیامک', icon: PhoneCall},
-  {id: 'sync', label: 'تنظیمات', icon: Settings},
+  {id: 'caller', label: 'تماس', icon: PhoneCall},
 ];
 
 const MORE_DRAWER_TABS: {id: AppTab; label: string; subtitle: string; icon: React.FC<{className?: string}>}[] = [
-  {id: 'tariffs', label: 'تعرفه تبلیغات و حمایت', subtitle: 'تعرفه درج بنر غیرمزاحم، مدل ۳ ساعته و شفافیت سکه', icon: Megaphone},
-  {id: 'family', label: 'سلامت خانواده', subtitle: 'پرونده سلامت و یادداشت‌های مراقبتی', icon: Users},
-  {id: 'gratitude', label: 'شکرگذاری و انرژی', subtitle: 'ثبت شکرگذاری روزانه و پیام انرژی‌بخش', icon: HeartHandshake},
-  {id: 'voice', label: 'کتابخانه صوتی', subtitle: 'صداهای ذخیره‌شده، حذف نویز و کلون صدا', icon: AudioLines},
+  {id: 'family', label: 'سلامت خانواده', subtitle: 'پرونده سلامت و مراقبت‌های ضروری', icon: Users},
+  {id: 'gratitude', label: 'شکرگزاری و انرژی', subtitle: 'دفتر قدردانی و پیام‌های انرژی‌بخش', icon: HeartHandshake},
+  {id: 'voice', label: 'کتابخانه صوتی', subtitle: 'صداهای آفلاین و مدیریت فایل‌های صوتی', icon: AudioLines},
+  {id: 'sync', label: 'تنظیمات و همگام‌سازی', subtitle: 'اتصال گوشی‌ها، مجوزها و به‌روزرسانی', icon: Settings},
+  {id: 'tariffs', label: 'حمایت و تعرفه‌ها', subtitle: 'حمایت از رفیقو و تعرفه تبلیغات', icon: Megaphone},
 ];
 
 export const TopBar: React.FC<TopBarProps> = ({
@@ -118,7 +113,7 @@ export const TopBar: React.FC<TopBarProps> = ({
 
   return (
     <>
-      <header className="sticky top-0 z-30 border-b luxury-header backdrop-blur-xl">
+      <header className="refigho-topbar orbit-topbar sticky top-0 z-30 border-b luxury-header backdrop-blur-xl">
         <div className="relative w-full max-w-7xl mx-auto px-3 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
           <div className="flex items-center gap-2.5 min-w-0 shrink-0">
             <button
@@ -146,7 +141,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             </button>
           </div>
 
-          <nav className="hidden lg:flex order-3 w-full min-w-0 flex-wrap items-center justify-center gap-x-4 gap-y-1 2xl:order-none 2xl:w-auto 2xl:flex-1" aria-label="ناوبری اصلی">
+          <nav className="hidden lg:flex order-3 w-full min-w-0 flex-wrap items-center justify-center gap-2 2xl:order-none 2xl:w-auto 2xl:flex-1 refigho-premium-nav" aria-label="ناوبری اصلی">
             {DESKTOP_NAV_ITEMS.map((item) => {
               const active = activeTab === item.id;
               return (
@@ -167,6 +162,11 @@ export const TopBar: React.FC<TopBarProps> = ({
                 </button>
               );
             })}
+            <button type="button" onClick={() => setShowMoreSheet(true)}
+              className="refigho-more-trigger inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-bold"
+              aria-expanded={showMoreSheet}>
+              <LayoutGrid className="w-4 h-4" /> همه بخش‌ها
+            </button>
           </nav>
 
           <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-1.5 sm:gap-2">
@@ -316,7 +316,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         className="lg:hidden fixed bottom-0 left-0 right-0 z-40 luxury-dock backdrop-blur-xl border-t shadow-[0_-10px_30px_rgba(0,0,0,0.08)] pb-safe"
         aria-label="ناوبری پایین"
       >
-        <div className="grid grid-cols-6 items-stretch h-[68px] w-full min-w-0 px-0">
+        <div className="grid grid-cols-5 items-stretch h-[68px] w-full min-w-0 px-1">
           {MOBILE_PRIMARY_TABS.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id && !showMoreSheet;
@@ -378,19 +378,19 @@ export const TopBar: React.FC<TopBarProps> = ({
       {/* Luxury Category Drawer for Mobile Bottom "بخش‌ها" Button */}
       {showMoreSheet && (
         <div
-          className="lg:hidden fixed inset-0 z-50 flex items-end bg-black/50 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-end lg:items-center lg:justify-center bg-black/55 backdrop-blur-md p-0 lg:p-6"
           onClick={() => setShowMoreSheet(false)}
         >
           <div
-            className="w-full rounded-t-3xl bg-[var(--luxury-bg)] border-t border-[var(--luxury-border)] p-5 pb-8 space-y-4 shadow-2xl"
+            className="w-full lg:max-w-3xl max-h-[88dvh] overflow-y-auto rounded-t-3xl lg:rounded-3xl bg-[var(--luxury-bg)] border border-[var(--luxury-border)] p-5 sm:p-7 pb-8 space-y-5 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="w-10 h-1.5 rounded-full bg-slate-300 dark:bg-emerald-900 mx-auto" />
+            <div className="w-12 h-1.5 rounded-full bg-slate-300 dark:bg-emerald-900 mx-auto lg:hidden" />
             <div className="flex items-center justify-between">
               <div>
-                <h3 className="text-base font-extrabold text-slate-900 dark:text-white">بخش‌های رفیقو</h3>
+                <h3 className="text-lg font-black tracking-tight text-slate-900 dark:text-white">دنیای رفیقو</h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  دسترسی سریع به دسته‌بندی‌های رفیقو
+                  همه قابلیت‌ها، مرتب و دسته‌بندی‌شده در یک جا
                 </p>
               </div>
               <button
@@ -403,7 +403,7 @@ export const TopBar: React.FC<TopBarProps> = ({
               </button>
             </div>
 
-            <div className="grid grid-cols-1 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {MORE_DRAWER_TABS.map((item) => {
                 const Icon = item.icon;
                 const active = activeTab === item.id;
@@ -415,7 +415,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                       onSelectTab(item.id);
                       setShowMoreSheet(false);
                     }}
-                    className={`w-full min-h-[60px] px-4 py-3 rounded-2xl border flex items-center gap-3.5 text-right transition-all cursor-pointer ${
+                    className={`w-full min-h-[76px] px-4 py-3 rounded-2xl border flex items-center gap-3.5 text-right transition-all cursor-pointer hover:-translate-y-0.5 hover:shadow-lg ${
                       active
                         ? 'border-emerald-700 bg-emerald-800/10 dark:border-amber-400/50 dark:bg-emerald-950/80'
                         : 'border-[var(--luxury-border)] bg-[var(--luxury-surface)]'

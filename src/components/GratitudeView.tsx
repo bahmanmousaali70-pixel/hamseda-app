@@ -100,7 +100,7 @@ export const GratitudeView: React.FC<GratitudeViewProps> = ({
   const todayCount = entries.filter((e) => e.dateKey === getTodayKey()).length;
 
   return (
-    <div className="space-y-8">
+    <div className="refigho-page refigho-page--gratitude space-y-8">
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Composer */}
         <section className="lg:col-span-7 luxury-card p-6 sm:p-8">

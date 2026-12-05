@@ -502,9 +502,9 @@ export const NightAndMessagesView: React.FC<NightAndMessagesViewProps> = ({
   const currentTabIsLoading = mediaTab === 'radio' ? isRadioLoading : isMusicLoading;
 
   return (
-    <div className="space-y-8">
+    <div className="refigho-page refigho-page--media space-y-8">
       {/* Top-Level Luxury Media Category Header */}
-      <section className="luxury-card p-5 sm:p-6 space-y-4">
+      <section className="refigho-media-hero luxury-card p-5 sm:p-6 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <div className="flex items-center gap-2 text-xs font-semibold text-emerald-800 dark:text-amber-300">

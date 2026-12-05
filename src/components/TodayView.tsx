@@ -496,17 +496,46 @@ export const TodayView: React.FC<TodayViewProps> = ({
   const secs = String(secondsLeft % 60).padStart(2, '0');
 
   return (
-    <div className="space-y-6">
-      {/* صفحه امروز: دو فضای اصلی، به‌جای چند بخش پراکنده */}
-      <div className="luxury-card p-2 grid grid-cols-2 gap-2">
-        <button type="button" onClick={() => onChangeSubSection('planner')}
-          className={`min-h-[48px] px-3 rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition-all ${activeSubSection === 'planner' ? 'bg-emerald-800 text-white' : 'text-slate-600 dark:text-slate-300'}`}>
-          <CalendarCheck className="w-4 h-4"/> برنامه و گزارش روز
-        </button>
-        <button type="button" onClick={() => onChangeSubSection('reminders')}
-          className={`min-h-[48px] px-3 rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition-all ${activeSubSection !== 'planner' ? 'bg-emerald-800 text-white' : 'text-slate-600 dark:text-slate-300'}`}>
-          <ShoppingBag className="w-4 h-4"/> فید یکپارچه من
-        </button>
+    <div className="refigho-page refigho-page--today space-y-6">
+      <section className="relative isolate overflow-hidden rounded-[2rem] border border-violet-300/20 bg-[#070711] text-white shadow-[0_24px_80px_rgba(42,22,110,.35)]" dir="rtl">
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 opacity-80" style={{background:'radial-gradient(ellipse at 18% 12%, rgba(91,75,255,.42), transparent 34%), radial-gradient(ellipse at 88% 62%, rgba(139,54,255,.24), transparent 38%), linear-gradient(135deg,#090914 0%,#11102a 52%,#070711 100%)'}} />
+        <div aria-hidden="true" className="pointer-events-none absolute -left-16 top-12 h-64 w-64 rounded-full border border-violet-300/20 shadow-[0_0_70px_rgba(124,87,255,.24)]" />
+        <div aria-hidden="true" className="pointer-events-none absolute -left-8 top-20 h-48 w-48 rounded-full border border-indigo-200/20" />
+        <div className="relative p-5 sm:p-8">
+          <div className="flex items-center justify-between gap-3 text-[10px] font-semibold tracking-[.24em] text-violet-200/75">
+            <span>REFIGHO · PERSONAL AI</span>
+            <span className="flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1.5 tracking-normal"><i className={`h-1.5 w-1.5 rounded-full ${isOnline ? 'bg-emerald-400' : 'bg-amber-400'}`} />{isOnline ? 'ONLINE' : 'OFFLINE'}</span>
+          </div>
+          <div className="grid min-h-[250px] grid-cols-1 items-center gap-5 py-8 sm:grid-cols-[1.1fr_.9fr] sm:py-10">
+            <div className="relative z-10">
+              <div className="mb-3 text-xs font-medium text-violet-200/70">{jalaliToday}</div>
+              <h1 className="text-3xl font-black leading-tight tracking-tight sm:text-5xl">{greetingTitle}</h1>
+              <p className="mt-3 max-w-md text-sm leading-7 text-slate-300 sm:text-base">رفیقو؛ مرکز هوشمند زندگی و همراهی روزانه‌ات.</p>
+              <button type="button" onClick={() => isSpeaking ? onStopSpeech() : onSpeakText(fullMorningAudioText, adaptedMorningTitle, 'morning')}
+                className="mt-6 inline-flex min-h-12 items-center gap-3 rounded-xl border border-violet-300/30 bg-violet-500/15 px-5 text-sm font-bold text-white shadow-[0_0_30px_rgba(124,87,255,.2)] transition hover:bg-violet-500/25 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-300">
+                {isSpeaking ? <Square className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+                {isSpeaking ? 'توقف گزارش' : 'گزارش هوشمند امروز'} <span className="text-violet-200">↗</span>
+              </button>
+            </div>
+            <div className="relative mx-auto flex aspect-square w-full max-w-[260px] items-center justify-center">
+              <div className="absolute inset-[8%] rounded-full border border-violet-300/25 shadow-[0_0_55px_rgba(124,87,255,.22)]" />
+              <div className="absolute inset-[19%] rounded-full border border-indigo-200/20" />
+              <div className="absolute inset-[30%] rounded-full border border-fuchsia-200/20" />
+              <div className="absolute h-28 w-28 rounded-full bg-gradient-to-br from-violet-200 via-violet-500 to-indigo-950 shadow-[0_0_65px_rgba(139,92,246,.75)]" />
+              <div className="absolute h-36 w-36 rounded-full border border-violet-100/30" style={{transform:'rotateX(68deg) rotateZ(-25deg)'}} />
+              <div className="absolute bottom-[8%] right-[2%] rounded-lg border border-white/10 bg-black/40 px-3 py-2 backdrop-blur"><small className="block text-[9px] tracking-widest text-violet-200/70">SYSTEM STATUS</small><strong className="text-xs">{isOnline ? 'CONNECTED' : 'LOCAL MODE'}</strong></div>
+            </div>
+          </div>
+          <div className="grid grid-cols-3 gap-2 border-t border-white/10 pt-4 text-center text-[10px] tracking-wider text-slate-400 sm:text-xs">
+            <span><b className="block text-lg text-white">01</b> INTELLIGENCE</span><span><b className="block text-lg text-white">02</b> DAILY FLOW</span><span><b className="block text-lg text-white">03</b> CONNECTIVITY</span>
+          </div>
+        </div>
+      </section>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4" dir="rtl">
+        <button type="button" onClick={() => onChangeSubSection('planner')} className={`min-h-24 rounded-2xl border p-4 text-right transition ${activeSubSection === 'planner' ? 'border-violet-300/50 bg-violet-500/15 text-white shadow-[0_8px_28px_rgba(124,58,237,.12)]' : 'border-slate-700/60 bg-slate-950/70 text-slate-300'}`}><span className="block text-xs text-violet-300">01 / TODAY</span><strong className="mt-2 block text-sm">برنامه و گزارش روز</strong></button>
+        <button type="button" onClick={() => onChangeSubSection('reminders')} className={`min-h-24 rounded-2xl border p-4 text-right transition ${activeSubSection !== 'planner' ? 'border-violet-300/50 bg-violet-500/15 text-white' : 'border-slate-700/60 bg-slate-950/70 text-slate-300'}`}><span className="block text-xs text-violet-300">02 / FEED</span><strong className="mt-2 block text-sm">فید یکپارچه من</strong></button>
+        <button type="button" onClick={() => void handlePlaySmartBriefing()} disabled={briefingLoading} className="min-h-24 rounded-2xl border border-slate-700/60 bg-slate-950/70 p-4 text-right text-slate-300 transition hover:border-violet-300/40 disabled:opacity-50"><span className="block text-xs text-violet-300">03 / VOICE</span><strong className="mt-2 block text-sm">{briefingLoading ? 'در حال آماده‌سازی…' : 'گزارش صوتی'}</strong></button>
+        <div className="min-h-24 rounded-2xl border border-slate-700/60 bg-slate-950/70 p-4"><span className="block text-xs text-violet-300">04 / STATUS</span><strong className="mt-2 block text-sm text-white">{isOnline ? 'اتصال برقرار' : 'حالت آفلاین'}</strong></div>
       </div>
       {activeSubSection !== 'planner' && (
         <UnifiedTodayFeed
