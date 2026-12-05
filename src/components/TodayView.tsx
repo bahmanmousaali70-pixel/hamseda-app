@@ -497,46 +497,38 @@ export const TodayView: React.FC<TodayViewProps> = ({
 
   return (
     <div className="refigho-page refigho-page--today space-y-6">
-      <section className="refigho-today-hero relative isolate overflow-hidden rounded-[1.65rem] border border-emerald-900/20 dark:border-teal-200/15 bg-gradient-to-br from-[#123C31] via-[#0D5A45] to-[#102B31] p-5 sm:p-7 text-white shadow-[0_24px_60px_-32px_rgba(4,48,38,.72)]">
-        <div aria-hidden="true" className="pointer-events-none absolute -left-12 -top-16 h-48 w-48 rounded-full bg-teal-300/15 blur-3xl" />
-        <div aria-hidden="true" className="pointer-events-none absolute -bottom-24 right-8 h-56 w-56 rounded-full bg-amber-300/10 blur-3xl" />
-        <div className="refigho-today-hero-layout relative">
-          <div className="min-w-0 space-y-3 refigho-today-copy">
-            <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-[11px] font-semibold text-emerald-50 backdrop-blur">
-              <Sparkles className="h-3.5 w-3.5 text-amber-200" />
-              <span>{jalaliToday}</span>
-              <span className="h-1 w-1 rounded-full bg-emerald-200/80" />
-              <span>{isOnline ? 'همراه و متصل' : 'حالت آفلاین'}</span>
-            </div>
-            <div>
-              <h1 className="text-2xl sm:text-[2rem] font-black leading-tight tracking-tight text-white">{greetingTitle}</h1>
-              <p className="mt-2 max-w-xl text-xs sm:text-sm leading-7 text-emerald-50/85">
-                امروز را ساده‌تر پیش ببریم؛ برنامه‌ها، یادآورها و کارهای مهمت همیشه در دسترس‌اند.
-              </p>
-            </div>
+      <section className="refigho-today-hero orbit-command-deck relative isolate overflow-hidden" dir="rtl">
+        <div className="orbit-deck-grid" aria-hidden="true" />
+        <div className="orbit-deck-scan" aria-hidden="true" />
+        <div className="orbit-deck-topline">
+          <span className="orbit-kicker"><i /> REFICHO / PERSONAL SYSTEM</span>
+          <span className="orbit-live"><b /> {isOnline ? 'ONLINE' : 'OFFLINE'} <em>•</em> {jalaliToday}</span>
+        </div>
+        <div className="orbit-deck-main">
+          <div className="orbit-deck-copy">
+            <div className="orbit-index">01 <span>/ COMMAND CENTER</span></div>
+            <h1>{greetingTitle}</h1>
+            <p>مرکز کنترل زندگی روزمره؛ برنامه‌ها، ارتباطات و ابزارهای هوشمندت در یک نقطه.</p>
+            <button type="button" onClick={() => isSpeaking ? onStopSpeech() : onSpeakText(fullMorningAudioText, adaptedMorningTitle, 'morning')}
+              className="orbit-briefing-button">
+              {isSpeaking ? <Square className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+              {isSpeaking ? 'توقف گزارش' : 'گزارش هوشمند امروز'}
+              <span>↗</span>
+            </button>
           </div>
-          <button type="button" onClick={() => isSpeaking ? onStopSpeech() : onSpeakText(fullMorningAudioText, adaptedMorningTitle, 'morning')}
-            className="relative inline-flex min-h-12 shrink-0 items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/10 px-4 py-3 text-sm font-bold text-white shadow-lg backdrop-blur transition hover:bg-white/15">
-            {isSpeaking ? <Square className="h-4 w-4 text-amber-200" /> : <Volume2 className="h-4 w-4 text-amber-200" />}
-            {isSpeaking ? 'توقف پخش' : 'شنیدن پیام امروز'}
-          </button>
-          <div className="refigho-companion-stage" aria-label="همراه هوشمند رفیقو">
-            <div className="refigho-companion-orbit refigho-orbit-one" />
-            <div className="refigho-companion-orbit refigho-orbit-two" />
-            <div className="refigho-companion-body">
-              <div className="refigho-companion-ear refigho-companion-ear-right" />
-              <div className="refigho-companion-ear refigho-companion-ear-left" />
-              <div className="refigho-companion-face">
-                <span className="refigho-companion-eye" />
-                <span className="refigho-companion-eye" />
-                <span className="refigho-companion-smile" />
-              </div>
-            </div>
-            <div className="refigho-companion-caption">
-              <span>همراه هوشمند تو</span>
-              <strong>رفیقو</strong>
-            </div>
+          <div className="orbit-core-visual" aria-label="هسته هوشمند رفیقو">
+            <div className="orbit-core-ring orbit-core-ring-a" />
+            <div className="orbit-core-ring orbit-core-ring-b" />
+            <div className="orbit-core-ring orbit-core-ring-c" />
+            <div className="orbit-core-axis" />
+            <div className="orbit-core-sphere"><span /><i /><b /></div>
+            <div className="orbit-core-readout orbit-readout-one"><small>CORE STATUS</small><strong>{isOnline ? 'ACTIVE' : 'LOCAL'}</strong></div>
+            <div className="orbit-core-readout orbit-readout-two"><small>YOUR COMPANION</small><strong>رفیقو <i>●</i></strong></div>
           </div>
+        </div>
+        <div className="orbit-deck-footer">
+          <span><b>01</b> INTELLIGENCE</span><span><b>02</b> DAILY FLOW</span><span><b>03</b> CONNECTIVITY</span>
+          <span className="orbit-deck-version">SYSTEM READY <i /></span>
         </div>
       </section>
       {/* صفحه امروز: دو فضای اصلی، به‌جای چند بخش پراکنده */}

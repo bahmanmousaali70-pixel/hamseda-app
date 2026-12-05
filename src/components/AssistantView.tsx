@@ -912,43 +912,21 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
     <div className="refigho-page refigho-page--assistant space-y-6">
       {/* Identity & Name Customization */}
       <section className="refigho-assistant-hero luxury-card relative overflow-hidden p-6 sm:p-8">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+        <section className="refigho-assistant-hero orbit-voice-console relative overflow-hidden" dir="rtl">
+        <div className="orbit-voice-grid" aria-hidden="true" />
+        <div className="orbit-voice-topline"><span className="orbit-kicker"><i /> VOICE INTERFACE / 02</span><span className="orbit-voice-state"><b /> SECURE LOCAL CHANNEL</span></div>
+        <div className="orbit-voice-heading">
           <div>
-            <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-              <Sparkles className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
-              <span>دستیار شخصی صوتی و هوشمند روی گوشی {selfName}</span>
-            </div>
-            <h1 className="mt-2 text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white text-balance">
-              سلام {selfName} عزیز، من «{assistantName}» هستم
-            </h1>
-            <p className="mt-1.5 text-sm leading-7 text-slate-600 dark:text-slate-300 max-w-2xl">
-              با صدای خودت یا تایپ فرمان بگو: ساعت چنده، به {partnerOtherName} پیامک بده، تماس بگیر یا قطع کن، عکس و فیلم بگیر، صدا ضبط کن، سایلنت/ویبره بگذار یا هر سوالی بپرس.
-            </p>
+            <div className="orbit-index">REFICHO INTELLIGENCE</div>
+            <h1>کانال ارتباطی <span>{assistantName}</span></h1>
+            <p>فرمان بده. رفیقو می‌شنود، تحلیل می‌کند و اجرا می‌کند.</p>
           </div>
-
-          <form onSubmit={handleSaveAssistantName} className="flex flex-col sm:flex-row gap-2.5 shrink-0">
-            <div>
-              <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
-                نام دلخواه دستیار
-              </label>
-              <input
-                type="text"
-                value={assistantNameDraft}
-                onChange={(e) => setAssistantNameDraft(e.target.value)}
-                placeholder="مثلاً: رفیقو، نگار، سارا"
-                className="w-full sm:w-44 min-h-[44px] rounded-xl border border-slate-200 dark:border-emerald-950 bg-slate-50 dark:bg-[#0D1614] px-3.5 text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:border-emerald-700"
-              />
-            </div>
-            <button
-              type="submit"
-              className="sm:self-end min-h-[44px] px-4 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-emerald-700 dark:hover:bg-emerald-600 text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
-            >
-              {nameSavedFlash ? <Check className="w-4 h-4" /> : null}
-              <span>{nameSavedFlash ? 'ذخیره شد' : 'ثبت نام دستیار'}</span>
-            </button>
+          <form onSubmit={handleSaveAssistantName} className="orbit-identity-form">
+            <label htmlFor="orbit-assistant-name">شناسه دستیار</label>
+            <div><input id="orbit-assistant-name" type="text" value={assistantNameDraft} onChange={(e) => setAssistantNameDraft(e.target.value)} placeholder="نام دستیار" />
+              <button type="submit">{nameSavedFlash ? 'ثبت شد' : 'ثبت'}</button></div>
           </form>
         </div>
-
         {/* Wake-word & Microphone Controls */}
         <div className="mt-6 pt-5 border-t border-slate-100 dark:border-emerald-950/60 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex flex-wrap items-center gap-3">
