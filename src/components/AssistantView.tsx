@@ -911,8 +911,7 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
   return (
     <div className="refigho-page refigho-page--assistant space-y-6">
       {/* Identity & Name Customization */}
-      <section className="refigho-assistant-hero luxury-card relative overflow-hidden p-6 sm:p-8">
-        <section className="refigho-assistant-hero orbit-voice-console relative overflow-hidden" dir="rtl">
+      <section className="refigho-assistant-hero orbit-voice-console relative overflow-hidden" dir="rtl">
         <div className="orbit-voice-grid" aria-hidden="true" />
         <div className="orbit-voice-topline"><span className="orbit-kicker"><i /> VOICE INTERFACE / 02</span><span className="orbit-voice-state"><b /> SECURE LOCAL CHANNEL</span></div>
         <div className="orbit-voice-heading">
