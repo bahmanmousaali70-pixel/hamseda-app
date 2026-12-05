@@ -3113,8 +3113,6 @@ export default function App() {
             onSpeakText={handleSpeakText}
             onStopSpeech={handleStopSpeech}
             onStatusToast={showToast}
-            coins={wallet.coins}
-            onWalletUpdated={handleMyketWalletUpdated}
           />
         )}
 
