@@ -2159,16 +2159,6 @@ const CURATED_IRAN_STATIONS: ServerMusicTrack[] = [
     source: 'radio',
   },
   {
-    id: 'curated_parsa',
-    title: 'رادیو پارسا (موسیقی ایرانی)',
-    artist: 'Radio Parsa · پخش زنده ایران',
-    streamUrl: wrapRadioStreamUrl('http://parsa.icdndhcp.com:18000/stream'),
-    isLiveStream: true,
-    country: 'ایران',
-    tags: 'persian, iranian',
-    source: 'radio',
-  },
-  {
     id: 'curated_mibl',
     title: 'رادیو میبل (موسیقی و برنامه فارسی)',
     artist: 'MIBL Persian Radio · پخش زنده',
@@ -2186,16 +2176,6 @@ const CURATED_IRAN_STATIONS: ServerMusicTrack[] = [
     isLiveStream: true,
     country: 'فارسی',
     tags: 'persian, music, traditional',
-    source: 'radio',
-  },
-  {
-    id: 'curated_farda',
-    title: 'رادیو فردا (خبر و برنامه زنده فارسی)',
-    artist: 'Radio Farda · پخش زنده ۲۴ ساعته',
-    streamUrl: 'https://stream.radiojar.com/cp13r2cpn3quv',
-    isLiveStream: true,
-    country: 'فارسی',
-    tags: 'persian, news, talk',
     source: 'radio',
   },
   {
@@ -2262,8 +2242,12 @@ const BLOCKED_RADIO_TERMS = [
   'زن زندگی آزادی', 'زن، زندگی، آزادی', 'woman life freedom',
   'رادیو زن زندگی آزادی', 'radio zan zendegi azadi',
   'رادیو بی‌بی‌سی', 'bbc persian', 'رادیو زمانه', 'radio zamaneh',
-  'politics', 'political', 'politics talk', 'religion', 'religious', 'sermon', 'preaching',
-  'اخبار سیاسی', 'سیاسی', 'مذهبی', 'دینی', 'منبر', 'مداحی', 'نوحه', 'قرآن', 'قرائت',
+  'politics', 'political', 'politics talk', 'political news', 'current affairs',
+  'opposition', 'activist', 'activism', 'protest', 'revolution', 'regime change',
+  'government', 'parliament', 'election', 'party politics', 'religion', 'religious', 'sermon', 'preaching',
+  'اخبار سیاسی', 'تحلیل سیاسی', 'گفتگوی سیاسی', 'گفت و گوی سیاسی', 'مناظره سیاسی',
+  'اپوزیسیون', 'صدای اپوزیسیون', 'فعال سیاسی', 'اعتراضات سیاسی', 'سیاست', 'سیاسی',
+  'مذهبی', 'دینی', 'منبر', 'مداحی', 'نوحه', 'قرآن', 'قرائت',
   // Explicit/adult sexual-content stations and search terms (token-boundary matching).
   'sex', 'sexual', 'sex radio', 'adult', 'xxx', 'porn', 'pornography', 'erotic', 'nude', 'nudity',
   'سکس', 'پورن', 'پورنوگرافی', 'جنسی', 'محتوای جنسی', 'محتوای بزرگسال', 'بزرگسال', '۱۸+',
@@ -2280,13 +2264,22 @@ function normalizeRadioFilterText(value: string): string {
     .replace(/\s+/g, ' ');
 }
 
-function isBlockedRadioStation(station: Pick<ServerMusicTrack, 'title' | 'artist' | 'tags'>): boolean {
-  const haystack = ` ${normalizeRadioFilterText(`${station.title} ${station.artist} ${station.tags || ''}`)} `;
-  const tokens = new Set(normalizeRadioFilterText(`${station.title} ${station.artist} ${station.tags || ''}`).split(' '));
-  if ((tokens.has('زن') && tokens.has('زندگی') && tokens.has('آزادی')) || (tokens.has('woman') && tokens.has('life') && tokens.has('freedom')) || (tokens.has('zan') && tokens.has('zendegi') && tokens.has('azadi')) || tokens.has('zza') || haystack.includes(' radio zza ')) return true;
+function isBlockedRadioStation(station: Partial<ServerMusicTrack>): boolean {
+  // Directory metadata can expose a station's editorial identity outside its title.
+  const normalized = normalizeRadioFilterText([
+    station.id, station.title, station.artist, station.album, station.tags,
+    station.country, station.externalUrl, station.streamUrl,
+  ].filter(Boolean).join(' '));
+  const tokens = new Set(normalized.split(' '));
+  if (
+    (tokens.has('زن') && tokens.has('زندگی') && tokens.has('آزادی')) ||
+    (tokens.has('woman') && tokens.has('life') && tokens.has('freedom')) ||
+    (tokens.has('zan') && tokens.has('zendegi') && tokens.has('azadi')) ||
+    tokens.has('zza')
+  ) return true;
   return BLOCKED_RADIO_TERMS.some((term) => {
     const normalizedTerm = normalizeRadioFilterText(term);
-    return normalizedTerm.length > 0 && haystack.includes(` ${normalizedTerm} `);
+    return normalizedTerm.length > 0 && normalized.includes(normalizedTerm);
   });
 }
 
