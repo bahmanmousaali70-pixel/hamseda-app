@@ -252,7 +252,11 @@ jobs:
           if ! command -v bsdiff >/dev/null 2>&1; then sudo apt-get install -y bsdiff; fi
           APK="android/app/build/outputs/apk/release/app-release.apk"
           mkdir -p /tmp/refigho-apk-delta
-          if [ "$GITHUB_REF" = "refs/heads/feature/refigho-1.0.2-today-updates" ]; then
+          if [ "$GITHUB_REF" = "refs/heads/feature/refigho-myket-iap-1174" ]; then
+            # The user-confirmed installed baseline for this branch is 1.0.1174.
+            # Generate a native delta from the exact 1174 APK to avoid a 179 MB full download.
+            BASE_TAG="dev-v1.0.1174"
+          elif [ "$GITHUB_REF" = "refs/heads/feature/refigho-1.0.2-today-updates" ]; then
             # The user-confirmed installed baseline is 1.0.1022; generate the native patch from these exact APK bytes.
             BASE_TAG="dev-v1.0.1022"
           elif [ "$GITHUB_REF" = "refs/heads/feature/refigho-1056-widget-weather-feed" ]; then
