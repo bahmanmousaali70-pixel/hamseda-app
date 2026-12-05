@@ -520,3 +520,53 @@ table {
     flex: 0 1 auto;
   }
 }
+
+
+/* Year 5000 command-centre home */
+.year5-home{position:relative;isolation:isolate;overflow:hidden;padding:18px 15px 14px;border:1px solid rgba(80,220,255,.22);border-radius:28px;color:#e8fbff;background:radial-gradient(ellipse at 50% 22%,rgba(13,113,153,.3),transparent 38%),radial-gradient(ellipse at 8% 55%,rgba(89,45,171,.18),transparent 34%),linear-gradient(155deg,#071522 0%,#08101f 48%,#10112b 100%);box-shadow:0 18px 50px rgba(0,0,0,.28),inset 0 1px rgba(255,255,255,.08)}
+.year5-home:before{content:"";position:absolute;inset:0;z-index:-1;opacity:.22;background-image:linear-gradient(rgba(115,220,255,.12) 1px,transparent 1px),linear-gradient(90deg,rgba(115,220,255,.12) 1px,transparent 1px);background-size:34px 34px;mask-image:linear-gradient(to bottom,black,transparent 75%)}
+.year5-topline,.year5-brand,.year5-status,.year5-section-head,.year5-live,.year5-footer{display:flex;align-items:center}
+.year5-topline,.year5-section-head{justify-content:space-between}
+.year5-brand{gap:9px;font-weight:900;letter-spacing:.02em}.year5-brand>span:last-child{display:grid;gap:1px}.year5-brand small{font:600 8px/1.2 system-ui;letter-spacing:.22em;color:#6ecfe9}
+.year5-brand-mark{display:grid;place-items:center;width:31px;height:31px;border:1px solid rgba(85,224,255,.5);border-radius:11px;color:#8cecff;background:rgba(28,171,211,.12);box-shadow:0 0 20px rgba(45,205,255,.16)}
+.year5-status{gap:7px;padding:6px 10px;border:1px solid rgba(143,220,240,.17);border-radius:30px;background:rgba(255,255,255,.045);font-size:10px;color:#a9cbd8}
+.year5-status i,.year5-live i{width:6px;height:6px;border-radius:50%;background:#f6b65b;box-shadow:0 0 10px currentColor}.year5-status i.is-online,.year5-live i{background:#4df3bd;color:#4df3bd}
+.year5-stage{position:relative;display:flex;flex-direction:column;align-items:center;text-align:center;padding:15px 0 18px;min-height:355px}
+.year5-halo{position:absolute;top:36px;width:230px;height:210px;border-radius:50%;background:radial-gradient(ellipse,rgba(26,195,231,.22),rgba(49,99,190,.09) 45%,transparent 72%);filter:blur(7px)}
+.year5-orbit{position:absolute;top:78px;width:230px;height:110px;border:1px solid rgba(84,220,255,.28);border-radius:50%;transform:rotate(-22deg);box-shadow:0 0 20px rgba(29,197,238,.08)}
+.year5-orbit-b{width:265px;height:142px;top:61px;transform:rotate(32deg);border-color:rgba(169,125,255,.2)}
+.year5-robot{position:relative;z-index:1;margin-top:12px;width:132px;height:150px;display:flex;flex-direction:column;align-items:center;filter:drop-shadow(0 12px 18px rgba(0,0,0,.4));animation:year5-float 5s ease-in-out infinite}
+.year5-head{width:102px;height:84px;padding:7px;border-radius:34px 34px 28px 28px;background:linear-gradient(145deg,#f8ffff,#9bbbc8 58%,#e6faff);box-shadow:inset -7px -7px 13px rgba(24,74,102,.24),inset 3px 4px 8px white,0 0 28px rgba(65,219,255,.28)}
+.year5-face{height:100%;border-radius:27px;background:linear-gradient(145deg,#081a2c,#07101e);border:1px solid rgba(83,226,255,.55);display:flex;justify-content:center;align-items:center;gap:16px;position:relative;box-shadow:inset 0 0 18px rgba(31,185,231,.16)}
+.year5-eye{width:10px;height:15px;border-radius:50%;background:#67eaff;box-shadow:0 0 13px #39dfff}
+.year5-smile{position:absolute;bottom:15px;width:20px;height:9px;border-bottom:2px solid #6deaff;border-radius:0 0 20px 20px}
+.year5-ear{position:absolute;top:53px;width:17px;height:39px;border-radius:9px;background:linear-gradient(90deg,#0d829f,#6ceaff);box-shadow:0 0 16px rgba(43,214,255,.55)}
+.year5-ear-left{right:calc(50% + 48px)}.year5-ear-right{left:calc(50% + 48px)}
+.year5-body{margin-top:-2px;width:78px;height:53px;border-radius:24px 24px 18px 18px;display:flex;align-items:center;justify-content:center;gap:4px;color:#9af0ff;background:linear-gradient(145deg,#d9f7ff,#668c9f);border:1px solid rgba(255,255,255,.8);box-shadow:inset -5px -5px 12px rgba(20,69,95,.28)}
+.year5-body span{font:900 17px system-ui;color:#087d9b}
+.year5-stage-copy{position:relative;z-index:2;margin-top:8px}.year5-kicker{font:700 8px system-ui;letter-spacing:.24em;color:#65cfe8}
+.year5-stage-copy h1{margin:7px 0 3px;font-size:23px;line-height:1.55;font-weight:900;color:#f0fbff}.year5-stage-copy h1 em{font-style:normal;color:#73e5fa;text-shadow:0 0 20px rgba(71,214,255,.24)}
+.year5-stage-copy p{margin:0;color:#9bbbc9;font-size:11px}
+.year5-mic{position:relative;z-index:2;display:flex;align-items:center;gap:9px;margin-top:13px;padding:7px 17px 7px 13px;border:1px solid rgba(86,227,255,.48);border-radius:18px;color:#e8fcff;background:linear-gradient(110deg,rgba(15,111,145,.5),rgba(70,58,143,.4));box-shadow:0 0 24px rgba(31,188,231,.14);font-size:12px;font-weight:800}
+.year5-mic-ring{width:34px;height:34px;border-radius:12px;display:grid;place-items:center;color:#8cefff;background:rgba(74,219,255,.13)}
+.year5-mic small{font:600 7px system-ui;letter-spacing:.12em;color:#78cce1}
+.year5-section-head{margin:3px 2px 12px}.year5-section-head>div{display:grid;gap:2px}.year5-section-head>div>span{font:700 8px system-ui;letter-spacing:.2em;color:#65cfe8}.year5-section-head h2{margin:0;font-size:15px;font-weight:900;color:#f0fbff}
+.year5-live{gap:6px;font:700 8px system-ui;letter-spacing:.12em;color:#8bbbc9}
+.year5-shortcuts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.year5-shortcut{min-width:0;display:flex;align-items:center;gap:9px;padding:11px 9px;border:1px solid rgba(124,203,226,.16);border-radius:17px;text-align:right;color:#e9faff;background:linear-gradient(145deg,rgba(255,255,255,.075),rgba(255,255,255,.025));box-shadow:inset 0 1px rgba(255,255,255,.06);transition:transform .18s ease,border-color .18s ease,background .18s ease}
+.year5-shortcut:active{transform:scale(.97);border-color:rgba(94,225,255,.6);background:rgba(37,150,188,.15)}
+.year5-shortcut-icon{flex:0 0 36px;width:36px;height:36px;border-radius:12px;display:grid;place-items:center;background:rgba(66,202,231,.12);color:#78e9ff;border:1px solid rgba(92,220,255,.22)}
+.year5-shortcut-copy{min-width:0;display:grid;gap:3px;flex:1}.year5-shortcut-copy b{font-size:10px;font-weight:850;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.year5-shortcut-copy small{font-size:8px;color:#8faebb;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.year5-shortcut-arrow{flex:0 0 auto;color:#638b9b}
+.year5-shortcut.tone-violet .year5-shortcut-icon{color:#c7a6ff;background:rgba(152,99,255,.13);border-color:rgba(182,140,255,.24)}
+.year5-shortcut.tone-blue .year5-shortcut-icon{color:#8cbaff;background:rgba(80,139,255,.13);border-color:rgba(110,162,255,.24)}
+.year5-shortcut.tone-mint .year5-shortcut-icon{color:#79f0c8;background:rgba(65,225,177,.12);border-color:rgba(97,240,197,.22)}
+.year5-shortcut.tone-gold .year5-shortcut-icon{color:#ffd78b;background:rgba(255,185,74,.12);border-color:rgba(255,208,119,.22)}
+.year5-shortcut.tone-rose .year5-shortcut-icon{color:#ffa7cf;background:rgba(255,111,178,.12);border-color:rgba(255,150,201,.22)}
+.year5-shortcut.tone-slate .year5-shortcut-icon{color:#b7c8d6;background:rgba(145,168,187,.12);border-color:rgba(178,202,219,.2)}
+.year5-bottom-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}
+.year5-mini-panel{display:flex;align-items:center;gap:8px;padding:10px;border:1px solid rgba(124,203,226,.13);border-radius:14px;background:rgba(255,255,255,.035)}
+.year5-mini-icon{color:#72dff3}.year5-mini-panel div{display:grid;gap:3px;min-width:0}.year5-mini-panel small{font-size:8px;color:#8aaab8}.year5-mini-panel b{font-size:9px;color:#d7f2f9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.year5-footer{justify-content:center;gap:6px;margin-top:14px;color:#648c9c;font:600 7px system-ui;letter-spacing:.16em}.year5-footer span{color:#83dff0}
+@keyframes year5-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
+@media(min-width:640px){.year5-home{padding:22px 22px 16px}.year5-stage{min-height:390px}.year5-shortcuts{grid-template-columns:repeat(4,minmax(0,1fr))}.year5-shortcut{flex-direction:column;align-items:flex-start;padding:14px}.year5-shortcut-copy b{font-size:12px}.year5-shortcut-copy small{font-size:9px}.year5-shortcut-arrow{align-self:flex-end}}
