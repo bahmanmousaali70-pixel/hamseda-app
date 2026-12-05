@@ -2951,6 +2951,11 @@ export default function App() {
             onSpeakText={handleSpeakText}
             onStopSpeech={handleStopSpeech}
             onStatusToast={showToast}
+            onOpenTab={setActiveTab}
+            onTriggerMedia={(tab) => {
+              setAssistantMediaTrigger({tab, nonce: Date.now()});
+              setActiveTab('assistant');
+            }}
           />
         )}
 
