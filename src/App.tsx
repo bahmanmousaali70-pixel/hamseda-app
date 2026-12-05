@@ -2943,7 +2943,7 @@ export default function App() {
         onSecretLogoTap={handleSecretLogoTap}
       />
 
-      <main className="relative flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 pb-24 lg:pb-10">
+      <main className="refigho-main-content relative flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 pb-24 lg:pb-10">
         {incomingPartnerAlert && (
           <div className="mb-6 rounded-2xl border-2 border-amber-400 bg-emerald-950 text-white p-4 sm:p-5 shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="space-y-1.5 min-w-0">
