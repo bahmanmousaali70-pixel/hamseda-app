@@ -2235,20 +2235,30 @@ const CURATED_WORLD_CHILL_STATIONS: ServerMusicTrack[] = [
 ];
 
 const BLOCKED_RADIO_TERMS = [
-  'ایران اینترنشنال', 'iran international', 'iranintl',
+  // Named Persian political/news broadcasters and stations explicitly excluded by the product owner.
+  'ایران اینترنشنال', 'iran international', 'iranintl', 'iranintl.com',
   'رادیو پارسا', 'radio parsa', 'parsa radio',
   'رادیو فردا', 'radio farda', 'radiofarda',
   'رادیو مجاهد', 'radio mojahed', 'radio mujahed',
   'زن زندگی آزادی', 'زن، زندگی، آزادی', 'woman life freedom',
   'رادیو زن زندگی آزادی', 'radio zan zendegi azadi',
-  'رادیو بی‌بی‌سی', 'bbc persian', 'رادیو زمانه', 'radio zamaneh',
+  'رادیو بی بی سی', 'bbc persian', 'bbc.com/persian', 'رادیو زمانه', 'radio zamaneh',
+  'rfi persian', 'رادیو فرانسه فارسی',
+  // Exclude all news, political discussion, commentary and spoken-current-affairs formats.
   'politics', 'political', 'politics talk', 'political news', 'current affairs',
   'opposition', 'activist', 'activism', 'protest', 'revolution', 'regime change',
-  'government', 'parliament', 'election', 'party politics', 'religion', 'religious', 'sermon', 'preaching',
-  'اخبار سیاسی', 'تحلیل سیاسی', 'گفتگوی سیاسی', 'گفت و گوی سیاسی', 'مناظره سیاسی',
-  'اپوزیسیون', 'صدای اپوزیسیون', 'فعال سیاسی', 'اعتراضات سیاسی', 'سیاست', 'سیاسی',
+  'government', 'parliament', 'election', 'party politics', 'campaign',
+  'news', 'news radio', 'world news', 'iran news', 'breaking news', 'headline',
+  'talk', 'talk radio', 'talk show', 'discussion', 'debate', 'commentary',
+  'interview', 'report', 'bulletin', 'analysis', 'editorial', 'public affairs',
+  'اخبار', 'خبر', 'خبر فوری', 'خبر سیاسی', 'اخبار سیاسی', 'اخبار روز',
+  'تحلیل', 'تحلیل سیاسی', 'گفتگو', 'گفت و گو', 'گفتگوی سیاسی', 'گفت و گوی سیاسی',
+  'مناظره', 'مناظره سیاسی', 'مصاحبه', 'گزارش خبری', 'رسانه خبری', 'صدای خبر',
+  'اپوزیسیون', 'صدای اپوزیسیون', 'فعال سیاسی', 'اعتراضات سیاسی',
+  'سیاست', 'سیاسی', 'انتخابات', 'مجلس', 'دولت',
+  // Keep the existing non-political safety exclusions.
+  'religion', 'religious', 'sermon', 'preaching',
   'مذهبی', 'دینی', 'منبر', 'مداحی', 'نوحه', 'قرآن', 'قرائت',
-  // Explicit/adult sexual-content stations and search terms (token-boundary matching).
   'sex', 'sexual', 'sex radio', 'adult', 'xxx', 'porn', 'pornography', 'erotic', 'nude', 'nudity',
   'سکس', 'پورن', 'پورنوگرافی', 'جنسی', 'محتوای جنسی', 'محتوای بزرگسال', 'بزرگسال', '۱۸+',
 ];
@@ -2919,6 +2929,7 @@ app.post('/api/radio-stations', async (req, res) => {
       tracks = musicOnly.length > 0 ? musicOnly.slice(0, 26) : CURATED_WORLD_CHILL_STATIONS;
     }
 
+    // One final allow-through gate applies to curated, Radio Browser and TuneIn results alike.
     tracks = tracks.filter(
       (station) =>
         !isBlockedRadioStation(station) &&
