@@ -38,12 +38,12 @@ public class RefighoUpdaterPlugin extends Plugin {
     public void fetchReleases(PluginCall call) {
         new Thread(() -> {
             HttpURLConnection connection = null;
-            // Prefer GitHub's original release metadata so APK assets use their
-            // direct browser_download_url and bypass the Cloud Run asset proxy.
-            // Keep the existing proxy as a fallback for networks that cannot reach GitHub.
+            // Prefer Refigho's streaming asset proxy. It rewrites release asset URLs
+            // to the existing Cloud Run endpoint, avoiding large direct GitHub downloads.
+            // GitHub's public API remains the fallback if the Refigho endpoint is unavailable.
             String[] endpoints = new String[] {
-                "https://api.github.com/repos/bahmanmousaali70-pixel/hamseda-app/releases?per_page=100&page=1",
-                "https://refigho.ai.studio/api/updates/releases"
+                "https://refigho.ai.studio/api/updates/releases",
+                "https://api.github.com/repos/bahmanmousaali70-pixel/hamseda-app/releases?per_page=100&page=1"
             };
             Exception lastError = null;
             for (String endpoint : endpoints) {
