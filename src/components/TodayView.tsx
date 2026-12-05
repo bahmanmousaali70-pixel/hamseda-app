@@ -497,6 +497,31 @@ export const TodayView: React.FC<TodayViewProps> = ({
 
   return (
     <div className="refigho-page refigho-page--today space-y-6">
+      <section className="refigho-today-hero relative isolate overflow-hidden rounded-[1.65rem] border border-emerald-900/20 dark:border-teal-200/15 bg-gradient-to-br from-[#123C31] via-[#0D5A45] to-[#102B31] p-5 sm:p-7 text-white shadow-[0_24px_60px_-32px_rgba(4,48,38,.72)]">
+        <div aria-hidden="true" className="pointer-events-none absolute -left-12 -top-16 h-48 w-48 rounded-full bg-teal-300/15 blur-3xl" />
+        <div aria-hidden="true" className="pointer-events-none absolute -bottom-24 right-8 h-56 w-56 rounded-full bg-amber-300/10 blur-3xl" />
+        <div className="relative flex flex-col sm:flex-row sm:items-end sm:justify-between gap-5">
+          <div className="min-w-0 space-y-3">
+            <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-[11px] font-semibold text-emerald-50 backdrop-blur">
+              <Sparkles className="h-3.5 w-3.5 text-amber-200" />
+              <span>{jalaliToday}</span>
+              <span className="h-1 w-1 rounded-full bg-emerald-200/80" />
+              <span>{isOnline ? 'همراه و متصل' : 'حالت آفلاین'}</span>
+            </div>
+            <div>
+              <h1 className="text-2xl sm:text-[2rem] font-black leading-tight tracking-tight text-white">{greetingTitle}</h1>
+              <p className="mt-2 max-w-xl text-xs sm:text-sm leading-7 text-emerald-50/85">
+                امروز را ساده‌تر پیش ببریم؛ برنامه‌ها، یادآورها و کارهای مهمت همیشه در دسترس‌اند.
+              </p>
+            </div>
+          </div>
+          <button type="button" onClick={() => isSpeaking ? onStopSpeech() : onSpeakText(fullMorningAudioText, adaptedMorningTitle, 'morning')}
+            className="relative inline-flex min-h-12 shrink-0 items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/10 px-4 py-3 text-sm font-bold text-white shadow-lg backdrop-blur transition hover:bg-white/15">
+            {isSpeaking ? <Square className="h-4 w-4 text-amber-200" /> : <Volume2 className="h-4 w-4 text-amber-200" />}
+            {isSpeaking ? 'توقف پخش' : 'شنیدن پیام امروز'}
+          </button>
+        </div>
+      </section>
       {/* صفحه امروز: دو فضای اصلی، به‌جای چند بخش پراکنده */}
       <div className="luxury-card p-2 grid grid-cols-2 gap-2">
         <button type="button" onClick={() => onChangeSubSection('planner')}
