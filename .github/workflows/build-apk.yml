@@ -253,9 +253,9 @@ jobs:
           APK="android/app/build/outputs/apk/release/app-release.apk"
           mkdir -p /tmp/refigho-apk-delta
           if [ "$GITHUB_REF" = "refs/heads/feature/refigho-myket-iap-1174" ]; then
-            # The user-confirmed installed baseline for this branch is 1.0.1174.
-            # Generate a native delta from the exact 1174 APK to avoid a 179 MB full download.
-            BASE_TAG="dev-v1.0.1174"
+            # The currently reported installed baseline is 1.0.1251.
+            # Generate a native delta from that release APK; the manifest also pins its SHA-256.
+            BASE_TAG="dev-v1.0.1251"
           elif [ "$GITHUB_REF" = "refs/heads/feature/refigho-1.0.2-today-updates" ]; then
             # The user-confirmed installed baseline is 1.0.1022; generate the native patch from these exact APK bytes.
             BASE_TAG="dev-v1.0.1022"
