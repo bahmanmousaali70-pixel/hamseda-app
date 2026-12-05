@@ -13,7 +13,14 @@ interface RefighoUpdaterPlugin {
   addListener(eventName: 'downloadProgress', listenerFunc: (event: RefighoDownloadProgress) => void): Promise<PluginListenerHandle>;
   fetchReleases(): Promise<{json: string}>;
   getInstalledAppVersion(): Promise<{version: string; versionCode: number}>;
-  downloadAndInstallApk(options: {manifestUrl: string; patchUrl?: string; fullUrl: string}): Promise<{version: string; mode: 'delta' | 'full'; size: number; installerOpened: boolean}>;
+  downloadAndInstallApk(options: {
+    manifestUrl: string;
+    patchUrl?: string;
+    fullUrl: string;
+    manifestFallbackUrl?: string;
+    patchFallbackUrl?: string;
+    fullFallbackUrl?: string;
+  }): Promise<{version: string; mode: 'delta' | 'full'; size: number; installerOpened: boolean}>;
   installBundle(options: {
     url: string;
     sha256: string;
@@ -71,6 +78,9 @@ export async function installRefighoApkUpdate(options: {
   manifestUrl: string;
   patchUrl?: string;
   fullUrl: string;
+  manifestFallbackUrl?: string;
+  patchFallbackUrl?: string;
+  fullFallbackUrl?: string;
 }): Promise<{version: string; mode: 'delta' | 'full'; size: number}> {
   if (!Capacitor.isNativePlatform()) {
     throw new Error('نصب مستقیم APK فقط در نسخه اندروید رفیقو در دسترس است.');
