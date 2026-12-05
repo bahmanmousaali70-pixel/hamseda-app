@@ -395,12 +395,15 @@ interface FirestoreRestDocument {
 
 let firestoreAccessTokenCache: {token: string; expiresAt: number} | null = null;
 
-function firestoreDocumentUrl(documentPath: string): string {
+function firestoreDocumentName(documentPath: string): string {
   const projectId = firebaseAppletConfig.projectId;
   const databaseId = firebaseAppletConfig.firestoreDatabaseId || '(default)';
   if (!projectId) throw new Error('شناسه پروژه فایربیس برای کیف پول تنظیم نشده است.');
-  return 'https://firestore.googleapis.com/v1/projects/' + encodeURIComponent(projectId) +
-    '/databases/' + encodeURIComponent(databaseId) + '/documents/' + documentPath;
+  return 'projects/' + projectId + '/databases/' + databaseId + '/documents/' + documentPath;
+}
+
+function firestoreDocumentUrl(documentPath: string): string {
+  return 'https://firestore.googleapis.com/v1/' + firestoreDocumentName(documentPath);
 }
 
 async function getFirestoreAdminAccessToken(): Promise<string> {
@@ -556,8 +559,8 @@ async function creditVerifiedMyketPurchase(
     current.coins = Math.min(SERVER_MAX_WALLET_COINS, current.coins + Number(purchase.__creditCoins));
     current.nonce = crypto.randomBytes(12).toString('hex');
 
-    const walletName = firestoreDocumentUrl(walletPath);
-    const purchaseName = firestoreDocumentUrl(purchasePath);
+    const walletName = firestoreDocumentName(walletPath);
+    const purchaseName = firestoreDocumentName(purchasePath);
     const writes = [
       {
         update: {
