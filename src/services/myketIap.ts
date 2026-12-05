@@ -91,7 +91,7 @@ export async function loadMyketCoinStore(): Promise<MyketCoinStore> {
   try {
     await MyketIap.initialize();
     const inventory = await MyketIap.queryInventory({skus: packs.map((pack) => pack.sku)});
-    const details = new Map(inventory.skuDetails.map((item) => [item.sku, item]));
+    const details = new Map<string, MyketSkuDetails>(inventory.skuDetails.map((item) => [item.sku, item] as const));
     const pricedPacks = packs.map((pack) => ({...pack, price: details.get(pack.sku)?.price}));
     let restoredWallet: WalletSnapshot | undefined;
     for (const receipt of inventory.purchases) {
