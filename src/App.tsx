@@ -3342,6 +3342,8 @@ export default function App() {
               })
             }
             onStatusToast={showToast}
+            coins={wallet.coins}
+            onWalletUpdated={handleMyketWalletUpdated}
           />
         )}
       </main>
