@@ -906,7 +906,7 @@ app.post('/api/wallet/spend', async (req, res) => {
     return;
   }
   const rawToken = req.body?.walletToken ?? req.headers['x-wallet-token'];
-  const state = resolveOrInitWallet(caller.uid, rawToken);
+  const state = await resolveOrInitWallet(caller.uid, rawToken);
   if (state.coins < meta.cost) {
     res.status(402).json({
       error: `موجودی سکه برای «${meta.label}» کافی نیست.`,
@@ -954,7 +954,7 @@ app.post('/api/ads/session/start', async (req, res) => {
   }
 
   const rawToken = req.body?.walletToken ?? req.headers['x-wallet-token'];
-  const state = resolveOrInitWallet(caller.uid, rawToken);
+  const state = await resolveOrInitWallet(caller.uid, rawToken);
   const now = Date.now();
   const adQuota = getAdQuotaInfo(state, now);
   if (adQuota.remainingInWindow <= 0) {
@@ -1036,7 +1036,7 @@ app.post('/api/ads/session/claim', async (req, res) => {
   }
 
   const rawToken = req.body?.walletToken ?? req.headers['x-wallet-token'];
-  const state = resolveOrInitWallet(caller.uid, rawToken);
+  const state = await resolveOrInitWallet(caller.uid, rawToken);
   const preQuota = getAdQuotaInfo(state, now);
   if (preQuota.remainingInWindow <= 0) {
     res.status(429).json({
@@ -1087,7 +1087,7 @@ app.post('/api/social-missions/start', async (req, res) => {
   const missionId = missionIdRaw as SocialMissionId;
   const mission = SERVER_SOCIAL_MISSIONS[missionId];
   const rawToken = req.body?.walletToken ?? req.headers['x-wallet-token'];
-  const state = resolveOrInitWallet(caller.uid, rawToken);
+  const state = await resolveOrInitWallet(caller.uid, rawToken);
 
   if (state.claimedSocialMissions.includes(missionId)) {
     res.status(409).json({
@@ -1158,7 +1158,7 @@ app.post('/api/social-missions/claim', async (req, res) => {
 
   const mission = SERVER_SOCIAL_MISSIONS[session.missionId];
   const rawToken = req.body?.walletToken ?? req.headers['x-wallet-token'];
-  const state = resolveOrInitWallet(caller.uid, rawToken);
+  const state = await resolveOrInitWallet(caller.uid, rawToken);
   if (state.claimedSocialMissions.includes(session.missionId)) {
     res.status(409).json({
       code: 'SOCIAL_ALREADY_CLAIMED',
