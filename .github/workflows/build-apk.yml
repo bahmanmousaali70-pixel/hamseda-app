@@ -321,7 +321,8 @@ jobs:
           PY
           fi
           # Do not create an empty patch on full-APK recovery builds.
-          ls -lh "$APK" update-manifest.json refigho.apk.patch
+          ls -lh "$APK" update-manifest.json
+          if [ -s refigho.apk.patch ]; then ls -lh refigho.apk.patch; else echo "Native APK patch intentionally omitted for full-APK recovery build."; fi
 
       - name: Rename APK for easy installation
         run: cp android/app/build/outputs/apk/release/app-release.apk refigho.apk
