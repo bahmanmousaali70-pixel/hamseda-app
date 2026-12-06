@@ -57,6 +57,7 @@ public class CallAnnouncerService extends Service {
     public static final String EXTRA_REPEAT = "repeat_count";
     public static final String EXTRA_IS_CALL = "is_call";
     public static final String EXTRA_FORCE_OFFLINE = "force_offline";
+    public static final String EXTRA_CANCEL_PROMPT_NOTIF_ID = "cancel_prompt_notif_id";
     private static final String DEFAULT_API_BASE = "https://refigho.ai.studio";
 
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -151,15 +152,25 @@ public class CallAnnouncerService extends Service {
 
     private static boolean isPhoneCallActive(Context context) {
         SharedPreferences prefs = context.getSharedPreferences("rmz_native_prefs", Context.MODE_PRIVATE);
-        if (prefs.getBoolean("phone_call_active", false)) return true;
+        boolean storedActive = prefs.getBoolean("phone_call_active", false);
         try {
             TelephonyManager tm = (TelephonyManager) context.getSystemService(Context.TELEPHONY_SERVICE);
-            return tm != null && tm.getCallState() == TelephonyManager.CALL_STATE_OFFHOOK;
+            if (tm != null) {
+                int callState = tm.getCallState();
+                boolean actuallyActive = callState != TelephonyManager.CALL_STATE_IDLE;
+                // PHONE_STATE broadcasts can occasionally be missed by OEM battery managers.
+                // Treat the live telephony state as authoritative so a stale flag cannot
+                // silently hold a user-requested SMS read in the deferred queue forever.
+                if (!actuallyActive && storedActive) {
+                    prefs.edit().putBoolean("phone_call_active", false).apply();
+                }
+                return actuallyActive;
+            }
         } catch (SecurityException ignored) {
-            return prefs.getBoolean("phone_call_active", false);
+            // Fall back to the last broadcast state when Android withholds call-state access.
         } catch (Exception ignored) {
-            return prefs.getBoolean("phone_call_active", false);
         }
+        return storedActive;
     }
 
     private static synchronized void deferSpeechUntilCallEnds(Context context, String title, String text) {
@@ -241,7 +252,7 @@ public class CallAnnouncerService extends Service {
                 return;
             }
             appCtx.startService(intent);
-        } catch (Exception e) {
+        } catch (Throwable t) {
             // If Android blocks the foreground service, use the same local-only mode in the worker fallback.
             playDirectFromBackground(appCtx, title, text, resolvedVoice, resolvedMale, safeRepeat, isCall, forceOffline);
         }
@@ -427,7 +438,7 @@ public class CallAnnouncerService extends Service {
                         return;
                     }
                 }
-            } catch (Exception ignored) {
+            } catch (Throwable ignored) {
             } finally {
                 try {
                     if (localLock != null && localLock.isHeld()) localLock.release();
@@ -464,6 +475,16 @@ public class CallAnnouncerService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        if (intent != null) {
+            int cancelNotifId = intent.getIntExtra(EXTRA_CANCEL_PROMPT_NOTIF_ID, 0);
+            if (cancelNotifId > 0) {
+                try {
+                    NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+                    if (nm != null) nm.cancel(cancelNotifId);
+                } catch (Exception ignored) {
+                }
+            }
+        }
         String action = intent != null ? intent.getAction() : null;
         if (CallProxyController.ACTION_SPEAK_NOW.equals(action)) {
             CallProxyController.speakNow(this);
@@ -494,9 +515,12 @@ public class CallAnnouncerService extends Service {
         boolean isCall = intent != null && intent.getBooleanExtra(EXTRA_IS_CALL, false);
         boolean forceOffline = isCall || (intent != null && intent.getBooleanExtra(EXTRA_FORCE_OFFLINE, false));
 
+        // SMS announcements use the private local-only path. Never expose their body
+        // in the foreground-service notification while audio is being prepared or played.
+        boolean privateAnnouncement = forceOffline && !isCall;
         Notification notification = new NotificationCompat.Builder(this, CHANNEL_ID)
-                .setContentTitle(title != null ? title : "رفیقو")
-                .setContentText(text)
+                .setContentTitle(privateAnnouncement ? "رفیقو در حال خواندن پیامک" : (title != null ? title : "رفیقو"))
+                .setContentText(privateAnnouncement ? "محتوای پیام خصوصی نمایش داده نمی‌شود" : text)
                 .setSmallIcon(R.drawable.ic_stat_rmz)
                 .setPriority(NotificationCompat.PRIORITY_LOW)
                 .build();
@@ -507,7 +531,7 @@ public class CallAnnouncerService extends Service {
             } else {
                 startForeground(NOTIF_ID, notification);
             }
-        } catch (Exception ignored) {
+        } catch (Throwable ignored) {
             // Continue safely even if OS prevents FGS elevation in restricted background state
         }
 
@@ -704,7 +728,7 @@ public class CallAnnouncerService extends Service {
             mp.start();
             latch.await(12, TimeUnit.SECONDS);
             return ok.get();
-        } catch (Exception ignored) {
+        } catch (Throwable ignored) {
             return false;
         } finally {
             if (mp != null) {
@@ -899,8 +923,8 @@ public class CallAnnouncerService extends Service {
             Notification notif = new NotificationCompat.Builder(context, CHANNEL_ID)
                     .setSmallIcon(R.drawable.ic_stat_rmz)
                     .setContentTitle(title != null ? title : "رفیقو")
-                    .setContentText(body + " (برای صدای روان، اینترنت/فیلترشکن را بررسی کنید)")
-                    .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
+                     .setContentText("خواندن صوتی انجام نشد؛ موتور گفتار فارسی را در تنظیمات بررسی کن.")
+                    .setStyle(new NotificationCompat.BigTextStyle().bigText("محتوای پیام خصوصی در اعلان نمایش داده نمی‌شود."))
                     .setPriority(NotificationCompat.PRIORITY_HIGH)
                     .setAutoCancel(true)
                     .setContentIntent(pi)
