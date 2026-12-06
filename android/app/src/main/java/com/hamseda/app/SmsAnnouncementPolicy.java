@@ -149,11 +149,41 @@ public final class SmsAnnouncementPolicy {
                 "پیشنهاد ویژه\nجشنواره\nتخفیف\nهدیه رایگان\nهدیه ویژه\nبرنده شدید\nقرعه کشی\nخرید بسته\nبسته ارزان\nهمین حالا بخر\nفرصت محدود\nمشترک گرامی\nپیشنهاد می کنیم\nپیشنهاد می‌کنیم\nفعال سازی هدیه\nاینترنت رایگان");
     }
 
+    public static boolean isBlockedSenderOrNumber(Context context, String primary, String secondary) {
+        SharedPreferences p = context.getSharedPreferences("rmz_native_prefs", Context.MODE_PRIVATE);
+        String blocked = p.getString("sms_blocked_senders", "");
+        String n1 = normalize(primary);
+        String n2 = normalize(secondary);
+        return containsEntry(blocked, n1) || containsEntry(blocked, n2);
+    }
+
+    public static String normalizeComparablePhone(String value) {
+        if (value == null) return "";
+        String ascii = toAsciiDigits(value).replaceAll("[^0-9+]", "");
+        if (ascii.startsWith("+")) {
+            ascii = ascii.substring(1);
+        } else if (ascii.startsWith("00") && ascii.length() > 4) {
+            ascii = ascii.substring(2);
+        }
+        if (ascii.startsWith("0") && ascii.length() == 11) {
+            ascii = "98" + ascii.substring(1);
+        } else if (ascii.startsWith("9") && ascii.length() == 10) {
+            ascii = "98" + ascii;
+        }
+        return ascii;
+    }
+
     private static boolean containsEntry(String list, String value) {
-        if (value.isEmpty() || list == null) return false;
+        if (value == null || value.isEmpty() || list == null || list.isEmpty()) return false;
+        String canonicalVal = normalizeComparablePhone(value);
         for (String item : list.split("[\\n,;]+")) {
             String token = normalize(item);
-            if (!token.isEmpty() && (value.equals(token) || value.contains(token))) return true;
+            if (token.isEmpty()) continue;
+            if (value.equals(token) || value.contains(token)) return true;
+            String canonicalTok = normalizeComparablePhone(item);
+            if (canonicalVal.length() >= 4 && canonicalTok.length() >= 4 && canonicalVal.equals(canonicalTok)) {
+                return true;
+            }
         }
         return false;
     }
