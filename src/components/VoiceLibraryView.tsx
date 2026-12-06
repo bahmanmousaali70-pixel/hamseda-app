@@ -203,9 +203,6 @@ export const VoiceLibraryView: React.FC<VoiceLibraryViewProps> = ({
     if (onConsumeCoinsForAi && !(await onConsumeCoinsForAi('ai_studio_voice'))) {
       return;
     }
-    if (onConsumeCoinsForAi && !(await onConsumeCoinsForAi('ai_studio_voice'))) {
-      return;
-    }
 
     setIsBuildingCustom(true);
     try {
