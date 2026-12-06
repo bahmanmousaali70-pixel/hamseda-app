@@ -678,6 +678,10 @@ public class RoozhayeNativePlugin extends Plugin {
                     @Override public void onPartialResult(String hypothesis) {
                         String p = extractVoskField(hypothesis, "partial");
                         if (!p.isEmpty()) lastPartial[0] = p;
+                        // End an offline utterance only after 12 seconds without another
+                        // partial result, so natural pauses do not truncate longer commands.
+                        mainHandler.removeCallbacks(cleanupTimeout);
+                        mainHandler.postDelayed(cleanupTimeout, 12000L);
                     }
 
                     @Override public void onResult(String hypothesis) {
@@ -739,7 +743,8 @@ public class RoozhayeNativePlugin extends Plugin {
                 if (!started) {
                     throw new IllegalStateException("میکروفون در دسترس نیست.");
                 }
-                mainHandler.postDelayed(cleanupTimeout, 35000L);
+                // Initial no-speech window; subsequent partial results reset this to 12 seconds.
+                mainHandler.postDelayed(cleanupTimeout, 12000L);
             } catch (Exception e) {
                 clearVoskReferencesIfCurrent(voskService, voskRec, voskModel);
                 asyncCleanupVosk(voskService, voskRec, voskModel);
