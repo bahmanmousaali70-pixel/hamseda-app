@@ -263,8 +263,9 @@ jobs:
             # Confirmed installed baseline for this branch is 1.0.1064; keep the next APK delta compatible.
             BASE_TAG="dev-v1.0.1064"
           elif [ "$GITHUB_REF" = "refs/heads/feature/refigho-1293-recovery" ]; then
-            # The user confirmed 1.0.1291 is the APK currently installed; generate an exact native delta from it.
-            BASE_TAG="dev-v1.0.1291"
+            # Recovery build: the installed app is from an older updater generation, so publish a FULL APK first.
+            # The next delta will be generated only after this exact APK is installed and confirmed.
+            BASE_TAG=""
           else
             BASE_TAG="$(gh release list --limit 50 --json tagName,isPrerelease --jq '.[] | select(.isPrerelease == true) | .tagName' | grep '^dev-v' | grep -v "^dev-v${APP_VERSION}$" | head -n 1 || true)"
           fi
