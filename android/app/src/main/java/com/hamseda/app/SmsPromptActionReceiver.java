@@ -69,20 +69,15 @@ public class SmsPromptActionReceiver extends BroadcastReceiver {
             manager.createNotificationChannel(channel);
         }
 
-        SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-        boolean isMale = "male".equals(prefs.getString("default_voice_gender", "female"));
-        String voiceName = prefs.getString("default_voice_name", isMale ? "Charon" : "Kore");
         String displaySender = (senderName == null || senderName.trim().isEmpty())
                 ? ((sender != null && !sender.trim().isEmpty()) ? sender.trim() : "فرستنده ناشناس")
                 : senderName.trim();
 
-        String spoken = SmsAnnouncementPolicy.buildSpokenAnnouncement(
-                context, displaySender, body, "پیامک جدید");
-        if (riskWarning != null && !riskWarning.trim().isEmpty() && spoken != null && !spoken.trim().isEmpty()) {
-            spoken = riskWarning.trim() + ". " + spoken;
-        }
-
-        PendingIntent read = buildReadServiceIntent(context, sender, displaySender, body, spoken, voiceName, isMale);
+        // Route every notification action through the explicit receiver. The receiver
+        // then starts the private foreground speech service, which has a fallback path
+        // for Android versions/OEMs that reject a direct foreground-service PendingIntent.
+        PendingIntent read = buildBroadcastActionIntent(
+                context, ACTION_READ, REQ_READ, sender, displaySender, body);
         PendingIntent skip = buildBroadcastActionIntent(context, ACTION_SKIP, REQ_SKIP, sender, displaySender, body);
         PendingIntent block = buildBroadcastActionIntent(context, ACTION_BLOCK, REQ_BLOCK, sender, displaySender, body);
 
@@ -165,38 +160,6 @@ public class SmsPromptActionReceiver extends BroadcastReceiver {
             NotificationManagerCompat.from(context).notify(CALL_RISK_NOTIFICATION_ID, builder.build());
         } catch (SecurityException ignored) {
         }
-    }
-
-    private static PendingIntent buildReadServiceIntent(
-            Context context,
-            String sender,
-            String senderName,
-            String body,
-            String spoken,
-            String voiceName,
-            boolean isMale
-    ) {
-        if (spoken == null || spoken.trim().isEmpty()) {
-            return buildBroadcastActionIntent(context, ACTION_READ, REQ_READ, sender, senderName, body);
-        }
-        Context appCtx = context.getApplicationContext();
-        Intent serviceIntent = new Intent(appCtx, CallAnnouncerService.class);
-        serviceIntent.setPackage(appCtx.getPackageName());
-        serviceIntent.setAction(ACTION_READ);
-        serviceIntent.putExtra(CallAnnouncerService.EXTRA_TITLE, "پیامک جدید");
-        serviceIntent.putExtra(CallAnnouncerService.EXTRA_TEXT, spoken);
-        serviceIntent.putExtra(CallAnnouncerService.EXTRA_IS_MALE, isMale);
-        serviceIntent.putExtra(CallAnnouncerService.EXTRA_VOICE_NAME, voiceName);
-        serviceIntent.putExtra(CallAnnouncerService.EXTRA_REPEAT, 1);
-        serviceIntent.putExtra(CallAnnouncerService.EXTRA_IS_CALL, false);
-        serviceIntent.putExtra(CallAnnouncerService.EXTRA_FORCE_OFFLINE, true);
-        serviceIntent.putExtra(CallAnnouncerService.EXTRA_CANCEL_PROMPT_NOTIF_ID, NOTIFICATION_ID);
-
-        int flags = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            return PendingIntent.getForegroundService(appCtx, REQ_READ, serviceIntent, flags);
-        }
-        return PendingIntent.getService(appCtx, REQ_READ, serviceIntent, flags);
     }
 
     private static PendingIntent buildBroadcastActionIntent(
