@@ -739,7 +739,7 @@ public class RoozhayeNativePlugin extends Plugin {
                 if (!started) {
                     throw new IllegalStateException("میکروفون در دسترس نیست.");
                 }
-                mainHandler.postDelayed(cleanupTimeout, 11000L);
+                mainHandler.postDelayed(cleanupTimeout, 35000L);
             } catch (Exception e) {
                 clearVoskReferencesIfCurrent(voskService, voskRec, voskModel);
                 asyncCleanupVosk(voskService, voskRec, voskModel);
