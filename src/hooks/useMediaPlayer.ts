@@ -109,8 +109,8 @@ function isRestrictedRadioStation(station: Partial<MusicTrack> & {name?: string;
     'صدای آمریکا', 'voice of america', 'voa persian', 'voa farsi',
     'رادیو زن زندگی آزادی', 'radio zan zendegi azadi', 'woman life freedom',
     'political talk', 'political news', 'political commentary', 'political discussion',
-    'current affairs', 'radio politics', 'politics radio',
-    'اخبار سیاسی', 'گفتگوی سیاسی', 'تحلیل سیاسی', 'رادیو سیاسی',
+    'current affairs', 'radio politics', 'politics radio', 'politics', 'political', 'government', 'election', 'opposition', 'activist', 'activism', 'protest', 'regime change', 'news talk', 'talk radio',
+    'سیاست', 'سیاسی', 'دولت', 'انتخابات', 'اپوزیسیون', 'اعتراضات', 'اخبار', 'خبر', 'اخبار سیاسی', 'گفتگوی سیاسی', 'تحلیل سیاسی', 'رادیو سیاسی',
     'زن زندگی آزادی', 'zan zendegi azadi', 'radio zza',
   ];
   if (words.has('zza') || (words.has('زن') && words.has('زندگی') && words.has('آزادی')) ||
