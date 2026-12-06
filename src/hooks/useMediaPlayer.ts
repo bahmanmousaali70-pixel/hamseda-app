@@ -86,10 +86,42 @@ async function discoverRadioWithoutBackend(category: RadioCategory, query: strin
   }
   return tracks;
 }
-function isRestrictedRadioStation(station:Pick<MusicTrack,'title'|'artist'|'tags'>):boolean{
- const normalized=(`${station.title} ${station.artist||''} ${station.tags||''}`).toLocaleLowerCase('fa').replace(/[يى]/g,'ی').replace(/ك/g,'ک').replace(/[\u064B-\u065F\u0670\u0640]/g,'').replace(/[^\p{L}\p{N}]+/gu,' ').trim().replace(/\s+/g,' ');
- const words=new Set(normalized.split(' '));
- return normalized.includes('زن زندگی آزادی')||normalized.includes('woman life freedom')||normalized.includes('zan zendegi azadi')||normalized.includes('radio zza')||words.has('zza')||(words.has('zan')&&words.has('zendegi')&&words.has('azadi'))||(words.has('زن')&&words.has('زندگی')&&words.has('آزادی'))||(words.has('woman')&&words.has('life')&&words.has('freedom'));
+function isRestrictedRadioStation(station: Partial<MusicTrack> & {name?: string; description?: string; homepage?: string; website?: string; url?: string; url_resolved?: string; stationuuid?: string; language?: string; countrycode?: string}): boolean {
+  const normalized = [
+    station.id, station.title, station.name, station.artist, station.tags,
+    station.description, station.homepage, station.website, station.url,
+    station.url_resolved, station.streamUrl, station.stationuuid,
+    station.language, station.country, station.countrycode,
+  ].filter((value) => typeof value === 'string').join(' ')
+    .toLocaleLowerCase('fa')
+    .replace(/[يى]/g, 'ی').replace(/ك/g, 'ک')
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replace(/\s+/g, ' ');
+  const words = new Set(normalized.split(' '));
+  const blockedPhrases = [
+    'رادیو پارسا', 'radio parsa', 'parsa radio',
+    'رادیو فردا', 'radio farda', 'radiofarda',
+    'رادیو مجاهد', 'radio mojahed', 'radio mujahed', 'radio mujahideen',
+    'مجاهدین', 'mojahedin', 'mujahedin', 'mujahideen',
+    'ایران اینترنشنال', 'iran international', 'iranintl',
+    'رادیو بی بی سی', 'bbc persian', 'bbc farsi',
+    'رادیو زمانه', 'radio zamaneh',
+    'صدای آمریکا', 'voice of america', 'voa persian', 'voa farsi',
+    'رادیو زن زندگی آزادی', 'radio zan zendegi azadi', 'woman life freedom',
+    'political talk', 'political news', 'political commentary', 'political discussion',
+    'current affairs', 'radio politics', 'politics radio',
+    'اخبار سیاسی', 'گفتگوی سیاسی', 'تحلیل سیاسی', 'رادیو سیاسی',
+    'زن زندگی آزادی', 'zan zendegi azadi', 'radio zza',
+  ];
+  if (words.has('zza') || (words.has('زن') && words.has('زندگی') && words.has('آزادی')) ||
+      (words.has('woman') && words.has('life') && words.has('freedom')) ||
+      (words.has('zan') && words.has('zendegi') && words.has('azadi'))) return true;
+  return blockedPhrases.some((phrase) => {
+    const term = phrase.toLocaleLowerCase('fa').replace(/[يى]/g, 'ی').replace(/ك/g, 'ک')
+      .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
+      .replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replace(/\s+/g, ' ');
+    return term.length > 0 && (' ' + normalized + ' ').includes(' ' + term + ' ');
+  });
 }
 
 function openExternalSafe(url: string): void {
@@ -397,6 +429,7 @@ export function useMediaPlayer(opts: {
     (index: number, list: MusicTrack[] = radioStations) => {
       if (index < 0 || index >= list.length) return;
       const station = list[index];
+      if (isRestrictedRadioStation(station)) { onStatusToast('این ایستگاه به دلیل محتوای سیاسی در رفیقو مسدود است.'); return; }
       const el = radioAudioRef.current;
       if (!el) return;
       const candidates = directMediaCandidates(station);
@@ -616,6 +649,8 @@ export function useMediaPlayer(opts: {
           list = Array.isArray(parsed.data.stations) ? parsed.data.stations.filter((station) => !isRestrictedRadioStation(station)) : [];
           notice = parsed.data.notice || '';
         }
+        // Final client-side gate applies to every source, including direct mirrors and backend fallbacks.
+        list = list.filter((station) => !isRestrictedRadioStation(station));
         stopRadioPlayback();
         setCurrentRadioIndex(-1);
         setRadioStations(list);
