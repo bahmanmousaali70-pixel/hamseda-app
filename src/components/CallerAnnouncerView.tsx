@@ -1,4 +1,4 @@
-import React, {useEffect, useMemo, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
   BookUser,
   CheckCircle2,
@@ -16,6 +16,9 @@ import {
   Trash2,
   Upload,
   UserPlus,
+  AlertTriangle,
+  Ban,
+  Shield,
   Volume2,
 } from 'lucide-react';
 import {toPersianDigits, VOICE_PERSONAS} from '../data/persianLibrary';
@@ -28,14 +31,17 @@ import {
 } from '../services/audioLibraryDb';
 import {
   getVoiceGender,
-  getBlockedSmsSendersNative,
   isNativeAndroid,
   precacheNativeWav,
-  saveSmsAnnouncementPolicyNative,
   readDeviceContactsNative,
   saveLearnedPhoneticsNative,
   testNativeCallAnnouncement,
+  addBlockedEntryNative,
+  getSmsAndCallProtectionPolicyNative,
+  removeBlockedEntryNative,
+  saveCallProtectionPolicyNative,
   testNativeSmsAnnouncement,
+  type BlockedSenderEntry,
 } from '../services/nativeAndroidBridge';
 import {
   generateAndCacheGeminiWav,
@@ -246,31 +252,6 @@ export const CallerAnnouncerView: React.FC<CallerAnnouncerViewProps> = ({
   const [smsSender, setSmsSender] = useState(`${partnerOther} جان`);
   const [smsBody, setSmsBody] = useState('سلام عزیزم، سر راهم نون و میوه گرفتم.');
   const [smsTesting, setSmsTesting] = useState(false);
-  const [blockedSmsSenders, setBlockedSmsSenders] = useState<string[]>([]);
-  const [blockedSenderDraft, setBlockedSenderDraft] = useState('');
-  const [blockedListLoading, setBlockedListLoading] = useState(false);
-  const refreshBlockedSmsSenders = async () => {
-    setBlockedListLoading(true);
-    setBlockedSmsSenders(await getBlockedSmsSendersNative());
-    setBlockedListLoading(false);
-  };
-  useEffect(() => { void refreshBlockedSmsSenders(); }, []);
-  const persistBlockedSmsSenders = async (senders: string[]) => {
-    const unique = Array.from(new Set(senders.map((value) => value.trim()).filter(Boolean)));
-    setBlockedSmsSenders(unique);
-    const blockedSenders = unique.join('\\n');
-    try { localStorage.setItem('rmz_sms_blocked_senders', blockedSenders); } catch {}
-    await saveSmsAnnouncementPolicyNative({
-      blockedSenders,
-      blockedKeywords: localStorage.getItem('rmz_sms_blocked_keywords') ?? 'تبریک برنده شدید\\nجایزه رایگان\\nخرید شارژ\\nوام فوری',
-      importantSenders: localStorage.getItem('rmz_sms_important_senders') ?? '',
-      quietHours: Number(localStorage.getItem('rmz_sms_quiet_hours') ?? '0'),
-      summarize: localStorage.getItem('rmz_sms_summarize') !== 'false',
-      filterOperatorPromotions: localStorage.getItem('rmz_sms_filter_operator_promotions') !== 'false',
-      skipBankAndOtp: localStorage.getItem('rmz_sms_skip_bank_and_otp') !== 'false',
-    });
-    try { localStorage.setItem('rmz_sms_policy_synced_v2', '1'); } catch {}
-  };
 
   // Add Contact Form
   const [name, setName] = useState('');
@@ -290,6 +271,79 @@ export const CallerAnnouncerView: React.FC<CallerAnnouncerViewProps> = ({
   const [syncingPhonebook, setSyncingPhonebook] = useState(false);
   const [precachePhonebookBusy, setPrecachePhonebookBusy] = useState(false);
   const [contactSearch, setContactSearch] = useState('');
+  const [blockedEntries, setBlockedEntries] = useState<BlockedSenderEntry[]>([]);
+  const [newBlockInput, setNewBlockInput] = useState('');
+  const [newBlockLabel, setNewBlockLabel] = useState('');
+  const [blockBusy, setBlockBusy] = useState(false);
+  const [callScamWarningEnabled, setCallScamWarningEnabled] = useState(
+    () => localStorage.getItem('rmz_call_scam_warning_enabled') !== 'false'
+  );
+  const [callWarnUnsaved, setCallWarnUnsaved] = useState(
+    () => localStorage.getItem('rmz_call_warn_unsaved') !== 'false'
+  );
+
+  const refreshProtectionState = useCallback(async () => {
+    const policy = await getSmsAndCallProtectionPolicyNative();
+    setBlockedEntries(policy.blockedEntries);
+    setCallScamWarningEnabled(policy.callScamWarningEnabled);
+    setCallWarnUnsaved(policy.callWarnUnsaved);
+  }, []);
+
+  useEffect(() => {
+    void refreshProtectionState();
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        void refreshProtectionState();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [refreshProtectionState]);
+
+  const handleToggleCallScamWarning = async () => {
+    const next = !callScamWarningEnabled;
+    setCallScamWarningEnabled(next);
+    await saveCallProtectionPolicyNative({
+      callScamWarningEnabled: next,
+      callWarnUnsaved,
+    });
+    onStatusToast(next ? 'هشدار تماس‌های مشکوک به کلاهبرداری روشن شد.' : 'هشدار تماس‌های مشکوک خاموش شد.');
+  };
+
+  const handleToggleCallWarnUnsaved = async () => {
+    const next = !callWarnUnsaved;
+    setCallWarnUnsaved(next);
+    await saveCallProtectionPolicyNative({
+      callScamWarningEnabled,
+      callWarnUnsaved: next,
+    });
+    onStatusToast(next ? 'هشدار شماره‌های ناشناس ذخیره‌نشده روشن شد.' : 'هشدار شماره‌های ذخیره‌نشده خاموش شد.');
+  };
+
+  const handleAddManualBlock = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const rawKey = newBlockInput.trim();
+    if (!rawKey) return;
+    setBlockBusy(true);
+    const res = await addBlockedEntryNative({
+      key: rawKey,
+      label: newBlockLabel.trim() || rawKey,
+      type: 'manual',
+    });
+    setBlockedEntries(res.entries);
+    setNewBlockInput('');
+    setNewBlockLabel('');
+    setBlockBusy(false);
+    onStatusToast(res.ok ? `«${rawKey}» به لیست مسدود شده‌ها اضافه شد.` : 'افزودن به لیست مسدود ناموفق بود.');
+  };
+
+  const handleRemoveBlocked = async (entry: BlockedSenderEntry) => {
+    setBlockBusy(true);
+    const res = await removeBlockedEntryNative(entry.key);
+    setBlockedEntries(res.entries);
+    setBlockBusy(false);
+    onStatusToast(`«${entry.label || entry.key}» از لیست مسدود شده‌ها حذف شد.`);
+  };
   const vcfInputRef = useRef<HTMLInputElement | null>(null);
 
   const filteredSyncedContacts = useMemo(() => {
@@ -801,11 +855,56 @@ export const CallerAnnouncerView: React.FC<CallerAnnouncerViewProps> = ({
               <span className="text-xs font-bold">{announceSms ? 'روشن' : 'خاموش'}</span>
             </button>
 
-            <div className="rounded-xl border border-slate-200 dark:border-emerald-900/60 bg-slate-50 dark:bg-emerald-950/20 p-3 space-y-3">
-              <div className="flex items-center justify-between gap-2"><strong className="text-xs font-bold text-slate-900 dark:text-white">فهرست شماره‌های مسدودشده پیامک</strong><button type="button" onClick={() => void refreshBlockedSmsSenders()} disabled={blockedListLoading} className="rounded-lg border px-2.5 py-1.5 text-[11px] font-bold disabled:opacity-50">{blockedListLoading?'در حال دریافت…':'تازه‌سازی فهرست'}</button></div>
-              <div className="flex gap-2"><input value={blockedSenderDraft} onChange={e=>setBlockedSenderDraft(e.target.value)} placeholder="شماره یا نام فرستنده" className="min-w-0 flex-1 rounded-lg border border-slate-200 dark:border-emerald-900 bg-white dark:bg-slate-900 px-3 py-2 text-xs"/><button type="button" onClick={()=>{const value=blockedSenderDraft.trim();if(!value)return;void persistBlockedSmsSenders([...blockedSmsSenders,value]);setBlockedSenderDraft('');}} className="rounded-lg bg-emerald-700 px-3 py-2 text-xs font-bold text-white">افزودن</button></div>
-              {blockedSmsSenders.length ? <ul className="space-y-1.5">{blockedSmsSenders.map((sender,index)=><li key={sender+index} className="flex items-center justify-between gap-2 rounded-lg bg-white dark:bg-slate-900 px-3 py-2 text-xs"><span dir="auto" className="break-all">{sender}</span><button type="button" aria-label="حذف از فهرست مسدودی" onClick={()=>void persistBlockedSmsSenders(blockedSmsSenders.filter((_,i)=>i!==index))} className="rounded-md p-1 text-rose-600"><Trash2 className="h-4 w-4"/></button></li>)}</ul> : <p className="text-[11px] text-slate-500">هنوز فرستنده‌ای مسدود نشده است. گزینه «مسدود کن» در اعلان پیامک هم به این فهرست اضافه می‌شود.</p>}
-            </div>
+            <button
+              type="button"
+              onClick={handleToggleCallScamWarning}
+              className={`w-full min-h-[48px] px-4 rounded-xl border text-right flex items-center justify-between gap-3 cursor-pointer transition-colors ${
+                callScamWarningEnabled
+                  ? 'bg-amber-50 dark:bg-amber-950/35 border-amber-200 dark:border-amber-800 text-amber-950 dark:text-amber-200'
+                  : 'bg-slate-50 dark:bg-[#0B1312] border-slate-200 dark:border-emerald-950 text-slate-600 dark:text-slate-400'
+              }`}
+            >
+              <span className="text-xs sm:text-sm font-semibold">هشدار تماس مشکوک به کلاهبرداری (شماره خارجی/پرهزینه/مخفی)</span>
+              <span className="text-xs font-bold shrink-0">{callScamWarningEnabled ? 'روشن' : 'خاموش'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleToggleCallWarnUnsaved}
+              disabled={!callScamWarningEnabled}
+              className={`w-full min-h-[44px] px-4 rounded-xl border text-right flex items-center justify-between gap-3 cursor-pointer transition-colors disabled:opacity-50 ${
+                callWarnUnsaved && callScamWarningEnabled
+                  ? 'bg-amber-50/60 dark:bg-amber-950/20 border-amber-200/80 dark:border-amber-900 text-amber-900 dark:text-amber-200'
+                  : 'bg-slate-50 dark:bg-[#0B1312] border-slate-200 dark:border-emerald-950 text-slate-600 dark:text-slate-400'
+              }`}
+            >
+              <span className="text-xs font-semibold">هشدار احتیاطی برای شماره‌های ذخیره‌نشده در مخاطبین</span>
+              <span className="text-xs font-bold shrink-0">{callWarnUnsaved && callScamWarningEnabled ? 'روشن' : 'خاموش'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                unlockAudioPlayback();
+                const sample = 'هشدار کلاهبرداری احتمالی: تماس بین‌المللی از شماره ناشناس خارجی است؛ با احتیاط پاسخ دهید. تماس ورودی از طرف +447911123456';
+                if (isNativeAndroid()) {
+                  void testNativeCallAnnouncement('+447911123456', sample, getVoiceGender(defaultVoice), defaultVoice);
+                } else {
+                  speakFluentPersian({
+                    text: sample,
+                    title: 'تست هشدار تماس مشکوک',
+                    category: 'caller',
+                    voiceName: defaultVoice,
+                    rate: speechRate,
+                  });
+                }
+                onStatusToast('پیش‌نمایش هشدار صوتی تماس مشکوک پخش شد.');
+              }}
+              className="w-full min-h-[42px] px-4 rounded-xl border border-amber-300 dark:border-amber-800/80 text-amber-900 dark:text-amber-200 hover:bg-amber-50 dark:hover:bg-amber-950/40 text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <AlertTriangle className="w-4 h-4" />
+              <span>تست هشدار صوتی تماس مشکوک به کلاهبرداری</span>
+            </button>
 
             <div className="rounded-xl border border-emerald-200/80 dark:border-emerald-900/60 bg-emerald-50/70 dark:bg-emerald-950/25 p-3 text-xs leading-6 text-slate-700 dark:text-slate-300">
               <strong className="text-emerald-900 dark:text-emerald-200">حریم خصوصی بانکی فعال است:</strong>{' '}
@@ -865,6 +964,100 @@ export const CallerAnnouncerView: React.FC<CallerAnnouncerViewProps> = ({
             <span>خواندن فرستنده و متن پیامک الان</span>
           </button>
         </div>
+      </section>
+
+      {/* Blocked Numbers & Senders List (SMS & Calls) */}
+      <section className="rounded-2xl bg-white dark:bg-[#121E1C] border border-slate-200/80 dark:border-emerald-950/70 p-6 space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2 text-xs font-semibold text-rose-700 dark:text-rose-300">
+              <Ban className="w-4 h-4" />
+              <span>فهرست عدم اعلام پیامک و تماس</span>
+            </div>
+            <h2 className="text-lg font-bold text-slate-900 dark:text-white">
+              لیست مسدود شده‌ها ({toPersianDigits(blockedEntries.length)})
+            </h2>
+            <p className="text-xs leading-6 text-slate-600 dark:text-slate-300">
+              هر شماره یا فرستنده‌ای که از اعلان پیامک یا هشدار تماس به این فهرست اضافه کنید، دیگر توسط رفیقو اعلام یا خوانده نمی‌شود. این فهرست، تماس را در سطح اپراتور یا برنامه تلفن قطع نمی‌کند.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              void refreshProtectionState().then(() =>
+                onStatusToast('لیست مسدود شده‌ها با حافظه گوشی همگام‌سازی شد.')
+              );
+            }}
+            className="min-h-[42px] px-3.5 rounded-xl border border-slate-200 dark:border-emerald-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-emerald-950/40 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer self-start sm:self-center shrink-0"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            <span>بروزرسانی لیست</span>
+          </button>
+        </div>
+
+        <form onSubmit={handleAddManualBlock} className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+          <input
+            type="text"
+            value={newBlockInput}
+            onChange={(e) => setNewBlockInput(e.target.value)}
+            placeholder="شماره یا نام فرستنده (مثلاً: 0912... یا 9821)"
+            className="sm:col-span-5 min-h-[42px] px-3.5 rounded-xl border border-slate-200 dark:border-emerald-900 bg-slate-50/70 dark:bg-[#0B1312] text-xs sm:text-sm text-slate-900 dark:text-white"
+          />
+          <input
+            type="text"
+            value={newBlockLabel}
+            onChange={(e) => setNewBlockLabel(e.target.value)}
+            placeholder="توضیح دلخواه (مثلاً: مزاحم تبلیغاتی)"
+            className="sm:col-span-4 min-h-[42px] px-3.5 rounded-xl border border-slate-200 dark:border-emerald-900 bg-slate-50/70 dark:bg-[#0B1312] text-xs sm:text-sm text-slate-900 dark:text-white"
+          />
+          <button
+            type="submit"
+            disabled={blockBusy || !newBlockInput.trim()}
+            className="sm:col-span-3 min-h-[42px] px-4 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            <span>افزودن به فهرست</span>
+          </button>
+        </form>
+
+        {blockedEntries.length > 0 ? (
+          <div className="divide-y divide-slate-100 dark:divide-emerald-950/60 border border-slate-200/70 dark:border-emerald-900/60 rounded-xl px-4">
+            {blockedEntries.map((entry) => {
+              const typeText =
+                entry.type === 'call' ? 'تماس' : entry.type === 'sms' ? 'پیامک' : 'دستی';
+              return (
+                <div
+                  key={entry.key}
+                  className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                >
+                  <div className="min-w-0">
+                    <div className="text-sm font-bold text-slate-900 dark:text-white font-latin break-all">
+                      {entry.label || entry.key}
+                    </div>
+                    <div className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-2">
+                      <span className="font-mono-num">{entry.key}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>نوع مسدودی: {typeText}</span>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={blockBusy}
+                    onClick={() => handleRemoveBlocked(entry)}
+                    className="min-h-[38px] px-3 rounded-lg border border-slate-200 dark:border-emerald-900 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 text-slate-700 dark:text-slate-200 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0 self-start sm:self-center"
+                  >
+                    <Shield className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
+                    <span>رفع مسدودیت</span>
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="rounded-xl border border-dashed border-slate-200 dark:border-emerald-900/60 p-4 text-xs leading-6 text-slate-500 dark:text-slate-400 text-center">
+            هنوز شماره یا فرستنده‌ای مسدود نشده است. وقتی روی اعلان پیامک یا هشدار تماس دکمه «مسدود کن» را بزنید یا از کادر بالا اضافه کنید، اینجا نمایش داده می‌شود.
+          </div>
+        )}
       </section>
 
       {/* Phonebook Sync & Offline Pronunciation Learning */}
