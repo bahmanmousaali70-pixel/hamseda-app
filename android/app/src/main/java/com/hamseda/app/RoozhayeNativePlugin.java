@@ -610,8 +610,8 @@ public class RoozhayeNativePlugin extends Plugin {
                 intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "fa-IR");
                 intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5);
                 intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false);
-                intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 5000L);
-                intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 5000L);
+                intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 10000L);
+                intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 7000L);
                 intent.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, ctx.getPackageName());
                 recognizer.startListening(intent);
             } catch (Exception e) {
@@ -1750,6 +1750,8 @@ public class RoozhayeNativePlugin extends Plugin {
                 .putBoolean("sms_skip_bank_and_otp", skipBankAndOtp == null || skipBankAndOtp)
                 .putLong("sms_quiet_until", quietUntil)
                 .apply();
+        SmsPromptActionReceiver.replaceBlockedSendersFromPolicy(
+                getContext(), blockedSenders != null ? blockedSenders : "");
         JSObject ret = new JSObject();
         ret.put("ok", true);
         ret.put("quietUntil", quietUntil);
@@ -1770,6 +1772,64 @@ public class RoozhayeNativePlugin extends Plugin {
         JSObject result = new JSObject();
         result.put("senders", senders);
         call.resolve(result);
+    }
+
+
+    @PluginMethod
+    public void getSmsAndCallProtectionPolicy(PluginCall call) {
+        SharedPreferences prefs = getContext().getSharedPreferences("rmz_native_prefs", Context.MODE_PRIVATE);
+        JSObject ret = new JSObject();
+        ret.put("blockedSenders", prefs.getString("sms_blocked_senders", ""));
+        ret.put("blockedEntriesJson", SmsPromptActionReceiver.getBlockedEntriesJson(getContext()));
+        ret.put("blockedKeywords", prefs.getString("sms_blocked_keywords", "تبریک برنده شدید\nجایزه رایگان\nخرید شارژ\nوام فوری"));
+        ret.put("importantSenders", prefs.getString("sms_important_senders", ""));
+        ret.put("quietUntil", prefs.getLong("sms_quiet_until", 0L));
+        ret.put("summarize", prefs.getBoolean("sms_summarize", true));
+        ret.put("filterOperatorPromotions", prefs.getBoolean("sms_filter_operator_promotions", true));
+        ret.put("skipBankAndOtp", prefs.getBoolean("sms_skip_bank_and_otp", true));
+        ret.put("callScamWarningEnabled", prefs.getBoolean("call_scam_warning_enabled", true));
+        ret.put("callWarnUnsaved", prefs.getBoolean("call_warn_unsaved", true));
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void setCallProtectionPolicy(PluginCall call) {
+        Boolean scamWarning = call.getBoolean("callScamWarningEnabled", true);
+        Boolean warnUnsaved = call.getBoolean("callWarnUnsaved", true);
+        SharedPreferences prefs = getContext().getSharedPreferences("rmz_native_prefs", Context.MODE_PRIVATE);
+        prefs.edit()
+                .putBoolean("call_scam_warning_enabled", scamWarning == null || scamWarning)
+                .putBoolean("call_warn_unsaved", warnUnsaved == null || warnUnsaved)
+                .commit();
+        JSObject ret = new JSObject();
+        ret.put("ok", true);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void addBlockedEntry(PluginCall call) {
+        String key = call.getString("key", "");
+        String label = call.getString("label", key);
+        String type = call.getString("type", "manual");
+        boolean ok = SmsPromptActionReceiver.addBlockedEntry(getContext(), key, label, type);
+        SharedPreferences prefs = getContext().getSharedPreferences("rmz_native_prefs", Context.MODE_PRIVATE);
+        JSObject ret = new JSObject();
+        ret.put("ok", ok);
+        ret.put("blockedSenders", prefs.getString("sms_blocked_senders", ""));
+        ret.put("blockedEntriesJson", SmsPromptActionReceiver.getBlockedEntriesJson(getContext()));
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void removeBlockedEntry(PluginCall call) {
+        String key = call.getString("key", "");
+        boolean ok = SmsPromptActionReceiver.removeBlockedEntry(getContext(), key);
+        SharedPreferences prefs = getContext().getSharedPreferences("rmz_native_prefs", Context.MODE_PRIVATE);
+        JSObject ret = new JSObject();
+        ret.put("ok", ok);
+        ret.put("blockedSenders", prefs.getString("sms_blocked_senders", ""));
+        ret.put("blockedEntriesJson", SmsPromptActionReceiver.getBlockedEntriesJson(getContext()));
+        call.resolve(ret);
     }
 
     @PluginMethod
