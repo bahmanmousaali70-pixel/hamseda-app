@@ -2159,16 +2159,6 @@ const CURATED_IRAN_STATIONS: ServerMusicTrack[] = [
     source: 'radio',
   },
   {
-    id: 'curated_parsa',
-    title: 'رادیو پارسا (موسیقی ایرانی)',
-    artist: 'Radio Parsa · پخش زنده ایران',
-    streamUrl: wrapRadioStreamUrl('http://parsa.icdndhcp.com:18000/stream'),
-    isLiveStream: true,
-    country: 'ایران',
-    tags: 'persian, iranian',
-    source: 'radio',
-  },
-  {
     id: 'curated_mibl',
     title: 'رادیو میبل (موسیقی و برنامه فارسی)',
     artist: 'MIBL Persian Radio · پخش زنده',
@@ -2186,16 +2176,6 @@ const CURATED_IRAN_STATIONS: ServerMusicTrack[] = [
     isLiveStream: true,
     country: 'فارسی',
     tags: 'persian, music, traditional',
-    source: 'radio',
-  },
-  {
-    id: 'curated_farda',
-    title: 'رادیو فردا (خبر و برنامه زنده فارسی)',
-    artist: 'Radio Farda · پخش زنده ۲۴ ساعته',
-    streamUrl: 'https://stream.radiojar.com/cp13r2cpn3quv',
-    isLiveStream: true,
-    country: 'فارسی',
-    tags: 'persian, news, talk',
     source: 'radio',
   },
   {
@@ -2259,11 +2239,14 @@ const BLOCKED_RADIO_TERMS = [
   'رادیو پارسا', 'radio parsa', 'parsa radio',
   'رادیو فردا', 'radio farda', 'radiofarda',
   'رادیو مجاهد', 'radio mojahed', 'radio mujahed',
-  'زن زندگی آزادی', 'زن، زندگی، آزادی', 'woman life freedom',
+  'زن زندگی آزادی', 'زن، زندگی، آزادی', 'woman life freedom', 'woman life liberty', 'zan zendegi azadi', 'zendegi azadi',
   'رادیو زن زندگی آزادی', 'radio zan zendegi azadi',
-  'رادیو بی‌بی‌سی', 'bbc persian', 'رادیو زمانه', 'radio zamaneh',
-  'politics', 'political', 'politics talk', 'religion', 'religious', 'sermon', 'preaching',
-  'اخبار سیاسی', 'سیاسی', 'مذهبی', 'دینی', 'منبر', 'مداحی', 'نوحه', 'قرآن', 'قرائت',
+  'رادیو بی‌بی‌سی', 'bbc persian', 'bbc farsi', 'رادیو زمانه', 'radio zamaneh',
+  'صدای آمریکا', 'voice of america', 'voa persian', 'voa farsi',
+  'politics', 'political', 'politics talk', 'political talk', 'political commentary', 'political discussion',
+  'political news', 'current affairs', 'election', 'government', 'opposition', 'activist', 'activism',
+  'protest', 'regime change', 'religion', 'religious', 'sermon', 'preaching',
+  'اخبار سیاسی', 'گفتگوی سیاسی', 'گفت‌وگوی سیاسی', 'بحث سیاسی', 'فعال سیاسی', 'انتخابات', 'حکومت', 'اپوزیسیون', 'اعتراض', 'سیاسی', 'مذهبی', 'دینی', 'منبر', 'مداحی', 'نوحه', 'قرآن', 'قرائت',
   // Explicit/adult sexual-content stations and search terms (token-boundary matching).
   'sex', 'sexual', 'sex radio', 'adult', 'xxx', 'porn', 'pornography', 'erotic', 'nude', 'nudity',
   'سکس', 'پورن', 'پورنوگرافی', 'جنسی', 'محتوای جنسی', 'محتوای بزرگسال', 'بزرگسال', '۱۸+',
@@ -2280,10 +2263,35 @@ function normalizeRadioFilterText(value: string): string {
     .replace(/\s+/g, ' ');
 }
 
-function isBlockedRadioStation(station: Pick<ServerMusicTrack, 'title' | 'artist' | 'tags'>): boolean {
-  const haystack = ` ${normalizeRadioFilterText(`${station.title} ${station.artist} ${station.tags || ''}`)} `;
-  const tokens = new Set(normalizeRadioFilterText(`${station.title} ${station.artist} ${station.tags || ''}`).split(' '));
-  if ((tokens.has('زن') && tokens.has('زندگی') && tokens.has('آزادی')) || (tokens.has('woman') && tokens.has('life') && tokens.has('freedom')) || (tokens.has('zan') && tokens.has('zendegi') && tokens.has('azadi')) || tokens.has('zza') || haystack.includes(' radio zza ')) return true;
+type RadioFilterMetadata = Partial<ServerMusicTrack> & {
+  name?: string;
+  homepage?: string;
+  url?: string;
+  url_resolved?: string;
+  countrycode?: string;
+  genre_id?: string;
+  language?: string;
+  description?: string;
+  website?: string;
+  stationuuid?: string;
+};
+
+function isBlockedRadioStation(station: RadioFilterMetadata): boolean {
+  // Check every directory-provided identifier before a station is mapped or exposed.
+  // Stream URLs are inspected as metadata only; their path is never used to infer music genre.
+  const haystack = ` ${normalizeRadioFilterText([
+    station.id, station.title, station.name, station.artist, station.tags,
+    station.country, station.countrycode, station.language, station.genre_id,
+    station.description, station.homepage, station.website, station.externalUrl,
+    station.url, station.url_resolved, station.streamUrl, station.stationuuid,
+  ].filter((value): value is string => typeof value === 'string').join(' '))} `;
+  const tokens = new Set(haystack.trim().split(' '));
+  if (
+    (tokens.has('زن') && tokens.has('زندگی') && tokens.has('آزادی')) ||
+    (tokens.has('woman') && tokens.has('life') && tokens.has('freedom')) ||
+    (tokens.has('zan') && tokens.has('zendegi') && tokens.has('azadi')) ||
+    tokens.has('zza') || haystack.includes(' radio zza ')
+  ) return true;
   return BLOCKED_RADIO_TERMS.some((term) => {
     const normalizedTerm = normalizeRadioFilterText(term);
     return normalizedTerm.length > 0 && haystack.includes(` ${normalizedTerm} `);
@@ -2356,7 +2364,17 @@ async function queryTuneInStations(query: string, maxResolve = 6): Promise<Serve
       }>;
     };
     const items = (json.body ?? [])
-      .filter((item) => item?.type === 'audio' && (item.guide_id || item.preset_id) && item.text)
+      .filter((item) =>
+        item?.type === 'audio' &&
+        (item.guide_id || item.preset_id) &&
+        item.text &&
+        !isBlockedRadioStation({
+          title: String(item.text || ''),
+          artist: String(item.subtext || ''),
+          tags: String(item.genre_id || ''),
+          artworkUrl: String(item.image || ''),
+        })
+      )
       .slice(0, maxResolve);
 
     const resolved = await Promise.all(
@@ -2416,6 +2434,17 @@ function mapRadioStationsToTracks(stations: RadioBrowserStation[], maxItems = 24
   const seenStreams = new Set<string>();
 
   for (const st of stations) {
+    if (isBlockedRadioStation({
+      name: st?.name,
+      title: st?.name,
+      tags: st?.tags,
+      country: st?.country,
+      countrycode: st?.countrycode,
+      homepage: st?.homepage,
+      url: st?.url,
+      url_resolved: st?.url_resolved,
+      stationuuid: st?.stationuuid,
+    })) continue;
     const rawName = String(st?.name || '').replace(/\s+/g, ' ').trim();
     const rawStream = String(st?.url_resolved || st?.url || '').trim();
     if (!rawName || rawName.length > 90 || rawName.includes('?ref=')) continue;
