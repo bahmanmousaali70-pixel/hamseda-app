@@ -421,6 +421,14 @@ public class SmsPromptActionReceiver extends BroadcastReceiver {
         SharedPreferences prefs = context.getApplicationContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         Map<String, JSONObject> previous = readMergedBlockedMap(prefs);
         Map<String, JSONObject> next = new LinkedHashMap<>();
+        // SMS filter settings may sync an older SMS-only list. Keep call entries
+        // added from the suspicious-call prompt so that a policy sync cannot erase them.
+        for (Map.Entry<String, JSONObject> entry : previous.entrySet()) {
+            JSONObject value = entry.getValue();
+            if (value != null && "call".equals(value.optString("type", ""))) {
+                next.put(entry.getKey(), value);
+            }
+        }
         if (newlineList != null && !newlineList.trim().isEmpty()) {
             for (String item : newlineList.split("[\\n,;]+")) {
                 String key = normalizeBlockedKey(item);
