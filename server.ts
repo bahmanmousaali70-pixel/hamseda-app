@@ -2238,7 +2238,7 @@ const BLOCKED_RADIO_TERMS = [
   'ایران اینترنشنال', 'iran international', 'iranintl',
   'رادیو پارسا', 'radio parsa', 'parsa radio',
   'رادیو فردا', 'radio farda', 'radiofarda',
-  'رادیو مجاهد', 'radio mojahed', 'radio mujahed',
+  'رادیو مجاهد', 'مجاهد', 'مجاهدین', 'radio mojahed', 'radio mujahed', 'mojahed', 'mujahed', 'mojahedin', 'mujahedin', 'mujahideen', 'radio mujahideen',
   'زن زندگی آزادی', 'زن، زندگی، آزادی', 'woman life freedom', 'woman life liberty', 'zan zendegi azadi', 'zendegi azadi',
   'رادیو زن زندگی آزادی', 'radio zan zendegi azadi',
   'رادیو بی‌بی‌سی', 'bbc persian', 'bbc farsi', 'رادیو زمانه', 'radio zamaneh',
