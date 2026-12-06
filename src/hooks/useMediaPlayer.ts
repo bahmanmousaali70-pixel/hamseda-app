@@ -19,73 +19,6 @@ function resolveDirectMediaUrl(url: string): string {
   return url;
 }
 
-type RadioBrowserStation = {
-  stationuuid?: string;
-  name?: string;
-  url?: string;
-  url_resolved?: string;
-  favicon?: string;
-  country?: string;
-  language?: string;
-  tags?: string;
-};
-
-async function queryRadioBrowserDirect(params: URLSearchParams): Promise<RadioBrowserStation[]> {
-  const hosts = ['de1.api.radio-browser.info', 'fr1.api.radio-browser.info', 'nl1.api.radio-browser.info', 'at1.api.radio-browser.info'];
-  for (const host of hosts) {
-    try {
-      const response = await fetch(`https://${host}/json/stations/search?${params.toString()}`, {
-        headers: {Accept: 'application/json'},
-        signal: AbortSignal.timeout(6500),
-      });
-      if (!response.ok) continue;
-      const data = await response.json() as RadioBrowserStation[];
-      if (Array.isArray(data) && data.length > 0) return data;
-    } catch {
-      // Try another public Radio Browser mirror; Android's active VPN/network route is respected.
-    }
-  }
-  return [];
-}
-
-async function discoverRadioWithoutBackend(category: RadioCategory, query: string): Promise<MusicTrack[]> {
-  const makeParams = (key?: string, value?: string) => {
-    const params = new URLSearchParams({limit: '30', hidebroken: 'true', order: 'votes', reverse: 'true'});
-    if (key && value) params.set(key, value);
-    return params;
-  };
-  let searches: URLSearchParams[];
-  if (category === 'iran') searches = [makeParams('countrycode', 'IR'), makeParams('tag', 'persian'), makeParams('language', 'persian'), makeParams('name', 'persian')];
-  else if (category === 'persian_music') searches = [makeParams('tag', 'persian'), makeParams('tag', 'iranian'), makeParams('name', 'persian')];
-  else if (category === 'chill') searches = [makeParams('tag', 'chillout'), makeParams('tag', 'ambient'), makeParams('tag', 'piano')];
-  else if (category === 'custom' && query.trim()) searches = [makeParams('name', query.trim()), makeParams('tag', query.trim())];
-  else searches = [makeParams()];
-  const groups = await Promise.all(searches.map((params) => queryRadioBrowserDirect(params)));
-  const seen = new Set<string>();
-  const tracks: MusicTrack[] = [];
-  for (const station of groups.flat()) {
-    const streamUrl = String(station.url_resolved || station.url || '').trim();
-    const title = String(station.name || '').trim();
-    if (!title || !/^https?:\/\//i.test(streamUrl) || seen.has(streamUrl)) continue;
-    const track: MusicTrack = {
-      id: String(station.stationuuid || streamUrl),
-      title,
-      artist: [station.country, station.language].filter(Boolean).join(' · ') || 'رادیو اینترنتی',
-      artworkUrl: /^https?:\/\//i.test(String(station.favicon || '')) ? station.favicon : undefined,
-      streamUrl,
-      fallbackStreamUrls: station.url && station.url !== streamUrl ? [station.url] : [],
-      isLiveStream: true,
-      country: station.country || '',
-      tags: station.tags || '',
-      source: 'radio',
-    };
-    if (isRestrictedRadioStation(track)) continue;
-    seen.add(streamUrl);
-    tracks.push(track);
-    if (tracks.length >= 30) break;
-  }
-  return tracks;
-}
 function isRestrictedRadioStation(station: Partial<MusicTrack> & {name?: string; description?: string; homepage?: string; website?: string; url?: string; url_resolved?: string; stationuuid?: string; language?: string; countrycode?: string}): boolean {
   const normalized = [
     station.id, station.title, station.name, station.artist, station.tags,
@@ -631,33 +564,32 @@ export function useMediaPlayer(opts: {
       setRadioBusy(true);
       setRadioNotice('');
       try {
-        // First query public Radio Browser mirrors directly from this phone. No Refigho server/proxy is involved.
-        let list = await discoverRadioWithoutBackend(category, customQueryText);
-        let notice = '';
-        if (list.length > 0) {
-          notice = 'فهرست رادیو مستقیماً از دایرکتوری عمومی دریافت شد؛ پخش صدا نیز مستقیم از گوشی انجام می‌شود.';
-        } else {
-          // Keep the existing discovery API as a secondary fallback if public mirrors are unreachable.
-          const res = await fetch(apiUrl('/api/radio-stations'), {
-            method: 'POST',
-            headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({category, query: customQueryText}),
-          });
-          const parsed = await safeReadJsonResponse<{stations?: MusicTrack[]; notice?: string; error?: string}>(res);
-          if (parsed.isHtml || !parsed.data) throw new Error('دایرکتوری‌های مستقیم و سرویس پشتیبان رادیو در دسترس نیستند.');
-          if (!res.ok) throw new Error(parsed.data.error || 'خطا در دریافت رادیوها');
-          list = Array.isArray(parsed.data.stations) ? parsed.data.stations.filter((station) => !isRestrictedRadioStation(station)) : [];
-          notice = parsed.data.notice || '';
+        // Keep the original single-catalog flow: one request, one unified station list.
+        const res = await fetch(apiUrl('/api/radio-stations'), {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({category, query: customQueryText}),
+        });
+        const parsed = await safeReadJsonResponse<{stations?: MusicTrack[]; notice?: string; error?: string}>(res);
+        if (parsed.isHtml || !parsed.data) {
+          throw new Error('سرور رادیو موقتاً پاسخ نامعتبر داد؛ لطفاً دوباره امتحان کنید.');
         }
-        // Final client-side gate applies to every source, including direct mirrors and backend fallbacks.
-        list = list.filter((station) => !isRestrictedRadioStation(station));
+        if (!res.ok) throw new Error(parsed.data.error || 'خطا در دریافت رادیوها');
+        // Apply the political-station blocklist, but preserve the original list layout and source.
+        const list = Array.isArray(parsed.data.stations)
+          ? parsed.data.stations.filter((station) => !isRestrictedRadioStation(station))
+          : [];
         stopRadioPlayback();
         setCurrentRadioIndex(-1);
         setRadioStations(list);
-        setRadioNotice(notice);
-        if (notice) onStatusToast(notice);
-        else if (list.length > 0) onStatusToast(`${toPersianDigits(list.length)} ایستگاه رادیویی زنده آماده پخش شد.`);
-        else onStatusToast('ایستگاهی با این عبارت پیدا نشد؛ دسته‌بندی دیگری را امتحان کنید.');
+        setRadioNotice(parsed.data.notice || '');
+        if (parsed.data.notice) {
+          onStatusToast(parsed.data.notice);
+        } else if (list.length > 0) {
+          onStatusToast(`${toPersianDigits(list.length)} ایستگاه رادیویی زنده آماده پخش شد.`);
+        } else {
+          onStatusToast('ایستگاهی با این عبارت پیدا نشد؛ دسته‌بندی دیگری را امتحان کنید.');
+        }
       } catch (err) {
         if (radioStations.length > 0) {
           onStatusToast('اتصال به فهرست تازه برقرار نشد؛ ایستگاه‌های ذخیره‌شده همین گوشی همچنان در دسترس‌اند.');
