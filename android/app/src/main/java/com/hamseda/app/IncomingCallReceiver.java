@@ -199,7 +199,7 @@ public class IncomingCallReceiver extends BroadcastReceiver {
 
         String normalized = trimmedNum.replaceAll("[^0-9+]", "");
         String digits = normalized.replace("+", "");
-        String operatorService = digits.startsWith("98") ? digits.substring(2) : digits;
+        String operatorService = digits.startsWith("0098") ? digits.substring(4) : (digits.startsWith("98") ? digits.substring(2) : digits);
         // Verified customer-care numbers for MCI, Irancell and Rightel.
         // These official support lines should never trigger an unknown-caller warning.
         if ("9990".equals(operatorService) || "09129990".equals(operatorService) || "9129990".equals(operatorService)
