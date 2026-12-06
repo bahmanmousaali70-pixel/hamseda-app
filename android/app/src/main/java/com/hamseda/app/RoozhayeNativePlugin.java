@@ -397,8 +397,7 @@ public class RoozhayeNativePlugin extends Plugin {
             return;
         }
         List<String> smsPerms = new ArrayList<>();
-        if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.READ_CALL_LOG) != PackageManager.PERMISSION_GRANTED) {
-            smsPerms.add(Manifest.permission.READ_CALL_LOG);
+        if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.READ_CALL_LOG) != PackageManager.PERMISSION_GRANTED) {            smsPerms.add(Manifest.permission.READ_CALL_LOG);
         }
         if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECEIVE_SMS) != PackageManager.PERMISSION_GRANTED) {
             smsPerms.add(Manifest.permission.RECEIVE_SMS);
@@ -518,7 +517,6 @@ public class RoozhayeNativePlugin extends Plugin {
             timeoutResult.put("error", "زمان گوش دادن تمام شد.");
             call.resolve(timeoutResult);
         };
-        mainHandler.postDelayed(listenTimeout, 35000L);
         mainHandler.post(() -> {
             destroyActiveRecognizer();
 
@@ -526,9 +524,9 @@ public class RoozhayeNativePlugin extends Plugin {
             boolean hasOfflineVosk = WakeWordForegroundService.isOfflineModelReady(ctx);
             boolean speechRecAvailable = SpeechRecognizer.isRecognitionAvailable(ctx);
 
-            // Fast-path: when offline and the Vosk Persian model is ready on disk,
-            // use genuine offline Vosk recognition directly instead of failing on Google network ASR.
-            if (!hasNetwork && hasOfflineVosk) {
+            // Prefer streaming Vosk whenever the Persian model is available. It keeps
+            // collecting successive spoken command segments until five seconds of silence.
+            if (hasOfflineVosk) {
                 startVoskOnceRecognition(ctx, call, settled, 0);
                 return;
             }
@@ -564,6 +562,7 @@ public class RoozhayeNativePlugin extends Plugin {
                                         || error == SpeechRecognizer.ERROR_SERVER
                                         || error == SpeechRecognizer.ERROR_CLIENT;
                         if (shouldTryVoskFallback && !settled.get()) {
+                            mainHandler.removeCallbacks(listenTimeout);
                             startVoskOnceRecognition(ctx, call, settled, error);
                             return;
                         }
@@ -610,11 +609,13 @@ public class RoozhayeNativePlugin extends Plugin {
                 intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "fa-IR");
                 intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5);
                 intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false);
-                intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 10000L);
-                intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 7000L);
+                intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 5000L);
+                intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 5000L);
                 intent.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, ctx.getPackageName());
+                mainHandler.postDelayed(listenTimeout, 15000L);
                 recognizer.startListening(intent);
             } catch (Exception e) {
+                mainHandler.removeCallbacks(listenTimeout);
                 destroyActiveRecognizer();
                 if (!settled.get()) {
                     startVoskOnceRecognition(ctx, call, settled, -1);
@@ -649,12 +650,13 @@ public class RoozhayeNativePlugin extends Plugin {
                 final Recognizer boundRec = voskRec;
                 final SpeechService boundService = voskService;
                 final String[] lastPartial = new String[]{""};
+                final StringBuilder completedTranscript = new StringBuilder();
 
                 Runnable cleanupTimeout = () -> {
                     if (settled.compareAndSet(false, true)) {
                         clearVoskReferencesIfCurrent(boundService, boundRec, boundModel);
                         asyncCleanupVosk(boundService, boundRec, boundModel);
-                        String text = lastPartial[0].trim();
+                        String text = composeRecognizedTranscript(completedTranscript.toString(), lastPartial[0]);
                         JSObject ret = new JSObject();
                         ret.put("ok", !text.isEmpty());
                         ret.put("offlineEngine", "vosk");
@@ -677,24 +679,30 @@ public class RoozhayeNativePlugin extends Plugin {
                 boolean started = boundService.startListening(new org.vosk.android.RecognitionListener() {
                     @Override public void onPartialResult(String hypothesis) {
                         String p = extractVoskField(hypothesis, "partial");
-                        if (!p.isEmpty()) lastPartial[0] = p;
-                        // End an offline utterance only after 12 seconds without another
-                        // partial result, so natural pauses do not truncate longer commands.
-                        mainHandler.removeCallbacks(cleanupTimeout);
-                        mainHandler.postDelayed(cleanupTimeout, 12000L);
+                        if (!p.isEmpty()) {
+                            lastPartial[0] = p;
+                            // Keep listening while speech continues; each new partial result
+                            // restarts the five-second silence window.
+                            mainHandler.removeCallbacks(cleanupTimeout);
+                            mainHandler.postDelayed(cleanupTimeout, 5000L);
+                        }
                     }
 
                     @Override public void onResult(String hypothesis) {
                         String text = extractVoskField(hypothesis, "text");
                         if (text.isEmpty()) return;
-                        finishWithTranscript(text);
+                        appendRecognizedSegment(completedTranscript, text);
+                        lastPartial[0] = "";
+                        mainHandler.removeCallbacks(cleanupTimeout);
+                        mainHandler.postDelayed(cleanupTimeout, 5000L);
                     }
 
                     @Override public void onFinalResult(String hypothesis) {
                         String text = extractVoskField(hypothesis, "text");
-                        if (text.isEmpty()) text = lastPartial[0].trim();
-                        if (!text.isEmpty()) {
-                            finishWithTranscript(text);
+                        if (!text.isEmpty()) appendRecognizedSegment(completedTranscript, text);
+                        String combined = composeRecognizedTranscript(completedTranscript.toString(), lastPartial[0]);
+                        if (!combined.isEmpty()) {
+                            finishWithTranscript(combined);
                         } else if (settled.compareAndSet(false, true)) {
                             mainHandler.removeCallbacks(cleanupTimeout);
                             clearVoskReferencesIfCurrent(boundService, boundRec, boundModel);
@@ -743,8 +751,9 @@ public class RoozhayeNativePlugin extends Plugin {
                 if (!started) {
                     throw new IllegalStateException("میکروفون در دسترس نیست.");
                 }
-                // Initial no-speech window; subsequent partial results reset this to 12 seconds.
-                mainHandler.postDelayed(cleanupTimeout, 12000L);
+                // If nothing is spoken, return after five seconds; each recognized speech
+                // segment renews this same inactivity window.
+                mainHandler.postDelayed(cleanupTimeout, 5000L);
             } catch (Exception e) {
                 clearVoskReferencesIfCurrent(voskService, voskRec, voskModel);
                 asyncCleanupVosk(voskService, voskRec, voskModel);
@@ -762,6 +771,29 @@ public class RoozhayeNativePlugin extends Plugin {
                 }
             }
         }, "RefighoVoskListenOnce").start();
+    }
+
+    private void appendRecognizedSegment(StringBuilder target, String segment) {
+        if (target == null || segment == null) return;
+        String incoming = segment.trim();
+        if (incoming.isEmpty()) return;
+        String existing = target.toString().trim();
+        if (existing.isEmpty()) {
+            target.append(incoming);
+        } else if (existing.equals(incoming) || existing.endsWith(incoming)) {
+            return;
+        } else if (incoming.startsWith(existing)) {
+            target.setLength(0);
+            target.append(incoming);
+        } else {
+            target.append(" ").append(incoming);
+        }
+    }
+
+    private String composeRecognizedTranscript(String completed, String partial) {
+        StringBuilder combined = new StringBuilder(completed == null ? "" : completed.trim());
+        appendRecognizedSegment(combined, partial);
+        return combined.toString().trim();
     }
 
     private String extractVoskField(String json, String key) {
@@ -797,8 +829,7 @@ public class RoozhayeNativePlugin extends Plugin {
             try {
                 if (mdl != null) mdl.close();
             } catch (Exception ignored) {}
-        }, "RefighoVoskCleanup").start();
-    }
+        }, "RefighoVoskCleanup").start();    }
 
     @PluginMethod
     public void stopListening(PluginCall call) {
@@ -1197,8 +1228,7 @@ public class RoozhayeNativePlugin extends Plugin {
                     Activity activity = getActivity();
                     boolean movedToBackground = activity != null && activity.moveTaskToBack(true);
                     ret.put("ok", movedToBackground);
-                    ret.put("message", movedToBackground
-                            ? "رفیقو به پس‌زمینه رفت."
+                    ret.put("message", movedToBackground                            ? "رفیقو به پس‌زمینه رفت."
                             : "خروج از برنامه در این دستگاه در دسترس نیست.");
                     call.resolve(ret);
                     return;
@@ -1597,8 +1627,7 @@ public class RoozhayeNativePlugin extends Plugin {
             Intent detailsIntent = new Intent(
                     Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                     Uri.parse("package:" + ctx.getPackageName())
-            );
-            detailsIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            );            detailsIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             ctx.startActivity(detailsIntent);
             return true;
         } catch (Exception ignored) {
@@ -1997,8 +2026,7 @@ public class RoozhayeNativePlugin extends Plugin {
     @PluginMethod
     public void markScheduleFiredNatively(PluginCall call) {
         String scheduleId = call.getString("scheduleId", "");
-        String todayKey = call.getString("todayKey", "");
-        if (scheduleId != null && !scheduleId.isEmpty() && todayKey != null && !todayKey.isEmpty()) {
+        String todayKey = call.getString("todayKey", "");        if (scheduleId != null && !scheduleId.isEmpty() && todayKey != null && !todayKey.isEmpty()) {
             SharedPreferences prefs = getContext().getSharedPreferences("rmz_native_prefs", Context.MODE_PRIVATE);
             prefs.edit()
                     .putString("fired_today_" + scheduleId, todayKey)
@@ -2397,8 +2425,7 @@ public class RoozhayeNativePlugin extends Plugin {
             call.resolve(ret);
         } catch (Exception e) {
             JSObject ret = new JSObject();
-            ret.put("ok", false);
-            ret.put("error", e.getMessage() != null ? e.getMessage() : "امکان باز کردن لینک در برنامه خارجی نبود.");
+            ret.put("ok", false);            ret.put("error", e.getMessage() != null ? e.getMessage() : "امکان باز کردن لینک در برنامه خارجی نبود.");
             call.resolve(ret);
         }
     }
