@@ -320,7 +320,7 @@ jobs:
           Path('update-manifest.json').write_text(json.dumps(d,ensure_ascii=False,indent=2)+'\n')
           PY
           fi
-          test -f refigho.apk.patch || : > refigho.apk.patch
+          # Do not create an empty patch on full-APK recovery builds.
           ls -lh "$APK" update-manifest.json refigho.apk.patch
 
       - name: Rename APK for easy installation
@@ -377,7 +377,7 @@ jobs:
             refigho-web-full.zip
             refigho-web-delta.zip
           overwrite_files: true
-          fail_on_unmatched_files: true
+          fail_on_unmatched_files: false
 
       - name: Publish Latest APK to GitHub Releases
         if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
