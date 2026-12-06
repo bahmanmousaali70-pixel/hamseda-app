@@ -142,7 +142,7 @@ jobs:
               raw = subprocess.check_output(["gh","api",f"repos/{repo}/releases?per_page=30"], text=True)
               releases = json.loads(raw)
               ref_name = os.environ.get("GITHUB_REF", "")
-              baseline_tag = ("dev-v1.0.1327" if ref_name.endswith("feature/refigho-myket-iap-1327") else ("dev-v1.0.1321" if ref_name.endswith("feature/refigho-radio-block-1174") else ("dev-v1.0.1022" if ref_name.endswith("feature/refigho-1.0.2-today-updates") else "")))
+              baseline_tag = ("dev-v1.0.1331" if ref_name.endswith("feature/refigho-1331-free-offline-voice-library") else ("dev-v1.0.1327" if ref_name.endswith("feature/refigho-myket-iap-1327") else ("dev-v1.0.1321" if ref_name.endswith("feature/refigho-radio-block-1174") else ("dev-v1.0.1022" if ref_name.endswith("feature/refigho-1.0.2-today-updates") else ""))))
               previous = next((r for r in releases if (r.get("tag_name") == baseline_tag if baseline_tag else r.get("prerelease")) and any(a.get("name")=="refigho-web-full.zip" for a in r.get("assets",[]))), None)
               if previous:
                   base_version = previous.get("tag_name","").removeprefix("dev-v")
@@ -253,7 +253,10 @@ jobs:
           if ! command -v bsdiff >/dev/null 2>&1; then sudo apt-get install -y bsdiff; fi
           APK="android/app/build/outputs/apk/release/app-release.apk"
           mkdir -p /tmp/refigho-apk-delta
-          if [ "$GITHUB_REF" = "refs/heads/feature/refigho-myket-iap-1327" ]; then
+          if [ "$GITHUB_REF" = "refs/heads/feature/refigho-1331-free-offline-voice-library" ]; then
+            # Exact installed APK baseline confirmed for this branch: 1.0.1331.
+            BASE_TAG="dev-v1.0.1331"
+          elif [ "$GITHUB_REF" = "refs/heads/feature/refigho-myket-iap-1327" ]; then
             # Exact APK baseline currently installed by the user: 1.0.1327.
             BASE_TAG="dev-v1.0.1327"
           elif [ "$GITHUB_REF" = "refs/heads/feature/refigho-radio-block-1174" ]; then
