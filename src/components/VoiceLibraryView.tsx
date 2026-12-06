@@ -116,9 +116,6 @@ export const VoiceLibraryView: React.FC<VoiceLibraryViewProps> = ({
       onStatusToast('برای ساخت فایل‌های جدید کتابخانه صوتی روان، اتصال اینترنت لازم است؛ پس از ساخت، همیشه آفلاین پخش می‌شوند.');
       return;
     }
-    if (onConsumeCoinsForAi && !(await onConsumeCoinsForAi('ai_studio_voice'))) {
-      return;
-    }
     const targets = PERSIAN_VOICE_PACK_ITEMS.filter(
       (item) => !studioClipIds.has(`${item.id}__${selectedVoice}`)
     );
@@ -206,6 +203,9 @@ export const VoiceLibraryView: React.FC<VoiceLibraryViewProps> = ({
     if (onConsumeCoinsForAi && !(await onConsumeCoinsForAi('ai_studio_voice'))) {
       return;
     }
+    if (onConsumeCoinsForAi && !(await onConsumeCoinsForAi('ai_studio_voice'))) {
+      return;
+    }
 
     setIsBuildingCustom(true);
     try {
@@ -249,15 +249,6 @@ export const VoiceLibraryView: React.FC<VoiceLibraryViewProps> = ({
       if (isStudioCached) {
         await playCachedClipById(voiceClipId, speechRate);
       } else if (isOnline) {
-        const canSpend = onConsumeCoinsForAi ? await onConsumeCoinsForAi('ai_studio_voice') : true;
-        if (!canSpend) {
-          if (cachedIds.has(voiceClipId)) {
-            await playCachedClipById(voiceClipId, speechRate);
-          } else {
-            await speakOfflineBilingual(item.text, speechRate, persona?.gender ?? 'female');
-          }
-          return;
-        }
         const res = await generateAndCacheGeminiWav({
           clipId: voiceClipId,
           text: item.text,
