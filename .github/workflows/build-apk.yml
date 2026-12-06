@@ -141,7 +141,8 @@ jobs:
           try:
               raw = subprocess.check_output(["gh","api",f"repos/{repo}/releases?per_page=30"], text=True)
               releases = json.loads(raw)
-              baseline_tag = ("dev-v1.0.1325" if os.environ.get("GITHUB_REF", "").endswith("feature/refigho-radio-block-1174") else ("dev-v1.0.1022" if os.environ.get("GITHUB_REF", "").endswith("feature/refigho-1.0.2-today-updates") else ""))
+              ref_name = os.environ.get("GITHUB_REF", "")
+              baseline_tag = ("dev-v1.0.1325" if (ref_name.endswith("feature/refigho-myket-iap-1327") or ref_name.endswith("feature/refigho-radio-block-1174")) else ("dev-v1.0.1022" if ref_name.endswith("feature/refigho-1.0.2-today-updates") else ""))
               previous = next((r for r in releases if (r.get("tag_name") == baseline_tag if baseline_tag else r.get("prerelease")) and any(a.get("name")=="refigho-web-full.zip" for a in r.get("assets",[]))), None)
               if previous:
                   base_version = previous.get("tag_name","").removeprefix("dev-v")
@@ -205,11 +206,13 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          MYKET_IAB_PUBLIC_KEY: ${{ secrets.MYKET_IAB_PUBLIC_KEY }}
         working-directory: android
         run: |
           test -n "$ANDROID_KEYSTORE_PASSWORD" || { echo "ANDROID_KEYSTORE_PASSWORD secret is missing"; exit 1; }
           test -n "$ANDROID_KEY_ALIAS" || { echo "ANDROID_KEY_ALIAS secret is missing"; exit 1; }
           test -n "$ANDROID_KEY_PASSWORD" || { echo "ANDROID_KEY_PASSWORD secret is missing"; exit 1; }
+          test -n "$MYKET_IAB_PUBLIC_KEY" || { echo "MYKET_IAB_PUBLIC_KEY secret is missing"; exit 1; }
           chmod +x gradlew
           for attempt in 1 2 3; do
             echo "Release build attempt $attempt"
@@ -250,8 +253,8 @@ jobs:
           if ! command -v bsdiff >/dev/null 2>&1; then sudo apt-get install -y bsdiff; fi
           APK="android/app/build/outputs/apk/release/app-release.apk"
           mkdir -p /tmp/refigho-apk-delta
-          if [ "$GITHUB_REF" = "refs/heads/feature/refigho-radio-block-1174" ]; then
-            # Exact user-confirmed installed baseline for run 47407722988: 1.0.1325.
+          if [ "$GITHUB_REF" = "refs/heads/feature/refigho-myket-iap-1327" ] || [ "$GITHUB_REF" = "refs/heads/feature/refigho-radio-block-1174" ]; then
+            # User-confirmed installed baseline for the radio/Myket work: 1.0.1325.
             BASE_TAG="dev-v1.0.1325"
           elif [ "$GITHUB_REF" = "refs/heads/feature/refigho-1.0.2-today-updates" ]; then
             # The user-confirmed installed baseline is 1.0.1022; generate the native patch from these exact APK bytes.
