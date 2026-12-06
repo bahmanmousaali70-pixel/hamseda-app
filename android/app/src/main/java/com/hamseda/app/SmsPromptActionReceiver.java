@@ -359,8 +359,13 @@ public class SmsPromptActionReceiver extends BroadcastReceiver {
                 lines.add(key);
             }
         }
+        StringBuilder blockedText = new StringBuilder();
+        for (String line : lines) {
+            if (blockedText.length() > 0) blockedText.append('\n');
+            blockedText.append(line);
+        }
         prefs.edit()
-                .putString(KEY_BLOCKED_SENDERS, String.join("\n", lines))
+                .putString(KEY_BLOCKED_SENDERS, blockedText.toString())
                 .putString(KEY_BLOCKED_ENTRIES_JSON, arr.toString())
                 .commit();
     }
