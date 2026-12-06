@@ -518,7 +518,7 @@ public class RoozhayeNativePlugin extends Plugin {
             timeoutResult.put("error", "زمان گوش دادن تمام شد.");
             call.resolve(timeoutResult);
         };
-        mainHandler.postDelayed(listenTimeout, 20000L);
+        mainHandler.postDelayed(listenTimeout, 35000L);
         mainHandler.post(() -> {
             destroyActiveRecognizer();
 
