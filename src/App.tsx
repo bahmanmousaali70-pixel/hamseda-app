@@ -11,7 +11,6 @@ import {advanceDateKey} from './components/LifeToolsView';
 import {NightAndMessagesView} from './components/NightAndMessagesView';
 import {OnboardingGuideModal} from './components/OnboardingGuideModal';
 import {PersistentMiniPlayer} from './components/PersistentMiniPlayer';
-import {SponsorRewardModal} from './components/SponsorRewardModal';
 import {SponsorTariffView} from './components/SponsorTariffView';
 import {SyncSettingsView} from './components/SyncSettingsView';
 import {TodayView} from './components/TodayView';
@@ -82,18 +81,9 @@ import {
 } from './services/coupleSyncService';
 import {registerRefighoPushToken} from './services/pushNotificationService';
 import {
-  COIN_COSTS,
-  fetchActiveSponsorAds,
   getCoinProtectedHeaders,
   getExclusiveFooterSponsor,
-  pickSponsorAdForUser,
-  readWalletSnapshot,
-  spendCoinsOnServer,
   subscribeActiveSponsorAds,
-  syncWalletWithServer,
-  writeWalletSnapshot,
-  type SocialSponsorMissionId,
-  type WalletSnapshot,
 } from './services/sponsorAdsService';
 import {buildDailyBriefingText, fetchQuickWeatherBrief} from './services/dailyBriefing';
 import {
@@ -563,171 +553,15 @@ export default function App() {
     setToast(msg);
   }, []);
 
-  // Coin wallet & non-intrusive 10s rewarded Sponsor Ads
-  const [wallet, setWallet] = useState<WalletSnapshot>(() => readWalletSnapshot());
-  const walletRef = useRef<WalletSnapshot>(wallet);
-  walletRef.current = wallet;
-
-  const handleMyketWalletUpdated = useCallback((nextWallet: WalletSnapshot) => {
-    walletRef.current = nextWallet;
-    setWallet(nextWallet);
-    writeWalletSnapshot(nextWallet);
-  }, []);
-
+  // Sponsor ads are display-only; advertising purchases are handled separately through Myket.
   const [activeSponsorAds, setActiveSponsorAds] = useState<SponsorAdItem[]>([]);
   const exclusiveFooterSponsor = useMemo(
     () => getExclusiveFooterSponsor(activeSponsorAds),
     [activeSponsorAds]
   );
-  const [sponsorModalState, setSponsorModalState] = useState<{
-    open: boolean;
-    ad: SponsorAdItem | null;
-    reasonLabel?: string;
-    requiredCoins?: number;
-    previewOnly?: boolean;
-  }>({open: false, ad: null});
 
-  const pendingCoinRequestRef = useRef<{
-    feature: CoinGatedFeatureKey;
-    cost: number;
-    label: string;
-    resolve: (granted: boolean) => void;
-  } | null>(null);
-
-  useEffect(() => {
-    writeWalletSnapshot(wallet);
-  }, [wallet]);
-
-  const openSponsorRewardModal = useCallback(
-    async (reasonLabel?: string, requiredCoins?: number) => {
-      let pool = activeSponsorAds;
-      if (pool.length === 0) {
-        const fresh = await fetchActiveSponsorAds().catch(() => []);
-        if (fresh.length > 0) {
-          pool = fresh;
-          setActiveSponsorAds(fresh);
-        }
-      }
-      const ad = pickSponsorAdForUser(pool, walletRef.current.totalAdsWatched);
-      setSponsorModalState({
-        open: true,
-        ad,
-        reasonLabel,
-        requiredCoins,
-        previewOnly: false,
-      });
-    },
-    [activeSponsorAds]
-  );
-
-  const handleCloseSponsorModal = useCallback(() => {
-    setSponsorModalState((prev) => ({...prev, open: false}));
-    const pending = pendingCoinRequestRef.current;
-    if (pending) {
-      pendingCoinRequestRef.current = null;
-      pending.resolve(false);
-    }
-  }, []);
-
-  const handleClaimSponsorReward = useCallback(
-    async (result: {earnedCoins: number; adId: string; wallet: WalletSnapshot}) => {
-      walletRef.current = result.wallet;
-      setWallet(result.wallet);
-      setSponsorModalState((prev) => ({...prev, open: false}));
-
-      const pending = pendingCoinRequestRef.current;
-      if (!pending) {
-        showToast(`+${toPersianDigits(result.earnedCoins)} سکه هدیه به کیف پول رفیقو اضافه شد.`);
-        return;
-      }
-
-      pendingCoinRequestRef.current = null;
-      if (result.wallet.coins < pending.cost) {
-        showToast(
-          `+${toPersianDigits(result.earnedCoins)} سکه دریافت شد (برای «${pending.label}» به ${toPersianDigits(pending.cost)} سکه نیاز است).`
-        );
-        pending.resolve(false);
-        return;
-      }
-
-      try {
-        const spendRes = await spendCoinsOnServer(pending.feature);
-        if (spendRes.wallet) {
-          walletRef.current = spendRes.wallet;
-          setWallet(spendRes.wallet);
-        }
-        if (spendRes.ok) {
-          showToast(
-            `+${toPersianDigits(result.earnedCoins)} سکه دریافت شد و ${toPersianDigits(pending.cost)} سکه برای «${pending.label}» استفاده گردید.`
-          );
-          pending.resolve(true);
-        } else {
-          showToast(spendRes.error || `+${toPersianDigits(result.earnedCoins)} سکه هدیه اضافه شد.`);
-          pending.resolve(false);
-        }
-      } catch {
-        showToast('ارتباط با سرور کیف پول برقرار نشد؛ سکه شما ذخیره شده است.');
-        pending.resolve(false);
-      }
-    },
-    [showToast]
-  );
-
-  const handleSocialRewardClaimed = useCallback(
-    async (result: {earnedCoins: number; missionId: SocialSponsorMissionId; wallet: WalletSnapshot}) => {
-      walletRef.current = result.wallet;
-      setWallet(result.wallet);
-      if (pendingCoinRequestRef.current) {
-        await handleClaimSponsorReward({
-          earnedCoins: result.earnedCoins,
-          adId: `social:${result.missionId}`,
-          wallet: result.wallet,
-        });
-        return;
-      }
-      showToast(`+${toPersianDigits(result.earnedCoins)} سکه هدیه عضویت در شبکه اجتماعی اسپانسر اضافه شد.`);
-    },
-    [handleClaimSponsorReward, showToast]
-  );
-
-  const consumeCoinsForFeature = useCallback(
-    async (feature: CoinGatedFeatureKey): Promise<boolean> => {
-      const meta = COIN_COSTS[feature];
-      try {
-        const res = await spendCoinsOnServer(feature);
-        if (res.wallet) {
-          walletRef.current = res.wallet;
-          setWallet(res.wallet);
-        }
-        if (res.ok) {
-          return true;
-        }
-      } catch (err) {
-        showToast(
-          err instanceof Error
-            ? err.message
-            : 'ارتباط با سرور کیف پول برقرار نشد؛ لطفاً اتصال اینترنت را بررسی کنید.'
-        );
-        return false;
-      }
-
-      if (pendingCoinRequestRef.current) {
-        pendingCoinRequestRef.current.resolve(false);
-        pendingCoinRequestRef.current = null;
-      }
-
-      return new Promise<boolean>((resolve) => {
-        pendingCoinRequestRef.current = {
-          feature,
-          cost: meta.cost,
-          label: meta.label,
-          resolve,
-        };
-        openSponsorRewardModal(meta.label, meta.cost);
-      });
-    },
-    [openSponsorRewardModal, showToast]
-  );
+  // Former coin-gated AI features remain available without an in-app coin wallet.
+  const consumeCoinsForFeature = useCallback(async (_feature: CoinGatedFeatureKey): Promise<boolean> => true, []);
 
   // Persistent root media player (lives across tabs so live radio & music never cut off on navigation)
   const mediaPlayer = useMediaPlayer({
@@ -1183,12 +1017,6 @@ export default function App() {
           setActiveSponsorAds(ads);
         }
       });
-      void syncWalletWithServer().then((srvWallet) => {
-        if (active && srvWallet) {
-          walletRef.current = srvWallet;
-          setWallet(srvWallet);
-        }
-      });
       try {
         const discovered = await ensureUserAndDiscoverSpace(user);
         // Push token registration is best-effort and must never block existing couple sync.
@@ -1568,31 +1396,20 @@ export default function App() {
 
       if (schedule.topic === 'night_movies' && isOnline) {
         try {
-          if (walletRef.current.coins >= COIN_COSTS.ai_movies_discover.cost) {
-            const spendRes = await spendCoinsOnServer('ai_movies_discover');
-            if (spendRes.wallet) {
-              walletRef.current = spendRes.wallet;
-              setWallet(spendRes.wallet);
-            }
-            if (spendRes.ok) {
-              const res = await fetch(apiUrl('/api/night-discover'), {
-                method: 'POST',
-                headers: await getCoinProtectedHeaders('ai_movies_discover'),
-                body: JSON.stringify({
-                  mode: 'movies',
-                  mediaType: 'both',
-                  moodOrGenre: 'پیشنهادهای برتر امشب با امتیاز IMDb بالای ۷.۵ و دوبله فارسی',
-                }),
-              });
-              if (res.ok) {
-                const parsed = await safeReadJsonResponse<NightDiscoveryResponse>(res);
-                if (!parsed.isHtml && parsed.data) {
-                  setNightMoviesResult(parsed.data);
-                  if (parsed.data.spokenSummary) {
-                    text = `پیشنهاد فیلم و سریال دوبله امشب: ${parsed.data.spokenSummary}`;
-                  }
-                }
-              }
+          const res = await fetch(apiUrl('/api/night-discover'), {
+            method: 'POST',
+            headers: await getCoinProtectedHeaders('ai_movies_discover'),
+            body: JSON.stringify({
+              mode: 'movies',
+              mediaType: 'both',
+              moodOrGenre: 'پیشنهادهای برتر امشب با امتیاز IMDb بالای ۷.۵ و دوبله فارسی',
+            }),
+          });
+          if (res.ok) {
+            const parsed = await safeReadJsonResponse<NightDiscoveryResponse>(res);
+            if (!parsed.isHtml && parsed.data) {
+              setNightMoviesResult(parsed.data);
+              if (parsed.data.spokenSummary) text = `پیشنهاد فیلم و سریال دوبله امشب: ${parsed.data.spokenSummary}`;
             }
           }
         } catch {
@@ -2961,13 +2778,11 @@ export default function App() {
         selfName={selfName}
         assistantName={settings.assistantName?.trim() || 'رفیقو'}
         theme={settings.theme}
-        coins={wallet.coins}
         masterSpeakerEnabled={localVoiceControls.masterSpeakerEnabled}
         onSelectTheme={(theme) => {
           handleUpdateSettings({theme});
           showToast(`پوسته ${getThemeMeta(theme).label} فعال شد.`);
         }}
-        onOpenSponsorReward={() => openSponsorRewardModal()}
         onToggleMasterSpeaker={handleToggleMasterSpeaker}
         onRefreshApp={handleRefreshApp}
         onSelectTab={handleSelectTab}
@@ -3358,18 +3173,7 @@ export default function App() {
               setAdminUnlocked(false);
               showToast('پنل مدیریت دوباره مخفی شد.');
             }}
-            onOpenRewardModal={() => openSponsorRewardModal()}
-            onPreviewAd={(ad) =>
-              setSponsorModalState({
-                open: true,
-                ad,
-                reasonLabel: 'پیش‌نمایش بنر اسپانسر',
-                previewOnly: true,
-              })
-            }
             onStatusToast={showToast}
-            coins={wallet.coins}
-            onWalletUpdated={handleMyketWalletUpdated}
           />
         )}
       </main>
@@ -3430,21 +3234,6 @@ export default function App() {
         player={mediaPlayer}
         visible={activeTab !== 'night'}
         onOpenMediaTab={() => setActiveTab('night')}
-      />
-
-      <SponsorRewardModal
-        open={sponsorModalState.open}
-        ad={sponsorModalState.ad}
-        reasonLabel={sponsorModalState.reasonLabel}
-        currentCoins={wallet.coins}
-        requiredCoins={sponsorModalState.requiredCoins}
-        adQuota={wallet.adQuota}
-        claimedSocialMissions={wallet.claimedSocialMissions ?? []}
-        previewOnly={Boolean(sponsorModalState.previewOnly)}
-        onOpenTariffs={() => setActiveTab('tariffs')}
-        onClose={handleCloseSponsorModal}
-        onClaimReward={handleClaimSponsorReward}
-        onSocialRewardClaimed={handleSocialRewardClaimed}
       />
 
       <OnboardingGuideModal
