@@ -158,7 +158,7 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
     setPricingSaving(true);
     try {
       await saveSponsorPricing(sponsorPricing);
-      onStatusToast('تعرفه‌های پیشنهادی ذخیره شد و برای کاربران به‌روزرسانی می‌شود. قیمت پرداخت همچنان باید با مایکت هماهنگ باشد.');
+      onStatusToast('تعرفه‌های مرجع فقط روی همین دستگاه ذخیره شد؛ مبلغ نهایی خرید مستقیماً از مایکت خوانده می‌شود.');
     } catch (error) {
       onStatusToast(formatSponsorErrorFa(error, 'ذخیره تعرفه‌ها ناموفق بود.'));
     } finally {
@@ -446,7 +446,7 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
                 <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">مدیریت تعرفه‌ها و قیمت‌گذاری</h3>
-                <p className="text-[11px] leading-5 text-slate-500 dark:text-slate-400">مبالغ پیشنهادی قابل تغییرند و در کارت تعرفه‌های مشتری نمایش داده می‌شوند.</p>
+                <p className="text-[11px] leading-5 text-slate-500 dark:text-slate-400">تعرفه‌های مرجع برای مدیریت داخلی روی همین دستگاه ذخیره می‌شوند؛ مبلغ قابل پرداخت را فروشگاه مایکت تعیین می‌کند.</p>
               </div>
               <button type="button" onClick={() => setSponsorPricing(DEFAULT_SPONSOR_PRICING)} className="text-[11px] font-bold text-amber-700 dark:text-amber-300">بازگشت به قیمت‌های پیشنهادی اولیه</button>
             </div>
@@ -469,11 +469,11 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
               ))}
             </div>
             <div className="rounded-xl bg-amber-500/10 border border-amber-500/20 px-3 py-2 text-[11px] leading-6 text-amber-800 dark:text-amber-200">
-              نکته مهم: این اعداد تعرفهٔ نمایشی داخل رفیقو هستند. مبلغ واقعی پرداخت از مایکت دریافت می‌شود؛ پس بعد از تغییر قیمت، قیمت همان چهار محصول را در پنل مایکت هم تغییر بده. تا وقتی قیمت رسمی مایکت با تعرفه هماهنگ نیست، خرید را فعال نکن.
+              مهم: این اعداد فقط یادداشت تعرفه روی دستگاه مدیر هستند و به گوشی مشتریان منتقل نمی‌شوند. مبلغ واقعی و قابل پرداخت فقط از جزئیات محصول در مایکت خوانده می‌شود؛ برای تغییر مبلغ خرید باید قیمت همان محصول را در پنل مایکت تغییر بدهی.
             </div>
             <button type="button" onClick={handleSaveSponsorPricing} disabled={pricingSaving} className="min-h-[44px] px-5 rounded-xl bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-600 text-white text-xs font-bold flex items-center justify-center gap-2 disabled:opacity-60">
               {pricingSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
-              ذخیره و انتشار تعرفه‌ها
+              ذخیره تعرفه‌های مرجع
             </button>
           </div>
 
