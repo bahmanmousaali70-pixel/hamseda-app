@@ -888,25 +888,6 @@ service cloud.firestore {
         && incoming().updatedAt == request.time;
     }
 
-    // Publicly readable ad tariffs; only the verified owner may change them.
-    match /sponsorSettings/{settingsId} {
-      allow get, list: if isAuthenticatedDevice() && settingsId == 'pricing';
-      allow create, update: if isAdmin()
-        && settingsId == 'pricing'
-        && incoming().keys().hasOnly(['prices', 'updatedByUid', 'updatedAt'])
-        && incoming().keys().hasAll(['prices', 'updatedByUid', 'updatedAt'])
-        && incoming().prices is map
-        && incoming().prices.keys().hasOnly(['starter', 'standard', 'featured', 'exclusive'])
-        && incoming().prices.keys().hasAll(['starter', 'standard', 'featured', 'exclusive'])
-        && incoming().prices.starter is number && incoming().prices.starter >= 1000 && incoming().prices.starter <= 1000000000
-        && incoming().prices.standard is number && incoming().prices.standard >= 1000 && incoming().prices.standard <= 1000000000
-        && incoming().prices.featured is number && incoming().prices.featured >= 1000 && incoming().prices.featured <= 1000000000
-        && incoming().prices.exclusive is number && incoming().prices.exclusive >= 1000 && incoming().prices.exclusive <= 1000000000
-        && incoming().updatedByUid == request.auth.uid
-        && incoming().updatedAt == request.time;
-      allow delete: if isAdmin() && settingsId == 'pricing';
-    }
-
     match /sponsorAds/{adId} {
       allow get: if isAuthenticatedDevice() && isValidId(adId) && (resource.data.active == true || isAdmin());
       allow list: if isAuthenticatedDevice() && (resource.data.active == true || isAdmin());
