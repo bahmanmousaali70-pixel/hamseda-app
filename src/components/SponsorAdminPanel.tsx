@@ -43,7 +43,11 @@ import {
   formatSponsorPriceLabel,
   saveSponsorPricing,
   subscribeSponsorPricing,
+  DEFAULT_SPONSOR_PLACEMENTS,
+  saveSponsorPlacementSettings,
+  subscribeSponsorPlacementSettings,
 } from '../services/sponsorAdsService';
+import type {SponsorPlacementSettings} from '../services/sponsorAdsService';
 import type {SponsorAdItem, SponsorPackageTier, SponsorAdPlacement} from '../types/app';
 import type {SponsorPricing} from '../services/sponsorAdsService';
 
@@ -74,6 +78,8 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
   const [loadingAds, setLoadingAds] = useState(false);
   const [sponsorPricing, setSponsorPricing] = useState<SponsorPricing>(DEFAULT_SPONSOR_PRICING);
   const [pricingSaving, setPricingSaving] = useState(false);
+  const [placements, setPlacements] = useState<SponsorPlacementSettings>(DEFAULT_SPONSOR_PLACEMENTS);
+  const [placementsSaving, setPlacementsSaving] = useState(false);
 
   // Ad Form State
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -122,8 +128,17 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
 
   useEffect(() => {
     if (!isAdmin) return;
-    return subscribeSponsorPricing(setSponsorPricing, onStatusToast);
+    const unsubPricing = subscribeSponsorPricing(setSponsorPricing, onStatusToast);
+    const unsubPlacements = subscribeSponsorPlacementSettings(setPlacements, onStatusToast);
+    return () => { unsubPricing(); unsubPlacements(); };
   }, [isAdmin, onStatusToast]);
+
+  const handleSavePlacements = async () => {
+    setPlacementsSaving(true);
+    try { await saveSponsorPlacementSettings(placements); onStatusToast('جایگاه‌های تبلیغات ذخیره شد و برای همه کاربران اعمال می‌شود.'); }
+    catch (error) { onStatusToast(formatSponsorErrorFa(error, 'ذخیره جایگاه‌های تبلیغات ناموفق بود.')); }
+    finally { setPlacementsSaving(false); }
+  };
 
   const resetForm = () => {
     setEditingId(null);
@@ -443,6 +458,15 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
               </div>
             </div>
           )}
+
+          <section className="rounded-2xl luxury-surface-subtle border border-amber-400/35 p-4 sm:p-5 space-y-3">
+            <div><h3 className="text-sm font-extrabold text-slate-900 dark:text-white">تنظیمات جایگاه نمایش تبلیغات</h3><p className="text-[11px] leading-5 text-slate-500 dark:text-slate-400">مشخص کن تبلیغات فعال در کدام بخش‌های برنامه اجازه نمایش داشته باشند. تغییرات پس از ذخیره برای همه کاربران اعمال می‌شود.</p></div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <label className="flex items-center gap-3 rounded-xl border border-[var(--luxury-border)] bg-[var(--luxury-surface)] p-3 cursor-pointer"><input type="checkbox" checked={placements.today} onChange={(e) => setPlacements((v) => ({...v, today: e.target.checked}))} className="w-4 h-4 accent-emerald-700" /><span className="text-xs font-bold text-slate-800 dark:text-slate-100">بنر صفحه امروز</span></label>
+              <label className="flex items-center gap-3 rounded-xl border border-[var(--luxury-border)] bg-[var(--luxury-surface)] p-3 cursor-pointer"><input type="checkbox" checked={placements.footer} onChange={(e) => setPlacements((v) => ({...v, footer: e.target.checked}))} className="w-4 h-4 accent-emerald-700" /><span className="text-xs font-bold text-slate-800 dark:text-slate-100">حامی در پایین برنامه (فوتر)</span></label>
+            </div>
+            <button type="button" onClick={handleSavePlacements} disabled={placementsSaving} className="min-h-[42px] w-full sm:w-auto px-5 rounded-xl bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-600 text-white text-xs font-bold disabled:opacity-60">{placementsSaving ? 'در حال ذخیره…' : 'ذخیره جایگاه‌های تبلیغات'}</button>
+          </section>
 
           <div className="rounded-2xl luxury-surface-subtle border border-[var(--luxury-border)] p-4 sm:p-5 space-y-3">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
