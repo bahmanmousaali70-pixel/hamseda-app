@@ -6,6 +6,8 @@ import {
   onAuthStateChanged,
   signInAnonymously,
   signInWithPopup,
+  browserLocalPersistence,
+  setPersistence,
   signOut,
   type User,
 } from 'firebase/auth';
@@ -238,6 +240,10 @@ export async function ensureAnonymousDeviceIdentity(): Promise<User> {
 
 /** Signs in the app owner via Google Auth to unlock the Firestore-protected Sponsor Admin Panel. */
 export async function signInAdminWithGoogle(): Promise<User> {
+  // Keep the OAuth hand-off state in durable same-origin browser storage.
+  // This avoids relying on a short-lived sessionStorage entry when Chrome resumes
+  // the app after the Google account chooser.
+  await setPersistence(auth, browserLocalPersistence);
   const provider = new GoogleAuthProvider();
   provider.setCustomParameters({prompt: 'select_account'});
 
