@@ -25,13 +25,6 @@ import type {CoinGatedFeatureKey, SponsorAdItem, SponsorPackageTier, SponsorAdPl
 
 export const SPONSOR_CONTACT_PROFILE_URL = 'https://tapnfc.ir/bahman-mousaali';
 
-import {
-  DEFAULT_SPONSOR_PRICING,
-  formatSponsorPriceLabel,
-  loadSponsorPricing,
-  saveSponsorPricing,
-  subscribeSponsorPricing,
-} from './sponsorPricing';
 export {
   DEFAULT_SPONSOR_PRICING,
   formatSponsorPriceLabel,
