@@ -631,15 +631,14 @@ export function getExclusiveFooterSponsor(
   ads: SponsorAdItem[],
   now = Date.now()
 ): {label: string; url: string} | null {
-  const exclusives = ads
-    .filter((a) => isSponsorAdLive(a, now) && a.packageTier === 'exclusive' && (a.placement === 'footer' || a.placement === 'both' || !a.placement))
-    .sort((a, b) => (b.priority ?? 10) - (a.priority ?? 10));
-  if (exclusives.length === 0) return null;
-  const top = exclusives[0];
-  return {
-    label: (top.brandLabel || '').trim() || top.title,
-    url: sanitizeHttpUrl(top.linkUrl) || 'https://tapnfc.ir',
-  };
+  const footerAds = ads
+    .filter((ad) => isSponsorAdLive(ad, now) && (ad.placement === 'footer' || ad.placement === 'both' || !ad.placement))
+    .sort((a, b) => {
+      const exclusiveRank = Number(b.packageTier === 'exclusive') - Number(a.packageTier === 'exclusive');
+      return exclusiveRank || (b.priority ?? 5) - (a.priority ?? 5);
+    });
+  const selected = footerAds[0];
+  return selected ? {label: selected.brandLabel?.trim() || selected.title, url: selected.linkUrl} : null;
 }
 
 export async function fetchActiveSponsorAds(): Promise<SponsorAdItem[]> {
