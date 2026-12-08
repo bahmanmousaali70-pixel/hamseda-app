@@ -1,7 +1,7 @@
 import {Capacitor, registerPlugin} from '@capacitor/core';
 import {doc, runTransaction, serverTimestamp} from 'firebase/firestore';
 import {auth, db, ensureAnonymousDeviceIdentity} from './firebaseClient';
-import {syncWalletWithServer, type WalletSnapshot} from './sponsorAdsService';
+import {syncWalletWithServer, writeWalletSnapshot, type WalletSnapshot} from './sponsorAdsService';
 
 export interface MyketPurchaseReceipt {
   success: true;
@@ -137,15 +137,23 @@ async function creditCoinPurchase(receipt: MyketPurchaseReceipt, pack: MyketCoin
     });
     return {wallet: {...walletFromData(walletData), coins: nextCoins}, alreadyCredited: false};
   });
+  writeWalletSnapshot(result.wallet);
   return result;
 }
 
-function campaignDetailsFromPayload(payload: string): MyketCampaignOrderDetails | null {
+function campaignStorageKeyFromPayload(payload: string): string | null {
   try {
-    const parsed = JSON.parse(payload) as {v?: number; orderDetails?: MyketCampaignOrderDetails};
-    const details = parsed.orderDetails;
-    if (parsed.v !== 1 || !details) return null;
-    return details;
+    const parsed = JSON.parse(payload) as {v?: number; ref?: string};
+    if (parsed.v !== 1 || typeof parsed.ref !== 'string' || !/^[a-f0-9]{24}$/.test(parsed.ref)) return null;
+    return 'refigho_myket_campaign_' + parsed.ref;
+  } catch { return null; }
+}
+function campaignDetailsFromPayload(payload: string): MyketCampaignOrderDetails | null {
+  const key = campaignStorageKeyFromPayload(payload);
+  if (!key) return null;
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) as MyketCampaignOrderDetails : null;
   } catch { return null; }
 }
 
@@ -252,6 +260,8 @@ export async function loadMyketCampaignStore(): Promise<MyketCampaignStore> {
       if (!campaign || !orderDetails) continue;
       try {
         await submitCampaignOrder(receipt, campaign, orderDetails);
+        const storageKey = campaignStorageKeyFromPayload(receipt.developerPayload);
+        if (storageKey) localStorage.removeItem(storageKey);
         await consumeReceipt(receipt);
         restoredOrders++;
       } catch (error) {
@@ -285,11 +295,19 @@ export async function buyMyketCampaign(sku: string, orderDetails: MyketCampaignO
   if (!campaign) throw new Error('این کمپین در فهرست محصولات مایکت وجود ندارد.');
   const clean = validateCampaignDetails(orderDetails);
   await MyketIap.initialize();
-  const receipt = await MyketIap.purchase({
-    sku,
-    developerPayload: JSON.stringify({v: 1, orderDetails: clean}),
-  });
+  const ref = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
+  const storageKey = 'refigho_myket_campaign_' + ref;
+  localStorage.setItem(storageKey, JSON.stringify(clean));
+  let receipt: MyketPurchaseReceipt;
+  try {
+    receipt = await MyketIap.purchase({sku, developerPayload: JSON.stringify({v: 1, ref})});
+  } catch (error) {
+    // Keep the draft only if a purchase is still present in inventory; otherwise it is safe to clear.
+    localStorage.removeItem(storageKey);
+    throw error;
+  }
   const submitted = await submitCampaignOrder(receipt, campaign, clean);
+  localStorage.removeItem(storageKey);
   const consumePending = await consumeReceipt(receipt);
   return {
     orderId: submitted.orderId,
