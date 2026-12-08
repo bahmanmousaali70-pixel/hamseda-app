@@ -1,0 +1,41 @@
+name: Refigho Safe Load Test
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_live_test:
+        description: 'I understand this sends low-rate read-only requests to the live health endpoint'
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: refigho-safe-load-test
+  cancel-in-progress: false
+
+jobs:
+  health-load-test:
+    if: inputs.confirm_live_test == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Checkout test script
+        uses: actions/checkout@v4
+
+      - name: Set up k6
+        uses: grafana/setup-k6-action@v1
+
+      - name: Run staged read-only load test
+        env:
+          BASE_URL: https://refigho.ai.studio
+        run: k6 run tests/load/k6-health.js
+
+      - name: Explain test scope
+        if: always()
+        run: |
+          echo "This test calls only GET /api/health."
+          echo "It does not call Gemini, Firestore, wallet, purchase, or write endpoints."
+          echo "Peak load is capped at 100 virtual users with a 3-second pause per user iteration."
