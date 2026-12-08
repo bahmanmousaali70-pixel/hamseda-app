@@ -50,7 +50,6 @@ export const SPONSOR_PACKAGE_PRESETS: Record<
     shortLabel: 'اقتصادی ۷ روزه',
     durationDays: 7,
     priority: 5,
-    defaultCoins: 30,
     hint: 'نمایش متعادل با اولویت استاندارد',
   },
   featured: {
@@ -58,7 +57,7 @@ export const SPONSOR_PACKAGE_PRESETS: Record<
     label: 'تبلیغ ویژه چهارده‌روزه',
     shortLabel: 'ویژه ۱۴ روزه',
     durationDays: 14,
-    priority: 9,
+    priority: 8,
     hint: 'اولویت بالاتر در چرخه نمایش و گزارش عملکرد',
   },
   exclusive: {
