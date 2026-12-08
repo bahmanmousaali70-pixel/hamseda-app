@@ -3,6 +3,7 @@ import {
   CheckCircle2,
   Clock,
   Coins,
+  Bot,
   EyeOff,
   Megaphone,
   ShieldCheck,
@@ -226,6 +227,39 @@ export const SponsorTariffView: React.FC<SponsorTariffViewProps> = ({
             </p>
           </div>
         </div>
+      </section>
+
+      {/* Refigho branded coin visual — presentation only */}
+      <section className="relative overflow-hidden rounded-[2rem] border border-amber-400/30 bg-[#090909] p-6 sm:p-9 text-white shadow-[0_22px_70px_rgba(0,0,0,0.35)]">
+        <div className="pointer-events-none absolute -left-16 -top-20 h-64 w-64 rounded-full bg-amber-400/10 blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-24 -right-10 h-64 w-64 rounded-full bg-yellow-600/10 blur-3xl" />
+        <div className="relative grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_220px] items-center gap-7">
+          <div className="space-y-3 text-center md:text-right">
+            <div className="inline-flex items-center gap-2 rounded-full border border-amber-300/30 bg-amber-300/10 px-3 py-1 text-[11px] font-bold text-amber-200">
+              <Sparkles className="h-3.5 w-3.5" /> کیف پول رسمی رفیقو
+            </div>
+            <h2 className="text-2xl sm:text-3xl font-black tracking-tight text-amber-100">سکه‌های طلایی رفیقو</h2>
+            <p className="mx-auto md:mx-0 max-w-xl text-xs sm:text-sm leading-7 text-zinc-300">
+              سکه‌های مجازی برای استفاده از قابلیت‌های مشخص هوش مصنوعی رفیقو هستند. تعداد سکه، بسته‌های قابل خرید، قیمت نهایی و روش پرداخت پیش از خرید به کاربر نمایش داده می‌شود و پرداخت خرید سکه فقط از طریق درگاه رسمی مایکت انجام می‌گیرد.
+            </p>
+            <div className="flex flex-wrap justify-center md:justify-start gap-2 pt-1 text-[11px] font-semibold text-amber-100/90">
+              <span className="rounded-full border border-amber-300/20 bg-white/5 px-3 py-1.5">نمایش تعداد و قیمت</span>
+              <span className="rounded-full border border-amber-300/20 bg-white/5 px-3 py-1.5">پرداخت درون‌برنامه‌ای مایکت</span>
+              <span className="rounded-full border border-amber-300/20 bg-white/5 px-3 py-1.5">نمایش موجودی کیف پول</span>
+            </div>
+          </div>
+          <div className="mx-auto flex h-52 w-52 items-center justify-center [perspective:900px]">
+            <div className="refigho-coin-spin relative flex h-40 w-40 items-center justify-center rounded-full border-[7px] border-[#f7d879] bg-[radial-gradient(circle_at_32%_25%,#fff4bd_0%,#f5d36b_18%,#bd8422_48%,#70430c_76%,#f5d36b_100%)] shadow-[0_0_0_5px_rgba(211,161,54,0.18),0_18px_45px_rgba(0,0,0,0.65),inset_0_0_0_3px_rgba(255,255,255,0.45),inset_0_-8px_14px_rgba(74,42,4,0.45)]">
+              <div className="absolute inset-[7px] rounded-full border border-[#fff0b0]/80 shadow-[inset_0_0_0_2px_rgba(112,67,12,0.25)]" />
+              <div className="relative flex h-24 w-24 flex-col items-center justify-center rounded-full border border-[#fff0b0]/70 bg-[linear-gradient(145deg,#fff0b0,#d39b32_55%,#8a5714)] text-[#241505] shadow-[inset_0_2px_7px_rgba(255,255,255,0.7),0_3px_8px_rgba(75,42,4,0.45)]">
+                <Bot className="h-12 w-12 stroke-[1.8]" />
+                <span className="mt-0.5 text-[9px] font-black tracking-[0.18em]">REFIGHO</span>
+              </div>
+              <span className="absolute -bottom-5 rounded-full border border-amber-200/50 bg-[#17110a] px-3 py-1 text-[9px] font-black tracking-[0.22em] text-amber-200 shadow-lg">REFIGHO COIN</span>
+            </div>
+          </div>
+        </div>
+        <style>{`@keyframes refighoCoinTurn { 0% { transform: rotateY(0deg) rotateZ(-4deg); } 50% { transform: rotateY(180deg) rotateZ(4deg); } 100% { transform: rotateY(360deg) rotateZ(-4deg); } } .refigho-coin-spin { transform-style: preserve-3d; animation: refighoCoinTurn 9s linear infinite; } @media (prefers-reduced-motion: reduce) { .refigho-coin-spin { animation: none; } }`}</style>
       </section>
 
       {/* Myket coin store */}
