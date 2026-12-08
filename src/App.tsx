@@ -239,6 +239,23 @@ const DEFAULT_SETTINGS: AppSettings = {
   nightMovieTime: '22:00',
 };
 
+const SYSTEM_GREETING_SCHEDULE_IDS = new Set(['sch-morning', 'sch-goals', 'sch-energy', 'sch-gratitude']);
+
+function normalizeReminderSchedules(items: ScheduledAnnouncement[] | null | undefined): ScheduledAnnouncement[] {
+  const saved = Array.isArray(items) ? items : [];
+  const savedById = new Map(saved.filter((item) => SYSTEM_GREETING_SCHEDULE_IDS.has(item.id)).map((item) => [item.id, item]));
+  const greetings = DEFAULT_SCHEDULES.map((item) => {
+    const previous = savedById.get(item.id);
+    return {
+      ...item,
+      enabled: previous?.enabled ?? item.enabled,
+      voiceName: previous?.voiceName ?? item.voiceName,
+    };
+  });
+  const manualSchedules = saved.filter((item) => !SYSTEM_GREETING_SCHEDULE_IDS.has(item.id));
+  return [...greetings, ...manualSchedules];
+}
+
 const VALID_VOICES: VoiceName[] = ['Kore', 'Zephyr', 'Puck', 'Charon', 'Fenrir'];
 
 function sanitizeVoiceName(raw: unknown, fallback: VoiceName): VoiceName {
@@ -393,7 +410,7 @@ export default function App() {
     readJsonStorage<SyncedPhoneContact[]>(STORAGE_KEYS.syncedContacts, [])
   );
   const [schedules, setSchedules] = useState<ScheduledAnnouncement[]>(() =>
-    readJsonStorage<ScheduledAnnouncement[]>(STORAGE_KEYS.schedules, DEFAULT_SCHEDULES)
+    normalizeReminderSchedules(readJsonStorage<ScheduledAnnouncement[]>(STORAGE_KEYS.schedules, DEFAULT_SCHEDULES))
   );
   const [shoppingItems, setShoppingItems] = useState<ShoppingItem[]>(() =>
     readJsonStorage<ShoppingItem[]>(STORAGE_KEYS.shopping, [])
@@ -1181,7 +1198,7 @@ export default function App() {
           onGoals: (cloudGoals) => { if (isCloudSpaceHydrated(discovered.spaceId)) setGoals(cloudGoals); },
           onHabits: (cloudHabits) => { if (isCloudSpaceHydrated(discovered.spaceId)) setHabits(cloudHabits); },
           onGratitudes: (cloudGratitudes) => { if (isCloudSpaceHydrated(discovered.spaceId)) setGratitudes(cloudGratitudes); },
-          onSchedules: (cloudSchedules) => { if (isCloudSpaceHydrated(discovered.spaceId)) setSchedules(cloudSchedules); },
+          onSchedules: (cloudSchedules) => { if (isCloudSpaceHydrated(discovered.spaceId)) setSchedules(normalizeReminderSchedules(cloudSchedules)); },
           onShopping: (cloudShopping) => { if (isCloudSpaceHydrated(discovered.spaceId)) setShoppingItems(cloudShopping); },
           onExpenses: (cloudExpenses) => { if (isCloudSpaceHydrated(discovered.spaceId)) setExpenses(cloudExpenses); },
           onBills: (cloudBills) => { if (isCloudSpaceHydrated(discovered.spaceId)) setBills(cloudBills); },
@@ -1488,7 +1505,12 @@ export default function App() {
       });
     }
 
-    return [...schedules, ...goalSchedules, ...medSchedules, ...extras];
+    const greetingSchedules = schedules.map((schedule) =>
+      SYSTEM_GREETING_SCHEDULE_IDS.has(schedule.id)
+        ? {...schedule, lastTriggeredDate: triggeredAutoMap[schedule.id]}
+        : schedule
+    );
+    return [...greetingSchedules, ...goalSchedules, ...medSchedules, ...extras];
   }, [
     goals,
     meds,
@@ -1512,7 +1534,7 @@ export default function App() {
 
   const handleMarkTriggered = useCallback(
     (scheduleId: string, dateKey: string) => {
-      if (scheduleId.startsWith('goal-rem-') || scheduleId.startsWith('med-rem-') || scheduleId === 'auto-night-movies') {
+      if (SYSTEM_GREETING_SCHEDULE_IDS.has(scheduleId) || scheduleId.startsWith('goal-rem-') || scheduleId.startsWith('med-rem-') || scheduleId === 'auto-night-movies') {
         setTriggeredAutoMap((prev) => ({...prev, [scheduleId]: dateKey}));
         return;
       }
