@@ -524,6 +524,16 @@ type MyketCampaignProduct = {
   rewardCoins: number;
 };
 
+type MyketCampaignOrderDetails = {
+  brandName: string;
+  adTitle: string;
+  description: string;
+  targetUrl: string;
+  imageUrl: string;
+  contactName: string;
+  contactPhone: string;
+};
+
 const DEFAULT_MYKET_CAMPAIGNS: MyketCampaignProduct[] = [
   {sku: 'refigho_campaign_starter_7d', campaignId: 'starter', title: 'کمپین آشنایی ۷ روزه', durationDays: 7, packageTier: 'starter', priority: 3, rewardCoins: 30},
   {sku: 'refigho_campaign_standard_30d', campaignId: 'standard', title: 'کمپین استاندارد ۳۰ روزه', durationDays: 30, packageTier: 'standard', priority: 5, rewardCoins: 30},
@@ -557,10 +567,40 @@ function getMyketCampaignProducts(): MyketCampaignProduct[] {
   }
 }
 
+function normalizeMyketCampaignOrderDetails(raw: unknown): MyketCampaignOrderDetails | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const value = raw as Record<string, unknown>;
+  const clean = (key: string, max: number) => typeof value[key] === 'string' ? value[key].trim().slice(0, max) : '';
+  const details: MyketCampaignOrderDetails = {
+    brandName: clean('brandName', 80),
+    adTitle: clean('adTitle', 100),
+    description: clean('description', 500),
+    targetUrl: clean('targetUrl', 500),
+    imageUrl: clean('imageUrl', 800),
+    contactName: clean('contactName', 80),
+    contactPhone: clean('contactPhone', 30),
+  };
+  if (details.brandName.length < 2 || details.adTitle.length < 2 ||
+      details.description.length < 10 || details.targetUrl.length < 8 ||
+      details.contactName.length < 2 || details.contactPhone.length < 7) return null;
+  try {
+    const target = new URL(details.targetUrl);
+    if (target.protocol !== 'https:') return null;
+    if (details.imageUrl) {
+      const image = new URL(details.imageUrl);
+      if (image.protocol !== 'https:') return null;
+    }
+  } catch {
+    return null;
+  }
+  return details;
+}
+
 async function createVerifiedMyketCampaignOrder(
   uid: string,
   campaign: MyketCampaignProduct,
-  purchase: Record<string, any>
+  purchase: Record<string, any>,
+  details: MyketCampaignOrderDetails
 ): Promise<{orderId: string; alreadySubmitted: boolean}> {
   const purchaseToken = typeof purchase.token === 'string' ? purchase.token :
     typeof purchase.purchaseToken === 'string' ? purchase.purchaseToken : '';
@@ -584,6 +624,13 @@ async function createVerifiedMyketCampaignOrder(
     packageTier: {stringValue: campaign.packageTier},
     priority: {integerValue: String(campaign.priority)},
     rewardCoins: {integerValue: String(campaign.rewardCoins)},
+    brandName: {stringValue: details.brandName},
+    adTitle: {stringValue: details.adTitle},
+    description: {stringValue: details.description},
+    targetUrl: {stringValue: details.targetUrl},
+    imageUrl: {stringValue: details.imageUrl},
+    contactName: {stringValue: details.contactName},
+    contactPhone: {stringValue: details.contactPhone},
     status: {stringValue: 'awaiting_admin_review'},
     purchaseTokenHash: {stringValue: tokenHash},
     myketOrderId: {stringValue: typeof purchase.orderId === 'string' ? purchase.orderId : ''},
@@ -974,6 +1021,11 @@ app.post('/api/myket/intent', async (req, res) => {
     const pack = purchaseType === 'coins' ? getMyketCoinPacks().find((item) => item.sku === sku) : null;
     const campaign = purchaseType === 'campaign' ? getMyketCampaignProducts().find((item) => item.sku === sku) : null;
     if (!pack && !campaign) { res.status(400).json({error: 'محصول انتخاب‌شده در کاتالوگ امن مایکت تعریف نشده است.'}); return; }
+    const orderDetails = purchaseType === 'campaign' ? normalizeMyketCampaignOrderDetails(req.body?.orderDetails) : null;
+    if (purchaseType === 'campaign' && !orderDetails) {
+      res.status(400).json({error: 'اطلاعات سفارش تبلیغاتی ناقص است؛ نام برند، عنوان، توضیحات، لینک و اطلاعات تماس معتبر لازم است.'});
+      return;
+    }
 
     if (purchaseType === 'coins') {
       const walletState = await resolveOrInitWallet(caller.uid);
@@ -989,6 +1041,7 @@ app.post('/api/myket/intent', async (req, res) => {
     const developerPayload = signHmacPayload({
       v: 1,
       purchaseType,
+      ...(orderDetails ? {orderDetails} : {}),
       uidHash: crypto.createHash('sha256').update(caller.uid).digest('base64url').slice(0, 22),
       sku,
       nonce: crypto.randomBytes(16).toString('base64url'),
@@ -1026,7 +1079,7 @@ app.post('/api/myket/verify', async (req, res) => {
     if (typeof purchase.developerPayload !== 'string' || typeof receipt.developerPayload !== 'string' || purchase.developerPayload !== receipt.developerPayload) {
       res.status(400).json({error: 'شناسه پیگیری خرید با رسید مایکت یکسان نیست.'}); return;
     }
-    const intent = verifyHmacPayload<{v?: number; purchaseType?: string; uidHash?: string; sku?: string; iat?: number; exp?: number}>(purchase.developerPayload);
+    const intent = verifyHmacPayload<{v?: number; purchaseType?: string; orderDetails?: unknown; uidHash?: string; sku?: string; iat?: number; exp?: number}>(purchase.developerPayload);
     const expectedUidHash = crypto.createHash('sha256').update(caller.uid).digest('base64url').slice(0, 22);
     const purchaseTime = Number(purchase.purchaseTime);
     const expectedType = pack ? 'coins' : 'campaign';
@@ -1059,7 +1112,11 @@ app.post('/api/myket/verify', async (req, res) => {
       return;
     }
 
-    const submitted = await createVerifiedMyketCampaignOrder(caller.uid, campaign!, purchase);
+    const verifiedOrderDetails = normalizeMyketCampaignOrderDetails(intent.orderDetails);
+    if (!verifiedOrderDetails) {
+      res.status(403).json({error: 'اطلاعات سفارش در رسید امضاشده معتبر نیست.'}); return;
+    }
+    const submitted = await createVerifiedMyketCampaignOrder(caller.uid, campaign!, purchase, verifiedOrderDetails);
     res.json({
       success: true,
       purchaseType: 'campaign',
