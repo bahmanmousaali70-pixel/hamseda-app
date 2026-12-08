@@ -3,7 +3,6 @@ import {
   deleteDoc,
   doc,
   getDocs,
-  getDoc,
   increment,
   onSnapshot,
   orderBy,
