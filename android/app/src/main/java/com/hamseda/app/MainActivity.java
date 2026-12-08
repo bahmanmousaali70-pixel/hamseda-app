@@ -28,6 +28,7 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(RoozhayeNativePlugin.class);
         registerPlugin(NativeAuthDiagnosticsPlugin.class);
+        registerPlugin(NativeGoogleAuthPlugin.class);
         registerPlugin(RefighoPushPlugin.class);
         registerPlugin(RefighoUpdaterPlugin.class);
         registerPlugin(MyketIapPlugin.class);
