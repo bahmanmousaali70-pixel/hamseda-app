@@ -536,10 +536,10 @@ type MyketCampaignOrderDetails = {
 };
 
 const DEFAULT_MYKET_CAMPAIGNS: MyketCampaignProduct[] = [
-  {sku: 'refigho_campaign_starter_7d', campaignId: 'starter', title: 'کمپین آشنایی ۷ روزه', durationDays: 7, packageTier: 'starter', priority: 3, rewardCoins: 30, priceLabel: '۹۵۰٬۰۰۰ تومان'},
-  {sku: 'refigho_campaign_standard_30d', campaignId: 'standard', title: 'کمپین استاندارد ۳۰ روزه', durationDays: 30, packageTier: 'standard', priority: 5, rewardCoins: 30, priceLabel: '۲٬۹۰۰٬۰۰۰ تومان'},
-  {sku: 'refigho_campaign_featured_30d', campaignId: 'featured', title: 'کمپین ویژه اولویت‌دار ۳۰ روزه', durationDays: 30, packageTier: 'featured', priority: 9, rewardCoins: 45, priceLabel: '۵٬۸۰۰٬۰۰۰ تومان'},
-  {sku: 'refigho_campaign_exclusive_30d', campaignId: 'exclusive', title: 'اسپانسر انحصاری ۳۰ روزه', durationDays: 30, packageTier: 'exclusive', priority: 10, rewardCoins: 50, priceLabel: '۹٬۰۰۰٬۰۰۰ تومان'},
+  {sku: 'refigho_campaign_starter_7d', campaignId: 'starter', title: 'تبلیغ آزمایشی ۱ روزه', durationDays: 1, packageTier: 'starter', priority: 3, rewardCoins: 0, priceLabel: '۱۴۹٬۰۰۰ تومان'},
+  {sku: 'refigho_campaign_standard_30d', campaignId: 'standard', title: 'تبلیغ اقتصادی ۷ روزه', durationDays: 7, packageTier: 'standard', priority: 5, rewardCoins: 0, priceLabel: '۵۹۰٬۰۰۰ تومان'},
+  {sku: 'refigho_campaign_featured_30d', campaignId: 'featured', title: 'تبلیغ ویژه ۱۴ روزه', durationDays: 14, packageTier: 'featured', priority: 8, rewardCoins: 0, priceLabel: '۹۹۰٬۰۰۰ تومان'},
+  {sku: 'refigho_campaign_exclusive_30d', campaignId: 'exclusive', title: 'اسپانسر انحصاری ۳۰ روزه', durationDays: 30, packageTier: 'exclusive', priority: 10, rewardCoins: 0, priceLabel: '۱٬۷۹۰٬۰۰۰ تومان'},
 ];
 
 function getMyketCampaignProducts(): MyketCampaignProduct[] {
@@ -553,7 +553,7 @@ function getMyketCampaignProducts(): MyketCampaignProduct[] {
       allowed.has(item.campaignId) && allowed.has(item.packageTier) &&
       Number.isInteger(item.durationDays) && item.durationDays >= 1 && item.durationDays <= 365 &&
       Number.isInteger(item.priority) && item.priority >= 1 && item.priority <= 10 &&
-      Number.isInteger(item.rewardCoins) && item.rewardCoins >= 5 && item.rewardCoins <= 500
+      Number.isInteger(item.rewardCoins) && item.rewardCoins >= 0 && item.rewardCoins <= 500
     ).map((item: any) => ({
       sku: item.sku,
       campaignId: item.campaignId,
@@ -564,7 +564,7 @@ function getMyketCampaignProducts(): MyketCampaignProduct[] {
       rewardCoins: item.rewardCoins,
       priceLabel: typeof item.priceLabel === 'string' && item.priceLabel.trim()
         ? item.priceLabel.trim().slice(0, 40)
-        : ({starter: '۹۵۰٬۰۰۰ تومان', standard: '۲٬۹۰۰٬۰۰۰ تومان', featured: '۵٬۸۰۰٬۰۰۰ تومان', exclusive: '۹٬۰۰۰٬۰۰۰ تومان'} as Record<string, string>)[item.campaignId],
+        : ({starter: '۱۴۹٬۰۰۰ تومان', standard: '۵۹۰٬۰۰۰ تومان', featured: '۹۹۰٬۰۰۰ تومان', exclusive: '۱٬۷۹۰٬۰۰۰ تومان'} as Record<string, string>)[item.campaignId],
     }));
   } catch {
     return [];
