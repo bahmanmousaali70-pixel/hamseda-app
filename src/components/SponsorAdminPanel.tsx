@@ -39,8 +39,13 @@ import {
   SPONSOR_PACKAGE_PRESETS,
   subscribeAllSponsorAdsAdmin,
   updateSponsorAd,
+  DEFAULT_SPONSOR_PRICING,
+  formatSponsorPriceLabel,
+  saveSponsorPricing,
+  subscribeSponsorPricing,
 } from '../services/sponsorAdsService';
 import type {SponsorAdItem, SponsorPackageTier, SponsorAdPlacement} from '../types/app';
+import type {SponsorPricing} from '../services/sponsorAdsService';
 
 interface SponsorAdminPanelProps {
   onStatusToast: (msg: string) => void;
@@ -67,6 +72,8 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
   const [authError, setAuthError] = useState<string | null>(null);
   const [ads, setAds] = useState<SponsorAdItem[]>([]);
   const [loadingAds, setLoadingAds] = useState(false);
+  const [sponsorPricing, setSponsorPricing] = useState<SponsorPricing>(DEFAULT_SPONSOR_PRICING);
+  const [pricingSaving, setPricingSaving] = useState(false);
 
   // Ad Form State
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -113,6 +120,11 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
     return () => unsub();
   }, [isAdmin, onStatusToast]);
 
+  useEffect(() => {
+    if (!isAdmin) return;
+    return subscribeSponsorPricing(setSponsorPricing, onStatusToast);
+  }, [isAdmin, onStatusToast]);
+
   const resetForm = () => {
     setEditingId(null);
     setTitle('');
@@ -135,6 +147,23 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
     setDurationDays(preset.durationDays);
     setPriority(preset.priority);
     setRecalculateExpiryOnSave(true);
+  };
+
+  const handleSaveSponsorPricing = async () => {
+    const values = Object.values(sponsorPricing);
+    if (values.some((value) => !Number.isFinite(value) || value < 1000 || value > 1000000000)) {
+      onStatusToast('هر تعرفه باید بین ۱٬۰۰۰ تا ۱٬۰۰۰٬۰۰۰٬۰۰۰ تومان باشد.');
+      return;
+    }
+    setPricingSaving(true);
+    try {
+      await saveSponsorPricing(sponsorPricing);
+      onStatusToast('تعرفه‌های پیشنهادی ذخیره شد و برای کاربران به‌روزرسانی می‌شود. قیمت پرداخت همچنان باید با مایکت هماهنگ باشد.');
+    } catch (error) {
+      onStatusToast(formatSponsorErrorFa(error, 'ذخیره تعرفه‌ها ناموفق بود.'));
+    } finally {
+      setPricingSaving(false);
+    }
   };
 
   const handleGoogleAdminLogin = async () => {
@@ -412,6 +441,41 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
               </div>
             </div>
           )}
+
+          <div className="rounded-2xl luxury-surface-subtle border border-[var(--luxury-border)] p-4 sm:p-5 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">مدیریت تعرفه‌ها و قیمت‌گذاری</h3>
+                <p className="text-[11px] leading-5 text-slate-500 dark:text-slate-400">مبالغ پیشنهادی قابل تغییرند و در کارت تعرفه‌های مشتری نمایش داده می‌شوند.</p>
+              </div>
+              <button type="button" onClick={() => setSponsorPricing(DEFAULT_SPONSOR_PRICING)} className="text-[11px] font-bold text-amber-700 dark:text-amber-300">بازگشت به قیمت‌های پیشنهادی اولیه</button>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+              {PACKAGE_TIER_ORDER.map((tier) => (
+                <label key={tier} className="block rounded-xl border border-[var(--luxury-border)] bg-[var(--luxury-surface)] p-3">
+                  <span className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-2">{SPONSOR_PACKAGE_PRESETS[tier].label}</span>
+                  <input
+                    type="number"
+                    min={1000}
+                    max={1000000000}
+                    step={1000}
+                    inputMode="numeric"
+                    value={sponsorPricing[tier]}
+                    onChange={(event) => setSponsorPricing((current) => ({...current, [tier]: Math.max(0, Number(event.target.value) || 0}))}
+                    className="w-full min-h-[42px] rounded-lg border border-[var(--luxury-border)] bg-[var(--luxury-surface-subtle)] px-3 text-sm font-bold text-slate-900 dark:text-white"
+                  />
+                  <span className="mt-1 block text-[10px] text-slate-500">{formatSponsorPriceLabel(sponsorPricing[tier])}</span>
+                </label>
+              ))}
+            </div>
+            <div className="rounded-xl bg-amber-500/10 border border-amber-500/20 px-3 py-2 text-[11px] leading-6 text-amber-800 dark:text-amber-200">
+              نکته مهم: این اعداد تعرفهٔ نمایشی داخل رفیقو هستند. مبلغ واقعی پرداخت از مایکت دریافت می‌شود؛ پس بعد از تغییر قیمت، قیمت همان چهار محصول را در پنل مایکت هم تغییر بده. تا وقتی قیمت رسمی مایکت با تعرفه هماهنگ نیست، خرید را فعال نکن.
+            </div>
+            <button type="button" onClick={handleSaveSponsorPricing} disabled={pricingSaving} className="min-h-[44px] px-5 rounded-xl bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-600 text-white text-xs font-bold flex items-center justify-center gap-2 disabled:opacity-60">
+              {pricingSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
+              ذخیره و انتشار تعرفه‌ها
+            </button>
+          </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             {/* Create/Edit Form */}
