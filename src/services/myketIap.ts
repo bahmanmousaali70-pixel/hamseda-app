@@ -95,12 +95,29 @@ async function fetchCatalog(): Promise<MyketCoinPack[]> {
   if (!Array.isArray(parsed.data.packs)) return [];
   return parsed.data.packs.filter((pack) => pack && typeof pack.sku === 'string' && Number.isInteger(pack.coins) && pack.coins > 0);
 }
-async function fetchCampaignCatalog(): Promise<MyketCampaignProduct[]> {
-  const response = await fetch(apiUrl('/api/myket/campaigns'), {headers: {'Cache-Control': 'no-store'}});
-  const parsed = await safeReadJsonResponse<MyketCampaignCatalogResponse>(response);
-  if (!response.ok || parsed.isHtml || !parsed.data) throw new Error('دریافت فهرست کمپین‌های تبلیغاتی انجام نشد.');
-  if (!Array.isArray(parsed.data.campaigns)) return [];
-  return parsed.data.campaigns.filter((item) => item && typeof item.sku === 'string' && Number.isInteger(item.durationDays));
+const DEFAULT_CAMPAIGN_CATALOG: MyketCampaignProduct[] = [
+  {sku: 'refigho_campaign_starter_7d', campaignId: 'starter', title: 'کمپین آشنایی ۷ روزه', durationDays: 7, packageTier: 'starter', priority: 3, rewardCoins: 30, priceLabel: '۹۵۰٬۰۰۰ تومان'},
+  {sku: 'refigho_campaign_standard_30d', campaignId: 'standard', title: 'کمپین استاندارد ۳۰ روزه', durationDays: 30, packageTier: 'standard', priority: 5, rewardCoins: 30, priceLabel: '۲٬۹۰۰٬۰۰۰ تومان'},
+  {sku: 'refigho_campaign_featured_30d', campaignId: 'featured', title: 'کمپین ویژه اولویت‌دار ۳۰ روزه', durationDays: 30, packageTier: 'featured', priority: 9, rewardCoins: 45, priceLabel: '۵٬۸۰۰٬۰۰۰ تومان'},
+  {sku: 'refigho_campaign_exclusive_30d', campaignId: 'exclusive', title: 'اسپانسر انحصاری ۳۰ روزه', durationDays: 30, packageTier: 'exclusive', priority: 10, rewardCoins: 50, priceLabel: '۹٬۰۰۰٬۰۰۰ تومان'},
+];
+
+async function fetchCampaignCatalog(): Promise<{campaigns: MyketCampaignProduct[]; backendAvailable: boolean}> {
+  try {
+    const response = await fetch(apiUrl('/api/myket/campaigns'), {headers: {'Cache-Control': 'no-store'}});
+    const parsed = await safeReadJsonResponse<MyketCampaignCatalogResponse>(response);
+    if (!response.ok || parsed.isHtml || !parsed.data || !Array.isArray(parsed.data.campaigns)) {
+      return {campaigns: DEFAULT_CAMPAIGN_CATALOG, backendAvailable: false};
+    }
+    return {
+      campaigns: parsed.data.campaigns.filter((item) => item && typeof item.sku === 'string' && Number.isInteger(item.durationDays)),
+      backendAvailable: true,
+    };
+  } catch {
+    // Keep the tariff information visible during store review even before the updated
+    // Cloud Run service is deployed. Checkout remains disabled until the signed backend exists.
+    return {campaigns: DEFAULT_CAMPAIGN_CATALOG, backendAvailable: false};
+  }
 }
 function saveVerifiedWallet(result: MyketVerifyResponse): WalletSnapshot {
   if (!result.wallet || typeof result.wallet.coins !== 'number' || !result.walletToken) {
@@ -172,29 +189,39 @@ export async function loadMyketCoinStore(): Promise<MyketCoinStore> {
 }
 
 export async function loadMyketCampaignStore(): Promise<MyketCampaignStore> {
-  const campaigns = await fetchCampaignCatalog();
-  if (!campaigns.length) return {available: false, campaigns: []};
-  if (!Capacitor.isNativePlatform()) return {available: true, campaigns, warning: 'ثبت و پرداخت کمپین فقط در نسخه اندرویدی نصب‌شده از مایکت فعال است.'};
+  const catalog = await fetchCampaignCatalog();
+  const campaigns = catalog.campaigns;
+  if (!campaigns.length) return {available: catalog.backendAvailable, campaigns: []};
+  if (!Capacitor.isNativePlatform()) {
+    return {available: catalog.backendAvailable, campaigns, warning: 'نمایش تعرفه‌ها فعال است؛ ثبت و پرداخت کمپین فقط در نسخه اندرویدی نصب‌شده از مایکت انجام می‌شود.'};
+  }
   try {
     await MyketIap.initialize();
     const inventory = await MyketIap.queryInventory({skus: campaigns.map((item) => item.sku)});
     const details = new Map<string, MyketSkuDetails>(inventory.skuDetails.map((item) => [item.sku, item] as const));
     let restoredOrders = 0;
-    for (const receipt of inventory.purchases) {
-      try {
-        await verifyCampaignThenConsume(receipt);
-        restoredOrders++;
-      } catch (error) {
-        console.warn('Myket pending campaign recovery deferred:', error);
+    if (catalog.backendAvailable) {
+      for (const receipt of inventory.purchases) {
+        try {
+          await verifyCampaignThenConsume(receipt);
+          restoredOrders++;
+        } catch (error) {
+          console.warn('Myket pending campaign recovery deferred:', error);
+        }
       }
     }
     return {
-      available: true,
+      available: catalog.backendAvailable,
       campaigns: campaigns.map((item) => ({...item, price: details.get(item.sku)?.price})),
       restoredOrders,
+      warning: catalog.backendAvailable ? undefined : 'تعرفه‌ها نمایش داده می‌شوند؛ برای فعال‌شدن پرداخت کمپین، نسخه جدید سرویس امن رفیقو باید منتشر شود.',
     };
   } catch (error) {
-    return {available: true, campaigns, warning: error instanceof Error ? error.message : 'اتصال به فروشگاه مایکت برقرار نشد.'};
+    return {
+      available: catalog.backendAvailable,
+      campaigns,
+      warning: error instanceof Error ? error.message : 'اتصال به فروشگاه مایکت برقرار نشد.',
+    };
   }
 }
 
@@ -211,8 +238,9 @@ export async function buyMyketCoinPack(sku: string): Promise<MyketPurchaseResult
 
 export async function buyMyketCampaign(sku: string, orderDetails: MyketCampaignOrderDetails): Promise<MyketCampaignPurchaseResult> {
   if (!Capacitor.isNativePlatform()) throw new Error('برای سفارش کمپین، رفیقو را از نسخه نصب‌شده با مایکت باز کنید.');
-  const campaigns = await fetchCampaignCatalog();
-  if (!campaigns.some((item) => item.sku === sku)) throw new Error('این کمپین در فهرست معتبر سفارش‌های مایکت وجود ندارد.');
+  const catalog = await fetchCampaignCatalog();
+  if (!catalog.backendAvailable) throw new Error('تعرفه‌ها نمایش داده می‌شوند اما پرداخت کمپین تا انتشار نسخه جدید سرویس امن فعال نیست.');
+  if (!catalog.campaigns.some((item) => item.sku === sku)) throw new Error('این کمپین در فهرست معتبر سفارش‌های مایکت وجود ندارد.');
   await MyketIap.initialize();
   const intent = await authorizedPost<MyketIntentResponse>('/api/myket/intent', {sku, purchaseType: 'campaign', orderDetails});
   if (!intent.developerPayload) throw new Error(intent.error || 'درخواست امن سفارش کمپین ساخته نشد.');
