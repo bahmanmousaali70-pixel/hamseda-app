@@ -1,4 +1,5 @@
 import {Capacitor, registerPlugin} from '@capacitor/core';
+import {formatSponsorPriceLabel, loadSponsorPricing, type SponsorPricing} from './sponsorAdsService';
 
 export interface MyketPurchaseReceipt {
   success: true;
@@ -57,7 +58,13 @@ const DEFAULT_CAMPAIGN_CATALOG: MyketCampaignProduct[] = [
   {sku: 'refigho_campaign_exclusive_30d', campaignId: 'exclusive', title: 'اسپانسر انحصاری ۳۰ روزه', durationDays: 30, packageTier: 'exclusive', priority: 10, priceLabel: '۱٬۷۹۰٬۰۰۰ تومان'},
 ];
 
-function getCampaignCatalog(): MyketCampaignProduct[] { return DEFAULT_CAMPAIGN_CATALOG; }
+function getCampaignCatalog(pricing?: SponsorPricing): MyketCampaignProduct[] {
+  if (!pricing) return DEFAULT_CAMPAIGN_CATALOG;
+  return DEFAULT_CAMPAIGN_CATALOG.map((item) => ({
+    ...item,
+    priceLabel: formatSponsorPriceLabel(pricing[item.packageTier]),
+  }));
+}
 
 function parsePurchase(receipt: MyketPurchaseReceipt): Record<string, unknown> {
   let purchase: Record<string, unknown>;
@@ -108,7 +115,8 @@ async function consumeReceipt(receipt: MyketPurchaseReceipt): Promise<boolean> {
 }
 
 export async function loadMyketCampaignStore(): Promise<MyketCampaignStore> {
-  const campaigns = getCampaignCatalog();
+  const pricing = await loadSponsorPricing();
+  const campaigns = getCampaignCatalog(pricing);
   if (!Capacitor.isNativePlatform()) {
     return {available: true, campaigns, warning: 'تعرفه‌ها قابل مشاهده‌اند؛ پرداخت فقط در نسخه اندرویدی نصب‌شده از مایکت انجام می‌شود.'};
   }
