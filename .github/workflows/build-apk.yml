@@ -269,8 +269,8 @@ jobs:
           APK="android/app/build/outputs/apk/release/app-release.apk"
           mkdir -p /tmp/refigho-apk-delta
           if [ "$GITHUB_REF" = "refs/heads/feature/refigho-advertising-rebuild" ]; then
-            # User-confirmed installed APK baseline for this test: 1.0.1457.
-            BASE_TAG="dev-v1.0.1457"
+            # User-confirmed installed APK baseline: 1.0.1460.
+            BASE_TAG="dev-v1.0.1460"
           elif [ "$GITHUB_REF" = "refs/heads/feature/refigho-1385-myket-no-cloudrun" ]; then
             # Exact installed APK baseline confirmed by the dev-v1.0.1385 tag.
             BASE_TAG="dev-v1.0.1385"
