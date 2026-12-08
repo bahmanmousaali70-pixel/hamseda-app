@@ -117,6 +117,27 @@ export const SponsorTariffView: React.FC<SponsorTariffViewProps> = ({
     setBuyingCampaignSku(sku);
     try {
       const result = await buyMyketCampaign(sku, details);
+      const purchasedCampaign = campaignStore.campaigns.find((item) => item.sku === sku);
+      const emailLines = [
+        'سفارش تبلیغاتی جدید رفیقو',
+        '------------------------------',
+        `شماره سفارش: ${result.orderId}`,
+        `طرح: ${purchasedCampaign?.title || result.title}`,
+        `مدت اجرا: ${purchasedCampaign?.durationDays ?? 'نامشخص'} روز`,
+        `شناسه محصول مایکت: ${sku}`,
+        'وضعیت پرداخت: خریدار اعلام کرده پرداخت را از طریق مایکت انجام داده است؛ رسید باید در پنل مایکت بررسی شود.',
+        '',
+        `نام کسب‌وکار: ${details.brandName}`,
+        `عنوان تبلیغ: ${details.adTitle}`,
+        `توضیحات: ${details.description}`,
+        `لینک مقصد: ${details.targetUrl}`,
+        `لینک تصویر بنر: ${details.imageUrl || 'در سفارش درج نشده؛ در صورت نیاز خریدار فایل را به ایمیل پیوست کند.'}`,
+        `نام پاسخ‌گو: ${details.contactName}`,
+        `شماره تماس: ${details.contactPhone}`,
+      ];
+      const subject = encodeURIComponent(`سفارش تبلیغات رفیقو - ${result.orderId}`);
+      const body = encodeURIComponent(emailLines.join('\\n'));
+      window.location.href = `mailto:bahman.mousaali70@gmail.com?subject=${subject}&body=${body}`;
       onStatusToast(result.alreadySubmitted
         ? `سفارش ${result.orderId} قبلاً ثبت شده و برای بررسی مدیر در صف است.`
         : `پرداخت تایید شد؛ سفارش ${result.orderId} ثبت شد و پس از بررسی، اجرای کمپین آغاز می‌شود.`);
@@ -130,7 +151,7 @@ export const SponsorTariffView: React.FC<SponsorTariffViewProps> = ({
     }
   };
 
-  // Secret 5-tap trigger known only to the owner on the header shield icon
+  // Secret 3-tap trigger known only to the owner on the header shield icon
   const handleSecretBadgeTap = () => {
     if (adminUnlocked) return;
     tapCountRef.current += 1;
@@ -140,7 +161,7 @@ export const SponsorTariffView: React.FC<SponsorTariffViewProps> = ({
       window.clearTimeout(tapTimerRef.current);
     }
 
-    if (tapCountRef.current >= 5) {
+    if (tapCountRef.current >= 3) {
       tapCountRef.current = 0;
       setTapProgress(0);
       onUnlockAdmin();
