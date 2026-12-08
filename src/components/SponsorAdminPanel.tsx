@@ -84,7 +84,7 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
   const [packageTier, setPackageTier] = useState<SponsorPackageTier>('standard');
   const [placement, setPlacement] = useState<SponsorAdPlacement>('today');
   const [priority, setPriority] = useState<number>(SPONSOR_PACKAGE_PRESETS.standard.priority);
-  const [durationDays, setDurationDays] = useState<number>(30);
+  const [durationDays, setDurationDays] = useState<number>(7);
   const [brandLabel, setBrandLabel] = useState('');
   const [recalculateExpiryOnSave, setRecalculateExpiryOnSave] = useState(true);
   const [active, setActive] = useState(true);
@@ -134,7 +134,7 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
     setPackageTier('standard');
     setPlacement('today');
     setPriority(SPONSOR_PACKAGE_PRESETS.standard.priority);
-    setDurationDays(30);
+    setDurationDays(7);
     setBrandLabel('');
     setRecalculateExpiryOnSave(true);
     setActive(true);
@@ -144,21 +144,24 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
   const applyPackagePreset = (tier: SponsorPackageTier) => {
     const preset = SPONSOR_PACKAGE_PRESETS[tier];
     setPackageTier(tier);
-    setDurationDays(preset.durationDays);
+    setDurationDays(sponsorPricing[tier]?.durationDays ?? preset.durationDays);
     setPriority(preset.priority);
     setRecalculateExpiryOnSave(true);
   };
 
   const handleSaveSponsorPricing = async () => {
     const values = Object.values(sponsorPricing);
-    if (values.some((value) => !Number.isFinite(value) || value < 1000 || value > 1000000000)) {
-      onStatusToast('هر تعرفه باید بین ۱٬۰۰۰ تا ۱٬۰۰۰٬۰۰۰٬۰۰۰ تومان باشد.');
+    if (values.some((value) =>
+      !Number.isFinite(value.price) || value.price < 1000 || value.price > 1000000000 ||
+      !Number.isFinite(value.durationDays) || value.durationDays < 0 || value.durationDays > 365
+    )) {
+      onStatusToast('قیمت هر تعرفه باید بین ۱٬۰۰۰ تا ۱٬۰۰۰٬۰۰۰٬۰۰۰ تومان و مدت آن بین صفر تا ۳۶۵ روز باشد.');
       return;
     }
     setPricingSaving(true);
     try {
       await saveSponsorPricing(sponsorPricing);
-      onStatusToast('تعرفه‌های مرجع فقط روی همین دستگاه ذخیره شد؛ مبلغ نهایی خرید مستقیماً از مایکت خوانده می‌شود.');
+      onStatusToast('قیمت و مدت تعرفه‌ها روی این دستگاه ذخیره شد. برای تغییر مبلغ پرداخت واقعی، قیمت محصول متناظر را هم در پنل مایکت تغییر بده.');
     } catch (error) {
       onStatusToast(formatSponsorErrorFa(error, 'ذخیره تعرفه‌ها ناموفق بود.'));
     } finally {
@@ -297,8 +300,7 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
     setPackageTier(ad.packageTier ?? 'standard');
     setPlacement(ad.placement ?? 'today');
     setPriority(ad.priority ?? SPONSOR_PACKAGE_PRESETS[ad.packageTier ?? 'standard'].priority);
-    setDurationDays(ad.durationDays ?? 0);
-    setBrandLabel(ad.brandLabel ?? '');
+    setDurationDays(ad.durationDays ?? 0);    setBrandLabel(ad.brandLabel ?? '');
     setRecalculateExpiryOnSave(false);
     setActive(ad.active);
     setFormFeedback(null);
@@ -446,30 +448,48 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
                 <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">مدیریت تعرفه‌ها و قیمت‌گذاری</h3>
-                <p className="text-[11px] leading-5 text-slate-500 dark:text-slate-400">تعرفه‌های مرجع برای مدیریت داخلی روی همین دستگاه ذخیره می‌شوند؛ مبلغ قابل پرداخت را فروشگاه مایکت تعیین می‌کند.</p>
+                <p className="text-[11px] leading-5 text-slate-500 dark:text-slate-400">برای هر پکیج، مدت نمایش و قیمت مرجع را جداگانه تنظیم کن. این مقادیر روی همین دستگاه ذخیره می‌شوند.</p>
               </div>
-              <button type="button" onClick={() => setSponsorPricing(DEFAULT_SPONSOR_PRICING)} className="text-[11px] font-bold text-amber-700 dark:text-amber-300">بازگشت به قیمت‌های پیشنهادی اولیه</button>
+              <button type="button" onClick={() => setSponsorPricing({...DEFAULT_SPONSOR_PRICING})} className="text-[11px] font-bold text-amber-700 dark:text-amber-300">بازگشت به تعرفه‌های اولیه</button>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
               {PACKAGE_TIER_ORDER.map((tier) => (
                 <label key={tier} className="block rounded-xl border border-[var(--luxury-border)] bg-[var(--luxury-surface)] p-3">
                   <span className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-2">{SPONSOR_PACKAGE_PRESETS[tier].label}</span>
+                  <span className="block text-[10px] text-slate-500 mb-1">مدت نمایش (روز)</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={365}
+                    step={1}
+                    inputMode="numeric"
+                    value={sponsorPricing[tier].durationDays}
+                    onChange={(event) => setSponsorPricing((current) => ({
+                      ...current,
+                      [tier]: {...current[tier], durationDays: Math.max(0, Math.min(365, Number(event.target.value) || 0))}
+                    }))}
+                    className="w-full min-h-[40px] rounded-lg border border-[var(--luxury-border)] bg-[var(--luxury-surface-subtle)] px-3 text-sm font-bold text-slate-900 dark:text-white mb-2"
+                  />
+                  <span className="block text-[10px] text-slate-500 mb-1">قیمت مرجع (تومان)</span>
                   <input
                     type="number"
                     min={1000}
                     max={1000000000}
                     step={1000}
                     inputMode="numeric"
-                    value={sponsorPricing[tier]}
-                    onChange={(event) => setSponsorPricing((current) => ({...current, [tier]: Math.max(0, Number(event.target.value) || 0)}))}
-                    className="w-full min-h-[42px] rounded-lg border border-[var(--luxury-border)] bg-[var(--luxury-surface-subtle)] px-3 text-sm font-bold text-slate-900 dark:text-white"
+                    value={sponsorPricing[tier].price}
+                    onChange={(event) => setSponsorPricing((current) => ({
+                      ...current,
+                      [tier]: {...current[tier], price: Math.max(0, Number(event.target.value) || 0)}
+                    }))}
+                    className="w-full min-h-[40px] rounded-lg border border-[var(--luxury-border)] bg-[var(--luxury-surface-subtle)] px-3 text-sm font-bold text-slate-900 dark:text-white"
                   />
-                  <span className="mt-1 block text-[10px] text-slate-500">{formatSponsorPriceLabel(sponsorPricing[tier])}</span>
+                  <span className="mt-1 block text-[10px] text-slate-500">{formatSponsorPriceLabel(sponsorPricing[tier].price)}</span>
                 </label>
               ))}
             </div>
             <div className="rounded-xl bg-amber-500/10 border border-amber-500/20 px-3 py-2 text-[11px] leading-6 text-amber-800 dark:text-amber-200">
-              مهم: این اعداد فقط یادداشت تعرفه روی دستگاه مدیر هستند و به گوشی مشتریان منتقل نمی‌شوند. مبلغ واقعی و قابل پرداخت فقط از جزئیات محصول در مایکت خوانده می‌شود؛ برای تغییر مبلغ خرید باید قیمت همان محصول را در پنل مایکت تغییر بدهی.
+              نکته مهم: مدت و قیمت این بخش، تعرفه مرجع و پیش‌فرض فرم ثبت تبلیغ هستند و فقط روی همین دستگاه ذخیره می‌شوند. مبلغ پرداخت واقعی مشتری همچنان از محصول مایکت می‌آید؛ برای تغییر مبلغ خرید باید قیمت همان محصول را هم در پنل مایکت عوض کنی.
             </div>
             <button type="button" onClick={handleSaveSponsorPricing} disabled={pricingSaving} className="min-h-[44px] px-5 rounded-xl bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-600 text-white text-xs font-bold flex items-center justify-center gap-2 disabled:opacity-60">
               {pricingSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
@@ -597,8 +617,7 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
                     {previewImgStatus !== 'broken' && (
                       <img
                         src={candidateImg}
-                        alt="پیش‌نمایش بنر"
-                        referrerPolicy="no-referrer"
+                        alt="پیش‌نمایش بنر"                        referrerPolicy="no-referrer"
                         onLoad={() => setPreviewImgStatus('ok')}
                         onError={() => setPreviewImgStatus('broken')}
                         className="w-full max-h-36 object-cover rounded-lg"
@@ -885,4 +904,3 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
     </section>
   );
 };
-
