@@ -1020,7 +1020,7 @@ app.post('/api/myket/verify', async (req, res) => {
     const productId = purchase.productId || purchase.sku;
     const packageName = purchase.packageName;
     const purchaseState = Number(purchase.purchaseState);
-    if (productId !== pack.sku || packageName !== 'com.refigho.app' || purchaseState !== 0) {
+    if (productId !== receipt.sku || packageName !== 'com.refigho.app' || purchaseState !== 0) {
       res.status(400).json({error: 'محصول، بسته برنامه یا وضعیت خرید با اطلاعات مورد انتظار مطابقت ندارد.'}); return;
     }
     if (typeof purchase.developerPayload !== 'string' || typeof receipt.developerPayload !== 'string' || purchase.developerPayload !== receipt.developerPayload) {
