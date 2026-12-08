@@ -563,8 +563,11 @@ export default function App() {
   );
   const featuredSponsorAd = useMemo(
     () => activeSponsorAds
-      .filter((ad) => ad.active && (!ad.expiresAt || ad.expiresAt > Date.now()))
-      .sort((a, b) => (b.priority ?? 5) - (a.priority ?? 5))[0] ?? null,
+      .filter((ad) => ad.active && (ad.placement === 'today' || ad.placement === 'both' || !ad.placement) && (!ad.expiresAt || ad.expiresAt > Date.now()))
+      .sort((a, b) => {
+        const exclusiveRank = Number(b.packageTier === 'exclusive') - Number(a.packageTier === 'exclusive');
+        return exclusiveRank || (b.priority ?? 5) - (a.priority ?? 5);
+      })[0] ?? null,
     [activeSponsorAds]
   );
 
