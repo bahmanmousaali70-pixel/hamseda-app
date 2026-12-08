@@ -31,6 +31,15 @@ export interface MyketCampaignStore {
   warning?: string;
   restoredOrders?: number;
 }
+export interface MyketCampaignOrderDetails {
+  brandName: string;
+  adTitle: string;
+  description: string;
+  targetUrl: string;
+  imageUrl?: string;
+  contactName: string;
+  contactPhone: string;
+}
 export interface MyketCampaignPurchaseResult {
   orderId: string;
   title: string;
@@ -199,12 +208,12 @@ export async function buyMyketCoinPack(sku: string): Promise<MyketPurchaseResult
   return verifyThenConsume(receipt);
 }
 
-export async function buyMyketCampaign(sku: string): Promise<MyketCampaignPurchaseResult> {
+export async function buyMyketCampaign(sku: string, orderDetails: MyketCampaignOrderDetails): Promise<MyketCampaignPurchaseResult> {
   if (!Capacitor.isNativePlatform()) throw new Error('برای سفارش کمپین، رفیقو را از نسخه نصب‌شده با مایکت باز کنید.');
   const campaigns = await fetchCampaignCatalog();
   if (!campaigns.some((item) => item.sku === sku)) throw new Error('این کمپین در فهرست معتبر سفارش‌های مایکت وجود ندارد.');
   await MyketIap.initialize();
-  const intent = await authorizedPost<MyketIntentResponse>('/api/myket/intent', {sku, purchaseType: 'campaign'});
+  const intent = await authorizedPost<MyketIntentResponse>('/api/myket/intent', {sku, purchaseType: 'campaign', orderDetails});
   if (!intent.developerPayload) throw new Error(intent.error || 'درخواست امن سفارش کمپین ساخته نشد.');
   const receipt = await MyketIap.purchase({sku, developerPayload: intent.developerPayload});
   return verifyCampaignThenConsume(receipt);
