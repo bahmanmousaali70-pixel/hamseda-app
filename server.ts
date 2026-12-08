@@ -975,15 +975,61 @@ async function fetchAuthoritativeAdFromFirestore(
   }
 }
 
+type AiUsagePolicy = {maxPerDay: number; cooldownMs: number; label: string};
+const AI_USAGE_POLICIES: Record<string, AiUsagePolicy> = {
+  ai_morning_message: {maxPerDay: 3, cooldownMs: 2 * 60 * 60 * 1000, label: 'پیام روز'},
+  ai_special_message: {maxPerDay: 3, cooldownMs: 2 * 60 * 60 * 1000, label: 'پیام مناسبتی'},
+  ai_movies_discover: {maxPerDay: 4, cooldownMs: 60 * 60 * 1000, label: 'پیشنهاد فیلم و سریال'},
+  ai_music_discover: {maxPerDay: 4, cooldownMs: 60 * 60 * 1000, label: 'پیشنهاد موسیقی'},
+  ai_assistant_online: {maxPerDay: 20, cooldownMs: 30 * 60 * 1000, label: 'دستیار آنلاین'},
+  ai_studio_voice: {maxPerDay: 5, cooldownMs: 2 * 60 * 60 * 1000, label: 'صدای استودیویی'},
+  ai_phonetic: {maxPerDay: 8, cooldownMs: 60 * 60 * 1000, label: 'تحلیل تلفظ'},
+};
+const aiUsageByUser = new Map<string, number[]>();
+
+function checkAiUsageLimit(uid: string, feature: string, now = Date.now()):
+  {ok: true} | {ok: false; retryAfterSeconds: number; message: string} {
+  const policy = AI_USAGE_POLICIES[feature] || {maxPerDay: 6, cooldownMs: 60 * 60 * 1000, label: 'این قابلیت'};
+  const key = uid + ':' + feature;
+  const cutoff = now - 24 * 60 * 60 * 1000;
+  const recent = (aiUsageByUser.get(key) || []).filter((stamp) => stamp > cutoff && stamp <= now + 60000);
+  const last = recent.length ? recent[recent.length - 1] : 0;
+  const cooldownRemaining = last ? policy.cooldownMs - (now - last) : 0;
+  if (recent.length >= policy.maxPerDay || cooldownRemaining > 0) {
+    const dailyRemaining = recent.length >= policy.maxPerDay ? Math.max(1, recent[0] + 24 * 60 * 60 * 1000 - now) : 0;
+    const waitMs = Math.max(cooldownRemaining, dailyRemaining);
+    const minutes = Math.max(1, Math.ceil(waitMs / 60000));
+    const hours = Math.floor(minutes / 60);
+    const remainder = minutes % 60;
+    const fa = (n: number) => String(n).replace(/\\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[Number(d)]);
+    const waitLabel = hours ? (remainder ? fa(hours) + ' ساعت و ' + fa(remainder) + ' دقیقه' : fa(hours) + ' ساعت') : fa(minutes) + ' دقیقه';
+    return {ok: false, retryAfterSeconds: Math.ceil(waitMs / 1000), message: 'سهمیه ' + policy.label + ' فعلاً تکمیل شده است. برای مدیریت سهمیه رایگان، ' + waitLabel + ' دیگر دوباره تلاش کنید.'};
+  }
+  recent.push(now);
+  aiUsageByUser.set(key, recent);
+  if (aiUsageByUser.size > 12000) {
+    for (const [entryKey, stamps] of aiUsageByUser) {
+      if (!stamps.some((stamp) => stamp > cutoff)) aiUsageByUser.delete(entryKey);
+      if (aiUsageByUser.size <= 9000) break;
+    }
+  }
+  return {ok: true};
+}
+
 async function consumeCoinReceipt(
   req: express.Request,
-  _allowedFeatures: string[]
-): Promise<{ok: true; uid: string} | {ok: false; status: number; error: string}> {
-  // AI features no longer spend virtual coins. Keep Firebase authentication
-  // so anonymous, unauthenticated requests cannot use paid server endpoints.
+  allowedFeatures: string[]
+): Promise<{ok: true; uid: string} | {ok: false; status: number; error: string; retryAfterSeconds?: number}> {
+  // AI features no longer spend virtual coins. Authenticate and apply a shared
+  // per-account limit before spending a Gemini/API request.
   const caller = await verifyFirebaseCaller(req);
   if (!caller) {
     return {ok: false, status: 401, error: 'برای استفاده از دستیار، احراز هویت دستگاه لازم است.'};
+  }
+  const feature = allowedFeatures[0] || 'unknown';
+  const usage = checkAiUsageLimit(caller.uid, feature);
+  if (!usage.ok) {
+    return {ok: false, status: 429, error: usage.message, retryAfterSeconds: usage.retryAfterSeconds};
   }
   return {ok: true, uid: caller.uid};
 }
