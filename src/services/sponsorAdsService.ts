@@ -153,6 +153,7 @@ export interface MyketCampaignOrder {
   sku: string;
   campaignId: string;
   title: string;
+  priceLabel: string;
   durationDays: number;
   packageTier: SponsorPackageTier;
   brandName: string;
@@ -903,6 +904,7 @@ export function subscribeMyketCampaignOrders(
         sku: typeof data.sku === 'string' ? data.sku : '',
         campaignId: typeof data.campaignId === 'string' ? data.campaignId : '',
         title: typeof data.title === 'string' ? data.title : 'کمپین تبلیغاتی',
+        priceLabel: typeof data.priceLabel === 'string' ? data.priceLabel : '',
         durationDays: typeof data.durationDays === 'number' ? data.durationDays : 0,
         packageTier: (typeof data.packageTier === 'string' ? data.packageTier : 'standard') as SponsorPackageTier,
         brandName: typeof data.brandName === 'string' ? data.brandName : '',
