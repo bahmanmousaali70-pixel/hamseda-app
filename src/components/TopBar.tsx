@@ -179,7 +179,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                 <Moon className="w-4 h-4" />
               </button>
               {showThemeMenu && (
-                <div className="absolute left-0 top-[calc(100%+10px)] z-[70] w-72 rounded-2xl border border-[var(--luxury-border)] bg-[var(--luxury-surface)] p-2.5 shadow-2xl">
+                <div className="absolute right-0 top-[calc(100%+10px)] z-[70] w-[min(18rem,calc(100vw-1.5rem))] max-h-[min(70dvh,34rem)] overflow-y-auto overscroll-contain rounded-2xl border border-[var(--luxury-border)] bg-[var(--luxury-surface)] p-2.5 shadow-2xl">
                   <div className="px-2 pb-2 text-xs font-extrabold text-slate-700 dark:text-amber-100">
                     انتخاب پوسته رفیقو (۶ تم کامل)
                   </div>
