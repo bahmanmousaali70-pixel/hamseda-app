@@ -735,11 +735,8 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
                               {toPersianDigits(ad.clicks)} کلیک ({toPersianDigits(ctr)}٪)
                             </span>
                           </span>
-                          <span className="inline-flex items-center gap-1">
-                            <Coins className="w-3.5 h-3.5 text-amber-500" />
-                            <span>
-                              +{toPersianDigits(ad.rewardCoins)} سکه · {toPersianDigits(ad.durationSeconds)}ثانیه
-                            </span>
+                          <span className="inline-flex items-center gap-1 text-[10px]">
+                            اولویت {toPersianDigits(ad.priority ?? 5)} · {toPersianDigits(ad.durationDays ?? 0)} روز
                           </span>
                           <span className="inline-flex items-center gap-1">
                             <CalendarClock className="w-3.5 h-3.5" />
