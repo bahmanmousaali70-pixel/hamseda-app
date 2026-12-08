@@ -672,7 +672,7 @@ export default function App() {
     if (secretLogoTapTimerRef.current !== null) {
       window.clearTimeout(secretLogoTapTimerRef.current);
     }
-    if (secretLogoTapCountRef.current >= 5) {
+    if (secretLogoTapCountRef.current >= 3) {
       secretLogoTapCountRef.current = 0;
       setAdminUnlocked(true);
       setActiveTab('tariffs');
