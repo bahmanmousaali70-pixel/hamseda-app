@@ -1,4 +1,5 @@
 # Rebuild trigger: generate a fresh APK after installer rejection.
+# Native admin-auth import fix: rebuild from the installed 1.0.1463 baseline.
 name: Build Android APK
 
 concurrency:
