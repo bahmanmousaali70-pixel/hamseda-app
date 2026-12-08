@@ -11,7 +11,6 @@ import {
 } from 'lucide-react';
 import {buyMyketCampaign, loadMyketCampaignStore, type MyketCampaignOrderDetails, type MyketCampaignStore} from '../services/myketIap';
 import {toPersianDigits} from '../data/persianLibrary';
-import type {WalletSnapshot} from '../services/sponsorAdsService';
 import {SponsorAdminPanel} from './SponsorAdminPanel';
 import type {SponsorAdItem} from '../types/app';
 
@@ -19,11 +18,8 @@ interface SponsorTariffViewProps {
   adminUnlocked: boolean;
   onUnlockAdmin: () => void;
   onHideAdmin: () => void;
-  onOpenRewardModal: () => void;
   onPreviewAd?: (ad: SponsorAdItem) => void;
   onStatusToast: (msg: string) => void;
-  coins: number;
-  onWalletUpdated: (wallet: WalletSnapshot) => void;
 }
 
 
