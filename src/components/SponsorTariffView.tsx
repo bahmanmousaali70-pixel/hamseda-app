@@ -330,7 +330,7 @@ export const SponsorTariffView: React.FC<SponsorTariffViewProps> = ({
                   </div>
                   <button
                     type="button"
-                    disabled={!!buyingCampaignSku || !campaign.price?.trim() || !!campaignStore.warning}
+                    disabled={!!buyingCampaignSku || !campaign.price?.trim() || !campaignStore.available || !!campaignStore.warning}
                     onClick={() => setSelectedCampaignSku(campaign.sku)}
                     className="min-h-[44px] px-4 rounded-xl bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-600 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold flex items-center justify-center gap-2"
                   >
