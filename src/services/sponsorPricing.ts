@@ -49,7 +49,14 @@ function normalizeSponsorPricing(value: unknown): SponsorPricing {
 export async function loadSponsorPricing(): Promise<SponsorPricing> {
   try {
     const raw = localStorage.getItem(SPONSOR_PRICING_STORAGE_KEY);
-    return raw ? normalizeSponsorPricing(JSON.parse(raw)) : {...DEFAULT_SPONSOR_PRICING};
+    if (raw) return normalizeSponsorPricing(JSON.parse(raw));
+    const legacyRaw = localStorage.getItem('refigho_sponsor_pricing_v1');
+    if (legacyRaw) {
+      const migrated = normalizeSponsorPricing(JSON.parse(legacyRaw));
+      localStorage.setItem(SPONSOR_PRICING_STORAGE_KEY, JSON.stringify(migrated));
+      return migrated;
+    }
+    return {...DEFAULT_SPONSOR_PRICING};
   } catch {
     return {...DEFAULT_SPONSOR_PRICING};
   }
