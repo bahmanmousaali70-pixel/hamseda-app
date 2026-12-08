@@ -18,7 +18,7 @@ import {
   STARTER_COINS,
   type WalletSnapshot,
 } from '../services/sponsorAdsService';
-import {buyMyketCampaign, buyMyketCoinPack, loadMyketCampaignStore, loadMyketCoinStore, type MyketCampaignStore, type MyketCoinStore} from '../services/myketIap';
+import {buyMyketCampaign, buyMyketCoinPack, loadMyketCampaignStore, loadMyketCoinStore, type MyketCampaignOrderDetails, type MyketCampaignStore, type MyketCoinStore} from '../services/myketIap';
 import {toPersianDigits} from '../data/persianLibrary';
 import {SponsorAdminPanel} from './SponsorAdminPanel';
 import type {SponsorAdItem} from '../types/app';
@@ -55,6 +55,10 @@ export const SponsorTariffView: React.FC<SponsorTariffViewProps> = ({
   const [campaignStore, setCampaignStore] = useState<MyketCampaignStore>({available: false, campaigns: []});
   const [campaignStoreLoading, setCampaignStoreLoading] = useState(true);
   const [buyingCampaignSku, setBuyingCampaignSku] = useState<string | null>(null);
+  const [selectedCampaignSku, setSelectedCampaignSku] = useState<string | null>(null);
+  const [campaignOrderDetails, setCampaignOrderDetails] = useState<MyketCampaignOrderDetails>({
+    brandName: '', adTitle: '', description: '', targetUrl: '', imageUrl: '', contactName: '', contactPhone: '',
+  });
 
   useEffect(() => {
     return () => {
@@ -107,15 +111,17 @@ export const SponsorTariffView: React.FC<SponsorTariffViewProps> = ({
     }
   };
 
-  const handleBuyCampaign = async (sku: string) => {
+  const handleBuyCampaign = async (sku: string, details: MyketCampaignOrderDetails) => {
     if (buyingCampaignSku) return;
     setBuyingCampaignSku(sku);
     try {
-      const result = await buyMyketCampaign(sku);
+      const result = await buyMyketCampaign(sku, details);
       onStatusToast(result.alreadySubmitted
         ? `سفارش ${result.orderId} قبلاً ثبت شده و برای بررسی مدیر در صف است.`
         : `پرداخت تایید شد؛ سفارش ${result.orderId} ثبت شد و پس از بررسی، اجرای کمپین آغاز می‌شود.`);
       if (result.consumePending) onStatusToast('سفارش ثبت شده است؛ تکمیل مصرف رسید در بازیابی بعدی انجام می‌شود.');
+      setSelectedCampaignSku(null);
+      setCampaignOrderDetails({brandName: '', adTitle: '', description: '', targetUrl: '', imageUrl: '', contactName: '', contactPhone: ''});
     } catch (error) {
       onStatusToast(error instanceof Error ? error.message : 'پرداخت کمپین از طریق مایکت انجام نشد.');
     } finally {
@@ -324,13 +330,11 @@ export const SponsorTariffView: React.FC<SponsorTariffViewProps> = ({
                   <button
                     type="button"
                     disabled={!!buyingCampaignSku || !campaign.price?.trim() || !!campaignStore.warning}
-                    onClick={() => void handleBuyCampaign(campaign.sku)}
+                    onClick={() => setSelectedCampaignSku(campaign.sku)}
                     className="min-h-[44px] px-4 rounded-xl bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-600 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold flex items-center justify-center gap-2"
                   >
-                    {buyingCampaignSku === campaign.sku
-                      ? <Loader2 className="w-4 h-4 animate-spin" />
-                      : <ShoppingCart className="w-4 h-4" />}
-                    {buyingCampaignSku === campaign.sku ? 'در حال پرداخت...' : 'ثبت سفارش و پرداخت با مایکت'}
+                    <ShoppingCart className="w-4 h-4" />
+                    ثبت جزئیات سفارش
                   </button>
                 </article>
               );
@@ -340,6 +344,57 @@ export const SponsorTariffView: React.FC<SponsorTariffViewProps> = ({
           <div className="rounded-xl luxury-surface-subtle px-4 py-3 text-xs leading-6 text-slate-600 dark:text-slate-300">
             فهرست کمپین‌ها هنوز در کاتالوگ امن سرور تعریف نشده است؛ تا زمان فعال‌شدن محصولات در مایکت، سفارش و پرداختی انجام نمی‌شود.
           </div>
+        )}
+        {selectedCampaignSku && (
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              void handleBuyCampaign(selectedCampaignSku, campaignOrderDetails);
+            }}
+            className="luxury-card rounded-2xl p-5 sm:p-6 space-y-4 border border-amber-400/40"
+          >
+            <div>
+              <h3 className="text-base font-extrabold text-slate-900 dark:text-white">اطلاعات سفارش تبلیغاتی</h3>
+              <p className="text-xs leading-6 text-slate-500 dark:text-slate-400">اطلاعات زیر همراه رسید امضاشده به سرور ارسال و پس از پرداخت در پنل مدیریت ثبت می‌شود.</p>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <label className="space-y-1 text-xs font-semibold text-slate-700 dark:text-slate-200">
+                نام برند / کسب‌وکار
+                <input required minLength={2} maxLength={80} value={campaignOrderDetails.brandName} onChange={(e) => setCampaignOrderDetails((v) => ({...v, brandName: e.target.value}))} className="w-full rounded-xl border border-[var(--luxury-border)] bg-[var(--luxury-surface)] px-3 py-2.5 text-sm" placeholder="نام کسب‌وکار" />
+              </label>
+              <label className="space-y-1 text-xs font-semibold text-slate-700 dark:text-slate-200">
+                عنوان تبلیغ
+                <input required minLength={2} maxLength={100} value={campaignOrderDetails.adTitle} onChange={(e) => setCampaignOrderDetails((v) => ({...v, adTitle: e.target.value}))} className="w-full rounded-xl border border-[var(--luxury-border)] bg-[var(--luxury-surface)] px-3 py-2.5 text-sm" placeholder="عنوان کوتاه تبلیغ" />
+              </label>
+              <label className="space-y-1 text-xs font-semibold text-slate-700 dark:text-slate-200">
+                نام شخص پاسخ‌گو
+                <input required minLength={2} maxLength={80} value={campaignOrderDetails.contactName} onChange={(e) => setCampaignOrderDetails((v) => ({...v, contactName: e.target.value}))} className="w-full rounded-xl border border-[var(--luxury-border)] bg-[var(--luxury-surface)] px-3 py-2.5 text-sm" placeholder="نام و نام خانوادگی" />
+              </label>
+              <label className="space-y-1 text-xs font-semibold text-slate-700 dark:text-slate-200">
+                شماره تماس
+                <input required type="tel" minLength={7} maxLength={30} value={campaignOrderDetails.contactPhone} onChange={(e) => setCampaignOrderDetails((v) => ({...v, contactPhone: e.target.value}))} className="w-full rounded-xl border border-[var(--luxury-border)] bg-[var(--luxury-surface)] px-3 py-2.5 text-sm" placeholder="شماره تماس برای هماهنگی" />
+              </label>
+              <label className="space-y-1 text-xs font-semibold text-slate-700 dark:text-slate-200 sm:col-span-2">
+                توضیحات و متن معرفی
+                <textarea required minLength={10} maxLength={500} rows={3} value={campaignOrderDetails.description} onChange={(e) => setCampaignOrderDetails((v) => ({...v, description: e.target.value}))} className="w-full rounded-xl border border-[var(--luxury-border)] bg-[var(--luxury-surface)] px-3 py-2.5 text-sm" placeholder="خدمات یا محصولی که می‌خواهید معرفی شود..." />
+              </label>
+              <label className="space-y-1 text-xs font-semibold text-slate-700 dark:text-slate-200">
+                لینک مقصد تبلیغ
+                <input required type="url" maxLength={500} value={campaignOrderDetails.targetUrl} onChange={(e) => setCampaignOrderDetails((v) => ({...v, targetUrl: e.target.value}))} className="w-full rounded-xl border border-[var(--luxury-border)] bg-[var(--luxury-surface)] px-3 py-2.5 text-sm" placeholder="https://example.com" dir="ltr" />
+              </label>
+              <label className="space-y-1 text-xs font-semibold text-slate-700 dark:text-slate-200">
+                لینک تصویر بنر (اختیاری)
+                <input type="url" maxLength={800} value={campaignOrderDetails.imageUrl || ''} onChange={(e) => setCampaignOrderDetails((v) => ({...v, imageUrl: e.target.value}))} className="w-full rounded-xl border border-[var(--luxury-border)] bg-[var(--luxury-surface)] px-3 py-2.5 text-sm" placeholder="https://example.com/banner.jpg" dir="ltr" />
+              </label>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button type="submit" disabled={!!buyingCampaignSku} className="min-h-[44px] px-5 rounded-xl bg-emerald-800 hover:bg-emerald-900 disabled:opacity-50 text-white text-xs font-extrabold flex items-center gap-2">
+                {buyingCampaignSku ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShoppingCart className="w-4 h-4" />}
+                پرداخت و ثبت نهایی سفارش با مایکت
+              </button>
+              <button type="button" disabled={!!buyingCampaignSku} onClick={() => setSelectedCampaignSku(null)} className="min-h-[44px] px-4 rounded-xl border border-[var(--luxury-border)] text-xs font-bold text-slate-600 dark:text-slate-300">انصراف</button>
+            </div>
+          </form>
         )}
         {campaignStore.warning && <p className="text-xs leading-6 text-amber-700 dark:text-amber-300">{campaignStore.warning}</p>}
       </section>
