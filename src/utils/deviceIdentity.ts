@@ -42,17 +42,15 @@ export function writeLocalVoiceControls(controls: LocalVoiceControls): void {
 }
 
 export async function refreshAppShell(): Promise<void> {
+  // Refresh the app shell without deleting any user data or offline assets.
+  // Cache Storage may contain downloaded/offline resources, so never clear it here.
   try {
     if ('serviceWorker' in navigator) {
       const regs = await navigator.serviceWorker.getRegistrations();
-      await Promise.all(regs.map((r) => r.update().catch(() => {})));
-    }
-    if ('caches' in window) {
-      const keys = await caches.keys();
-      await Promise.all(keys.map((k) => caches.delete(k).catch(() => false)));
+      await Promise.all(regs.map((registration) => registration.update().catch(() => {})));
     }
   } catch {
-    // ignore cache cleanup failures
+    // A service-worker update check must not prevent a normal page refresh.
   }
   window.location.reload();
 }
