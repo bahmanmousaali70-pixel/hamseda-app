@@ -977,30 +977,14 @@ async function fetchAuthoritativeAdFromFirestore(
 
 async function consumeCoinReceipt(
   req: express.Request,
-  allowedFeatures: string[]
+  _allowedFeatures: string[]
 ): Promise<{ok: true; uid: string} | {ok: false; status: number; error: string}> {
+  // AI features no longer spend virtual coins. Keep Firebase authentication
+  // so anonymous, unauthenticated requests cannot use paid server endpoints.
   const caller = await verifyFirebaseCaller(req);
   if (!caller) {
-    return {ok: false, status: 401, error: 'احراز هویت دستگاه برای تایید سکه انجام نشده است.'};
+    return {ok: false, status: 401, error: 'برای استفاده از دستیار، احراز هویت دستگاه لازم است.'};
   }
-  const receiptToken = req.headers['x-coin-receipt'];
-  const parsed = verifyHmacPayload<{rid?: string; uid?: string; feature?: string; exp?: number}>(receiptToken);
-  if (
-    !parsed ||
-    typeof parsed.rid !== 'string' ||
-    parsed.uid !== caller.uid ||
-    typeof parsed.feature !== 'string' ||
-    !allowedFeatures.includes(parsed.feature) ||
-    typeof parsed.exp !== 'number' ||
-    Date.now() > parsed.exp
-  ) {
-    return {ok: false, status: 402, error: 'برای استفاده از این قابلیت، ابتدا تاییدیه سکه دریافت کنید.'};
-  }
-  const stored = validSpendReceipts.get(parsed.rid);
-  if (!stored || stored.uid !== caller.uid || stored.feature !== parsed.feature || Date.now() > stored.exp) {
-    return {ok: false, status: 402, error: 'کد مصرف سکه منقضی یا قبلاً استفاده شده است.'};
-  }
-  validSpendReceipts.delete(parsed.rid);
   return {ok: true, uid: caller.uid};
 }
 
