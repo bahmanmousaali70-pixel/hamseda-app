@@ -451,6 +451,13 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
                         {order.status === 'awaiting_admin_review' ? 'در انتظار بررسی' : order.status === 'in_progress' ? 'در حال اجرا' : order.status === 'completed' ? 'تکمیل‌شده' : 'ردشده'}
                       </span>
                     </div>
+                    <div className="rounded-lg bg-[var(--luxury-subtle)] p-2.5 space-y-1 text-[11px] leading-5 text-slate-700 dark:text-slate-200">
+                      <div><strong>برند:</strong> {order.brandName} · <strong>عنوان:</strong> {order.adTitle}</div>
+                      <p>{order.description}</p>
+                      <div><strong>مسئول:</strong> {order.contactName} · <strong>تماس:</strong> <span dir="ltr">{order.contactPhone}</span></div>
+                      <a href={order.targetUrl} target="_blank" rel="noopener noreferrer" className="text-emerald-700 dark:text-amber-300 underline break-all" dir="ltr">{order.targetUrl}</a>
+                      {order.imageUrl && <a href={order.imageUrl} target="_blank" rel="noopener noreferrer" className="block text-emerald-700 dark:text-amber-300 underline break-all" dir="ltr">مشاهده تصویر بنر</a>}
+                    </div>
                     <div className="text-[10px] leading-5 text-slate-500" dir="ltr">{order.orderId} · {order.sku}</div>
                     <div className="text-[10px] text-slate-500">{toPersianDigits(order.durationDays)} روز · {order.createdAt ? new Date(order.createdAt).toLocaleString('fa-IR') : 'زمان ثبت نامشخص'}</div>
                     <div className="flex flex-wrap gap-2">
