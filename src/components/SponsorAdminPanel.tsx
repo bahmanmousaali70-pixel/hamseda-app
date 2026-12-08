@@ -459,7 +459,7 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
                       {order.imageUrl && <a href={order.imageUrl} target="_blank" rel="noopener noreferrer" className="block text-emerald-700 dark:text-amber-300 underline break-all" dir="ltr">مشاهده تصویر بنر</a>}
                     </div>
                     <div className="text-[10px] leading-5 text-slate-500" dir="ltr">{order.orderId} · {order.sku}</div>
-                    <div className="text-[10px] text-slate-500">{toPersianDigits(order.durationDays)} روز · {order.createdAt ? new Date(order.createdAt).toLocaleString('fa-IR') : 'زمان ثبت نامشخص'}</div>
+                    <div className="text-[10px] text-slate-500">{toPersianDigits(order.durationDays)} روز · {order.priceLabel} · {order.createdAt ? new Date(order.createdAt).toLocaleString('fa-IR') : 'زمان ثبت نامشخص'}</div>
                     <div className="flex flex-wrap gap-2">
                       <button type="button" disabled={updatingOrderId === order.id || order.status === 'in_progress'} onClick={() => void handleCampaignOrderStatus(order, 'in_progress')} className="px-3 py-2 rounded-lg bg-amber-500/15 text-amber-800 dark:text-amber-200 text-[10px] font-bold disabled:opacity-50">شروع اجرا</button>
                       <button type="button" disabled={updatingOrderId === order.id || order.status === 'completed'} onClick={() => void handleCampaignOrderStatus(order, 'completed')} className="px-3 py-2 rounded-lg bg-emerald-600/15 text-emerald-800 dark:text-emerald-200 text-[10px] font-bold disabled:opacity-50">تکمیل سفارش</button>
