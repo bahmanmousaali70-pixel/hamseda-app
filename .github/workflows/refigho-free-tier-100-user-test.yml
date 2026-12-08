@@ -1,0 +1,41 @@
+name: Refigho Free-Tier 100 User Test
+
+on:
+  push:
+    branches:
+      - test/free-tier-100-user-load
+  workflow_dispatch:
+    inputs:
+      confirm_free_test:
+        description: 'Run only read-only endpoints; no Gemini, Firestore writes, wallet, or payment calls'
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: refigho-free-tier-100-user-load
+  cancel-in-progress: false
+
+jobs:
+  free-read-only-load-test:
+    if: github.event_name == 'push' || inputs.confirm_free_test == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up k6
+        uses: grafana/setup-k6-action@v1
+      - name: Run 100 virtual users against free read-only features
+        env:
+          BASE_URL: https://refigho.ai.studio
+        run: k6 run tests/load/k6-free-tier-100.js
+      - name: Explain scope
+        if: always()
+        run: |
+          echo "Read-only endpoints only: /api/health, /api/myket/campaigns, /api/quick-weather."
+          echo "No Gemini, Firestore writes, wallet mutations, purchases, or paid APIs are called."
+          echo "100 virtual users; one iteration per virtual user."
