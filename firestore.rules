@@ -802,6 +802,19 @@ service cloud.firestore {
       }
     }
 
+    // Campaign orders are created only by the trusted Cloud Run receipt verifier.
+    // The verified administrator can read orders and update only their fulfillment status.
+    match /myketCampaignOrders/{orderId} {
+      allow get, list: if isAdmin() && isValidId(orderId);
+      allow create, delete: if false;
+      allow update: if isAdmin()
+        && isValidId(orderId)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+        && incoming().status is string
+        && incoming().status in ['awaiting_admin_review', 'in_progress', 'completed', 'rejected']
+        && incoming().updatedAt == request.time;
+    }
+
     match /sponsorAds/{adId} {
       allow get: if isAuthenticatedDevice() && isValidId(adId) && (resource.data.active == true || isAdmin());
       allow list: if isAuthenticatedDevice() && (resource.data.active == true || isAdmin());
