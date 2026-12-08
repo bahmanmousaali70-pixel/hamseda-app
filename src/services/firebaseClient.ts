@@ -1,4 +1,4 @@
-import {Capacitor, registerPlugin} from '@capacitor/core';
+import {registerPlugin} from '@capacitor/core';
 import {initializeApp} from 'firebase/app';
 import {
   getAuth,
@@ -6,7 +6,6 @@ import {
   onAuthStateChanged,
   signInAnonymously,
   signInWithPopup,
-  signInWithCredential,
   browserLocalPersistence,
   setPersistence,
   signOut,
@@ -155,11 +154,6 @@ interface NativeAuthDiagnosticsPlugin {
 
 const NativeAuthDiagnostics = registerPlugin<NativeAuthDiagnosticsPlugin>('NativeAuthDiagnostics');
 
-interface NativeGoogleAuthPlugin {
-  signIn(options: {serverClientId: string}): Promise<{idToken: string}>;
-}
-
-const NativeGoogleAuth = registerPlugin<NativeGoogleAuthPlugin>('NativeGoogleAuth');
 
 export interface FirebaseAuthNetworkDiagnostics {
   identityToolkit: string;
@@ -247,30 +241,14 @@ export async function ensureAnonymousDeviceIdentity(): Promise<User> {
 
 /** Signs in the app owner via Google Auth to unlock the Firestore-protected Sponsor Admin Panel. */
 export async function signInAdminWithGoogle(): Promise<User> {
-  let signedUser: User;
-
-  if (Capacitor.isNativePlatform()) {
-    // Android uses the system Google account selector and returns an ID token
-    // directly to the app; no Chrome/Firebase redirect or sessionStorage hand-off.
-    const serverClientId = firebaseConfig.oAuthClientId;
-    if (!serverClientId) {
-      throw new Error('شناسه ورود گوگل در تنظیمات رفیقو پیدا نشد.');
-    }
-    const {idToken} = await NativeGoogleAuth.signIn({serverClientId});
-    if (!idToken) {
-      throw new Error('گوگل توکن ورود معتبری برنگرداند.');
-    }
-    const credential = GoogleAuthProvider.credential(idToken);
-    const res = await signInWithCredential(auth, credential);
-    signedUser = res.user;
-  } else {
-    // Keep the existing browser flow unchanged for the web version.
-    await setPersistence(auth, browserLocalPersistence);
-    const provider = new GoogleAuthProvider();
-    provider.setCustomParameters({prompt: 'select_account'});
-    const res = await signInWithPopup(auth, provider);
-    signedUser = res.user;
-  }
+  // Preserve the previously working Firebase popup flow on Android and web.
+  // The native Credential Manager path required a separate Android OAuth client
+  // (package + SHA-1) and currently fails with Google Developer Error 10.
+  await setPersistence(auth, browserLocalPersistence);
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({prompt: 'select_account'});
+  const res = await signInWithPopup(auth, provider);
+  const signedUser = res.user;
 
   if (!isVerifiedAdminUser(signedUser)) {
     await signOut(auth);
