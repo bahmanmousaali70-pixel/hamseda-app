@@ -15,6 +15,58 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
+// Firebase Auth same-origin helper proxy. The web app uses refigho.ai.studio
+// as authDomain so OAuth state/iframe storage stays first-party in Chrome.
+app.use('/__/auth', async (req, res, next) => {
+  try {
+    const authPath = req.originalUrl;
+    const upstreamUrl = 'https://modified-transport-wv0ns.firebaseapp.com' + authPath;
+    const headers = new Headers();
+    for (const [name, value] of Object.entries(req.headers)) {
+      if (value === undefined || ['host', 'connection', 'content-length'].includes(name.toLowerCase())) continue;
+      headers.set(name, Array.isArray(value) ? value.join(', ') : String(value));
+    }
+    const method = req.method.toUpperCase();
+    const body = method === 'GET' || method === 'HEAD'
+      ? undefined
+      : await new Promise<Buffer>((resolve, reject) => {
+          const chunks: Buffer[] = [];
+          req.on('data', (chunk: Buffer | string) => chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)));
+          req.on('end', () => resolve(Buffer.concat(chunks)));
+          req.on('error', reject);
+        });
+    const upstream = await fetch(upstreamUrl, {
+      method,
+      headers,
+      body: body as BodyInit | undefined,
+      redirect: 'manual',
+      signal: AbortSignal.timeout(20000),
+    });
+    res.status(upstream.status);
+    upstream.headers.forEach((value, name) => {
+      if (['transfer-encoding', 'connection', 'content-encoding', 'content-length'].includes(name.toLowerCase())) return;
+      if (name.toLowerCase() === 'location') {
+        res.setHeader(name, value.replace(
+          'https://modified-transport-wv0ns.firebaseapp.com',
+          'https://refigho.ai.studio'
+        ));
+      } else if (name.toLowerCase() !== 'set-cookie') {
+        res.setHeader(name, value);
+      }
+    });
+    const setCookies = (upstream.headers as Headers & {getSetCookie?: () => string[]}).getSetCookie?.() || [];
+    if (setCookies.length) {
+      res.setHeader('Set-Cookie', setCookies.map((cookie) =>
+        cookie.replace(/;\\s*Domain=modified-transport-wv0ns\\.firebaseapp\\.com/ig, '')
+      ));
+    }
+    const responseBody = Buffer.from(await upstream.arrayBuffer());
+    res.end(responseBody);
+  } catch (error) {
+    next(error);
+  }
+});
+
 app.use(express.json({limit: '2mb'}));
 app.use('/api', (req, res, next) => {
   res.setHeader('Access-Control-Allow-Origin', req.headers.origin || '*');
