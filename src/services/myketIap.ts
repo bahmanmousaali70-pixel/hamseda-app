@@ -39,6 +39,7 @@ export interface MyketCampaignPurchaseResult {
   title: string;
   alreadySubmitted: boolean;
   consumePending: boolean;
+  myketOrderId: string;
 }
 
 export interface MyketIapPlugin {
@@ -50,10 +51,10 @@ export interface MyketIapPlugin {
 export const MyketIap = registerPlugin<MyketIapPlugin>('MyketIap');
 
 const DEFAULT_CAMPAIGN_CATALOG: MyketCampaignProduct[] = [
-  {sku: 'refigho_campaign_starter_7d', campaignId: 'starter', title: 'تبلیغ آزمایشی ۱ روزه', durationDays: 1, packageTier: 'starter', priority: 3, priceLabel: 'قیمت رسمی مایکت'},
-  {sku: 'refigho_campaign_standard_30d', campaignId: 'standard', title: 'تبلیغ اقتصادی ۷ روزه', durationDays: 7, packageTier: 'standard', priority: 5, priceLabel: 'قیمت رسمی مایکت'},
-  {sku: 'refigho_campaign_featured_30d', campaignId: 'featured', title: 'تبلیغ ویژه ۱۴ روزه', durationDays: 14, packageTier: 'featured', priority: 8, priceLabel: 'قیمت رسمی مایکت'},
-  {sku: 'refigho_campaign_exclusive_30d', campaignId: 'exclusive', title: 'اسپانسر انحصاری ۳۰ روزه', durationDays: 30, packageTier: 'exclusive', priority: 10, priceLabel: 'قیمت رسمی مایکت'},
+  {sku: 'refigho_campaign_starter_7d', campaignId: 'starter', title: 'تبلیغ آزمایشی ۱ روزه', durationDays: 1, packageTier: 'starter', priority: 3, priceLabel: '۱۴۹٬۰۰۰ تومان'},
+  {sku: 'refigho_campaign_standard_30d', campaignId: 'standard', title: 'تبلیغ اقتصادی ۷ روزه', durationDays: 7, packageTier: 'standard', priority: 5, priceLabel: '۵۹۰٬۰۰۰ تومان'},
+  {sku: 'refigho_campaign_featured_30d', campaignId: 'featured', title: 'تبلیغ ویژه ۱۴ روزه', durationDays: 14, packageTier: 'featured', priority: 8, priceLabel: '۹۹۰٬۰۰۰ تومان'},
+  {sku: 'refigho_campaign_exclusive_30d', campaignId: 'exclusive', title: 'اسپانسر انحصاری ۳۰ روزه', durationDays: 30, packageTier: 'exclusive', priority: 10, priceLabel: '۱٬۷۹۰٬۰۰۰ تومان'},
 ];
 
 function getCampaignCatalog(): MyketCampaignProduct[] { return DEFAULT_CAMPAIGN_CATALOG; }
@@ -128,8 +129,9 @@ export async function buyMyketCampaign(sku: string, orderDetails: MyketCampaignO
   validateCampaignDetails(orderDetails);
   await MyketIap.initialize();
   const receipt = await MyketIap.purchase({sku});
-  const {hash} = await receiptHash(receipt);
+  const {hash, purchase} = await receiptHash(receipt);
   const orderId = 'sponsor_' + hash.slice(0, 20);
+  const myketOrderId = typeof purchase.orderId === 'string' ? purchase.orderId : '';
   // No Firestore or Cloud Run write is required: the buyer confirms the prefilled
   // order email after Myket payment, and the owner verifies the receipt manually.
   const consumePending = await consumeReceipt(receipt);
@@ -138,5 +140,6 @@ export async function buyMyketCampaign(sku: string, orderDetails: MyketCampaignO
     title: campaign.title,
     alreadySubmitted: false,
     consumePending,
+    myketOrderId,
   };
 }
