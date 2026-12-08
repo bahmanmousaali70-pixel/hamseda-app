@@ -461,7 +461,7 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
                     step={1000}
                     inputMode="numeric"
                     value={sponsorPricing[tier]}
-                    onChange={(event) => setSponsorPricing((current) => ({...current, [tier]: Math.max(0, Number(event.target.value) || 0}))}
+                    onChange={(event) => setSponsorPricing((current) => ({...current, [tier]: Math.max(0, Number(event.target.value) || 0)}))}
                     className="w-full min-h-[42px] rounded-lg border border-[var(--luxury-border)] bg-[var(--luxury-surface-subtle)] px-3 text-sm font-bold text-slate-900 dark:text-white"
                   />
                   <span className="mt-1 block text-[10px] text-slate-500">{formatSponsorPriceLabel(sponsorPricing[tier])}</span>
