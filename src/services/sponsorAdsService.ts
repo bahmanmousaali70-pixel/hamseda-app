@@ -21,7 +21,7 @@ import {
   handleFirestoreError,
   OperationType,
 } from './firebaseClient';
-import type {CoinGatedFeatureKey, SponsorAdItem, SponsorPackageTier} from '../types/app';
+import type {CoinGatedFeatureKey, SponsorAdItem, SponsorPackageTier, SponsorAdPlacement} from '../types/app';
 
 export const SPONSOR_CONTACT_PROFILE_URL = 'https://tapnfc.ir/bahman-mousaali';
 
@@ -610,6 +610,7 @@ function mapDocToSponsorAd(id: string, data: Record<string, unknown>): SponsorAd
     durationSeconds: typeof data.durationSeconds === 'number' ? data.durationSeconds : DEFAULT_AD_DURATION_SECONDS,
     active: Boolean(data.active),
     packageTier,
+    placement: data.placement === 'footer' || data.placement === 'both' ? data.placement : 'today',
     priority: typeof data.priority === 'number' ? Math.max(1, Math.min(10, Math.round(data.priority))) : defaultPriority,
     durationDays: typeof data.durationDays === 'number' ? Math.max(0, Math.round(data.durationDays)) : 0,
     expiresAt: typeof data.expiresAt === 'number' ? data.expiresAt : 0,
@@ -631,7 +632,7 @@ export function getExclusiveFooterSponsor(
   now = Date.now()
 ): {label: string; url: string} | null {
   const exclusives = ads
-    .filter((a) => isSponsorAdLive(a, now) && a.packageTier === 'exclusive')
+    .filter((a) => isSponsorAdLive(a, now) && a.packageTier === 'exclusive' && (a.placement === 'footer' || a.placement === 'both' || !a.placement))
     .sort((a, b) => (b.priority ?? 10) - (a.priority ?? 10));
   if (exclusives.length === 0) return null;
   const top = exclusives[0];
@@ -748,6 +749,7 @@ export async function createSponsorAd(input: {
   durationSeconds: number;
   active: boolean;
   packageTier?: SponsorPackageTier;
+  placement?: SponsorAdPlacement;
   priority?: number;
   durationDays?: number;
   expiresAt?: number;
@@ -787,6 +789,7 @@ export async function createSponsorAd(input: {
     durationSeconds: Math.max(5, Math.min(60, Math.round(input.durationSeconds || DEFAULT_AD_DURATION_SECONDS))),
     active: Boolean(input.active),
     packageTier,
+    placement: input.placement ?? 'today',
     priority,
     durationDays,
     expiresAt: computedExpiresAt,
@@ -817,6 +820,7 @@ export async function updateSponsorAd(
     durationSeconds?: number;
     active?: boolean;
     packageTier?: SponsorPackageTier;
+    placement?: SponsorAdPlacement;
     priority?: number;
     durationDays?: number;
     expiresAt?: number;
@@ -851,6 +855,7 @@ export async function updateSponsorAd(
   }
   if (typeof patch.active === 'boolean') fields.active = patch.active;
   if (patch.packageTier) fields.packageTier = patch.packageTier;
+  if (patch.placement === 'today' || patch.placement === 'footer' || patch.placement === 'both') fields.placement = patch.placement;
   if (typeof patch.priority === 'number') {
     fields.priority = Math.max(1, Math.min(10, Math.round(patch.priority)));
   }
