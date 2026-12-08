@@ -3,24 +3,22 @@ import {
   CheckCircle2,
   Clock,
   Coins,
-  ExternalLink,
   EyeOff,
   Megaphone,
-  MessageCircle,
   ShieldCheck,
   Sparkles,
   Timer,
+  ShoppingCart,
   Loader2,
 } from 'lucide-react';
 import {
   COIN_COSTS,
   DAILY_BONUS_COINS,
   DEFAULT_AD_REWARD_COINS,
-  SPONSOR_CONTACT_PROFILE_URL,
   STARTER_COINS,
   type WalletSnapshot,
 } from '../services/sponsorAdsService';
-import {buyMyketCoinPack, loadMyketCoinStore, type MyketCoinStore} from '../services/myketIap';
+import {buyMyketCampaign, buyMyketCoinPack, loadMyketCampaignStore, loadMyketCoinStore, type MyketCampaignStore, type MyketCoinStore} from '../services/myketIap';
 import {toPersianDigits} from '../data/persianLibrary';
 import {SponsorAdminPanel} from './SponsorAdminPanel';
 import type {SponsorAdItem} from '../types/app';
@@ -36,70 +34,7 @@ interface SponsorTariffViewProps {
   onWalletUpdated: (wallet: WalletSnapshot) => void;
 }
 
-interface TariffTier {
-  id: string;
-  name: string;
-  duration: string;
-  irrPrice: string;
-  usdPrice: string;
-  badge?: string;
-  features: string[];
-  highlighted?: boolean;
-}
 
-const TARIFF_TIERS: TariffTier[] = [
-  {
-    id: 'starter',
-    name: 'پکیج آشنایی (تست)',
-    duration: '۷ روز',
-    irrPrice: '۹۵۰,۰۰۰ تومان',
-    usdPrice: '۱۹ دلار',
-    features: [
-      'نمایش بنر ۱۶:۹ + تیتر و متن معرفی + لینک مستقیم',
-      'تایمر ۱۰ ثانیه‌ای واقعی و ضداسپم (بدون پرش مزاحم)',
-      'شمارنده دقیق بازدید و کلیک مستقیم کاربر روی سایت/پیج',
-    ],
-  },
-  {
-    id: 'standard',
-    name: 'پکیج استاندارد ماهانه',
-    duration: '۳۰ روز کامل',
-    irrPrice: '۲,۹۰۰,۰۰۰ تومان',
-    usdPrice: '۴۹ دلار',
-    badge: 'پیشنهادی و اقتصادی',
-    highlighted: true,
-    features: [
-      'حضور مداوم در چرخه سکه هدیه هوش مصنوعی رفیقو',
-      'دریافت توجه واقعی کاربر در ۱۰ ثانیه + دکمه ورود به سایت',
-      'امکان ویرایش بنر، متن یا لینک مقصد در طول ماه',
-    ],
-  },
-  {
-    id: 'featured',
-    name: 'پکیج ویژه پربازدید',
-    duration: '۳۰ روز اولویت‌دار',
-    irrPrice: '۵,۸۰۰,۰۰۰ تومان',
-    usdPrice: '۹۵ دلار',
-    badge: 'بالاترین نرخ کلیک',
-    features: [
-      'اولویت اول نمایش در صف تبلیغات اسپانسری',
-      'تنظیم دلخواه جایزه سکه (+۳۰ تا +۶۰ سکه برای جذابیت کلیک)',
-      'معرفی اختصاصی همراه با تصویر تمام‌عرض باکیفیت',
-    ],
-  },
-  {
-    id: 'exclusive',
-    name: 'اسپانسر انحصاری (تک‌برند)',
-    duration: '۱ ماه انحصاری',
-    irrPrice: 'توافقی (از ۹ میلیون تومان)',
-    usdPrice: 'از ۱۵۰ دلار',
-    features: [
-      'نمایش انحصاری نام برند در فوتر و بخش حمایت تمام کاربران',
-      'عدم نمایش آگهی رقیب در طول مدت قرارداد اختصاصی',
-      'مناسب فروشگاه‌های بزرگ، برندهای دیجیتال و خدمات خانواده',
-    ],
-  },
-];
 
 export const SponsorTariffView: React.FC<SponsorTariffViewProps> = ({
   adminUnlocked,
@@ -117,6 +52,9 @@ export const SponsorTariffView: React.FC<SponsorTariffViewProps> = ({
   const [coinStore, setCoinStore] = useState<MyketCoinStore>({available: false, packs: []});
   const [coinStoreLoading, setCoinStoreLoading] = useState(true);
   const [buyingSku, setBuyingSku] = useState<string | null>(null);
+  const [campaignStore, setCampaignStore] = useState<MyketCampaignStore>({available: false, campaigns: []});
+  const [campaignStoreLoading, setCampaignStoreLoading] = useState(true);
+  const [buyingCampaignSku, setBuyingCampaignSku] = useState<string | null>(null);
 
   useEffect(() => {
     return () => {
@@ -141,6 +79,17 @@ export const SponsorTariffView: React.FC<SponsorTariffViewProps> = ({
     return () => { active = false; };
   }, [onWalletUpdated]);
 
+  useEffect(() => {
+    let active = true;
+    loadMyketCampaignStore()
+      .then((store) => { if (active) setCampaignStore(store); })
+      .catch((error) => {
+        if (active) setCampaignStore({available: false, campaigns: [], warning: error instanceof Error ? error.message : 'دریافت کمپین‌های تبلیغاتی ناموفق بود.'});
+      })
+      .finally(() => { if (active) setCampaignStoreLoading(false); });
+    return () => { active = false; };
+  }, []);
+
   const handleBuyCoinPack = async (sku: string) => {
     if (buyingSku) return;
     setBuyingSku(sku);
@@ -155,6 +104,22 @@ export const SponsorTariffView: React.FC<SponsorTariffViewProps> = ({
       onStatusToast(error instanceof Error ? error.message : 'خرید مایکت انجام نشد.');
     } finally {
       setBuyingSku(null);
+    }
+  };
+
+  const handleBuyCampaign = async (sku: string) => {
+    if (buyingCampaignSku) return;
+    setBuyingCampaignSku(sku);
+    try {
+      const result = await buyMyketCampaign(sku);
+      onStatusToast(result.alreadySubmitted
+        ? `سفارش ${result.orderId} قبلاً ثبت شده و برای بررسی مدیر در صف است.`
+        : `پرداخت تایید شد؛ سفارش ${result.orderId} ثبت شد و پس از بررسی، اجرای کمپین آغاز می‌شود.`);
+      if (result.consumePending) onStatusToast('سفارش ثبت شده است؛ تکمیل مصرف رسید در بازیابی بعدی انجام می‌شود.');
+    } catch (error) {
+      onStatusToast(error instanceof Error ? error.message : 'پرداخت کمپین از طریق مایکت انجام نشد.');
+    } finally {
+      setBuyingCampaignSku(null);
     }
   };
 
@@ -312,87 +277,71 @@ export const SponsorTariffView: React.FC<SponsorTariffViewProps> = ({
         {coinStore.warning && <p className="text-xs leading-6 text-amber-700 dark:text-amber-300">{coinStore.warning}</p>}
       </section>
 
-      {/* Public Tariff Table */}
+      {/* Myket campaign catalog: displayed prices are fetched from the official Myket billing SDK. */}
       <section className="space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <h2 className="text-lg sm:text-xl font-extrabold text-slate-900 dark:text-white">
-              جدول تعرفه‌های درج تبلیغ اسپانسری (ایران و بین‌الملل)
+              کمپین‌های تبلیغاتی و اسپانسری
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-              ساختار: تصویر بنر ۱۶:۹ + تیتر برند + توضیح معرفی + دکمه لینک مستقیم به سایت، اینستاگرام یا فروشگاه شما
+              جزئیات و قیمت هر کمپین از فروشگاه رسمی مایکت دریافت می‌شود؛ ثبت سفارش و پرداخت نیز داخل برنامه انجام می‌گیرد.
             </p>
           </div>
-          <div className="shrink-0 flex flex-wrap items-center gap-2">
-            <a
-              href={SPONSOR_CONTACT_PROFILE_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="min-h-[42px] px-4 rounded-xl bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-600 text-white text-xs font-bold flex items-center gap-2 shadow-sm"
-            >
-              <MessageCircle className="w-4 h-4" />
-              <span>ارتباط و رزرو مستقیم (پروفایل من)</span>
-              <ExternalLink className="w-3.5 h-3.5" />
-            </a>
-          </div>
+          <span className="text-[11px] text-slate-500 dark:text-slate-400">پس از پرداخت، سفارش برای بررسی و اجرای تبلیغ ثبت می‌شود.</span>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-          {TARIFF_TIERS.map((tier) => (
-            <article
-              key={tier.id}
-              className={`rounded-2xl p-5 flex flex-col justify-between gap-4 border transition-all ${
-                tier.highlighted
-                  ? 'luxury-card border-amber-400/70 ring-1 ring-amber-400/35'
-                  : 'luxury-card'
-              }`}
-            >
-              <div className="space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-emerald-700 dark:text-amber-300">{tier.duration}</span>
-                  {tier.badge && (
-                    <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-800 dark:text-amber-200">
-                      {tier.badge}
-                    </span>
-                  )}
-                </div>
-
-                <h3 className="text-base font-extrabold text-slate-900 dark:text-white">{tier.name}</h3>
-
-                <div className="rounded-xl luxury-surface-subtle px-3.5 py-2.5 space-y-0.5">
-                  <div className="text-base font-black text-emerald-800 dark:text-amber-300">{tier.irrPrice}</div>
-                  <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                    تعرفه بین‌المللی: {tier.usdPrice}
+        {campaignStoreLoading ? (
+          <div className="flex items-center gap-2 text-xs text-slate-500 py-3"><Loader2 className="w-4 h-4 animate-spin" /> در حال دریافت کمپین‌ها و قیمت از مایکت...</div>
+        ) : campaignStore.campaigns.length > 0 ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+            {campaignStore.campaigns.map((campaign) => {
+              const features: Record<string, string[]> = {
+                starter: ['نمایش بنر، عنوان و متن معرفی', 'مدت اجرای ۷ روزه', 'گزارش بازدید و کلیک'],
+                standard: ['نمایش در چرخه تبلیغات اسپانسری', 'مدت اجرای ۳۰ روزه', 'امکان اصلاح محتوای تبلیغ با هماهنگی مدیر'],
+                featured: ['اولویت بالاتر در صف نمایش', 'پاداش سکه بیشتر برای مشاهده تبلیغ', 'گزارش بازدید و کلیک'],
+                exclusive: ['نمایش انحصاری برند در مدت قرارداد', 'عدم نمایش تبلیغ رقیب در دوره کمپین', 'نمایش نام اسپانسر در بخش حمایت'],
+              };
+              return (
+                <article key={campaign.sku} className="luxury-card rounded-2xl p-5 flex flex-col justify-between gap-4">
+                  <div className="space-y-3">
+                    <div className="text-xs font-bold text-emerald-700 dark:text-amber-300">{toPersianDigits(campaign.durationDays)} روز</div>
+                    <h3 className="text-base font-extrabold text-slate-900 dark:text-white">{campaign.title}</h3>
+                    <div className="rounded-xl luxury-surface-subtle px-3.5 py-2.5">
+                      {campaign.price
+                        ? <div className="text-base font-black text-emerald-800 dark:text-amber-300">قیمت مایکت: {campaign.price}</div>
+                        : <div className="text-xs text-amber-700 dark:text-amber-300">قیمت این محصول از مایکت دریافت نشد؛ محصول باید در پنل مایکت فعال شود.</div>}
+                    </div>
+                    <ul className="space-y-2 pt-1">
+                      {(features[campaign.campaignId] || []).map((feature) => (
+                        <li key={feature} className="flex items-start gap-2 text-xs leading-6 text-slate-700 dark:text-slate-200">
+                          <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-amber-300 shrink-0 mt-1" />
+                          <span>{feature}</span>
+                        </li>
+                      ))}
+                    </ul>
                   </div>
-                </div>
-
-                <ul className="space-y-2 pt-1">
-                  {tier.features.map((feat) => (
-                    <li key={feat} className="flex items-start gap-2 text-xs leading-6 text-slate-700 dark:text-slate-200">
-                      <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-amber-300 shrink-0 mt-1" />
-                      <span>{feat}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-
-              <a
-                href={SPONSOR_CONTACT_PROFILE_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className={`min-h-[44px] px-4 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-colors ${
-                  tier.highlighted
-                    ? 'bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-600 text-white'
-                    : 'border border-[var(--luxury-border)] bg-[var(--luxury-subtle)] text-slate-900 dark:text-white hover:brightness-95'
-                }`}
-              >
-                <MessageCircle className="w-4 h-4" />
-                <span>رزرو و هماهنگی تبلیغ</span>
-                <ExternalLink className="w-3.5 h-3.5 opacity-75" />
-              </a>
-            </article>
-          ))}
-        </div>
+                  <button
+                    type="button"
+                    disabled={!!buyingCampaignSku || !campaign.price?.trim() || !!campaignStore.warning}
+                    onClick={() => void handleBuyCampaign(campaign.sku)}
+                    className="min-h-[44px] px-4 rounded-xl bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-600 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold flex items-center justify-center gap-2"
+                  >
+                    {buyingCampaignSku === campaign.sku
+                      ? <Loader2 className="w-4 h-4 animate-spin" />
+                      : <ShoppingCart className="w-4 h-4" />}
+                    {buyingCampaignSku === campaign.sku ? 'در حال پرداخت...' : 'ثبت سفارش و پرداخت با مایکت'}
+                  </button>
+                </article>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="rounded-xl luxury-surface-subtle px-4 py-3 text-xs leading-6 text-slate-600 dark:text-slate-300">
+            فهرست کمپین‌ها هنوز در کاتالوگ امن سرور تعریف نشده است؛ تا زمان فعال‌شدن محصولات در مایکت، سفارش و پرداختی انجام نمی‌شود.
+          </div>
+        )}
+        {campaignStore.warning && <p className="text-xs leading-6 text-amber-700 dark:text-amber-300">{campaignStore.warning}</p>}
       </section>
 
       {/* Transparent Coin System Overview */}
