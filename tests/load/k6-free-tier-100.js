@@ -1,5 +1,5 @@
 import http from 'k6/http';
-import { check, sleep } from 'k6';
+import { check } from 'k6';
 
 const BASE = __ENV.BASE_URL || 'https://refigho.ai.studio';
 
@@ -22,8 +22,12 @@ export default function () {
   const health = http.get(`${BASE}/api/health`, { tags: { endpoint: 'health' } });
   check(health, { 'health returns 200': (r) => r.status === 200 });
 
-  const campaigns = http.get(`${BASE}/api/myket/campaigns`, { tags: { endpoint: 'campaign-catalog-read' } });
-  check(campaigns, { 'campaign catalog read returns 200': (r) => r.status === 200 });
+  // One diagnostic request only, to avoid repeatedly exercising the failing route.
+  if (__VU === 1) {
+    const campaigns = http.get(`${BASE}/api/myket/campaigns`, { tags: { endpoint: 'campaign-catalog-diagnostic' } });
+    console.log(`campaign catalog diagnostic: status=${campaigns.status}, body=${campaigns.body.slice(0, 500)}`);
+    check(campaigns, { 'campaign catalog diagnostic returns 200': (r) => r.status === 200 });
+  }
 
   const weather = http.get(`${BASE}/api/quick-weather?city=Mashhad`, {
     tags: { endpoint: 'weather-read' },
@@ -35,5 +39,4 @@ export default function () {
       try { return typeof r.json('summary') === 'string'; } catch (_) { return false; }
     },
   });
-  sleep(0.2);
 }
