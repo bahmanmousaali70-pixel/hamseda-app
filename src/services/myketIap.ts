@@ -125,14 +125,9 @@ export async function buyMyketCampaign(sku: string, orderDetails: MyketCampaignO
   if (!Capacitor.isNativePlatform()) throw new Error('برای سفارش کمپین، رفیقو را از نسخه نصب‌شده با مایکت باز کنید.');
   const campaign = getCampaignCatalog().find((item) => item.sku === sku);
   if (!campaign) throw new Error('این کمپین در فهرست محصولات مایکت وجود ندارد.');
-  const clean = validateCampaignDetails(orderDetails);
+  validateCampaignDetails(orderDetails);
   await MyketIap.initialize();
-    let receipt: MyketPurchaseReceipt;
-  try {
-    receipt = await MyketIap.purchase({sku});
-  } catch (error) {
-    throw error;
-  }
+  const receipt = await MyketIap.purchase({sku});
   const {hash} = await receiptHash(receipt);
   const orderId = 'sponsor_' + hash.slice(0, 20);
   // No Firestore or Cloud Run write is required: the buyer confirms the prefilled
