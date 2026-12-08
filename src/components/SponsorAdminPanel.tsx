@@ -235,7 +235,7 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
           imageUrl: safeImg || '',
           linkUrl: safeLink,
           durationSeconds,
-          rewardCoins,
+          rewardCoins: 0,
           packageTier,
           priority,
           durationDays: cleanDays,
