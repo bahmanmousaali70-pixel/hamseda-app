@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import {buyMyketCampaign, loadMyketCampaignStore, type MyketCampaignOrderDetails, type MyketCampaignStore} from '../services/myketIap';
 import {toPersianDigits} from '../data/persianLibrary';
+import type {WalletSnapshot} from '../services/sponsorAdsService';
 import {SponsorAdminPanel} from './SponsorAdminPanel';
 import type {SponsorAdItem} from '../types/app';
 
@@ -31,11 +32,8 @@ export const SponsorTariffView: React.FC<SponsorTariffViewProps> = ({
   adminUnlocked,
   onUnlockAdmin,
   onHideAdmin,
-  onOpenRewardModal,
   onPreviewAd,
   onStatusToast,
-  coins,
-  onWalletUpdated,
 }) => {
   const tapCountRef = useRef(0);
   const tapTimerRef = useRef<number | null>(null);
@@ -91,12 +89,10 @@ export const SponsorTariffView: React.FC<SponsorTariffViewProps> = ({
         `شماره تماس: ${details.contactPhone}`,
       ];
       const subject = encodeURIComponent(`سفارش تبلیغات رفیقو - ${result.orderId}`);
-      const body = encodeURIComponent(emailLines.join('\\n'));
+      const body = encodeURIComponent(emailLines.join('\n'));
       window.location.href = `mailto:bahman.mousaali70@gmail.com?subject=${subject}&body=${body}`;
-      onStatusToast(result.alreadySubmitted
-        ? `سفارش ${result.orderId} قبلاً ثبت شده و برای بررسی مدیر در صف است.`
-        : `پرداخت تایید شد؛ سفارش ${result.orderId} ثبت شد و پس از بررسی، اجرای کمپین آغاز می‌شود.`);
-      if (result.consumePending) onStatusToast('سفارش ثبت شده است؛ تکمیل مصرف رسید در بازیابی بعدی انجام می‌شود.');
+      onStatusToast(`پرداخت مایکت انجام شد؛ پیش‌نویس ایمیل سفارش ${result.orderId} باز می‌شود. پس از ارسال ایمیل و بررسی رسید، تبلیغ اجرا خواهد شد.`);
+      if (result.consumePending) onStatusToast('تکمیل نهایی رسید مایکت ناموفق بود؛ رسید را در پنل مایکت بررسی کن.');
       setSelectedCampaignSku(null);
       setCampaignOrderDetails({brandName: '', adTitle: '', description: '', targetUrl: '', imageUrl: '', contactName: '', contactPhone: ''});
     } catch (error) {
@@ -157,10 +153,10 @@ export const SponsorTariffView: React.FC<SponsorTariffViewProps> = ({
               کمپین‌های تبلیغاتی و اسپانسری
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-              جزئیات و قیمت هر کمپین از فروشگاه رسمی مایکت دریافت می‌شود؛ ثبت سفارش و پرداخت نیز داخل برنامه انجام می‌گیرد.
+              جزئیات و قیمت هر کمپین از فروشگاه رسمی مایکت دریافت می‌شود؛ پرداخت داخل برنامه انجام می‌شود و پس از آن پیش‌نویس ایمیل سفارش باز خواهد شد.
             </p>
           </div>
-          <span className="text-[11px] text-slate-500 dark:text-slate-400">پس از پرداخت، سفارش برای بررسی و اجرای تبلیغ ثبت می‌شود.</span>
+          <span className="text-[11px] text-slate-500 dark:text-slate-400">پس از پرداخت، ایمیل سفارش برای ارسال به مدیر آماده می‌شود.</span>
         </div>
 
         {campaignStoreLoading ? (
@@ -169,9 +165,9 @@ export const SponsorTariffView: React.FC<SponsorTariffViewProps> = ({
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
             {campaignStore.campaigns.map((campaign) => {
               const features: Record<string, string[]> = {
-                starter: ['نمایش بنر، عنوان و متن معرفی', 'مدت اجرای ۷ روزه', 'گزارش بازدید و کلیک'],
-                standard: ['نمایش در چرخه تبلیغات اسپانسری', 'مدت اجرای ۳۰ روزه', 'امکان اصلاح محتوای تبلیغ با هماهنگی مدیر'],
-                featured: ['اولویت بالاتر در صف نمایش', 'پاداش سکه بیشتر برای مشاهده تبلیغ', 'گزارش بازدید و کلیک'],
+                starter: ['جایگاه پایه در چرخه نمایش', 'مناسب شروع و آزمون تبلیغ', 'گزارش بازدید و کلیک'],
+                standard: ['نمایش در چرخه تبلیغات اسپانسری', 'اولویت استاندارد', 'امکان اصلاح محتوای تبلیغ با هماهنگی مدیر'],
+                featured: ['اولویت بالاتر در صف نمایش', 'جایگاه برجسته‌تر', 'گزارش بازدید و کلیک'],
                 exclusive: ['نمایش انحصاری برند در مدت قرارداد', 'عدم نمایش تبلیغ رقیب در دوره کمپین', 'نمایش نام اسپانسر در بخش حمایت'],
               };
               return (
@@ -209,7 +205,7 @@ export const SponsorTariffView: React.FC<SponsorTariffViewProps> = ({
           </div>
         ) : (
           <div className="rounded-xl luxury-surface-subtle px-4 py-3 text-xs leading-6 text-slate-600 dark:text-slate-300">
-            فهرست کمپین‌ها هنوز در کاتالوگ امن سرور تعریف نشده است؛ تا زمان فعال‌شدن محصولات در مایکت، سفارش و پرداختی انجام نمی‌شود.
+            تعرفه‌های تبلیغاتی هنوز در فروشگاه مایکت فعال نشده‌اند؛ تا دریافت قیمت رسمی از مایکت، خرید غیرفعال می‌ماند.
           </div>
         )}
         <section className="rounded-3xl border border-amber-400/25 bg-[#0d0d0c] p-5 sm:p-6 text-white space-y-4">
@@ -234,7 +230,7 @@ export const SponsorTariffView: React.FC<SponsorTariffViewProps> = ({
           >
             <div>
               <h3 className="text-base font-extrabold text-slate-900 dark:text-white">اطلاعات سفارش تبلیغاتی</h3>
-              <p className="text-xs leading-6 text-slate-500 dark:text-slate-400">اطلاعات زیر برای بررسی سفارش ثبت می‌شود. پس از انتخاب طرح، پرداخت فقط از طریق درون‌پرداخت مایکت انجام می‌شود و سفارش پرداخت‌شده برای بررسی و اجرای تبلیغ در رفیقو ثبت خواهد شد.</p>
+              <p className="text-xs leading-6 text-slate-500 dark:text-slate-400">اطلاعات زیر پس از پرداخت در پیش‌نویس ایمیل قرار می‌گیرد. ایمیل را ارسال کن؛ سپس رسید پرداخت در پنل مایکت بررسی و تبلیغ به‌صورت دستی اجرا می‌شود.</p>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <label className="space-y-1 text-xs font-semibold text-slate-700 dark:text-slate-200">
@@ -262,14 +258,14 @@ export const SponsorTariffView: React.FC<SponsorTariffViewProps> = ({
                 <input required type="url" maxLength={500} value={campaignOrderDetails.targetUrl} onChange={(e) => setCampaignOrderDetails((v) => ({...v, targetUrl: e.target.value}))} className="w-full rounded-xl border border-[var(--luxury-border)] bg-[var(--luxury-surface)] px-3 py-2.5 text-sm" placeholder="https://example.com" dir="ltr" />
               </label>
               <label className="space-y-1 text-xs font-semibold text-slate-700 dark:text-slate-200">
-                لینک تصویر بنر (اختیاری)
+                لینک مستقیم تصویر بنر (اختیاری؛ فایل را نیز می‌توانی به ایمیل پیوست کنی)
                 <input type="url" maxLength={800} value={campaignOrderDetails.imageUrl || ''} onChange={(e) => setCampaignOrderDetails((v) => ({...v, imageUrl: e.target.value}))} className="w-full rounded-xl border border-[var(--luxury-border)] bg-[var(--luxury-surface)] px-3 py-2.5 text-sm" placeholder="https://example.com/banner.jpg" dir="ltr" />
               </label>
             </div>
             <div className="flex flex-wrap gap-2">
               <button type="submit" disabled={!!buyingCampaignSku} className="min-h-[44px] px-5 rounded-xl bg-amber-800 hover:bg-amber-900 disabled:opacity-50 text-white text-xs font-extrabold flex items-center gap-2">
                 {buyingCampaignSku ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShoppingCart className="w-4 h-4" />}
-                پرداخت و ثبت نهایی سفارش با مایکت
+                پرداخت با مایکت و آماده‌سازی ایمیل سفارش
               </button>
               <button type="button" disabled={!!buyingCampaignSku} onClick={() => setSelectedCampaignSku(null)} className="min-h-[44px] px-4 rounded-xl border border-[var(--luxury-border)] text-xs font-bold text-slate-600 dark:text-slate-300">انصراف</button>
             </div>
