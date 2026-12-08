@@ -53,6 +53,7 @@ function normalizeSponsorPricing(value: unknown): SponsorPricing {
 
 export async function loadSponsorPricing(): Promise<SponsorPricing> {
   try {
+    await ensureAnonymousDeviceIdentity();
     const snapshot = await getDoc(doc(db, 'sponsorSettings', 'pricing'));
     return snapshot.exists() ? normalizeSponsorPricing(snapshot.data().prices) : DEFAULT_SPONSOR_PRICING;
   } catch {
