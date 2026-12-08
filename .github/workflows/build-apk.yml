@@ -266,7 +266,10 @@ jobs:
           if ! command -v bsdiff >/dev/null 2>&1; then sudo apt-get install -y bsdiff; fi
           APK="android/app/build/outputs/apk/release/app-release.apk"
           mkdir -p /tmp/refigho-apk-delta
-          if [ "$GITHUB_REF" = "refs/heads/feature/refigho-1385-myket-no-cloudrun" ]; then
+          if [ "$GITHUB_REF" = "refs/heads/feature/refigho-advertising-rebuild" ]; then
+            # Last confirmed installed baseline for the advertising rebuild: 1.0.1385.
+            BASE_TAG="dev-v1.0.1385"
+          elif [ "$GITHUB_REF" = "refs/heads/feature/refigho-1385-myket-no-cloudrun" ]; then
             # Exact installed APK baseline confirmed by the dev-v1.0.1385 tag.
             BASE_TAG="dev-v1.0.1385"
           elif [ "$GITHUB_REF" = "refs/heads/feature/refigho-1377-myket-greetings-fix" ]; then
