@@ -52,16 +52,16 @@ export interface MyketIapPlugin {
 export const MyketIap = registerPlugin<MyketIapPlugin>('MyketIap');
 
 const DEFAULT_CAMPAIGN_CATALOG: MyketCampaignProduct[] = [
-  {sku: 'refigho_campaign_starter_7d', campaignId: 'starter', title: 'تبلیغ آزمایشی ۱ روزه', durationDays: 1, packageTier: 'starter', priority: 3, priceLabel: '۱۴۹٬۰۰۰ تومان'},
-  {sku: 'refigho_campaign_standard_30d', campaignId: 'standard', title: 'تبلیغ اقتصادی ۷ روزه', durationDays: 7, packageTier: 'standard', priority: 5, priceLabel: '۵۹۰٬۰۰۰ تومان'},
-  {sku: 'refigho_campaign_featured_30d', campaignId: 'featured', title: 'تبلیغ ویژه ۱۴ روزه', durationDays: 14, packageTier: 'featured', priority: 8, priceLabel: '۹۹۰٬۰۰۰ تومان'},
-  {sku: 'refigho_campaign_exclusive_30d', campaignId: 'exclusive', title: 'اسپانسر انحصاری ۳۰ روزه', durationDays: 30, packageTier: 'exclusive', priority: 10, priceLabel: '۱٬۷۹۰٬۰۰۰ تومان'},
+  {sku: 'refigho_campaign_starter_7d', campaignId: 'starter', title: 'تبلیغ آزمایشی ۱ روزه', durationDays: DEFAULT_SPONSOR_PRICING.starter.durationDays, packageTier: 'starter', priority: 3, priceLabel: '۱۴۹٬۰۰۰ تومان'},
+  {sku: 'refigho_campaign_standard_30d', campaignId: 'standard', title: 'تبلیغ اقتصادی ۷ روزه', durationDays: DEFAULT_SPONSOR_PRICING.standard.durationDays, packageTier: 'standard', priority: 5, priceLabel: '۵۹۰٬۰۰۰ تومان'},
+  {sku: 'refigho_campaign_featured_30d', campaignId: 'featured', title: 'تبلیغ ویژه ۱۴ روزه', durationDays: DEFAULT_SPONSOR_PRICING.featured.durationDays, packageTier: 'featured', priority: 8, priceLabel: '۹۹۰٬۰۰۰ تومان'},
+  {sku: 'refigho_campaign_exclusive_30d', campaignId: 'exclusive', title: 'اسپانسر انحصاری ۳۰ روزه', durationDays: DEFAULT_SPONSOR_PRICING.exclusive.durationDays, packageTier: 'exclusive', priority: 10, priceLabel: '۱٬۷۹۰٬۰۰۰ تومان'},
 ];
 
 function getCampaignCatalog(): MyketCampaignProduct[] {
   return DEFAULT_CAMPAIGN_CATALOG.map((item) => ({
     ...item,
-    priceLabel: formatSponsorPriceLabel(DEFAULT_SPONSOR_PRICING[item.packageTier]),
+    priceLabel: formatSponsorPriceLabel(DEFAULT_SPONSOR_PRICING[item.packageTier].price),
   }));
 }
 
