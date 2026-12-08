@@ -41,6 +41,19 @@ export const SponsorTariffView: React.FC<SponsorTariffViewProps> = ({
   const [campaignOrderDetails, setCampaignOrderDetails] = useState<MyketCampaignOrderDetails>({
     brandName: '', adTitle: '', description: '', targetUrl: '', imageUrl: '', contactName: '', contactPhone: '',
   });
+  const [pendingEmailDraft, setPendingEmailDraft] = useState<{subject: string; body: string; orderId: string} | null>(() => {
+    try {
+      const raw = localStorage.getItem('refigho_pending_ad_order_email_v1');
+      return raw ? JSON.parse(raw) as {subject: string; body: string; orderId: string} : null;
+    } catch {
+      return null;
+    }
+  });
+
+  const openPendingEmail = (draft = pendingEmailDraft) => {
+    if (!draft) return;
+    window.location.href = `mailto:bahman.mousaali70@gmail.com?subject=${encodeURIComponent(draft.subject)}&body=${encodeURIComponent(draft.body)}`;
+  };
 
   useEffect(() => {
     return () => {
@@ -85,8 +98,10 @@ export const SponsorTariffView: React.FC<SponsorTariffViewProps> = ({
         `شماره تماس: ${details.contactPhone}`,
       ];
       const subject = encodeURIComponent(`سفارش تبلیغات رفیقو - ${result.orderId}`);
-      const body = encodeURIComponent(emailLines.join('\n'));
-      window.location.href = `mailto:bahman.mousaali70@gmail.com?subject=${subject}&body=${body}`;
+      const draft = {subject: `سفارش تبلیغات رفیقو - ${result.orderId}`, body: emailLines.join('\n'), orderId: result.orderId};
+      setPendingEmailDraft(draft);
+      try { localStorage.setItem('refigho_pending_ad_order_email_v1', JSON.stringify(draft)); } catch { /* keep the in-memory draft */ }
+      openPendingEmail(draft);
       onStatusToast(`پرداخت مایکت انجام شد؛ پیش‌نویس ایمیل سفارش ${result.orderId} باز می‌شود. پس از ارسال ایمیل و بررسی رسید، تبلیغ اجرا خواهد شد.`);
       if (result.consumePending) onStatusToast('تکمیل نهایی رسید مایکت ناموفق بود؛ رسید را در پنل مایکت بررسی کن.');
       setSelectedCampaignSku(null);
@@ -215,6 +230,19 @@ export const SponsorTariffView: React.FC<SponsorTariffViewProps> = ({
           </div>
           <div className="rounded-2xl border border-amber-200/15 bg-amber-200/5 p-4 text-xs leading-7 text-amber-50/90"><strong>نکات شفاف برای خریدار:</strong> ثبت سفارش به معنی انتشار فوری یا تضمین تعداد مشخصی بازدید و کلیک نیست. زمان‌بندی و محل نمایش تابع طرح انتخابی و تأیید محتوای ارسالی است. لینک مقصد و تصویر بنر باید متعلق به سفارش‌دهنده یا دارای مجوز استفاده باشد.</div>
         </section>
+
+        {pendingEmailDraft && (
+          <div className="rounded-2xl border border-amber-400/35 bg-amber-50/70 dark:bg-amber-950/25 p-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-xs font-extrabold text-slate-900 dark:text-white">پیش‌نویس سفارش {pendingEmailDraft.orderId}</div>
+              <p className="mt-1 text-[11px] leading-5 text-slate-600 dark:text-slate-300">اگر ایمیل را نبستی یا ارسال نکردی، می‌توانی دوباره بازش کنی. فایل بنر را در برنامه ایمیل پیوست کن.</p>
+            </div>
+            <div className="flex gap-2">
+              <button type="button" onClick={() => openPendingEmail()} className="min-h-[40px] rounded-xl bg-amber-700 px-4 text-xs font-bold text-white">بازکردن ایمیل</button>
+              <button type="button" onClick={() => { setPendingEmailDraft(null); try { localStorage.removeItem('refigho_pending_ad_order_email_v1'); } catch { /* ignore */ } }} className="min-h-[40px] rounded-xl border border-[var(--luxury-border)] px-3 text-xs font-bold text-slate-600 dark:text-slate-300">پاک کردن</button>
+            </div>
+          </div>
+        )}
 
         {selectedCampaignSku && (
           <form
