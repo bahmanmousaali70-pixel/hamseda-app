@@ -72,6 +72,14 @@ jobs:
           chmod 600 "$RUNNER_TEMP/refigho-signing/upload-key.p12"
           echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/refigho-signing/upload-key.p12" >> "$GITHUB_ENV"
 
+      - name: Print Android OAuth signing certificate fingerprint
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          echo "Register this SHA-1 in Firebase Android app com.refigho.app if it is not already present:"
+          keytool -list -v -keystore "$ANDROID_KEYSTORE_PATH" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" 2>/dev/null | grep -E "SHA1:|SHA-1:" | head -n 1
+
       - name: Provision offline Persian neural TTS assets
         run: |
           mkdir -p android/app/libs android/app/src/main/assets/offline_tts/gyro
