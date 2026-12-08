@@ -142,7 +142,20 @@ jobs:
               raw = subprocess.check_output(["gh","api",f"repos/{repo}/releases?per_page=30"], text=True)
               releases = json.loads(raw)
               ref_name = os.environ.get("GITHUB_REF", "")
-              baseline_tag = ("dev-v1.0.1385" if ref_name.endswith("feature/refigho-1385-myket-no-cloudrun") else ("dev-v1.0.1377" if ref_name.endswith("feature/refigho-1377-myket-greetings-fix") else ("dev-v1.0.1352" if ref_name.endswith("feature/refigho-myket-unified-payments-review") or ref_name.endswith("feature/refigho-1331-free-offline-voice-library") else ("dev-v1.0.1327" if ref_name.endswith("feature/refigho-myket-iap-1327") else ("dev-v1.0.1321" if ref_name.endswith("feature/refigho-radio-block-1174") else ("dev-v1.0.1022" if ref_name.endswith("feature/refigho-1.0.2-today-updates") else "")))))
+              if ref_name.endswith("feature/refigho-1385-myket-no-cloudrun"):
+                  baseline_tag = "dev-v1.0.1385"
+              elif ref_name.endswith("feature/refigho-1377-myket-greetings-fix"):
+                  baseline_tag = "dev-v1.0.1377"
+              elif ref_name.endswith("feature/refigho-myket-unified-payments-review") or ref_name.endswith("feature/refigho-1331-free-offline-voice-library"):
+                  baseline_tag = "dev-v1.0.1352"
+              elif ref_name.endswith("feature/refigho-myket-iap-1327"):
+                  baseline_tag = "dev-v1.0.1327"
+              elif ref_name.endswith("feature/refigho-radio-block-1174"):
+                  baseline_tag = "dev-v1.0.1321"
+              elif ref_name.endswith("feature/refigho-1.0.2-today-updates"):
+                  baseline_tag = "dev-v1.0.1022"
+              else:
+                  baseline_tag = ""
               previous = next((r for r in releases if (r.get("tag_name") == baseline_tag if baseline_tag else r.get("prerelease")) and any(a.get("name")=="refigho-web-full.zip" for a in r.get("assets",[]))), None)
               if previous:
                   base_version = previous.get("tag_name","").removeprefix("dev-v")
