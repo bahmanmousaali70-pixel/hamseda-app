@@ -274,7 +274,8 @@ export async function signInAdminWithGoogle(): Promise<User> {
     throw new Error('این حساب گوگل به‌عنوان مالک اصلی رفیقو تایید نشده است.');
   }
   return signedUser;
-}mport {Capacitor, registerPlugin} from '@capacitor/core';
+}
+import {Capacitor, registerPlugin} from '@capacitor/core';
 import {initializeApp} from 'firebase/app';
 import {
   getAuth,
