@@ -1001,7 +1001,7 @@ function checkAiUsageLimit(uid: string, feature: string, now = Date.now()):
     const minutes = Math.max(1, Math.ceil(waitMs / 60000));
     const hours = Math.floor(minutes / 60);
     const remainder = minutes % 60;
-    const fa = (n: number) => String(n).replace(/\\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[Number(d)]);
+    const fa = (n: number) => String(n).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[Number(d)]);
     const waitLabel = hours ? (remainder ? fa(hours) + ' ساعت و ' + fa(remainder) + ' دقیقه' : fa(hours) + ' ساعت') : fa(minutes) + ' دقیقه';
     return {ok: false, retryAfterSeconds: Math.ceil(waitMs / 1000), message: 'سهمیه ' + policy.label + ' فعلاً تکمیل شده است. برای مدیریت سهمیه رایگان، ' + waitLabel + ' دیگر دوباره تلاش کنید.'};
   }
