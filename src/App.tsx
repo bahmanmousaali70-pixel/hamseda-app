@@ -83,6 +83,8 @@ import {registerRefighoPushToken} from './services/pushNotificationService';
 import {
   getCoinProtectedHeaders,
   getExclusiveFooterSponsor,
+  recordSponsorAdClick,
+  recordSponsorAdImpression,
   subscribeActiveSponsorAds,
 } from './services/sponsorAdsService';
 import {buildDailyBriefingText, fetchQuickWeatherBrief} from './services/dailyBriefing';
@@ -559,6 +561,18 @@ export default function App() {
     () => getExclusiveFooterSponsor(activeSponsorAds),
     [activeSponsorAds]
   );
+  const featuredSponsorAd = useMemo(
+    () => activeSponsorAds
+      .filter((ad) => ad.active && (!ad.expiresAt || ad.expiresAt > Date.now()))
+      .sort((a, b) => (b.priority ?? 5) - (a.priority ?? 5))[0] ?? null,
+    [activeSponsorAds]
+  );
+
+  useEffect(() => {
+    if (activeTab === 'today' && featuredSponsorAd) {
+      void recordSponsorAdImpression(featuredSponsorAd.id);
+    }
+  }, [activeTab, featuredSponsorAd?.id]);
 
   // Former coin-gated AI features remain available without an in-app coin wallet.
   const consumeCoinsForFeature = useCallback(async (_feature: CoinGatedFeatureKey): Promise<boolean> => true, []);
@@ -2957,6 +2971,28 @@ export default function App() {
             onStopSpeech={handleStopSpeech}
             onStatusToast={showToast}
           />
+        )}
+
+        {activeTab === 'today' && featuredSponsorAd && (
+          <a
+            href={featuredSponsorAd.linkUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() => { void recordSponsorAdClick(featuredSponsorAd.id); }}
+            className="mt-4 block overflow-hidden rounded-2xl border border-amber-400/30 bg-[#11100d] text-white shadow-lg transition-transform hover:scale-[1.005]"
+          >
+            {featuredSponsorAd.imageUrl && (
+              <img src={featuredSponsorAd.imageUrl} alt={featuredSponsorAd.title} loading="lazy" className="max-h-44 w-full object-cover" />
+            )}
+            <div className="flex items-center justify-between gap-3 p-4">
+              <div className="min-w-0">
+                <div className="mb-1 text-[10px] font-bold text-amber-200">حامی رفیقو</div>
+                <div className="truncate text-sm font-extrabold">{featuredSponsorAd.title}</div>
+                <p className="mt-1 line-clamp-2 text-xs leading-6 text-zinc-300">{featuredSponsorAd.description}</p>
+              </div>
+              <span className="shrink-0 rounded-xl bg-amber-300 px-3 py-2 text-[11px] font-black text-[#211606]">مشاهده</span>
+            </div>
+          </a>
         )}
 
         {activeTab === 'assistant' && (
