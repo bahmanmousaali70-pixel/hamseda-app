@@ -155,6 +155,13 @@ export interface MyketCampaignOrder {
   title: string;
   durationDays: number;
   packageTier: SponsorPackageTier;
+  brandName: string;
+  adTitle: string;
+  description: string;
+  targetUrl: string;
+  imageUrl: string;
+  contactName: string;
+  contactPhone: string;
   status: 'awaiting_admin_review' | 'in_progress' | 'completed' | 'rejected';
   createdAt: number;
 }
@@ -898,6 +905,13 @@ export function subscribeMyketCampaignOrders(
         title: typeof data.title === 'string' ? data.title : 'کمپین تبلیغاتی',
         durationDays: typeof data.durationDays === 'number' ? data.durationDays : 0,
         packageTier: (typeof data.packageTier === 'string' ? data.packageTier : 'standard') as SponsorPackageTier,
+        brandName: typeof data.brandName === 'string' ? data.brandName : '',
+        adTitle: typeof data.adTitle === 'string' ? data.adTitle : '',
+        description: typeof data.description === 'string' ? data.description : '',
+        targetUrl: typeof data.targetUrl === 'string' ? data.targetUrl : '',
+        imageUrl: typeof data.imageUrl === 'string' ? data.imageUrl : '',
+        contactName: typeof data.contactName === 'string' ? data.contactName : '',
+        contactPhone: typeof data.contactPhone === 'string' ? data.contactPhone : '',
         status: (typeof data.status === 'string' ? data.status : 'awaiting_admin_review') as MyketCampaignOrder['status'],
         createdAt,
       };
