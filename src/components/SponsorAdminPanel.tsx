@@ -40,7 +40,7 @@ import {
   subscribeAllSponsorAdsAdmin,
   updateSponsorAd,
 } from '../services/sponsorAdsService';
-import type {SponsorAdItem, SponsorPackageTier} from '../types/app';
+import type {SponsorAdItem, SponsorPackageTier, SponsorAdPlacement} from '../types/app';
 
 interface SponsorAdminPanelProps {
   onStatusToast: (msg: string) => void;
@@ -76,6 +76,7 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
   const [linkUrl, setLinkUrl] = useState('https://');
   const [durationSeconds, setDurationSeconds] = useState(DEFAULT_AD_DURATION_SECONDS);
   const [packageTier, setPackageTier] = useState<SponsorPackageTier>('standard');
+  const [placement, setPlacement] = useState<SponsorAdPlacement>('today');
   const [priority, setPriority] = useState<number>(SPONSOR_PACKAGE_PRESETS.standard.priority);
   const [durationDays, setDurationDays] = useState<number>(30);
   const [brandLabel, setBrandLabel] = useState('');
@@ -121,6 +122,7 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
     setLinkUrl('https://');
     setDurationSeconds(DEFAULT_AD_DURATION_SECONDS);
     setPackageTier('standard');
+    setPlacement('today');
     setPriority(SPONSOR_PACKAGE_PRESETS.standard.priority);
     setDurationDays(30);
     setBrandLabel('');
@@ -219,6 +221,7 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
           durationSeconds,
           rewardCoins: 0,
           packageTier,
+          placement,
           priority,
           durationDays: cleanDays,
           ...(recalculateExpiryOnSave ? {expiresAt: nextExpiresAt} : {}),
@@ -265,6 +268,7 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
     setLinkUrl(ad.linkUrl);
     setDurationSeconds(ad.durationSeconds);
     setPackageTier(ad.packageTier ?? 'standard');
+    setPlacement(ad.placement ?? 'today');
     setPriority(ad.priority ?? SPONSOR_PACKAGE_PRESETS[ad.packageTier ?? 'standard'].priority);
     setDurationDays(ad.durationDays ?? 0);
     setBrandLabel(ad.brandLabel ?? '');
@@ -546,6 +550,16 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
                   </div>
                 );
               })()}
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">جایگاه نمایش تبلیغ</label>
+                <select value={placement} onChange={(e) => setPlacement(e.target.value as SponsorAdPlacement)} className="w-full min-h-[44px] rounded-xl border border-[var(--luxury-border)] bg-[var(--luxury-surface)] px-3 text-xs text-slate-900 dark:text-white">
+                  <option value="today">بنر صفحه امروز</option>
+                  <option value="footer">فوتر برنامه</option>
+                  <option value="both">هر دو جایگاه</option>
+                </select>
+                <p className="mt-1 text-[10px] leading-5 text-slate-500">جایگاه بنر و فوتر را مستقل از مدت و اولویت قرارداد انتخاب کن.</p>
+              </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                 <div>
