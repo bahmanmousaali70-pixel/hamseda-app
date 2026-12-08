@@ -23,6 +23,7 @@ export interface MyketCampaignProduct {
   packageTier: 'starter' | 'standard' | 'featured' | 'exclusive';
   priority: number;
   rewardCoins: number;
+  priceLabel: string;
   price?: string;
 }
 export interface MyketCampaignStore {
