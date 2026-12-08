@@ -262,6 +262,18 @@ export const SponsorTariffView: React.FC<SponsorTariffViewProps> = ({
         <style>{`@keyframes refighoCoinTurn { 0% { transform: rotateY(0deg) rotateZ(-4deg); } 50% { transform: rotateY(180deg) rotateZ(4deg); } 100% { transform: rotateY(360deg) rotateZ(-4deg); } } .refigho-coin-spin { transform-style: preserve-3d; animation: refighoCoinTurn 9s linear infinite; } @media (prefers-reduced-motion: reduce) { .refigho-coin-spin { animation: none; } }`}</style>
       </section>
 
+      {/* Clear separation: rewarded viewing is not an advertiser campaign purchase. */}
+      <section className="rounded-3xl border border-amber-400/25 bg-gradient-to-br from-[#11100d] via-[#17130b] to-[#090909] p-5 sm:p-7 text-white shadow-xl space-y-5">
+        <div className="flex items-center gap-2 text-amber-200"><EyeOff className="h-5 w-5" /><h2 className="text-lg font-black">تبلیغ اختیاری برای دریافت سکه هدیه</h2></div>
+        <p className="text-xs sm:text-sm leading-7 text-zinc-300">این بخش با خرید کمپین تبلیغاتی تفاوت دارد: کاربر رفیقو می‌تواند داوطلبانه تبلیغ حامی را مشاهده کند و در صورت تکمیل زمان نمایش، پاداش سکه اعلام‌شده را دریافت کند. مشاهده تبلیغ اجباری نیست و استفاده از بخش‌های رایگان برنامه به آن وابسته نیست.</p>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="rounded-2xl border border-amber-200/15 bg-white/5 p-4"><div className="text-[11px] font-bold text-amber-200">۱. انتخاب کاربر</div><p className="mt-2 text-xs leading-6 text-zinc-300">کاربر خودش گزینه دریافت سکه از طریق مشاهده حامی را انتخاب می‌کند.</p></div>
+          <div className="rounded-2xl border border-amber-200/15 bg-white/5 p-4"><div className="text-[11px] font-bold text-amber-200">۲. مشاهده تبلیغ</div><p className="mt-2 text-xs leading-6 text-zinc-300">بنر و معرفی برند نمایش داده می‌شود؛ رفتن به لینک مقصد اختیاری است.</p></div>
+          <div className="rounded-2xl border border-amber-200/15 bg-white/5 p-4"><div className="text-[11px] font-bold text-amber-200">۳. دریافت پاداش</div><p className="mt-2 text-xs leading-6 text-zinc-300">پس از تکمیل شرایط نمایش، {toPersianDigits(DEFAULT_AD_REWARD_COINS)} سکه به‌عنوان پاداش نمایش داده می‌شود.</p></div>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300/20 bg-black/30 px-4 py-3"><span className="text-xs text-zinc-300">پاداش هر مشاهده کامل</span><strong className="text-lg text-amber-200">+{toPersianDigits(DEFAULT_AD_REWARD_COINS)} سکه</strong><button type="button" onClick={onOpenRewardModal} className="min-h-[42px] rounded-xl bg-amber-300 px-4 text-xs font-black text-[#211606] hover:bg-amber-200">مشاهده تبلیغ و دریافت سکه</button></div>
+      </section>
+
       {/* Myket coin store */}
       <section className="luxury-card p-5 sm:p-6 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -272,7 +284,7 @@ export const SponsorTariffView: React.FC<SponsorTariffViewProps> = ({
             </div>
             <p className="text-xs leading-6 text-slate-600 dark:text-slate-300 mt-1">
               موجودی فعلی شما: <strong className="text-amber-700 dark:text-amber-300">{toPersianDigits(coins)} سکه</strong>
-              {' '}· پرداخت فقط از مسیر رسمی مایکت انجام می‌شود.
+              {' '}· خرید بسته سکه فقط از طریق درون‌پرداخت رسمی مایکت انجام می‌شود.
             </p>
           </div>
           <span className="text-[11px] text-slate-500 dark:text-slate-400">رسید خرید پیش از واریز سکه در سرور بررسی می‌شود</span>
@@ -380,6 +392,18 @@ export const SponsorTariffView: React.FC<SponsorTariffViewProps> = ({
             فهرست کمپین‌ها هنوز در کاتالوگ امن سرور تعریف نشده است؛ تا زمان فعال‌شدن محصولات در مایکت، سفارش و پرداختی انجام نمی‌شود.
           </div>
         )}
+        <section className="rounded-3xl border border-amber-400/25 bg-[#0d0d0c] p-5 sm:p-6 text-white space-y-4">
+          <div className="flex items-center gap-2 text-amber-200"><ShieldCheck className="h-5 w-5" /><h3 className="text-base font-black">جزئیات خرید کمپین و روند ارائه خدمات</h3></div>
+          <p className="text-xs leading-7 text-zinc-300">هر کمپین یک خدمت تبلیغاتی مستقل است. عنوان طرح، مدت اجرا، امکانات و مبلغ قابل پرداخت در کارت همان کمپین نمایش داده می‌شود. مبلغ نهایی، همان قیمت دریافت‌شده از فروشگاه رسمی مایکت است؛ پیش از تأیید پرداخت، صفحه پرداخت مایکت به خریدار نمایش داده می‌شود.</p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="rounded-2xl border border-white/10 bg-white/5 p-4"><strong className="text-xs text-amber-200">۱. انتخاب طرح</strong><p className="mt-2 text-xs leading-6 text-zinc-300">خریدار عنوان کمپین، مدت و امکانات درج‌شده در کارت را بررسی و طرح موردنظر را انتخاب می‌کند.</p></div>
+            <div className="rounded-2xl border border-white/10 bg-white/5 p-4"><strong className="text-xs text-amber-200">۲. تکمیل سفارش</strong><p className="mt-2 text-xs leading-6 text-zinc-300">نام کسب‌وکار، عنوان و متن تبلیغ، لینک مقصد، اطلاعات تماس و در صورت نیاز لینک بنر ثبت می‌شود.</p></div>
+            <div className="rounded-2xl border border-white/10 bg-white/5 p-4"><strong className="text-xs text-amber-200">۳. پرداخت در مایکت</strong><p className="mt-2 text-xs leading-6 text-zinc-300">پرداخت مبلغ همان کمپین از طریق درون‌پرداخت رسمی مایکت انجام می‌شود؛ بدون پرداخت موفق، سفارش خریداری‌شده ثبت نمی‌شود.</p></div>
+            <div className="rounded-2xl border border-white/10 bg-white/5 p-4"><strong className="text-xs text-amber-200">۴. بررسی و اجرا</strong><p className="mt-2 text-xs leading-6 text-zinc-300">محتوا از نظر کامل‌بودن و ضوابط تبلیغاتی بررسی می‌شود؛ پس از تأیید، طبق مشخصات طرح اجرا و وضعیت سفارش در رفیقو پیگیری می‌شود.</p></div>
+          </div>
+          <div className="rounded-2xl border border-amber-200/15 bg-amber-200/5 p-4 text-xs leading-7 text-amber-50/90"><strong>نکات شفاف برای خریدار:</strong> ثبت سفارش به معنی انتشار فوری یا تضمین تعداد مشخصی بازدید و کلیک نیست. زمان‌بندی و محل نمایش تابع طرح انتخابی و تأیید محتوای ارسالی است. لینک مقصد و تصویر بنر باید متعلق به سفارش‌دهنده یا دارای مجوز استفاده باشد.</div>
+        </section>
+
         {selectedCampaignSku && (
           <form
             onSubmit={(event) => {
@@ -390,7 +414,7 @@ export const SponsorTariffView: React.FC<SponsorTariffViewProps> = ({
           >
             <div>
               <h3 className="text-base font-extrabold text-slate-900 dark:text-white">اطلاعات سفارش تبلیغاتی</h3>
-              <p className="text-xs leading-6 text-slate-500 dark:text-slate-400">اطلاعات زیر همراه رسید امضاشده به سرور ارسال و پس از پرداخت در پنل مدیریت ثبت می‌شود.</p>
+              <p className="text-xs leading-6 text-slate-500 dark:text-slate-400">اطلاعات زیر برای بررسی سفارش ثبت می‌شود. پس از انتخاب طرح، پرداخت فقط از طریق درون‌پرداخت مایکت انجام می‌شود و سفارش پرداخت‌شده برای بررسی و اجرای تبلیغ در رفیقو ثبت خواهد شد.</p>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <label className="space-y-1 text-xs font-semibold text-slate-700 dark:text-slate-200">
