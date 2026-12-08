@@ -142,7 +142,9 @@ jobs:
               raw = subprocess.check_output(["gh","api",f"repos/{repo}/releases?per_page=30"], text=True)
               releases = json.loads(raw)
               ref_name = os.environ.get("GITHUB_REF", "")
-              if ref_name.endswith("feature/refigho-1385-myket-no-cloudrun"):
+              if ref_name.endswith("feature/refigho-advertising-rebuild"):
+                  baseline_tag = "dev-v1.0.1385"
+              elif ref_name.endswith("feature/refigho-1385-myket-no-cloudrun"):
                   baseline_tag = "dev-v1.0.1385"
               elif ref_name.endswith("feature/refigho-1377-myket-greetings-fix"):
                   baseline_tag = "dev-v1.0.1377"
