@@ -3245,7 +3245,7 @@ export default function App() {
         </div>
         <div className="flex flex-wrap items-center justify-center gap-3">
           <span>
-            {exclusiveFooterSponsor
+            {exclusiveFooterSponsor?.exclusive
               ? 'نسخه رایگان رفیقو برای همه · اسپانسر انحصاری: '
               : 'نسخه رایگان رفیقو برای همه · با حمایت '}
             <a
