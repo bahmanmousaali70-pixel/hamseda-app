@@ -2,7 +2,6 @@ import React, {useEffect, useState} from 'react';
 import {
   CalendarClock,
   CheckCircle2,
-  Coins,
   Crown,
   Edit3,
   Eye,
@@ -32,7 +31,6 @@ import {
 import {
   createSponsorAd,
   DEFAULT_AD_DURATION_SECONDS,
-  DEFAULT_AD_REWARD_COINS,
   deleteSponsorAd,
   formatSponsorErrorFa,
   isSponsorAdLive,
@@ -41,9 +39,6 @@ import {
   SPONSOR_PACKAGE_PRESETS,
   subscribeAllSponsorAdsAdmin,
   updateSponsorAd,
-  subscribeMyketCampaignOrders,
-  updateMyketCampaignOrderStatus,
-  type MyketCampaignOrder,
 } from '../services/sponsorAdsService';
 import type {SponsorAdItem, SponsorPackageTier} from '../types/app';
 
@@ -72,9 +67,6 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
   const [authError, setAuthError] = useState<string | null>(null);
   const [ads, setAds] = useState<SponsorAdItem[]>([]);
   const [loadingAds, setLoadingAds] = useState(false);
-  const [campaignOrders, setCampaignOrders] = useState<MyketCampaignOrder[]>([]);
-  const [loadingOrders, setLoadingOrders] = useState(false);
-  const [updatingOrderId, setUpdatingOrderId] = useState<string | null>(null);
 
   // Ad Form State
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -83,7 +75,6 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
   const [imageUrl, setImageUrl] = useState('');
   const [linkUrl, setLinkUrl] = useState('https://');
   const [durationSeconds, setDurationSeconds] = useState(DEFAULT_AD_DURATION_SECONDS);
-  const [rewardCoins, setRewardCoins] = useState(DEFAULT_AD_REWARD_COINS);
   const [packageTier, setPackageTier] = useState<SponsorPackageTier>('standard');
   const [priority, setPriority] = useState<number>(SPONSOR_PACKAGE_PRESETS.standard.priority);
   const [durationDays, setDurationDays] = useState<number>(30);
@@ -122,31 +113,6 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
     return () => unsub();
   }, [isAdmin, onStatusToast]);
 
-  useEffect(() => {
-    if (!isAdmin) {
-      setCampaignOrders([]);
-      return;
-    }
-    setLoadingOrders(true);
-    const unsub = subscribeMyketCampaignOrders(
-      (orders) => { setCampaignOrders(orders); setLoadingOrders(false); },
-      (message) => { setLoadingOrders(false); onStatusToast(message); }
-    );
-    return () => unsub();
-  }, [isAdmin, onStatusToast]);
-
-  const handleCampaignOrderStatus = async (order: MyketCampaignOrder, status: MyketCampaignOrder['status']) => {
-    setUpdatingOrderId(order.id);
-    try {
-      await updateMyketCampaignOrderStatus(order.id, status);
-      onStatusToast(`وضعیت سفارش ${order.orderId} به‌روزرسانی شد.`);
-    } catch (error) {
-      onStatusToast(formatSponsorErrorFa(error, 'تغییر وضعیت سفارش انجام نشد؛ قوانین Firestore را بررسی کنید.'));
-    } finally {
-      setUpdatingOrderId(null);
-    }
-  };
-
   const resetForm = () => {
     setEditingId(null);
     setTitle('');
@@ -154,7 +120,6 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
     setImageUrl('');
     setLinkUrl('https://');
     setDurationSeconds(DEFAULT_AD_DURATION_SECONDS);
-    setRewardCoins(DEFAULT_AD_REWARD_COINS);
     setPackageTier('standard');
     setPriority(SPONSOR_PACKAGE_PRESETS.standard.priority);
     setDurationDays(30);
@@ -169,7 +134,6 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
     setPackageTier(tier);
     setDurationDays(preset.durationDays);
     setPriority(preset.priority);
-    setRewardCoins(preset.defaultCoins);
     setRecalculateExpiryOnSave(true);
   };
 
@@ -253,7 +217,7 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
           imageUrl: safeImg || '',
           linkUrl: safeLink,
           durationSeconds,
-          rewardCoins,
+          rewardCoins: 0,
           packageTier,
           priority,
           durationDays: cleanDays,
@@ -300,7 +264,6 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
     setImageUrl(ad.imageUrl);
     setLinkUrl(ad.linkUrl);
     setDurationSeconds(ad.durationSeconds);
-    setRewardCoins(ad.rewardCoins);
     setPackageTier(ad.packageTier ?? 'standard');
     setPriority(ad.priority ?? SPONSOR_PACKAGE_PRESETS[ad.packageTier ?? 'standard'].priority);
     setDurationDays(ad.durationDays ?? 0);
@@ -432,43 +395,10 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
             </span>
           </div>
 
-          <section className="rounded-2xl luxury-surface-subtle p-4 sm:p-5 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">سفارش‌های پرداخت‌شده کمپین‌ها</h3>
-              <span className="text-xs text-slate-500">{toPersianDigits(campaignOrders.length)} سفارش</span>
-            </div>
-            {loadingOrders ? (
-              <div className="text-xs text-slate-500 flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> در حال دریافت سفارش‌ها...</div>
-            ) : campaignOrders.length === 0 ? (
-              <p className="text-xs text-slate-500">هنوز سفارش پرداخت‌شده‌ای ثبت نشده است.</p>
-            ) : (
-              <div className="space-y-2">
-                {campaignOrders.map((order) => (
-                  <article key={order.id} className="rounded-xl border border-[var(--luxury-border)] bg-[var(--luxury-surface)] p-3 flex flex-col gap-2">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <strong className="text-xs text-slate-900 dark:text-white">{order.title}</strong>
-                      <span className="text-[10px] font-bold text-amber-700 dark:text-amber-300">
-                        {order.status === 'awaiting_admin_review' ? 'در انتظار بررسی' : order.status === 'in_progress' ? 'در حال اجرا' : order.status === 'completed' ? 'تکمیل‌شده' : 'ردشده'}
-                      </span>
-                    </div>
-                    <div className="rounded-lg bg-[var(--luxury-subtle)] p-2.5 space-y-1 text-[11px] leading-5 text-slate-700 dark:text-slate-200">
-                      <div><strong>برند:</strong> {order.brandName} · <strong>عنوان:</strong> {order.adTitle}</div>
-                      <p>{order.description}</p>
-                      <div><strong>مسئول:</strong> {order.contactName} · <strong>تماس:</strong> <span dir="ltr">{order.contactPhone}</span></div>
-                      <a href={order.targetUrl} target="_blank" rel="noopener noreferrer" className="text-emerald-700 dark:text-amber-300 underline break-all" dir="ltr">{order.targetUrl}</a>
-                      {order.imageUrl && <a href={order.imageUrl} target="_blank" rel="noopener noreferrer" className="block text-emerald-700 dark:text-amber-300 underline break-all" dir="ltr">مشاهده تصویر بنر</a>}
-                    </div>
-                    <div className="text-[10px] leading-5 text-slate-500" dir="ltr">{order.orderId} · {order.sku}</div>
-                    <div className="text-[10px] text-slate-500">{toPersianDigits(order.durationDays)} روز · {order.priceLabel} · {order.createdAt ? new Date(order.createdAt).toLocaleString('fa-IR') : 'زمان ثبت نامشخص'}</div>
-                    <div className="flex flex-wrap gap-2">
-                      <button type="button" disabled={updatingOrderId === order.id || order.status === 'in_progress'} onClick={() => void handleCampaignOrderStatus(order, 'in_progress')} className="px-3 py-2 rounded-lg bg-amber-500/15 text-amber-800 dark:text-amber-200 text-[10px] font-bold disabled:opacity-50">شروع اجرا</button>
-                      <button type="button" disabled={updatingOrderId === order.id || order.status === 'completed'} onClick={() => void handleCampaignOrderStatus(order, 'completed')} className="px-3 py-2 rounded-lg bg-emerald-600/15 text-emerald-800 dark:text-emerald-200 text-[10px] font-bold disabled:opacity-50">تکمیل سفارش</button>
-                      <button type="button" disabled={updatingOrderId === order.id || order.status === 'rejected'} onClick={() => void handleCampaignOrderStatus(order, 'rejected')} className="px-3 py-2 rounded-lg bg-rose-600/10 text-rose-800 dark:text-rose-200 text-[10px] font-bold disabled:opacity-50">رد سفارش</button>
-                    </div>
-                  </article>
-                ))}
-              </div>
-            )}
+          <section className="rounded-2xl luxury-surface-subtle p-4 sm:p-5 space-y-2">
+            <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">روند دریافت سفارش‌های تبلیغاتی</h3>
+            <p className="text-xs leading-6 text-slate-600 dark:text-slate-300">پس از پرداخت مایکت، خریدار پیش‌نویس ایمیل را به نشانی زیر ارسال می‌کند. پیش از شروع تبلیغ، شماره سفارش و پرداخت را در پنل مایکت بررسی کن؛ سپس از همین پنل آگهی را بساز، زمان‌بندی کن، فعال یا متوقف کن و آمارش را مدیریت کن.</p>
+            <a href="mailto:bahman.mousaali70@gmail.com" className="inline-flex text-sm font-bold text-amber-700 dark:text-amber-300" dir="ltr">bahman.mousaali70@gmail.com</a>
           </section>
 
           {liveExclusiveAd && (
@@ -502,7 +432,7 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
               {/* 1-Click Tariff Presets */}
               <div className="space-y-1.5">
                 <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
-                  انتخاب سریع پکیج تعرفه (پیش‌تنظیم خودکار مدت، اولویت و سکه)
+                  انتخاب سریع پکیج تعرفه (پیش‌تنظیم خودکار مدت و اولویت)
                 </label>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                   {PACKAGE_TIER_ORDER.map((tierId) => {
@@ -628,19 +558,6 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
                     max={60}
                     value={durationSeconds}
                     onChange={(e) => setDurationSeconds(Number(e.target.value) || 10)}
-                    className="w-full min-h-[42px] px-3 rounded-xl border border-[var(--luxury-border)] bg-[var(--luxury-surface)] text-xs font-mono-num text-slate-900 dark:text-white"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                    پاداش سکه (۵-۵۰۰)
-                  </label>
-                  <input
-                    type="number"
-                    min={5}
-                    max={500}
-                    value={rewardCoins}
-                    onChange={(e) => setRewardCoins(Number(e.target.value) || 30)}
                     className="w-full min-h-[42px] px-3 rounded-xl border border-[var(--luxury-border)] bg-[var(--luxury-surface)] text-xs font-mono-num text-slate-900 dark:text-white"
                   />
                 </div>
