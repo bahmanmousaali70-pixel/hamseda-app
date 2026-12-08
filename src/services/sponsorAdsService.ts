@@ -625,7 +625,7 @@ export function isSponsorAdLive(ad: SponsorAdItem, now = Date.now()): boolean {
 export function getExclusiveFooterSponsor(
   ads: SponsorAdItem[],
   now = Date.now()
-): {label: string; url: string} | null {
+): {label: string; url: string; exclusive: boolean} | null {
   const footerAds = ads
     .filter((ad) => isSponsorAdLive(ad, now) && (ad.placement === 'footer' || ad.placement === 'both' || !ad.placement))
     .sort((a, b) => {
@@ -633,7 +633,7 @@ export function getExclusiveFooterSponsor(
       return exclusiveRank || (b.priority ?? 5) - (a.priority ?? 5);
     });
   const selected = footerAds[0];
-  return selected ? {label: selected.brandLabel?.trim() || selected.title, url: selected.linkUrl} : null;
+  return selected ? {label: selected.brandLabel?.trim() || selected.title, url: selected.linkUrl, exclusive: selected.packageTier === 'exclusive'} : null;
 }
 
 export async function fetchActiveSponsorAds(): Promise<SponsorAdItem[]> {
