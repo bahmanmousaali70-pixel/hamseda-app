@@ -87,6 +87,7 @@ export const SponsorTariffView: React.FC<SponsorTariffViewProps> = ({
         `طرح: ${purchasedCampaign?.title || result.title}`,
         `مدت اجرا: ${purchasedCampaign?.durationDays ?? 'نامشخص'} روز`,
         `شناسه محصول مایکت: ${sku}`,
+        `شماره تراکنش مایکت: ${result.myketOrderId || 'در رسید خرید موجود نبود'}`, 
         'وضعیت پرداخت: خریدار اعلام کرده پرداخت را از طریق مایکت انجام داده است؛ رسید باید در پنل مایکت بررسی شود.',
         '',
         `نام کسب‌وکار: ${details.brandName}`,
@@ -97,7 +98,6 @@ export const SponsorTariffView: React.FC<SponsorTariffViewProps> = ({
         `نام پاسخ‌گو: ${details.contactName}`,
         `شماره تماس: ${details.contactPhone}`,
       ];
-      const subject = encodeURIComponent(`سفارش تبلیغات رفیقو - ${result.orderId}`);
       const draft = {subject: `سفارش تبلیغات رفیقو - ${result.orderId}`, body: emailLines.join('\n'), orderId: result.orderId};
       setPendingEmailDraft(draft);
       try { localStorage.setItem('refigho_pending_ad_order_email_v1', JSON.stringify(draft)); } catch { /* keep the in-memory draft */ }
@@ -188,9 +188,9 @@ export const SponsorTariffView: React.FC<SponsorTariffViewProps> = ({
                     <h3 className="text-base font-extrabold text-slate-900 dark:text-white">{campaign.title}</h3>
                     <div className="rounded-xl luxury-surface-subtle px-3.5 py-2.5 space-y-1">
                       <div className="text-base font-black text-amber-800 dark:text-amber-300">
-                        {campaign.price ? `مبلغ قابل پرداخت در مایکت: ${campaign.price}` : 'مبلغ نهایی هنوز در فروشگاه مایکت فعال نشده است'}
+                        {campaign.price ? `قیمت نهایی در مایکت: ${campaign.price}` : `تعرفه پیشنهادی: ${campaign.priceLabel}`}
                       </div>
-                      {!campaign.price && <div className="text-[10px] leading-5 text-amber-700 dark:text-amber-300">تا زمانی که قیمت رسمی این شناسه در فروشگاه مایکت دریافت نشود، دکمه خرید غیرفعال می‌ماند.</div>}
+                      {!campaign.price && <div className="text-[10px] leading-5 text-amber-700 dark:text-amber-300">برای فعال شدن خرید، همین مبلغ پیشنهادی باید برای شناسه محصول در پنل مایکت تنظیم شود.</div>}
                     </div>
                     <ul className="space-y-2 pt-1">
                       {(features[campaign.campaignId] || []).map((feature) => (
