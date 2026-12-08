@@ -70,7 +70,7 @@ public class IncomingCallReceiver extends BroadcastReceiver {
         // Caller-number data is handled only while the user has selected Refigho
         // as the Assistant handler; otherwise announce a generic incoming call.
         if (!RoozhayeNativePlugin.isAssistantRoleHeld(appCtx)) {
-            dispatchCallAnnouncement(appCtx, prefs, null);
+            dispatchCallAnnouncement(appCtx, prefs, null, false);
             return;
         }
         final boolean hasNumberExtra = intent.hasExtra(TelephonyManager.EXTRA_INCOMING_NUMBER);
@@ -89,7 +89,7 @@ public class IncomingCallReceiver extends BroadcastReceiver {
                 if (System.currentTimeMillis() - lastHandledRingAtMs < 5000L) {
                     return;
                 }
-                dispatchCallAnnouncement(appCtx, prefs, null);
+                dispatchCallAnnouncement(appCtx, prefs, null, true);
             };
             MAIN_HANDLER.postDelayed(pendingUnknownFallback, 650L);
             return;
@@ -105,7 +105,7 @@ public class IncomingCallReceiver extends BroadcastReceiver {
         lastHandledRingAtMs = now;
         lastHandledNumber = normalizedNum;
 
-        dispatchCallAnnouncement(appCtx, prefs, normalizedNum);
+        dispatchCallAnnouncement(appCtx, prefs, normalizedNum, true);
     }
 
     private static void cancelPendingFallback() {
@@ -115,7 +115,7 @@ public class IncomingCallReceiver extends BroadcastReceiver {
         }
     }
 
-    private void dispatchCallAnnouncement(Context context, SharedPreferences prefs, String incomingNumber) {
+    private void dispatchCallAnnouncement(Context context, SharedPreferences prefs, String incomingNumber, boolean assistantRoleHeld) {
         lastHandledRingAtMs = System.currentTimeMillis();
 
         String callerName = lookupContactName(context, incomingNumber);
@@ -125,11 +125,16 @@ public class IncomingCallReceiver extends BroadcastReceiver {
                     : "تماس ناشناس";
         }
 
+        if (SmsAnnouncementPolicy.isBlockedSenderOrNumber(context, incomingNumber, callerName)) {
+            return;
+        }
+
         String displayOrPhonetic = FinglishPhoneticHelper.resolveSenderDisplayName(context, callerName);
         String spokenText = "تماس ورودی از طرف " + displayOrPhonetic;
-        String riskWarning = detectCallRisk(incomingNumber, callerName);
+        String riskWarning = detectCallRisk(prefs, incomingNumber, callerName, assistantRoleHeld);
         if (!riskWarning.isEmpty()) {
             spokenText = riskWarning + ". " + spokenText;
+            SmsPromptActionReceiver.showCallRiskNotification(context, incomingNumber, callerName, riskWarning);
         }
         boolean isMale = "male".equals(prefs.getString("default_voice_gender", "female"));
         String voiceName = prefs.getString("default_voice_name", isMale ? "Charon" : "Kore");
@@ -175,18 +180,63 @@ public class IncomingCallReceiver extends BroadcastReceiver {
     }
 
 
-    // Local prefix screening only; no phone number is sent to external services.
-    private String detectCallRisk(String number, String resolvedName) {
-        if (number == null || number.trim().isEmpty()) return "";
-        if (resolvedName != null && !resolvedName.equals(number) && !resolvedName.equals("تماس ناشناس")) return "";
-        String normalized = number.replaceAll("[^0-9+]", "");
+    // Local pattern and prefix screening only; no phone number is sent to external services.
+    private String detectCallRisk(SharedPreferences prefs, String number, String resolvedName, boolean assistantRoleHeld) {
+        if (!prefs.getBoolean("call_scam_warning_enabled", true)) return "";
+        String trimmedNum = number != null ? number.trim() : "";
+        boolean isSavedContact = resolvedName != null
+                && !resolvedName.trim().isEmpty()
+                && !resolvedName.trim().equals(trimmedNum)
+                && !"تماس ناشناس".equals(resolvedName.trim());
+        if (isSavedContact) return "";
+
+        if (trimmedNum.isEmpty()) {
+            if (assistantRoleHeld && prefs.getBoolean("call_warn_unsaved", true)) {
+                return "هشدار احتیاطی: شماره تماس مخفی یا ناشناس است؛ با احتیاط پاسخ دهید";
+            }
+            return "";
+        }
+
+        String normalized = trimmedNum.replaceAll("[^0-9+]", "");
         String digits = normalized.replace("+", "");
+        String operatorService = digits.startsWith("0098") ? digits.substring(4) : (digits.startsWith("98") ? digits.substring(2) : digits);
+        // Verified customer-care numbers for MCI, Irancell and Rightel.
+        // These official support lines should never trigger an unknown-caller warning.
+        if ("9990".equals(operatorService) || "09129990".equals(operatorService) || "9129990".equals(operatorService)
+                || "700".equals(operatorService) || "09377000000".equals(operatorService) || "9377000000".equals(operatorService)
+                || "200".equals(operatorService) || "09202000000".equals(operatorService) || "9202000000".equals(operatorService)) {
+            return "";
+        }
+
+        boolean foreignInternational =
+                (normalized.startsWith("+") && !normalized.startsWith("+98")) ||
+                (digits.startsWith("00") && !digits.startsWith("0098"));
+        if (foreignInternational) {
+            return "هشدار کلاهبرداری احتمالی: تماس بین‌المللی از شماره ناشناس خارجی است؛ با احتیاط پاسخ دهید";
+        }
+
+        boolean officialIranService =
+                digits.equals("110") || digits.equals("112") || digits.equals("114") ||
+                digits.equals("115") || digits.equals("118") || digits.equals("123") ||
+                digits.equals("124") || digits.equals("125") || digits.equals("137") ||
+                digits.equals("190") || digits.equals("194") || digits.equals("195") ||
+                digits.equals("197") || digits.equals("199") || digits.equals("111");
+
+        boolean repeatedPattern = digits.matches(".*(\\d)\\1{5,}.*");
+        boolean weirdLength = (!officialIranService && digits.length() > 0 && (digits.length() < 5 || digits.length() > 14));
         boolean premiumOrUnusual =
                 normalized.startsWith("+881") || normalized.startsWith("+882") ||
-                normalized.startsWith("+870") || normalized.startsWith("+979") ||
-                digits.startsWith("0900") || digits.startsWith("449");
+                normalized.startsWith("+883") || normalized.startsWith("+870") ||
+                normalized.startsWith("+979") || normalized.startsWith("+99") ||
+                digits.startsWith("0900") || digits.startsWith("909") ||
+                digits.startsWith("449") || repeatedPattern || weirdLength;
+
         if (premiumOrUnusual) {
-            return "هشدار احتیاطی: این شماره ناشناس دارای پیش‌شماره پرهزینه یا غیرمعمول است؛ با احتیاط پاسخ دهید";
+            return "هشدار کلاهبرداری احتمالی: این شماره دارای پیش‌شماره پرهزینه یا الگوی غیرمعمول است؛ با احتیاط پاسخ دهید";
+        }
+
+        if (assistantRoleHeld && prefs.getBoolean("call_warn_unsaved", true)) {
+            return "احتیاط: این شماره در مخاطبین شما ذخیره نشده است";
         }
         return "";
     }

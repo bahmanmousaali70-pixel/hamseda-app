@@ -518,8 +518,10 @@ interface SpecialEventsPanelProps {
 
 const EVENT_KIND_LABELS: Record<SpecialEventKind, string> = {
   birthday: 'تولد',
-  anniversary: 'سالگرد',
-  occasion: 'مناسبت مهم',
+  anniversary: 'سالگرد ازدواج',
+  death_anniversary: 'سالگرد فوت',
+  monthiversary: 'ماه‌گرد',
+  occasion: 'مناسبت دیگر',
 };
 
 export const SpecialEventsPanel: React.FC<SpecialEventsPanelProps> = ({
@@ -543,9 +545,18 @@ export const SpecialEventsPanel: React.FC<SpecialEventsPanelProps> = ({
   const selfName = deviceOwner === 'zari' ? partnerName : myName;
   const otherName = deviceOwner === 'zari' ? myName : partnerName;
 
+  const daysUntilMonthlyJalaliDay = (day:number) => {
+    const today = new Date();
+    for (let offset=0; offset<=31; offset++) {
+      const candidate = new Date(today.getFullYear(),today.getMonth(),today.getDate()+offset,12);
+      const parts = new Intl.DateTimeFormat('en-US-u-ca-persian',{day:'numeric'}).formatToParts(candidate);
+      if (Number(parts.find(p=>p.type==='day')?.value||0)===day) return offset;
+    }
+    return 31;
+  };
   const sortedEvents = useMemo(() => {
     return events
-      .map((ev) => ({ev, daysLeft: getDaysUntilJalaliEvent(ev.jalaliMonth, ev.jalaliDay)}))
+      .map((ev) => ({ev, daysLeft: ev.kind==='monthiversary' ? daysUntilMonthlyJalaliDay(ev.jalaliDay) : getDaysUntilJalaliEvent(ev.jalaliMonth, ev.jalaliDay)}))
       .sort((a, b) => a.daysLeft - b.daysLeft || b.ev.createdAt - a.ev.createdAt);
   }, [events]);
 
@@ -578,7 +589,7 @@ export const SpecialEventsPanel: React.FC<SpecialEventsPanelProps> = ({
       const mName = JALALI_MONTHS.find((m) => m.month === ev.jalaliMonth)?.name ?? '';
       return daysLeft === 0
         ? `امروز ${ev.title} است`
-        : `${toPersianDigits(daysLeft)} روز تا ${ev.title} در ${toPersianDigits(ev.jalaliDay)} ${mName}`;
+        : ev.kind==='monthiversary' ? `${toPersianDigits(daysLeft)} روز تا ماه‌گرد ${ev.title}` : `${toPersianDigits(daysLeft)} روز تا ${ev.title} در ${toPersianDigits(ev.jalaliDay)} ${mName}`;
     });
     onSpeakText(`تقویم مناسبت‌های پیش‌رو: ${top.join('؛ ')}.`, 'مناسبت‌ها و تولدهای پیش‌رو', 'custom');
   };
@@ -625,8 +636,10 @@ export const SpecialEventsPanel: React.FC<SpecialEventsPanelProps> = ({
           className="sm:col-span-2 min-h-[44px] px-3 rounded-xl border border-[#DFDBD0] dark:border-emerald-900 bg-white dark:bg-[#0B1312] text-xs font-medium text-slate-800 dark:text-slate-200"
         >
           <option value="birthday">تولد</option>
-          <option value="anniversary">سالگرد</option>
-          <option value="occasion">مناسبت</option>
+          <option value="anniversary">سالگرد ازدواج</option>
+          <option value="death_anniversary">سالگرد فوت</option>
+          <option value="monthiversary">ماه‌گرد</option>
+          <option value="occasion">مناسبت دیگر</option>
         </select>
         <select
           value={jalaliMonth}
@@ -723,7 +736,7 @@ export const SpecialEventsPanel: React.FC<SpecialEventsPanelProps> = ({
                     className="min-h-[40px] px-3.5 rounded-xl border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                   >
                     <MessageSquareHeart className="w-3.5 h-3.5" />
-                    <span>ساخت پیام تبریک</span>
+                    <span>{ev.kind==='death_anniversary' ? 'ساخت پیام یادبود' : 'ساخت پیام تبریک'}</span>
                   </button>
                   <button
                     type="button"

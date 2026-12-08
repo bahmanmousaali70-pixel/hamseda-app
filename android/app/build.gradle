@@ -7,6 +7,10 @@ def releaseStorePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
 def releaseKeyAlias = System.getenv("ANDROID_KEY_ALIAS")
 def releaseKeyPassword = System.getenv("ANDROID_KEY_PASSWORD")
 def hasReleaseSigning = releaseKeystorePath && releaseStorePassword && releaseKeyAlias && releaseKeyPassword
+// Injected from the repository secret; never store the Myket key in source control.
+def myketPublicKey = providers.gradleProperty("MYKET_IAB_PUBLIC_KEY")
+    .orElse(providers.environmentVariable("MYKET_IAB_PUBLIC_KEY"))
+    .getOrElse("")
 
 def downloadFileWithRedirects = { String urlStr, File destFile ->
     destFile.parentFile.mkdirs()
@@ -71,6 +75,7 @@ if (!resolvedDebugKeystore.exists()) {
 }
 
 android {
+    buildFeatures { buildConfig true }
     namespace = "com.refigho.app"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
@@ -79,6 +84,12 @@ android {
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode appVersionCode
         versionName "1.0.${appVersionCode}"
+        manifestPlaceholders = [
+            marketApplicationId: "ir.mservices.market",
+            marketBindAddress: "ir.mservices.market.InAppBillingService.BIND",
+            marketPermission: "ir.mservices.market.BILLING"
+        ]
+        buildConfigField "String", "IAB_PUBLIC_KEY", "\"${myketPublicKey}\""
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         ndk {
             abiFilters 'arm64-v8a', 'armeabi-v7a'
@@ -231,7 +242,9 @@ repositories {
 }
 
 dependencies {
+    implementation 'ir.myket:billing:2.2'
     implementation 'com.google.firebase:firebase-messaging:24.1.2'
+    implementation 'org.apache.commons:commons-compress:1.27.1'
     implementation fileTree(include: ['*.jar'], dir: 'libs')
     implementation files('libs/sherpa-onnx.aar')
     implementation 'net.java.dev.jna:jna:5.18.1@aar'

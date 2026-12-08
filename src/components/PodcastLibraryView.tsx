@@ -2,6 +2,7 @@ import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
   ChevronDown,
   ChevronUp,
+  Check,
   ExternalLink,
   Filter,
   Headphones,
@@ -21,6 +22,7 @@ import {SearchArtworkGrid, type SearchArtworkItem} from './SearchArtworkGrid';
 interface PodcastEpisode {
   title: string;
   audioUrl: string;
+  fallbackAudioUrls?: string[];
   publishedAt?: string;
   description?: string;
   duration?: string;
@@ -56,6 +58,7 @@ interface SavedPodcastProgress {
 }
 
 const PODCAST_PROGRESS_KEY = 'rmz_podcast_progress_v1';
+const PODCAST_CACHE_KEY = 'rmz_podcast_catalog_cache_v1';
 
 const CATEGORY_FA_MAP: Record<string, string> = {
   fiction: 'داستان و رمان',
@@ -85,6 +88,68 @@ function translateCategoryLabel(category: string): string {
   const clean = category.trim();
   if (!clean) return 'سایر';
   return CATEGORY_FA_MAP[clean.toLowerCase()] || clean;
+}
+
+type DirectItunesEntry = {
+  collectionId?: number;
+  collectionName?: string;
+  artistName?: string;
+  feedUrl?: string;
+  artworkUrl600?: string;
+  artworkUrl100?: string;
+  collectionViewUrl?: string;
+  primaryGenreName?: string;
+  trackName?: string;
+  episodeUrl?: string;
+  releaseDate?: string;
+  trackTimeMillis?: number;
+  description?: string;
+  shortDescription?: string;
+};
+
+async function searchPodcastCatalogDirect(term: string): Promise<PodcastItem[]> {
+  const searchUrl = new URL('https://itunes.apple.com/search');
+  searchUrl.searchParams.set('term', term);
+  searchUrl.searchParams.set('entity', 'podcast');
+  searchUrl.searchParams.set('limit', '10');
+  searchUrl.searchParams.set('country', 'US');
+  const response = await fetch(searchUrl.toString(), {signal: AbortSignal.timeout(9000)});
+  if (!response.ok) throw new Error('فهرست عمومی پادکست پاسخ نداد.');
+  const payload = await response.json() as {results?: DirectItunesEntry[]};
+  const entries = (payload.results || []).filter((item) => Number.isFinite(item.collectionId) && item.collectionId);
+  const podcasts = await Promise.all(entries.slice(0, 10).map(async (entry): Promise<PodcastItem | null> => {
+    try {
+      const lookupUrl = new URL('https://itunes.apple.com/lookup');
+      lookupUrl.searchParams.set('id', String(entry.collectionId));
+      lookupUrl.searchParams.set('entity', 'podcastEpisode');
+      lookupUrl.searchParams.set('limit', '25');
+      const lookup = await fetch(lookupUrl.toString(), {signal: AbortSignal.timeout(9000)});
+      if (!lookup.ok) return null;
+      const data = await lookup.json() as {results?: DirectItunesEntry[]};
+      const episodes = (data.results || []).slice(1).filter((item) => /^https?:\/\//i.test(String(item.episodeUrl || ''))).map((item) => ({
+        title: item.trackName || 'قسمت بدون عنوان',
+        audioUrl: String(item.episodeUrl),
+        publishedAt: item.releaseDate,
+        description: item.shortDescription || item.description || '',
+        duration: item.trackTimeMillis ? String(Math.round(item.trackTimeMillis / 1000)) : undefined,
+      }));
+      if (!episodes.length) return null;
+      return {
+        id: `itunes-${entry.collectionId}`,
+        title: entry.collectionName || 'پادکست بدون عنوان',
+        author: entry.artistName || '',
+        artworkUrl: entry.artworkUrl600 || entry.artworkUrl100 || '',
+        feedUrl: entry.feedUrl || '',
+        externalUrl: entry.collectionViewUrl || '',
+        category: entry.primaryGenreName || '',
+        totalEpisodes: episodes.length,
+        episodes,
+      };
+    } catch {
+      return null;
+    }
+  }));
+  return podcasts.filter((item): item is PodcastItem => Boolean(item));
 }
 
 function normalizeSearchFa(value: string): string {
@@ -121,7 +186,13 @@ export const PodcastLibraryView: React.FC<{
   const [query, setQuery] = useState('پادکست فارسی');
   const [coreQuery, setCoreQuery] = useState<string>('');
   const [busy, setBusy] = useState(false);
-  const [podcasts, setPodcasts] = useState<PodcastItem[]>([]);
+  const [podcasts, setPodcasts] = useState<PodcastItem[]>(() => {
+    try {
+      const raw = localStorage.getItem(PODCAST_CACHE_KEY);
+      const cached = raw ? JSON.parse(raw) as PodcastItem[] : [];
+      return Array.isArray(cached) ? cached : [];
+    } catch { return []; }
+  });
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [episodeFilter, setEpisodeFilter] = useState<string>('');
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
@@ -138,9 +209,12 @@ export const PodcastLibraryView: React.FC<{
   const [selected, setSelected] = useState<{podcast: PodcastItem; episode: PodcastEpisode} | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [isLoadingAudio, setIsLoadingAudio] = useState(false);
+  const [diagnosticsBusy, setDiagnosticsBusy] = useState(false);
+  const [diagnosticResults, setDiagnosticResults] = useState<Array<{id:string;title:string;outcome:string;status?:number;elapsedMs:number;contentType?:string;reason:string}>>([]);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const usedProxyRef = useRef(false);
+  const directCandidatesRef = useRef<string[]>([]);
+  const directCandidateIndexRef = useRef(0);
   const pendingResumeTimeRef = useRef<number>(0);
   const lastSavedStampRef = useRef<number>(0);
   const cardRefs = useRef<Record<string, HTMLElement | null>>({});
@@ -165,72 +239,107 @@ export const PodcastLibraryView: React.FC<{
 
   const search = async (value = query) => {
     const term = value.trim();
-    if (!term) {
-      onStatusToast('نام یا موضوع پادکست را وارد کن.');
-      return;
-    }
-    if (!isOnline) {
-      onStatusToast('برای جستجوی پادکست‌های تازه اتصال اینترنت لازم است.');
-      return;
-    }
+    if (!term) { onStatusToast('نام یا موضوع پادکست را وارد کن.'); return; }
+    if (!isOnline) { onStatusToast('برای جستجوی پادکست‌های تازه اتصال اینترنت لازم است.'); return; }
     setBusy(true);
     try {
-      const endpoints = [
-        ...new Set([
-          apiUrl('/api/podcast-search'),
-          'https://refigho.ai.studio/api/podcast-search',
-        ]),
-      ];
-      let response: Response | null = null;
-      let lastNetworkError: unknown = null;
-      for (const endpoint of endpoints) {
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 25000);
-        try {
-          const candidate = await fetch(endpoint, {
-            method: 'POST',
-            headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({query: term}),
-            signal: controller.signal,
-          });
-          response = candidate;
-          if (candidate.status === 404) continue;
-          break;
-        } catch (networkError) {
-          lastNetworkError = networkError;
-        } finally {
-          clearTimeout(timer);
+      let found: PodcastItem[] = [];
+      let directError: unknown = null;
+      // Search Apple Podcasts directly from the phone first; this path does not use Refigho's backend.
+      try { found = await searchPodcastCatalogDirect(term); } catch (error) { directError = error; }
+
+      if (!found.length) {
+        const endpoints = [...new Set([apiUrl('/api/podcast-search'), 'https://refigho.ai.studio/api/podcast-search'])];
+        let response: Response | null = null;
+        let lastNetworkError: unknown = null;
+        for (const endpoint of endpoints) {
+          const controller = new AbortController();
+          const timer = window.setTimeout(() => controller.abort(), 25000);
+          try {
+            const candidate = await fetch(endpoint, {
+              method: 'POST', headers: {'Content-Type': 'application/json'},
+              body: JSON.stringify({query: term}), signal: controller.signal,
+            });
+            response = candidate;
+            if (candidate.status === 404) continue;
+            break;
+          } catch (networkError) { lastNetworkError = networkError; }
+          finally { window.clearTimeout(timer); }
         }
+        if (!response || response.status === 404) {
+          throw new Error(lastNetworkError || directError
+            ? 'جستجوی مستقیم و سرویس پشتیبان پادکست در این شبکه در دسترس نیست.'
+            : 'مسیر جستجوی پادکست پیدا نشد.');
+        }
+        const parsed = await safeReadJsonResponse<PodcastSearchResponse>(response);
+        if (!response.ok || parsed.isHtml || !parsed.data) throw new Error(parsed.data?.error || 'پاسخ نامعتبر از سرویس پادکست دریافت شد.');
+        found = Array.isArray(parsed.data.podcasts) ? parsed.data.podcasts : [];
+        setCoreQuery(parsed.data.coreQuery?.trim() || '');
+      } else {
+        setCoreQuery(term);
       }
-      if (!response || response.status === 404) {
-        throw new Error(
-          lastNetworkError
-            ? 'ارتباط با سرور پادکست برقرار نشد. ممکن است سرویس هنوز منتشر نشده باشد یا اتصال سرور قطع باشد.'
-            : 'مسیر جستجوی پادکست روی سرور پیدا نشد؛ سرور رفیقو باید به‌روزرسانی شود.'
-        );
-      }
-      const parsed = await safeReadJsonResponse<PodcastSearchResponse>(response);
-      if (!response.ok || parsed.isHtml || !parsed.data) {
-        throw new Error(parsed.data?.error || 'پاسخ نامعتبر از سرویس پادکست دریافت شد.');
-      }
-      const found = Array.isArray(parsed.data.podcasts) ? parsed.data.podcasts : [];
+
       setPodcasts(found);
-      setCoreQuery(parsed.data.coreQuery?.trim() || '');
+      try { localStorage.setItem(PODCAST_CACHE_KEY, JSON.stringify(found)); } catch { /* cache is best-effort */ }
       setSelectedCategory('all');
       setEpisodeFilter('');
       setShowOtherIds({});
-      const firstPlayable = found.find((p) => p.episodes.length > 0);
+      const firstPlayable = found.find((podcast) => podcast.episodes.length > 0);
       setExpandedIds(firstPlayable ? {[firstPlayable.id]: true} : {});
-      onStatusToast(
-        found.length
-          ? `${toPersianDigits(found.length)} مجموعه پیدا شد؛ روی هر مجموعه بزن تا قسمت‌های مرتبط باز شود.`
-          : 'پادکستی با این عبارت پیدا نشد.'
-      );
+      onStatusToast(found.length
+        ? `${toPersianDigits(found.length)} مجموعه پیدا شد؛ روی هر مجموعه بزن تا قسمت‌های مرتبط باز شود.`
+        : 'پادکستی با این عبارت پیدا نشد.');
     } catch (error) {
       onStatusToast(error instanceof Error ? error.message : 'جستجوی پادکست انجام نشد.');
-    } finally {
-      setBusy(false);
+    } finally { setBusy(false); }
+  };
+
+  const runPodcastDiagnostics = async () => {
+    const sources = podcasts.flatMap((podcast) =>
+      [...podcast.episodes, ...(podcast.otherEpisodes || [])].map((episode, index) => ({
+        id: `${podcast.id}-${index}-${episode.title}`.slice(0, 120),
+        title: `${podcast.title} — ${episode.title}`,
+        urls: [episode.audioUrl, ...(episode.fallbackAudioUrls || [])].filter((url) => /^https?:\/\//i.test(url)),
+      }))
+    ).filter((item) => item.urls.length > 0).slice(0, 12);
+    if (!sources.length) { onStatusToast('قسمت مستقیمی برای آزمایش پیدا نشد.'); return; }
+    setDiagnosticsBusy(true);
+    setDiagnosticResults([]);
+    const results: typeof diagnosticResults = [];
+    for (const source of sources) {
+      let outcome = 'connection_error';
+      let elapsedMs = 0;
+      for (const url of source.urls) {
+        const startedAt = Date.now();
+        const probe = new Audio();
+        probe.preload = 'metadata';
+        const result = await new Promise<'playable' | 'timeout' | 'connection_error'>((resolve) => {
+          let settled = false;
+          const finish = (value: 'playable' | 'timeout' | 'connection_error') => {
+            if (settled) return;
+            settled = true;
+            window.clearTimeout(timer);
+            probe.oncanplay = null; probe.onerror = null; probe.onloadedmetadata = null;
+            probe.pause(); probe.removeAttribute('src'); probe.load();
+            resolve(value);
+          };
+          const timer = window.setTimeout(() => finish('timeout'), 9000);
+          probe.oncanplay = () => finish('playable');
+          probe.onloadedmetadata = () => finish('playable');
+          probe.onerror = () => finish('connection_error');
+          probe.src = url;
+          probe.load();
+        });
+        elapsedMs += Date.now() - startedAt;
+        if (result === 'playable') { outcome = 'playable'; break; }
+        if (result === 'timeout') outcome = 'timeout';
+      }
+      results.push({id: source.id, title: source.title, outcome, elapsedMs, reason: outcome === 'playable' ? 'دسترسی مستقیم از همین گوشی تأیید شد' : outcome === 'timeout' ? 'منبع در مهلت آزمایش پاسخ نداد' : 'اتصال مستقیم به منبع برقرار نشد'});
     }
+    setDiagnosticResults(results);
+    const playable = results.filter((item) => item.outcome === 'playable').length;
+    onStatusToast(`آزمایش روی گوشی تمام شد؛ ${toPersianDigits(playable)} منبع مستقیم قابل دسترسی از ${toPersianDigits(results.length)} منبع.`);
+    setDiagnosticsBusy(false);
   };
 
   const lastTriggerRef = useRef(0);
@@ -257,49 +366,38 @@ export const PodcastLibraryView: React.FC<{
   ) => {
     const audio = audioRef.current;
     if (!audio) return;
-
     if (selected?.episode.audioUrl === episode.audioUrl && resumeFromSec === 0) {
-      if (isPlaying) {
-        audio.pause();
-        return;
-      }
+      if (isPlaying) { audio.pause(); return; }
       if (audio.src) {
         setIsLoadingAudio(true);
-        void audio.play().catch(() => {
-          setIsLoadingAudio(false);
-          onStatusToast('امکان ادامه پخش نبود؛ دوباره تلاش کن.');
-        });
+        void audio.play().catch(() => { setIsLoadingAudio(false); onStatusToast('امکان ادامه پخش نبود؛ دوباره تلاش کن.'); });
         return;
       }
     }
-
-    const alreadyProxied = episode.audioUrl.startsWith('/api/audio-proxy');
-    const resolvedSrc = episode.audioUrl.startsWith('/api/')
-      ? apiUrl(episode.audioUrl)
-      : episode.audioUrl;
-
-    usedProxyRef.current = alreadyProxied;
+    const candidates = Array.from(new Set([episode.audioUrl, ...(episode.fallbackAudioUrls || [])]
+      .map((url) => String(url || '').trim())
+      .filter((url) => /^https?:\/\//i.test(url))));
+    if (!candidates.length) { onStatusToast('برای این قسمت لینک مستقیم معتبر وجود ندارد.'); return; }
+    directCandidatesRef.current = candidates;
+    directCandidateIndexRef.current = 0;
     pendingResumeTimeRef.current = resumeFromSec > 2 ? resumeFromSec : 0;
     setSelected({podcast, episode});
     setIsLoadingAudio(true);
     setIsPlaying(false);
-
-    audio.src = resolvedSrc;
+    audio.src = candidates[0];
     audio.load();
     void audio.play().catch(() => {
-      if (!usedProxyRef.current && !alreadyProxied) {
-        usedProxyRef.current = true;
-        audio.src = apiUrl(`/api/audio-proxy?url=${encodeURIComponent(episode.audioUrl)}`);
+      if (directCandidatesRef.current.length > 1) {
+        directCandidateIndexRef.current = 1;
+        audio.src = directCandidatesRef.current[1];
         audio.load();
         void audio.play().catch(() => {
-          setIsLoadingAudio(false);
-          setIsPlaying(false);
-          onStatusToast('این قسمت از منبع اصلی پخش نشد؛ قسمت دیگری را امتحان کن.');
+          setIsLoadingAudio(false); setIsPlaying(false);
+          onStatusToast('مسیرهای مستقیم این قسمت پاسخ ندادند؛ قسمت دیگری را امتحان کن.');
         });
       } else {
-        setIsLoadingAudio(false);
-        setIsPlaying(false);
-        onStatusToast('این قسمت از منبع اصلی پخش نشد؛ قسمت دیگری را امتحان کن.');
+        setIsLoadingAudio(false); setIsPlaying(false);
+        onStatusToast('این قسمت از منبع مستقیم پخش نشد؛ قسمت دیگری را امتحان کن.');
       }
     });
   };
@@ -307,23 +405,19 @@ export const PodcastLibraryView: React.FC<{
   const handleAudioError = () => {
     const audio = audioRef.current;
     if (!selected || !audio) return;
-    const rawUrl = selected.episode.audioUrl;
-    const alreadyProxied = rawUrl.startsWith('/api/audio-proxy');
-    if (!usedProxyRef.current && !alreadyProxied) {
-      usedProxyRef.current = true;
-      audio.src = apiUrl(`/api/audio-proxy?url=${encodeURIComponent(rawUrl)}`);
+    const next = directCandidateIndexRef.current + 1;
+    if (next < directCandidatesRef.current.length) {
+      directCandidateIndexRef.current = next;
+      audio.src = directCandidatesRef.current[next];
       audio.load();
-      void audio.play().catch(() => {
-        setIsLoadingAudio(false);
-        setIsPlaying(false);
-        onStatusToast('پخش این قسمت از پادکست با خطا مواجه شد.');
-      });
+      void audio.play().catch(() => { setIsLoadingAudio(false); setIsPlaying(false); });
       return;
     }
     setIsLoadingAudio(false);
     setIsPlaying(false);
-    onStatusToast('پخش این قسمت از منبع اصلی در دسترس نبود.');
+    onStatusToast('همه آدرس‌های مستقیم این قسمت ناموفق بودند؛ لینک یا شبکه را بررسی کن.');
   };
+
 
   useEffect(() => {
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
@@ -677,6 +771,35 @@ export const PodcastLibraryView: React.FC<{
         }}
         onError={handleAudioError}
       />
+
+      {podcasts.length > 0 && (
+        <div className="rounded-xl border border-cyan-500/20 bg-cyan-500/5 p-3 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="text-xs font-bold text-slate-700 dark:text-slate-200">سلامت لینک‌های پادکست</div>
+            <button type="button" onClick={() => void runPodcastDiagnostics()} disabled={diagnosticsBusy}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-3 py-2 text-[11px] font-bold text-cyan-800 dark:text-cyan-200 disabled:opacity-50">
+              {diagnosticsBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
+              {diagnosticsBusy ? 'در حال آزمایش...' : 'تست سلامت قسمت‌ها'}
+            </button>
+          </div>
+          {diagnosticResults.length > 0 && (
+            <div className="max-h-64 space-y-1.5 overflow-y-auto">
+              {diagnosticResults.map((item) => (
+                <div key={item.id} className="flex items-start justify-between gap-3 rounded-lg bg-white/70 dark:bg-black/15 px-2.5 py-2 text-[11px]">
+                  <div className="min-w-0">
+                    <div className="truncate font-semibold text-slate-800 dark:text-slate-100">{item.title}</div>
+                    <div className="mt-0.5 text-slate-500 dark:text-slate-400">{item.reason}</div>
+                    <div className="text-[10px] text-slate-400" dir="ltr">{item.status ? `HTTP ${item.status} · ` : ''}{item.contentType || 'MIME نامشخص'} · {item.elapsedMs}ms</div>
+                  </div>
+                  <span className={item.outcome === 'playable' ? 'shrink-0 text-emerald-600 dark:text-emerald-300 font-bold' : 'shrink-0 text-rose-600 dark:text-rose-300 font-bold'}>
+                    {item.outcome === 'playable' ? 'قابل پخش' : item.outcome === 'restricted' ? 'محدودیت دسترسی' : item.outcome === 'not_found' ? 'آدرس خراب' : item.outcome === 'timeout' ? 'پاسخ نداد' : item.outcome === 'not_audio' ? 'غیرصوتی' : 'خطای اتصال'}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {podcasts.length > 0 ? (
         <div className="space-y-4">

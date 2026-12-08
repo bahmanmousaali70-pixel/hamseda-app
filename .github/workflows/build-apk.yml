@@ -2,8 +2,8 @@
 name: Build Android APK
 
 concurrency:
-  group: refigho-android-apk-${{ github.ref }}
-  cancel-in-progress: false
+  group: refigho-android-apk-v2-${{ github.ref }}
+  cancel-in-progress: true
 
 on:
   push:
@@ -22,6 +22,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up Node.js 24
         uses: actions/setup-node@v4
@@ -107,16 +109,123 @@ jobs:
           VITE_APP_VERSION="$APP_VERSION" npm run build
           npx cap sync android
 
+      - name: Create full and differential web update bundles
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import os, json, hashlib, shutil, subprocess, zipfile
+          from pathlib import Path
+          version = os.environ["APP_VERSION"]
+          repo = "bahmanmousaali70-pixel/hamseda-app"
+          root = Path("dist")
+          work = Path("/tmp/refigho-update")
+          work.mkdir(parents=True, exist_ok=True)
+          full_dir = work / "full"
+          full_dir.mkdir()
+          files = []
+          for p in sorted(root.rglob("*")):
+              if p.is_file():
+                  rel = p.relative_to(root).as_posix()
+                  digest = hashlib.sha256(p.read_bytes()).hexdigest()
+                  files.append({"path": rel, "sha256": digest})
+                  (full_dir / rel).parent.mkdir(parents=True, exist_ok=True)
+                  shutil.copy2(p, full_dir / rel)
+          full_manifest = {"type":"full","version":version,"files":files,"deleted":[]}
+          (full_dir / "__refigho_update_manifest.json").write_text(json.dumps(full_manifest, ensure_ascii=False), encoding="utf-8")
+          with zipfile.ZipFile("refigho-web-full.zip","w",zipfile.ZIP_DEFLATED,compresslevel=9) as z:
+              for p in sorted(full_dir.rglob("*")):
+                  if p.is_file(): z.write(p,p.relative_to(full_dir).as_posix())
+          base_version = ""
+          previous_zip = work / "previous-full.zip"
+          try:
+              raw = subprocess.check_output(["gh","api",f"repos/{repo}/releases?per_page=30"], text=True)
+              releases = json.loads(raw)
+              ref_name = os.environ.get("GITHUB_REF", "")
+              if ref_name.endswith("feature/refigho-1385-myket-no-cloudrun"):
+                  baseline_tag = "dev-v1.0.1385"
+              elif ref_name.endswith("feature/refigho-1377-myket-greetings-fix"):
+                  baseline_tag = "dev-v1.0.1377"
+              elif ref_name.endswith("feature/refigho-myket-unified-payments-review") or ref_name.endswith("feature/refigho-1331-free-offline-voice-library"):
+                  baseline_tag = "dev-v1.0.1352"
+              elif ref_name.endswith("feature/refigho-myket-iap-1327"):
+                  baseline_tag = "dev-v1.0.1327"
+              elif ref_name.endswith("feature/refigho-radio-block-1174"):
+                  baseline_tag = "dev-v1.0.1321"
+              elif ref_name.endswith("feature/refigho-1.0.2-today-updates"):
+                  baseline_tag = "dev-v1.0.1022"
+              else:
+                  baseline_tag = ""
+              previous = next((r for r in releases if (r.get("tag_name") == baseline_tag if baseline_tag else r.get("prerelease")) and any(a.get("name")=="refigho-web-full.zip" for a in r.get("assets",[]))), None)
+              if previous:
+                  base_version = previous.get("tag_name","").removeprefix("dev-v")
+                  asset = next(a for a in previous["assets"] if a["name"]=="refigho-web-full.zip")
+                  subprocess.check_call(["gh","api",asset["url"],"-H","Accept: application/octet-stream"], stdout=open(previous_zip,"wb"))
+          except Exception as e:
+              print("No usable previous web bundle; this release will use a full fallback:", e)
+          delta_dir = work / "delta"
+          delta_dir.mkdir()
+          changed = []
+          deleted = []
+          if previous_zip.exists() and base_version:
+              old_dir = work / "old"
+              old_dir.mkdir()
+              with zipfile.ZipFile(previous_zip) as z: z.extractall(old_dir)
+              old_manifest_path = old_dir / "__refigho_update_manifest.json"
+              if old_manifest_path.exists(): old_manifest_path.unlink()
+              old_files = {p.relative_to(old_dir).as_posix(): p for p in old_dir.rglob("*") if p.is_file()}
+              new_files = {p.relative_to(root).as_posix(): p for p in root.rglob("*") if p.is_file()}
+              for rel,p in new_files.items():
+                  if rel not in old_files or hashlib.sha256(p.read_bytes()).digest()!=hashlib.sha256(old_files[rel].read_bytes()).digest():
+                      changed.append({"path":rel,"sha256":hashlib.sha256(p.read_bytes()).hexdigest()})
+                      (delta_dir/rel).parent.mkdir(parents=True,exist_ok=True)
+                      shutil.copy2(p,delta_dir/rel)
+              deleted = sorted(set(old_files)-set(new_files))
+              delta_manifest = {"type":"delta","version":version,"baseVersion":base_version,"files":changed,"deleted":deleted}
+          else:
+              for p in sorted(root.rglob("*")):
+                  if p.is_file():
+                      rel=p.relative_to(root).as_posix()
+                      changed.append({"path":rel,"sha256":hashlib.sha256(p.read_bytes()).hexdigest()})
+                      (delta_dir/rel).parent.mkdir(parents=True,exist_ok=True)
+                      shutil.copy2(p,delta_dir/rel)
+              delta_manifest = {"type":"full","version":version,"files":changed,"deleted":[]}
+          (delta_dir/"__refigho_update_manifest.json").write_text(json.dumps(delta_manifest,ensure_ascii=False),encoding="utf-8")
+          with zipfile.ZipFile("refigho-web-delta.zip","w",zipfile.ZIP_DEFLATED,compresslevel=9) as z:
+              for p in sorted(delta_dir.rglob("*")):
+                  if p.is_file(): z.write(p,p.relative_to(delta_dir).as_posix())
+          def sha(p): return hashlib.sha256(Path(p).read_bytes()).hexdigest()
+          change_lines = subprocess.check_output(
+              ["git", "log", "-6", "--pretty=format:- %s"], text=True
+          ).strip().splitlines()
+          notes = [
+            f"نسخه آزمایشی رفیقو {version}",
+            "",
+            "خلاصه تغییرات این نسخه:",
+            *(change_lines or ["- بهبودهای عمومی و رفع اشکال"]),
+            "",
+            f"Web delta base: {base_version or 'none'}",
+            f"Web delta SHA-256: {sha('refigho-web-delta.zip')}",
+            f"Web full SHA-256: {sha('refigho-web-full.zip')}",
+            "",
+            "بسته افزایشی فقط فایل‌های تغییرکرده را دارد؛ بسته کامل برای دستگاه‌هایی است که نسخه پایه را رد کرده‌اند."
+          ]
+          Path("release-notes.md").write_text("\n".join(notes),encoding="utf-8")
+          print("Created OTA bundles:", Path("refigho-web-delta.zip").stat().st_size, Path("refigho-web-full.zip").stat().st_size)
+          PY
+
       - name: Build Signed Release APK
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          MYKET_IAB_PUBLIC_KEY: ${{ secrets.MYKET_IAB_PUBLIC_KEY }}
         working-directory: android
         run: |
           test -n "$ANDROID_KEYSTORE_PASSWORD" || { echo "ANDROID_KEYSTORE_PASSWORD secret is missing"; exit 1; }
           test -n "$ANDROID_KEY_ALIAS" || { echo "ANDROID_KEY_ALIAS secret is missing"; exit 1; }
           test -n "$ANDROID_KEY_PASSWORD" || { echo "ANDROID_KEY_PASSWORD secret is missing"; exit 1; }
+          test -n "$MYKET_IAB_PUBLIC_KEY" || { echo "MYKET_IAB_PUBLIC_KEY secret is missing"; exit 1; }
           chmod +x gradlew
           for attempt in 1 2 3; do
             echo "Release build attempt $attempt"
@@ -129,6 +238,10 @@ jobs:
             fi
           done
           exit 1
+
+      - name: Run native APK delta patcher unit tests
+        working-directory: android
+        run: ./gradlew testReleaseUnitTest --no-daemon
 
       - name: Verify Release APK signature and package metadata
         run: |
@@ -146,6 +259,94 @@ jobs:
           printf '%s\\n' "$NORMALIZED_ACTUAL" | grep -Fqi "$NORMALIZED_EXPECTED" || { echo "APK certificate fingerprint does not match the saved Refigho upload key"; exit 1; }
           ls -lh "$APK"
 
+      - name: Create native APK delta and update manifest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if ! command -v bsdiff >/dev/null 2>&1; then sudo apt-get install -y bsdiff; fi
+          APK="android/app/build/outputs/apk/release/app-release.apk"
+          mkdir -p /tmp/refigho-apk-delta
+          if [ "$GITHUB_REF" = "refs/heads/feature/refigho-1385-myket-no-cloudrun" ]; then
+            # Exact installed APK baseline confirmed by the dev-v1.0.1385 tag.
+            BASE_TAG="dev-v1.0.1385"
+          elif [ "$GITHUB_REF" = "refs/heads/feature/refigho-1377-myket-greetings-fix" ]; then
+            # Exact installed APK baseline confirmed for this combined branch: 1.0.1377.
+            BASE_TAG="dev-v1.0.1377"
+          elif [ "$GITHUB_REF" = "refs/heads/feature/refigho-myket-unified-payments-review" ]; then
+            # Historical Myket branch baseline remains 1.0.1352.
+            BASE_TAG="dev-v1.0.1352"
+          elif [ "$GITHUB_REF" = "refs/heads/feature/refigho-1331-free-offline-voice-library" ]; then
+            # Exact installed APK baseline confirmed for this branch: 1.0.1352.
+            BASE_TAG="dev-v1.0.1352"
+          elif [ "$GITHUB_REF" = "refs/heads/feature/refigho-myket-iap-1327" ]; then
+            # Exact APK baseline currently installed by the user: 1.0.1327.
+            BASE_TAG="dev-v1.0.1327"
+          elif [ "$GITHUB_REF" = "refs/heads/feature/refigho-radio-block-1174" ]; then
+            # Radio-filter branch baseline remains 1.0.1321.
+            BASE_TAG="dev-v1.0.1321"
+          elif [ "$GITHUB_REF" = "refs/heads/feature/refigho-1.0.2-today-updates" ]; then
+            # The user-confirmed installed baseline is 1.0.1022; generate the native patch from these exact APK bytes.
+            BASE_TAG="dev-v1.0.1022"
+          elif [ "$GITHUB_REF" = "refs/heads/feature/refigho-1056-widget-weather-feed" ]; then
+            # Confirmed installed baseline for this branch is 1.0.1064; keep the next APK delta compatible.
+            BASE_TAG="dev-v1.0.1064"
+          else
+            BASE_TAG="$(gh release list --limit 50 --json tagName,isPrerelease --jq '.[] | select(.isPrerelease == true) | .tagName' | grep '^dev-v' | grep -v "^dev-v${APP_VERSION}$" | head -n 1 || true)"
+          fi
+          BASE_APK=""
+          BASE_VERSION=""
+          if [ -n "$BASE_TAG" ]; then
+            mkdir -p /tmp/refigho-apk-delta/base
+            if gh release download "$BASE_TAG" --pattern refigho.apk --dir /tmp/refigho-apk-delta/base; then
+              BASE_APK="/tmp/refigho-apk-delta/base/refigho.apk"
+              BASE_VERSION="${BASE_TAG#dev-v}"
+            fi
+          fi
+          if [ -n "$BASE_APK" ] && [ -s "$BASE_APK" ]; then
+            bsdiff "$BASE_APK" "$APK" refigho.apk.patch
+            bspatch "$BASE_APK" /tmp/refigho-apk-delta/reconstructed.apk refigho.apk.patch
+            cmp "$APK" /tmp/refigho-apk-delta/reconstructed.apk
+            python3 - "$BASE_APK" "$APK" "$BASE_VERSION" "$APP_VERSION" <<'PY'
+          import hashlib,json,os,sys
+          from pathlib import Path
+          base,target,base_version,target_version=map(str,sys.argv[1:])
+          def sha(p):
+              h=hashlib.sha256()
+              with open(p,'rb') as f:
+                  for b in iter(lambda:f.read(1024*1024),b''): h.update(b)
+              return h.hexdigest()
+          patch=Path('refigho.apk.patch')
+          target_size=Path(target).stat().st_size
+          use_patch=patch.is_file() and patch.stat().st_size < target_size
+          data={
+            'format':'refigho-apk-delta-v1','packageName':'com.refigho.app',
+            'baseVersion':base_version,'baseSha256':sha(base),
+            'targetVersion':target_version,'targetVersionCode':int(os.environ['GITHUB_RUN_NUMBER']),
+            'targetSha256':sha(target),'targetSize':target_size,
+            'mode':'bsdiff' if use_patch else 'full',
+            'patchAsset':'refigho.apk.patch' if use_patch else '',
+            'patchSha256':sha(patch) if use_patch else '',
+            'patchSize':patch.stat().st_size if use_patch else 0,
+            'fullAsset':'refigho.apk'
+          }
+          if not use_patch and patch.exists(): patch.unlink()
+          Path('update-manifest.json').write_text(json.dumps(data,ensure_ascii=False,indent=2)+'\n')
+          print(json.dumps({k:v for k,v in data.items() if k not in ('baseSha256','targetSha256','patchSha256')},indent=2))
+          PY
+          else
+            python3 - "$APK" "$APP_VERSION" <<'PY'
+          import hashlib,json,os,sys
+          from pathlib import Path
+          p=Path(sys.argv[1]); h=hashlib.sha256()
+          with p.open('rb') as f:
+              for b in iter(lambda:f.read(1024*1024),b''): h.update(b)
+          d={'format':'refigho-apk-delta-v1','packageName':'com.refigho.app','baseVersion':'','baseSha256':'','targetVersion':sys.argv[2],'targetVersionCode':int(os.environ['GITHUB_RUN_NUMBER']),'targetSha256':h.hexdigest(),'targetSize':p.stat().st_size,'mode':'full','patchAsset':'','patchSha256':'','patchSize':0,'fullAsset':'refigho.apk'}
+          Path('update-manifest.json').write_text(json.dumps(d,ensure_ascii=False,indent=2)+'\n')
+          PY
+          fi
+          test -f refigho.apk.patch || : > refigho.apk.patch
+          ls -lh "$APK" update-manifest.json refigho.apk.patch
+
       - name: Rename APK for easy installation
         run: cp android/app/build/outputs/apk/release/app-release.apk refigho.apk
 
@@ -155,16 +356,50 @@ jobs:
           name: refigho-apk
           path: refigho.apk
 
+      - name: Ensure development release tag points to this feature commit
+        if: github.ref != 'refs/heads/main' && github.ref != 'refs/heads/master'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          TAG="dev-v${APP_VERSION}"
+          API="repos/bahmanmousaali70-pixel/hamseda-app"
+          EXPECTED="${GITHUB_SHA}"
+          EXISTING=""
+          if gh api "${API}/git/ref/tags/${TAG}" --jq '.object.sha' > /tmp/refigho-tag-sha.txt 2>/dev/null; then
+            EXISTING="$(cat /tmp/refigho-tag-sha.txt)"
+          fi
+          if [ -n "${EXISTING}" ] && [ "${EXISTING}" != "${EXPECTED}" ]; then
+            echo "Tag ${TAG} points to stale commit ${EXISTING}; replacing it."
+            if gh api "${API}/releases/tags/${TAG}" --jq '.id' > /tmp/refigho-release-id.txt 2>/dev/null; then
+              RELEASE_ID="$(cat /tmp/refigho-release-id.txt)"
+              if [ -n "${RELEASE_ID}" ]; then gh api --method DELETE "${API}/releases/${RELEASE_ID}"; fi
+            fi
+            gh api --method DELETE "${API}/git/refs/tags/${TAG}"
+            EXISTING=""
+          fi
+          if [ -z "${EXISTING}" ]; then
+            gh api --method POST "${API}/git/refs" -f ref="refs/tags/${TAG}" -f sha="${EXPECTED}"
+          fi
+          ACTUAL="$(gh api "${API}/git/ref/tags/${TAG}" --jq '.object.sha')"
+          test "${ACTUAL}" = "${EXPECTED}" || { echo "Release tag does not point to this workflow commit"; exit 1; }
+          echo "Verified ${TAG} -> ${ACTUAL}"
+
       - name: Publish Development APK to GitHub Pre-release
         if: github.ref != 'refs/heads/main' && github.ref != 'refs/heads/master'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: dev-v${{ env.APP_VERSION }}
           name: رفیقو - نسخه آزمایشی ${{ env.APP_VERSION }}
-          body: نسخه آزمایشی شاخه توسعه رفیقو (${{ github.ref_name }}). فایل حاصله را مستقیم بدون نیاز به استخراج ZIP نصب کنید.
           prerelease: true
           make_latest: false
-          files: refigho.apk
+          body_path: release-notes.md
+          files: |
+            refigho.apk
+            update-manifest.json
+            refigho.apk.patch
+            refigho-web-full.zip
+            refigho-web-delta.zip
           overwrite_files: true
           fail_on_unmatched_files: true
 

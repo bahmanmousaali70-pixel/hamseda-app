@@ -37,6 +37,7 @@ public class ScheduleAlarmReceiver extends BroadcastReceiver {
         String title = intent.getStringExtra("title");
         String spokenText = intent.getStringExtra("spoken_text");
         String days = intent.getStringExtra("days");
+        String dateKey = intent.getStringExtra("date_key");
         boolean isMale = intent.getBooleanExtra("is_male", false);
         String voiceName = intent.getStringExtra("voice_name");
         boolean autoOpen = intent.getBooleanExtra("auto_open", false);
@@ -44,7 +45,7 @@ public class ScheduleAlarmReceiver extends BroadcastReceiver {
         SharedPreferences prefs = context.getSharedPreferences("rmz_native_prefs", Context.MODE_PRIVATE);
         boolean allowAutoOpen = autoOpen && prefs.getBoolean("auto_open_morning_enabled", true);
 
-        if (matchesDay(days)) {
+        if (matchesDay(days, dateKey)) {
             String safeId = scheduleId != null ? scheduleId : "alarm";
             String todayKey = getTodayKey();
             String firedKey = "fired_today_" + safeId;
@@ -112,7 +113,8 @@ public class ScheduleAlarmReceiver extends BroadcastReceiver {
         ScheduleAlarmHelper.rescheduleAll(context);
     }
 
-    private boolean matchesDay(String days) {
+    private boolean matchesDay(String days, String dateKey) {
+        if (dateKey != null && !dateKey.trim().isEmpty()) return dateKey.equals(getTodayKey());
         if (days == null || "daily".equals(days)) return true;
         int dow = Calendar.getInstance().get(Calendar.DAY_OF_WEEK);
         boolean isIranWeekend = (dow == Calendar.THURSDAY || dow == Calendar.FRIDAY);

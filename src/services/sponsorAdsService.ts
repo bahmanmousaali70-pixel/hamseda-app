@@ -146,6 +146,27 @@ export interface WalletSnapshot {
   claimedSocialMissions?: string[];
 }
 
+export interface MyketCampaignOrder {
+  id: string;
+  orderId: string;
+  uid: string;
+  sku: string;
+  campaignId: string;
+  title: string;
+  priceLabel: string;
+  durationDays: number;
+  packageTier: SponsorPackageTier;
+  brandName: string;
+  adTitle: string;
+  description: string;
+  targetUrl: string;
+  imageUrl: string;
+  contactName: string;
+  contactPhone: string;
+  status: 'awaiting_admin_review' | 'in_progress' | 'completed' | 'rejected';
+  createdAt: number;
+}
+
 export class SponsorAdCooldownError extends Error {
   adQuota: AdQuotaStatus;
   constructor(message: string, adQuota: AdQuotaStatus) {
@@ -237,7 +258,7 @@ export function readWalletSnapshot(): WalletSnapshot {
     const parsed = JSON.parse(raw) as Partial<WalletSnapshot>;
     const coins =
       typeof parsed.coins === 'number' && Number.isFinite(parsed.coins)
-        ? Math.max(0, Math.min(5000, Math.round(parsed.coins)))
+        ? Math.max(0, Math.min(1_000_000, Math.round(parsed.coins)))
         : STARTER_COINS;
     const totalAdsWatched =
       typeof parsed.totalAdsWatched === 'number' && Number.isFinite(parsed.totalAdsWatched)
@@ -863,6 +884,53 @@ export async function deleteSponsorAd(adId: string): Promise<void> {
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, path);
   }
+}
+
+export function subscribeMyketCampaignOrders(
+  onUpdate: (orders: MyketCampaignOrder[]) => void,
+  onError: (message: string) => void
+): () => void {
+  const q = query(collection(db, 'myketCampaignOrders'), orderBy('createdAt', 'desc'));
+  return onSnapshot(q, (snapshot) => {
+    const orders = snapshot.docs.map((item) => {
+      const data = item.data() as Record<string, unknown>;
+      const createdAt = data.createdAt && typeof data.createdAt === 'object' && 'toMillis' in data.createdAt
+        ? Number((data.createdAt as {toMillis: () => number}).toMillis())
+        : 0;
+      return {
+        id: item.id,
+        orderId: typeof data.orderId === 'string' ? data.orderId : item.id,
+        uid: typeof data.uid === 'string' ? data.uid : '',
+        sku: typeof data.sku === 'string' ? data.sku : '',
+        campaignId: typeof data.campaignId === 'string' ? data.campaignId : '',
+        title: typeof data.title === 'string' ? data.title : 'کمپین تبلیغاتی',
+        priceLabel: typeof data.priceLabel === 'string' ? data.priceLabel : '',
+        durationDays: typeof data.durationDays === 'number' ? data.durationDays : 0,
+        packageTier: (typeof data.packageTier === 'string' ? data.packageTier : 'standard') as SponsorPackageTier,
+        brandName: typeof data.brandName === 'string' ? data.brandName : '',
+        adTitle: typeof data.adTitle === 'string' ? data.adTitle : '',
+        description: typeof data.description === 'string' ? data.description : '',
+        targetUrl: typeof data.targetUrl === 'string' ? data.targetUrl : '',
+        imageUrl: typeof data.imageUrl === 'string' ? data.imageUrl : '',
+        contactName: typeof data.contactName === 'string' ? data.contactName : '',
+        contactPhone: typeof data.contactPhone === 'string' ? data.contactPhone : '',
+        status: (typeof data.status === 'string' ? data.status : 'awaiting_admin_review') as MyketCampaignOrder['status'],
+        createdAt,
+      };
+    });
+    onUpdate(orders);
+  }, (error) => onError(formatSponsorErrorFa(error, 'دریافت سفارش‌های تبلیغاتی ناموفق بود.')));
+}
+
+export async function updateMyketCampaignOrderStatus(
+  orderId: string,
+  status: MyketCampaignOrder['status']
+): Promise<void> {
+  if (!orderId || !/^[a-zA-Z0-9_-]{1,128}$/.test(orderId)) throw new Error('شناسه سفارش معتبر نیست.');
+  await updateDoc(doc(db, 'myketCampaignOrders', orderId), {
+    status,
+    updatedAt: serverTimestamp(),
+  });
 }
 
 export async function recordSponsorAdImpression(adId: string): Promise<void> {

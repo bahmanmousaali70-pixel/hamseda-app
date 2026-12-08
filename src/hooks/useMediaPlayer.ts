@@ -7,6 +7,56 @@ export type RadioCategory = 'iran' | 'world' | 'chill' | 'persian_music' | 'cust
 
 const RADIO_STORAGE_KEY = 'rmz_radio_stations_v1';
 
+function directMediaCandidates(item: MusicTrack): string[] {
+  const values = [item.streamUrl, ...(item.fallbackStreamUrls || []), ...(item.alternateStreamUrls || [])];
+  return Array.from(new Set(values.map((value) => String(value || '').trim()).filter((value) => {
+    if (!value || value.startsWith('/api/')) return false;
+    try { const parsed = new URL(value); return parsed.protocol === 'https:' || parsed.protocol === 'http:'; } catch { return false; }
+  })));
+}
+
+function resolveDirectMediaUrl(url: string): string {
+  return url;
+}
+
+function isRestrictedRadioStation(station: Partial<MusicTrack> & {name?: string; description?: string; homepage?: string; website?: string; url?: string; url_resolved?: string; stationuuid?: string; language?: string; countrycode?: string}): boolean {
+  const normalized = [
+    station.id, station.title, station.name, station.artist, station.tags,
+    station.description, station.homepage, station.website, station.url,
+    station.url_resolved, station.streamUrl, station.stationuuid,
+    station.language, station.country, station.countrycode,
+  ].filter((value) => typeof value === 'string').join(' ')
+    .toLocaleLowerCase('fa')
+    .replace(/[يى]/g, 'ی').replace(/ك/g, 'ک')
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replace(/\s+/g, ' ');
+  const words = new Set(normalized.split(' '));
+  const blockedPhrases = [
+    'رادیو پارسا', 'radio parsa', 'parsa radio',
+    'رادیو فردا', 'radio farda', 'radiofarda',
+    'رادیو مجاهد', 'radio mojahed', 'radio mujahed', 'radio mujahideen',
+    'مجاهدین', 'mojahedin', 'mujahedin', 'mujahideen',
+    'ایران اینترنشنال', 'iran international', 'iranintl',
+    'رادیو بی بی سی', 'bbc persian', 'bbc farsi',
+    'رادیو زمانه', 'radio zamaneh',
+    'صدای آمریکا', 'voice of america', 'voa persian', 'voa farsi',
+    'رادیو زن زندگی آزادی', 'radio zan zendegi azadi', 'woman life freedom',
+    'political talk', 'political news', 'political commentary', 'political discussion',
+    'current affairs', 'radio politics', 'politics radio', 'politics', 'political', 'government', 'election', 'opposition', 'activist', 'activism', 'protest', 'regime change', 'news talk', 'talk radio',
+    'سیاست', 'سیاسی', 'دولت', 'حکومت', 'انتخابات', 'اپوزیسیون', 'فعال سیاسی', 'اعتراض', 'اعتراضات', 'اخبار سیاسی', 'گفتگوی سیاسی', 'گفت و گوی سیاسی', 'بحث سیاسی', 'تحلیل سیاسی', 'رادیو سیاسی',
+    'زن زندگی آزادی', 'zan zendegi azadi', 'radio zza',
+  ];
+  if (words.has('zza') || (words.has('زن') && words.has('زندگی') && words.has('آزادی')) ||
+      (words.has('woman') && words.has('life') && words.has('freedom')) ||
+      (words.has('zan') && words.has('zendegi') && words.has('azadi'))) return true;
+  return blockedPhrases.some((phrase) => {
+    const term = phrase.toLocaleLowerCase('fa').replace(/[يى]/g, 'ی').replace(/ك/g, 'ک')
+      .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
+      .replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replace(/\s+/g, ' ');
+    return term.length > 0 && (' ' + normalized + ' ').includes(' ' + term + ' ');
+  });
+}
+
 function openExternalSafe(url: string): void {
   try {
     const parsed = new URL(url);
@@ -93,7 +143,7 @@ export function useMediaPlayer(opts: {
   const [radioStations, setRadioStations] = useState<MusicTrack[]>(() => {
     try {
       const raw = localStorage.getItem(RADIO_STORAGE_KEY);
-      return raw ? (JSON.parse(raw) as MusicTrack[]) : [];
+      return raw ? (JSON.parse(raw) as MusicTrack[]).filter((station)=>!isRestrictedRadioStation(station)) : [];
     } catch {
       return [];
     }
@@ -106,7 +156,8 @@ export function useMediaPlayer(opts: {
   const [musicTimeSec, setMusicTimeSec] = useState(0);
   const [musicDurationSec, setMusicDurationSec] = useState(0);
   const musicAudioRef = useRef<HTMLAudioElement | null>(null);
-  const usedProxyMusicRef = useRef<boolean>(false);
+  const musicSourceCandidatesRef = useRef<string[]>([]);
+  const musicSourceIndexRef = useRef<number>(0);
   const consecutiveMusicErrorRef = useRef<number>(0);
 
   // Radio player state (live radio defaults to continuous / 0 sleep timer)
@@ -114,7 +165,8 @@ export function useMediaPlayer(opts: {
   const [isRadioPlaying, setIsRadioPlaying] = useState(false);
   const [isRadioLoading, setIsRadioLoading] = useState(false);
   const radioAudioRef = useRef<HTMLAudioElement | null>(null);
-  const usedProxyRadioRef = useRef<boolean>(false);
+  const radioSourceCandidatesRef = useRef<string[]>([]);
+  const radioSourceIndexRef = useRef<number>(0);
   const radioReconnectAttemptsRef = useRef<number>(0);
   const radioReconnectTimerRef = useRef<number | null>(null);
   const radioStableTimerRef = useRef<number | null>(null);
@@ -269,51 +321,39 @@ export function useMediaPlayer(opts: {
       const track = list[index];
       const el = musicAudioRef.current;
       if (!el) return;
+      const candidates = directMediaCandidates(track);
+      if (!candidates.length) { onStatusToast(`برای «${track.title}» لینک مستقیم معتبری وجود ندارد.`); return; }
 
       pauseRadioOnly();
-      const alreadyProxied = track.streamUrl.startsWith('/api/audio-proxy');
-      const resolvedSrc = track.streamUrl.startsWith('/api/') ? apiUrl(track.streamUrl) : track.streamUrl;
-
-      usedProxyMusicRef.current = alreadyProxied;
+      musicSourceCandidatesRef.current = candidates;
+      musicSourceIndexRef.current = 0;
       setCurrentMusicIndex(index);
       setMusicTimeSec(0);
       setMusicDurationSec(track.durationSec ?? 0);
       setIsMusicLoading(true);
       setIsMusicPlaying(false);
-      if (sleepMinutes > 0 && sleepRemainingSec === null) {
-        setSleepRemainingSec(sleepMinutes * 60);
-      }
+      if (sleepMinutes > 0 && sleepRemainingSec === null) setSleepRemainingSec(sleepMinutes * 60);
 
-      el.src = resolvedSrc;
+      el.src = resolveDirectMediaUrl(candidates[0]);
       el.load();
-      el.play()
-        .then(() => {
-          consecutiveMusicErrorRef.current = 0;
-          setIsMusicPlaying(true);
-          setIsMusicLoading(false);
-        })
-        .catch(() => {
-          if (!usedProxyMusicRef.current && !alreadyProxied) {
-            usedProxyMusicRef.current = true;
-            el.src = apiUrl(`/api/audio-proxy?url=${encodeURIComponent(track.streamUrl)}`);
-            el.load();
-            el.play()
-              .then(() => {
-                consecutiveMusicErrorRef.current = 0;
-                setIsMusicPlaying(true);
-                setIsMusicLoading(false);
-              })
-              .catch(() => {
-                setIsMusicLoading(false);
-                setIsMusicPlaying(false);
-                onStatusToast(`پخش «${track.title}» از مبدا در دسترس نبود؛ قطعه بعدی را امتحان کنید.`);
-              });
-          } else {
-            setIsMusicLoading(false);
-            setIsMusicPlaying(false);
-            onStatusToast(`پخش «${track.title}» از مبدا در دسترس نبود؛ قطعه بعدی را امتحان کنید.`);
-          }
-        });
+      void el.play().then(() => {
+        consecutiveMusicErrorRef.current = 0;
+        setIsMusicPlaying(true);
+        setIsMusicLoading(false);
+      }).catch(() => {
+        if (musicSourceCandidatesRef.current.length > 1) {
+          musicSourceIndexRef.current = 1;
+          el.src = resolveDirectMediaUrl(musicSourceCandidatesRef.current[1]);
+          el.load();
+          void el.play().then(() => { setIsMusicPlaying(true); setIsMusicLoading(false); }).catch(() => {
+            setIsMusicLoading(false); setIsMusicPlaying(false);
+            onStatusToast(`مسیرهای مستقیم «${track.title}» پاسخ ندادند؛ قطعه دیگری را امتحان کنید.`);
+          });
+        } else {
+          setIsMusicLoading(false); setIsMusicPlaying(false);
+          onStatusToast(`پخش «${track.title}» از مسیر مستقیم ممکن نشد؛ قطعه دیگری را امتحان کنید.`);
+        }
+      });
     },
     [tracks, pauseRadioOnly, sleepMinutes, sleepRemainingSec, onStatusToast]
   );
@@ -322,53 +362,41 @@ export function useMediaPlayer(opts: {
     (index: number, list: MusicTrack[] = radioStations) => {
       if (index < 0 || index >= list.length) return;
       const station = list[index];
+      if (isRestrictedRadioStation(station)) { onStatusToast('این ایستگاه به دلیل محتوای سیاسی در رفیقو مسدود است.'); return; }
       const el = radioAudioRef.current;
       if (!el) return;
+      const candidates = directMediaCandidates(station);
+      if (!candidates.length) { onStatusToast(`برای «${station.title}» لینک مستقیم معتبری وجود ندارد.`); return; }
 
       userStoppedRadioRef.current = false;
       clearRadioTimers();
       radioReconnectAttemptsRef.current = 0;
       pauseMusicOnly();
-
-      const alreadyProxied = station.streamUrl.startsWith('/api/audio-proxy');
-      const resolvedSrc = station.streamUrl.startsWith('/api/') ? apiUrl(station.streamUrl) : station.streamUrl;
-
-      usedProxyRadioRef.current = alreadyProxied;
+      radioSourceCandidatesRef.current = candidates;
+      radioSourceIndexRef.current = 0;
       setCurrentRadioIndex(index);
       setIsRadioLoading(true);
       setIsRadioPlaying(false);
-      if (sleepMinutes > 0 && sleepRemainingSec === null) {
-        setSleepRemainingSec(sleepMinutes * 60);
-      }
+      if (sleepMinutes > 0 && sleepRemainingSec === null) setSleepRemainingSec(sleepMinutes * 60);
 
-      el.src = resolvedSrc;
+      el.src = resolveDirectMediaUrl(candidates[0]);
       el.load();
-      el.play()
-        .then(() => {
-          setIsRadioPlaying(true);
-          setIsRadioLoading(false);
-        })
-        .catch(() => {
-          if (!usedProxyRadioRef.current && !alreadyProxied) {
-            usedProxyRadioRef.current = true;
-            el.src = apiUrl(`/api/audio-proxy?url=${encodeURIComponent(station.streamUrl)}`);
-            el.load();
-            el.play()
-              .then(() => {
-                setIsRadioPlaying(true);
-                setIsRadioLoading(false);
-              })
-              .catch(() => {
-                setIsRadioLoading(false);
-                setIsRadioPlaying(false);
-                onStatusToast(`ایستگاه «${station.title}» موقتاً در دسترس نیست؛ ایستگاه دیگری را بزنید.`);
-              });
-          } else {
-            setIsRadioLoading(false);
-            setIsRadioPlaying(false);
-            onStatusToast(`ایستگاه «${station.title}» موقتاً در دسترس نیست؛ ایستگاه دیگری را بزنید.`);
-          }
-        });
+      void el.play().then(() => {
+        setIsRadioPlaying(true); setIsRadioLoading(false);
+      }).catch(() => {
+        if (radioSourceCandidatesRef.current.length > 1) {
+          radioSourceIndexRef.current = 1;
+          el.src = resolveDirectMediaUrl(radioSourceCandidatesRef.current[1]);
+          el.load();
+          void el.play().then(() => { setIsRadioPlaying(true); setIsRadioLoading(false); }).catch(() => {
+            setIsRadioLoading(false); setIsRadioPlaying(false);
+            onStatusToast(`مسیرهای مستقیم ایستگاه «${station.title}» پاسخ ندادند.`);
+          });
+        } else {
+          setIsRadioLoading(false); setIsRadioPlaying(false);
+          onStatusToast(`ایستگاه «${station.title}» از مسیر مستقیم قابل پخش نیست.`);
+        }
+      });
     },
     [radioStations, clearRadioTimers, pauseMusicOnly, sleepMinutes, sleepRemainingSec, onStatusToast]
   );
@@ -379,64 +407,39 @@ export function useMediaPlayer(opts: {
       const el = radioAudioRef.current;
       if (!el) return;
 
-      // On first failure, immediately try our audio proxy if not tried yet
-      const alreadyProxied = activeRadioStation.streamUrl.startsWith('/api/audio-proxy');
-      if (reason === 'error' && !usedProxyRadioRef.current && !alreadyProxied) {
-        usedProxyRadioRef.current = true;
+      if (reason === 'error' && radioSourceIndexRef.current + 1 < radioSourceCandidatesRef.current.length) {
+        radioSourceIndexRef.current += 1;
         setIsRadioLoading(true);
-        el.src = apiUrl(`/api/audio-proxy?url=${encodeURIComponent(activeRadioStation.streamUrl)}`);
+        el.src = resolveDirectMediaUrl(radioSourceCandidatesRef.current[radioSourceIndexRef.current]);
         el.load();
-        el.play()
-          .then(() => {
-            setIsRadioPlaying(true);
-            setIsRadioLoading(false);
-          })
-          .catch(() => {
-            // Fall through to retry scheduling
-            attemptLiveRadioReconnect('stalled');
-          });
+        void el.play().then(() => { setIsRadioPlaying(true); setIsRadioLoading(false); }).catch(() => attemptLiveRadioReconnect('stalled'));
         return;
       }
 
       if (radioReconnectAttemptsRef.current >= 3) {
-        setIsRadioPlaying(false);
-        setIsRadioLoading(false);
-        onStatusToast(`اتصال رادیو «${activeRadioStation.title}» قطع شد؛ روی دکمه پخش بزنید تا دوباره وصل شود.`);
+        setIsRadioPlaying(false); setIsRadioLoading(false);
+        onStatusToast(`اتصال رادیو «${activeRadioStation.title}» برقرار نشد؛ منبع یا شبکه را بررسی کنید.`);
         return;
       }
-
       radioReconnectAttemptsRef.current += 1;
       const attempt = radioReconnectAttemptsRef.current;
-      const delayMs = attempt * 1800;
       clearRadioTimers();
       setIsRadioLoading(true);
-
       radioReconnectTimerRef.current = window.setTimeout(() => {
         if (userStoppedRadioRef.current || !radioAudioRef.current) return;
-        const streamSrc = usedProxyRadioRef.current
-          ? apiUrl(`/api/audio-proxy?url=${encodeURIComponent(activeRadioStation.streamUrl)}&_r=${Date.now()}`)
-          : activeRadioStation.streamUrl.startsWith('/api/')
-            ? apiUrl(`${activeRadioStation.streamUrl}&_r=${Date.now()}`)
-            : activeRadioStation.streamUrl;
+        const currentSource = radioSourceCandidatesRef.current[radioSourceIndexRef.current] || activeRadioStation.streamUrl;
+        const streamSrc = currentSource.startsWith('/api/')
+          ? `${resolveDirectMediaUrl(currentSource)}${currentSource.includes('?') ? '&' : '?'}_r=${Date.now()}`
+          : currentSource;
         radioAudioRef.current.src = streamSrc;
         radioAudioRef.current.load();
-        radioAudioRef.current
-          .play()
-          .then(() => {
-            setIsRadioPlaying(true);
-            setIsRadioLoading(false);
-          })
-          .catch(() => {
-            if (attempt >= 3) {
-              setIsRadioPlaying(false);
-              setIsRadioLoading(false);
-              onStatusToast(`پخش زنده «${activeRadioStation.title}» موقتاً برقرار نشد.`);
-            } else {
-              // Keep retrying after a failed reconnect attempt instead of remaining stuck in loading.
-              attemptLiveRadioReconnect('stalled');
-            }
-          });
-      }, delayMs);
+        void radioAudioRef.current.play().then(() => {
+          setIsRadioPlaying(true); setIsRadioLoading(false);
+        }).catch(() => {
+          if (attempt >= 3) { setIsRadioPlaying(false); setIsRadioLoading(false); }
+          else attemptLiveRadioReconnect('stalled');
+        });
+      }, attempt * 1800);
     },
     [activeRadioStation, currentRadioIndex, clearRadioTimers, onStatusToast]
   );
@@ -546,7 +549,7 @@ export function useMediaPlayer(opts: {
         setCurrentRadioIndex((prev) => prev - 1);
       }
       setRadioStations((prev) => prev.filter((s) => s.id !== stationId));
-      onStatusToast(`رادیو «${removedTitle}» حذف شد (هر زمان با جستجو دوباره برمی‌گردد).`);
+      onStatusToast(`رادیو «${removedTitle}» از فهرست این گوشی حذف شد.`);
     },
     [radioStations, currentRadioIndex, stopRadioPlayback, onStatusToast]
   );
@@ -561,80 +564,68 @@ export function useMediaPlayer(opts: {
       setRadioBusy(true);
       setRadioNotice('');
       try {
+        // Keep the original single-catalog flow: one request, one unified station list.
         const res = await fetch(apiUrl('/api/radio-stations'), {
           method: 'POST',
           headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({
-            category,
-            query: customQueryText,
-          }),
+          body: JSON.stringify({category, query: customQueryText}),
         });
         const parsed = await safeReadJsonResponse<{stations?: MusicTrack[]; notice?: string; error?: string}>(res);
         if (parsed.isHtml || !parsed.data) {
           throw new Error('سرور رادیو موقتاً پاسخ نامعتبر داد؛ لطفاً دوباره امتحان کنید.');
         }
-        const data = parsed.data;
-        if (!res.ok) throw new Error(data.error || 'خطا در دریافت رادیوها');
-        const list = Array.isArray(data.stations) ? data.stations : [];
+        if (!res.ok) throw new Error(parsed.data.error || 'خطا در دریافت رادیوها');
+        // Apply the political-station blocklist, but preserve the original list layout and source.
+        const list = Array.isArray(parsed.data.stations)
+          ? parsed.data.stations.filter((station) => !isRestrictedRadioStation(station))
+          : [];
         stopRadioPlayback();
         setCurrentRadioIndex(-1);
         setRadioStations(list);
-        setRadioNotice(data.notice || '');
-        if (data.notice) {
-          onStatusToast(data.notice);
+        setRadioNotice(parsed.data.notice || '');
+        if (parsed.data.notice) {
+          onStatusToast(parsed.data.notice);
         } else if (list.length > 0) {
           onStatusToast(`${toPersianDigits(list.length)} ایستگاه رادیویی زنده آماده پخش شد.`);
         } else {
           onStatusToast('ایستگاهی با این عبارت پیدا نشد؛ دسته‌بندی دیگری را امتحان کنید.');
         }
       } catch (err) {
-        onStatusToast(err instanceof Error ? err.message : 'خطا در دریافت لیست رادیوها.');
+        if (radioStations.length > 0) {
+          onStatusToast('اتصال به فهرست تازه برقرار نشد؛ ایستگاه‌های ذخیره‌شده همین گوشی همچنان در دسترس‌اند.');
+        } else {
+          onStatusToast(err instanceof Error ? err.message : 'خطا در دریافت لیست رادیوها.');
+        }
       } finally {
         setRadioBusy(false);
       }
     },
-    [isOnline, stopRadioPlayback, onStatusToast]
+    [isOnline, stopRadioPlayback, onStatusToast, radioStations]
   );
 
   const handleMusicError = useCallback(() => {
     const track = activeMusicTrack;
     const el = musicAudioRef.current;
     if (!track || !el) return;
-
-    const alreadyProxied = track.streamUrl.startsWith('/api/audio-proxy');
-    if (!usedProxyMusicRef.current && !alreadyProxied) {
-      usedProxyMusicRef.current = true;
-      el.src = apiUrl(`/api/audio-proxy?url=${encodeURIComponent(track.streamUrl)}`);
+    const nextSource = musicSourceIndexRef.current + 1;
+    if (nextSource < musicSourceCandidatesRef.current.length) {
+      musicSourceIndexRef.current = nextSource;
+      el.src = resolveDirectMediaUrl(musicSourceCandidatesRef.current[nextSource]);
       el.load();
-      el.play()
-        .then(() => {
-          consecutiveMusicErrorRef.current = 0;
-          setIsMusicPlaying(true);
-          setIsMusicLoading(false);
-        })
-        .catch(() => {
-          setIsMusicPlaying(false);
-          setIsMusicLoading(false);
-          consecutiveMusicErrorRef.current += 1;
-          if (tracks.length > 1 && consecutiveMusicErrorRef.current < 3) {
-            startMusicAtIndex((currentMusicIndex + 1) % tracks.length, tracks);
-          } else {
-            consecutiveMusicErrorRef.current = 0;
-            onStatusToast(`پخش «${track.title}» ممکن نشد؛ قطعه دیگری را انتخاب کنید.`);
-          }
-        });
+      void el.play().then(() => { consecutiveMusicErrorRef.current = 0; setIsMusicPlaying(true); setIsMusicLoading(false); }).catch(() => {
+        setIsMusicPlaying(false); setIsMusicLoading(false);
+      });
       return;
     }
-
     setIsMusicPlaying(false);
     setIsMusicLoading(false);
     consecutiveMusicErrorRef.current += 1;
     if (tracks.length > 1 && currentMusicIndex >= 0 && consecutiveMusicErrorRef.current < 3) {
-      onStatusToast(`«${track.title}» پاسخگو نبود؛ رفتن به قطعه بعدی...`);
+      onStatusToast(`«${track.title}» پخش نشد؛ قطعه بعدی را امتحان می‌کنم.`);
       startMusicAtIndex((currentMusicIndex + 1) % tracks.length, tracks);
     } else {
       consecutiveMusicErrorRef.current = 0;
-      onStatusToast('چند قطعه متوالی قابل پخش نبودند؛ عبارت جستجوی دیگری را امتحان کنید.');
+      onStatusToast('منبع‌های مستقیم این قطعه پاسخ ندادند؛ شبکه یا لینک دیگری را امتحان کنید.');
     }
   }, [activeMusicTrack, tracks, currentMusicIndex, startMusicAtIndex, onStatusToast]);
 

@@ -94,6 +94,8 @@ export interface ScheduledAnnouncement {
   voiceName: VoiceName;
   customText?: string;
   days: 'daily' | 'weekdays' | 'weekends';
+  /** Gregorian YYYY-MM-DD for a one-time reminder; omitted for recurring schedules. */
+  dateKey?: string;
   lastTriggeredDate?: string;
 }
 
@@ -103,6 +105,7 @@ export interface ShoppingItem {
   id: string;
   title: string;
   note?: string;
+  quantity?: number;
   category: ShoppingCategory;
   checked: boolean;
   createdAt: number;
@@ -198,7 +201,7 @@ export interface PackingItem {
   createdAt: number;
 }
 
-export type SpecialEventKind = 'birthday' | 'anniversary' | 'occasion';
+export type SpecialEventKind = 'birthday' | 'anniversary' | 'death_anniversary' | 'monthiversary' | 'occasion';
 
 export interface SpecialEventItem {
   id: string;
@@ -274,6 +277,8 @@ export interface AppSettings {
   myName: string;
   partnerName: string;
   assistantName: string;
+  weatherCity: string;
+  weatherRefreshMinutes: 30 | 60;
   assistantWakeWordEnabled: boolean;
   backgroundKeepAlive: boolean;
   announceCalls: boolean;
@@ -317,6 +322,9 @@ export interface MusicTrack {
   album?: string;
   artworkUrl?: string;
   streamUrl: string;
+  /** Additional direct HTTPS/HTTP mirrors; tried on-device before moving to another item. */
+  fallbackStreamUrls?: string[];
+  alternateStreamUrls?: string[];
   durationSec?: number;
   isLiveStream?: boolean;
   country?: string;
@@ -381,6 +389,13 @@ export type AssistantActionType =
   | 'add_gratitude'
   | 'add_shopping_item'
   | 'add_expense'
+  | 'add_special_event'
+  | 'add_bill'
+  | 'add_medication'
+  | 'add_vault_note'
+  | 'add_travel_item'
+  | 'add_home_chore'
+  | 'add_meal_plan'
   | 'daily_briefing'
   | 'open_drive_mode'
   | 'daily_english';
@@ -399,6 +414,28 @@ export interface AssistantCommandResult {
   expenseTitle?: string;
   expenseAmount?: number;
   expenseCategory?: ExpenseCategory;
+  specialEventTitle?: string;
+  specialEventKind?: SpecialEventKind;
+  specialEventMonth?: number;
+  specialEventDay?: number;
+  billTitle?: string;
+  billAmount?: number;
+  billKind?: BillKind;
+  billPaid?: boolean;
+  medicationName?: string;
+  medicationDosage?: string;
+  medicationTime?: string;
+  medicationKind?: MedicationKind;
+  vaultNoteTitle?: string;
+  vaultNoteValue?: string;
+  packingTitle?: string;
+  packingTemplate?: PackingTemplateId;
+  choreTitle?: string;
+  choreArea?: string;
+  choreIntervalDays?: number;
+  mealDay?: WeekdayId;
+  mealType?: 'lunch' | 'dinner' | 'ingredients';
+  mealText?: string;
   briefingMode?: 'morning' | 'evening';
   downloadUrl?: string;
   downloadTitle?: string;

@@ -8,6 +8,7 @@ import type {
   ExpenseCategory,
   MorningMessage,
   SyncedPhoneContact,
+  WeekdayId,
 } from '../types/app';
 import {
   extractCommandAfterWakeWord,
@@ -703,6 +704,33 @@ export function parseOfflineAssistantCommand(
     }
   }
 
+  // Bills are handled before expenses to avoid classifying bill payments as generic spending.
+  const isBillCommand = /(قبض|قسط|اشتراک|بیمه)/.test(norm);
+  const isBillPaidCommand = /(پرداخت شد|پرداخت کردم|پرداخت شده|پرداخت.*انجام شد|تسویه شد|تسویه کردم|واریز شد|واریز کردم)/.test(norm);
+  const isBillAddCommand = /(ثبت کن|اضافه کن|یادآوری کن|بنویس)/.test(norm);
+  if (isBillCommand && (isBillPaidCommand || isBillAddCommand)) {
+    const raw = persianDigitsToAscii(commandRaw);
+    const amountMatch = raw.match(/(\d[\d,]*)\s*(میلیون|هزار|تومان|تومن)?/);
+    let amount = amountMatch ? Number(amountMatch[1].replace(/,/g,'')) || 0 : 0;
+    if (amountMatch?.[2] === 'میلیون') amount *= 1000000;
+    else if (amountMatch?.[2] === 'هزار') amount *= 1000;
+    const title = commandRaw
+      .replace(/\d[\d,]*\s*(میلیون|هزار|تومان|تومن)?/g,' ')
+      .replace(/(قبض|قسط|اشتراک|بیمه|پرداخت شد|پرداخت کردم|پرداخت شده|تسویه شد|تسویه کردم|واریز شد|واریز کردم|پرداخت|ثبت کن|اضافه کن|یادآوری کن|بنویس|رو|را|برای|به مبلغ|انجام شد)/g,' ')
+      .replace(/\s+/g,' ').trim();
+    const billTitle = title || (/(برق)/.test(norm)?'قبض برق':/(آب)/.test(norm)?'قبض آب':/(گاز)/.test(norm)?'قبض گاز':/(اینترنت)/.test(norm)?'قبض اینترنت':/(تلفن)/.test(norm)?'قبض تلفن':'پرداخت جدید');
+    return {
+      action:'add_bill',
+      billTitle,
+      billAmount:Math.max(0,Math.round(amount)),
+      billKind:/قسط/.test(norm)?'installment':/اشتراک/.test(norm)?'subscription':'bill',
+      billPaid:isBillPaidCommand,
+      replyText:isBillPaidCommand
+        ? (amount > 0 ? `پرداخت «${billTitle}» با مبلغ ${toPersianDigits(Math.round(amount).toLocaleString('en-US'))} تومان به‌عنوان پرداخت‌شده ثبت شد.` : `پرداخت «${billTitle}» بدون ثبت مبلغ، پرداخت‌شده ثبت شد.`)
+        : (amount > 0 ? `«${billTitle}» با مبلغ ${toPersianDigits(Math.round(amount).toLocaleString('en-US'))} تومان در فهرست قبض‌ها ثبت شد.` : `«${billTitle}» بدون مبلغ در فهرست قبض‌ها ثبت شد؛ مبلغ را هر زمان خواستی می‌توانی اضافه کنی.`)
+    };
+  }
+
   // 10e. Voice Expense Log
   if (/(هزینه|خرج|خریدم|پرداخت کردم|واریز کردم)/.test(norm) && /(ثبت کن|بنویس|اضافه کن|تومن|تومان|هزار|میلیون)/.test(norm)) {
     const asciiRaw = persianDigitsToAscii(commandRaw);
@@ -746,6 +774,64 @@ export function parseOfflineAssistantCommand(
         };
       }
     }
+  }
+
+  // Voice registration of Jalali events (birthday, marriage/death anniversary, monthiversary).
+  if (/(تولد|سالگرد ازدواج|سالگرد فوت|ماه\s*گرد|ماه‌گرد|مناسبت)/.test(norm) && /(ثبت کن|اضافه کن|یادآوری کن|یادم بنداز|بنویس)/.test(norm)) {
+    const asciiEvent = persianDigitsToAscii(commandRaw);
+    const jalaliMonths = ['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور','مهر','آبان','آذر','دی','بهمن','اسفند'];
+    const monthPattern = /(فروردین|اردیبهشت|خرداد|تیر|مرداد|شهریور|مهر|آبان|آذر|دی|بهمن|اسفند)/;
+    const dateMatch = asciiEvent.match(/(\d{1,2})\s*(?:ام\s*)?(فروردین|اردیبهشت|خرداد|تیر|مرداد|شهریور|مهر|آبان|آذر|دی|بهمن|اسفند)/);
+    if (!dateMatch) {
+      return {action:'answer',replyText:'حتماً ثبتش می‌کنم؛ فقط روز و ماه شمسی را هم بگو. مثلاً: تولد مادر را ۲۵ آذر ثبت کن.'};
+    }
+    const kind = /سالگرد فوت|یادبود/.test(norm) ? 'death_anniversary' : /ماه\s*گرد|ماه‌گرد/.test(norm) ? 'monthiversary' : /سالگرد ازدواج|سالگرد عروسی/.test(norm) ? 'anniversary' : /تولد/.test(norm) ? 'birthday' : 'occasion';
+    const monthIndex = jalaliMonths.indexOf(dateMatch[2]) + 1;
+    const title = commandRaw
+      .replace(/(لطفاً|لطفا|میشه|می‌شه|ثبت کن|اضافه کن|یادآوری کن|یادم بنداز|بنویس|رو|را|در|توی|برای)/g,' ')
+      .replace(/\d{1,2}\s*(?:ام\s*)?(فروردین|اردیبهشت|خرداد|تیر|مرداد|شهریور|مهر|آبان|آذر|دی|بهمن|اسفند)/g,' ')
+      .replace(/\s+/g,' ').trim();
+    return {
+      action:'add_special_event',
+      specialEventTitle:title || (kind==='birthday'?'تولد':kind==='anniversary'?'سالگرد ازدواج':kind==='death_anniversary'?'سالگرد فوت':kind==='monthiversary'?'ماه‌گرد':'مناسبت'),
+      specialEventKind:kind,
+      specialEventMonth:monthIndex,
+      specialEventDay:Math.min(31,Math.max(1,Number(dateMatch[1]))),
+      replyText:'مناسبت شمسی در فید یکپارچه ثبت شد.'
+    };
+  }
+
+  if (/(دارو|قرص|نوبت پزشک|ویزیت)/.test(norm) && /(ثبت کن|اضافه کن|یادآوری کن|بنویس)/.test(norm)) {
+    const raw = persianDigitsToAscii(commandRaw);
+    const timeMatch = raw.match(/ساعت\s*(\d{1,2})(?::(\d{2}))?/);
+    const time = timeMatch ? String(Math.min(23,Number(timeMatch[1]))).padStart(2,'0')+':'+String(Math.min(59,Number(timeMatch[2]||0))).padStart(2,'0') : '08:00';
+    const name = commandRaw.replace(/(دارو|قرص|نوبت پزشک|ویزیت|ثبت کن|اضافه کن|یادآوری کن|بنویس|ساعت|\d{1,2}[:٫.]?\d{0,2}|رو|را)/g,' ').replace(/\s+/g,' ').trim();
+    const dosage = (commandRaw.match(/[۰-۹\d]+\s*(?:میلی‌گرم|میلی گرم|گرم|عدد|قرص)/)||[])[0]||'';
+    const kind = /(نوبت پزشک|ویزیت)/.test(norm)?'appointment':'med';
+    return {action:'add_medication',medicationName:name||'داروی جدید',medicationDosage:dosage,medicationTime:time,medicationKind:kind,replyText:'مورد سلامت در فید یکپارچه ثبت شد.'};
+  }
+  if (/(یادداشت|یادم باشه|یادم بماند)/.test(norm) && /(ثبت کن|بنویس|یادداشت کن|یادم باشه|یادم بماند)/.test(norm)) {
+    const title = commandRaw.replace(/(لطفاً|لطفا|یادداشت کن|یادداشت|ثبت کن|بنویس|یادم باشه|یادم بماند|رو|را)/g,' ').replace(/\s+/g,' ').trim();
+    if (title) return {action:'add_vault_note',vaultNoteTitle:title,vaultNoteValue:'ثبت‌شده با فرمان صوتی',replyText:'یادداشت در فید یکپارچه ذخیره شد.'};
+  }
+
+  if (/(چک\s*لیست سفر|وسایل سفر|چمدان)/.test(norm) && /(اضافه کن|ثبت کن|بنویس|بذار)/.test(norm)) {
+    const title = commandRaw.replace(/(چک\s*لیست سفر|وسایل سفر|چمدان|اضافه کن|ثبت کن|بنویس|بذار|به|در|توی|رو|را)/g,' ').replace(/\s+/g,' ').trim();
+    return {action:'add_travel_item',packingTitle:title||'وسیله سفر',packingTemplate:/پرواز|هواپیما|هوایی/.test(norm)?'flight':/کمپ|طبیعت|کوه/.test(norm)?'camp':'road',replyText:'مورد سفر به چک‌لیست سفر اضافه شد.'};
+  }
+  if (/(کار خانه|کارهای خانه|نظافت|تمیزکاری|سرویس خانه)/.test(norm) && /(اضافه کن|ثبت کن|یادآوری کن|بنویس)/.test(norm)) {
+    const title = commandRaw.replace(/(کار خانه|کارهای خانه|نظافت|تمیزکاری|سرویس خانه|اضافه کن|ثبت کن|یادآوری کن|بنویس|هر|روز)/g,' ').replace(/\d+/g,' ').replace(/\s+/g,' ').trim();
+    const interval = Number(persianDigitsToAscii(commandRaw).match(/(\d+)\s*روز/)?.[1]||7);
+    const area = /آشپزخانه/.test(norm)?'آشپزخانه':/حمام|سرویس/.test(norm)?'حمام و سرویس':/اتاق|پذیرایی/.test(norm)?'پذیرایی و اتاق‌ها':'سایر کارهای خانه';
+    return {action:'add_home_chore',choreTitle:title||'کار خانه',choreArea:area,choreIntervalDays:Math.max(1,interval),replyText:'کار خانه در فهرست مشترک ثبت شد.'};
+  }
+  if (/(ناهار|شام|مواد لازم|برنامه غذایی)/.test(norm) && /(ثبت کن|اضافه کن|بنویس|برنامه ریزی کن)/.test(norm)) {
+    const dayMap:Record<string,WeekdayId>={'شنبه':'sat','یکشنبه':'sun','دوشنبه':'mon','سه شنبه':'tue','سه‌شنبه':'tue','چهارشنبه':'wed','پنجشنبه':'thu','جمعه':'fri'};
+    const dayToken=Object.keys(dayMap).find(day=>norm.includes(day));
+    const weekday=dayToken?dayMap[dayToken]:(['sun','mon','tue','wed','thu','fri','sat'][new Date().getDay()] as WeekdayId);
+    const mealType=/(مواد لازم)/.test(norm)?'ingredients':/(شام)/.test(norm)?'dinner':'lunch';
+    const title=commandRaw.replace(/(ناهار|شام|مواد لازم|برنامه غذایی|برای|روز|شنبه|یکشنبه|دوشنبه|سه‌شنبه|سه شنبه|چهارشنبه|پنجشنبه|جمعه|ثبت کن|اضافه کن|بنویس|برنامه ریزی کن|رو|را)/g,' ').replace(/\s+/g,' ').trim();
+    if(title)return {action:'add_meal_plan',mealDay:weekday,mealType,mealText:title,replyText:'برنامه غذایی در فید یکپارچه ذخیره شد.'};
   }
 
   // 11. Add Goal

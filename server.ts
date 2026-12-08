@@ -74,6 +74,72 @@ function getAlphaAiClient(): GoogleGenAI | null {
   });
 }
 
+// Refigho update proxy: mobile clients use this host instead of connecting directly to GitHub.
+const REFIGHL0_UPDATE_REPO = 'bahmanmousaali70-pixel/hamseda-app';
+const REFIGHL0_GITHUB_HEADERS = {
+  Accept: 'application/vnd.github+json',
+  'User-Agent': 'Refigho-Update-Proxy/1.0',
+  'X-GitHub-Api-Version': '2022-11-28',
+};
+
+app.get('/api/updates/releases', async (_req, res) => {
+  res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
+  try {
+    const upstream = await fetch(`https://api.github.com/repos/${REFIGHL0_UPDATE_REPO}/releases?per_page=100&page=1`, {
+      headers: REFIGHL0_GITHUB_HEADERS,
+      signal: AbortSignal.timeout(20000),
+    });
+    if (!upstream.ok) {
+      res.status(upstream.status).json({ error: 'update_metadata_upstream_failed', status: upstream.status });
+      return;
+    }
+    const releases = await upstream.json() as Array<{assets?: Array<{id?: number; browser_download_url?: string}>}>;
+    const publicBase = 'https://refigho.ai.studio';
+    for (const release of releases) {
+      for (const asset of release.assets || []) {
+        if (Number.isSafeInteger(asset.id) && (asset.id || 0) > 0) {
+          asset.browser_download_url = `${publicBase}/api/updates/assets/${asset.id}`;
+        }
+      }
+    }
+    res.json(releases);
+  } catch (error) {
+    res.status(502).json({ error: 'update_metadata_unavailable', message: error instanceof Error ? error.message : 'upstream error' });
+  }
+});
+
+app.get('/api/updates/assets/:assetId', async (req, res) => {
+  const assetId = req.params.assetId;
+  if (!/^\d{1,20}$/.test(assetId)) {
+    res.status(400).json({ error: 'invalid_asset_id' });
+    return;
+  }
+  try {
+    const headers: Record<string, string> = { ...REFIGHL0_GITHUB_HEADERS, Accept: 'application/octet-stream' };
+    const range = req.header('range');
+    if (range && /^bytes=\d+-\d*$/.test(range)) headers.Range = range;
+    const upstream = await fetch(`https://api.github.com/repos/${REFIGHL0_UPDATE_REPO}/releases/assets/${assetId}`, {
+      headers,
+      redirect: 'follow',
+      signal: AbortSignal.timeout(180000),
+    });
+    if (!upstream.ok || !upstream.body) {
+      res.status(upstream.status || 502).json({ error: 'update_asset_upstream_failed', status: upstream.status });
+      return;
+    }
+    for (const name of ['content-type', 'content-length', 'content-range', 'accept-ranges', 'etag', 'last-modified']) {
+      const value = upstream.headers.get(name);
+      if (value) res.setHeader(name, value);
+    }
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.status(upstream.status);
+    Readable.fromWeb(upstream.body as import('stream/web').ReadableStream).pipe(res);
+  } catch (error) {
+    if (!res.headersSent) res.status(502).json({ error: 'update_asset_unavailable', message: error instanceof Error ? error.message : 'upstream error' });
+    else res.destroy(error instanceof Error ? error : undefined);
+  }
+});
+
 app.get('/api/health', (_req, res) => {
   const hasKey = Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'MY_GEMINI_API_KEY');
   res.json({ok: true, aiReady: hasKey});
@@ -95,13 +161,20 @@ const firebaseAppletConfig: FirebaseAppletConfig = (() => {
   }
 })();
 
-const WALLET_HMAC_KEY: Buffer = process.env.WALLET_SIGNING_SECRET?.trim()
+const WALLET_HMAC_KEY: Buffer | null = process.env.WALLET_SIGNING_SECRET?.trim()
   ? Buffer.from(process.env.WALLET_SIGNING_SECRET.trim(), 'utf8')
-  : crypto.randomBytes(32);
+  : null;
+
+function requireWalletSigningKey(): Buffer {
+  if (!WALLET_HMAC_KEY || WALLET_HMAC_KEY.length < 32) {
+    throw new Error('WALLET_SIGNING_SECRET پایدار و حداقل ۳۲ کاراکتری روی سرور تنظیم نشده است.');
+  }
+  return WALLET_HMAC_KEY;
+}
 
 const SERVER_STARTER_COINS = 50;
 const SERVER_DAILY_BONUS_COINS = 10;
-const SERVER_MAX_WALLET_COINS = 5000;
+const SERVER_MAX_WALLET_COINS = 1_000_000;
 const SERVER_AD_MAX_PER_WINDOW = 2;
 const SERVER_AD_WINDOW_MS = 3 * 60 * 60 * 1000; // 3 hours
 
@@ -117,6 +190,7 @@ const SERVER_COIN_COSTS: Record<string, {cost: number; label: string}> = {
 
 interface AuthoritativeWalletRecord {
   coins: number;
+  firestoreUpdateTime?: string;
   lastDailyDate: string;
   adsWatched: number;
   nonce: string;
@@ -209,7 +283,7 @@ const validSpendReceipts = new Map<string, SpendReceiptRecord>();
 
 function signHmacPayload(payload: object): string {
   const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
-  const sig = crypto.createHmac('sha256', WALLET_HMAC_KEY).update(encoded).digest('base64url');
+  const sig = crypto.createHmac('sha256', requireWalletSigningKey()).update(encoded).digest('base64url');
   return `${encoded}.${sig}`;
 }
 
@@ -219,7 +293,7 @@ function verifyHmacPayload<T>(token: unknown): T | null {
   if (parts.length !== 2) return null;
   const [encoded, sig] = parts;
   if (!encoded || !sig || encoded.length > 4096 || sig.length > 256) return null;
-  const expectedSig = crypto.createHmac('sha256', WALLET_HMAC_KEY).update(encoded).digest();
+  const expectedSig = crypto.createHmac('sha256', requireWalletSigningKey()).update(encoded).digest();
   let actualSig: Buffer;
   try {
     actualSig = Buffer.from(sig, 'base64url');
@@ -320,26 +394,440 @@ function buildWalletResponse(uid: string, state: AuthoritativeWalletRecord) {
   };
 }
 
-function resolveOrInitWallet(uid: string, rawWalletToken?: unknown): AuthoritativeWalletRecord {
+interface FirestoreRestDocument {
+  name?: string;
+  updateTime?: string;
+  fields?: Record<string, any>;
+}
+
+let firestoreAccessTokenCache: {token: string; expiresAt: number} | null = null;
+
+function firestoreDocumentName(documentPath: string): string {
+  const projectId = firebaseAppletConfig.projectId;
+  const databaseId = firebaseAppletConfig.firestoreDatabaseId || '(default)';
+  if (!projectId) throw new Error('شناسه پروژه فایربیس برای کیف پول تنظیم نشده است.');
+  return 'projects/' + projectId + '/databases/' + databaseId + '/documents/' + documentPath;
+}
+
+function firestoreDocumentUrl(documentPath: string): string {
+  return 'https://firestore.googleapis.com/v1/' + firestoreDocumentName(documentPath);
+}
+
+async function getFirestoreAdminAccessToken(): Promise<string> {
+  if (firestoreAccessTokenCache && firestoreAccessTokenCache.expiresAt > Date.now() + 60000) {
+    return firestoreAccessTokenCache.token;
+  }
+  const response = await fetch(
+    'http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token',
+    {headers: {'Metadata-Flavor': 'Google'}, signal: AbortSignal.timeout(4000)}
+  );
+  if (!response.ok) throw new Error('هویت سرویس Cloud Run برای دسترسی امن به فایراستور در دسترس نیست.');
+  const data = await response.json() as {access_token?: string; expires_in?: number};
+  if (!data.access_token) throw new Error('توکن دسترسی فایراستور از Cloud Run دریافت نشد.');
+  firestoreAccessTokenCache = {
+    token: data.access_token,
+    expiresAt: Date.now() + Math.max(60, Number(data.expires_in || 3600)) * 1000,
+  };
+  return data.access_token;
+}
+
+async function readFirestoreDocument(documentPath: string): Promise<FirestoreRestDocument | null> {
+  const token = await getFirestoreAdminAccessToken();
+  const response = await fetch(firestoreDocumentUrl(documentPath), {
+    headers: {Authorization: 'Bearer ' + token},
+    signal: AbortSignal.timeout(8000),
+  });
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error('خواندن کیف پول پایدار از فایراستور ناموفق بود (' + response.status + ').');
+  return await response.json() as FirestoreRestDocument;
+}
+
+function firestoreWalletFields(state: AuthoritativeWalletRecord): Record<string, any> {
+  return {
+    coins: {integerValue: String(state.coins)},
+    lastDailyDate: {stringValue: state.lastDailyDate},
+    adsWatched: {integerValue: String(state.adsWatched)},
+    nonce: {stringValue: state.nonce},
+    lastClaimAt: {integerValue: String(state.lastClaimAt)},
+    recentAdClaims: {arrayValue: {values: state.recentAdClaims.map((v) => ({integerValue: String(v)}))}},
+    claimedSocialMissions: {arrayValue: {values: state.claimedSocialMissions.map((v) => ({stringValue: v}))}},
+    updatedAt: {timestampValue: new Date().toISOString()},
+  };
+}
+
+function walletFromFirestore(doc: FirestoreRestDocument): AuthoritativeWalletRecord {
+  const fields = doc.fields || {};
+  const numberField = (key: string, fallback: number) => {
+    const raw = fields[key]?.integerValue ?? fields[key]?.doubleValue;
+    const value = Number(raw);
+    return Number.isFinite(value) ? value : fallback;
+  };
+  const arrayValues = (key: string) => fields[key]?.arrayValue?.values || [];
+  return {
+    coins: Math.max(0, Math.min(SERVER_MAX_WALLET_COINS, Math.round(numberField('coins', SERVER_STARTER_COINS)))),
+    lastDailyDate: typeof fields.lastDailyDate?.stringValue === 'string' ? fields.lastDailyDate.stringValue : getServerTodayDateKey(),
+    adsWatched: Math.max(0, Math.round(numberField('adsWatched', 0))),
+    nonce: typeof fields.nonce?.stringValue === 'string' ? fields.nonce.stringValue : crypto.randomBytes(12).toString('hex'),
+    lastClaimAt: Math.max(0, numberField('lastClaimAt', 0)),
+    recentAdClaims: arrayValues('recentAdClaims').map((v: any) => Number(v.integerValue)).filter((v: number) => Number.isFinite(v)),
+    claimedSocialMissions: arrayValues('claimedSocialMissions').map((v: any) => v.stringValue).filter((v: any) => typeof v === 'string'),
+    firestoreUpdateTime: doc.updateTime,
+  };
+}
+
+async function persistWalletToFirestore(uid: string, state: AuthoritativeWalletRecord): Promise<void> {
+  const token = await getFirestoreAdminAccessToken();
+  const documentPath = 'refighoWallets/' + encodeURIComponent(uid);
+  const projectId = firebaseAppletConfig.projectId!;
+  const databaseId = firebaseAppletConfig.firestoreDatabaseId || '(default)';
+  const response = await fetch(
+    'https://firestore.googleapis.com/v1/projects/' + encodeURIComponent(projectId) +
+    '/databases/' + encodeURIComponent(databaseId) + '/documents:commit',
+    {
+      method: 'POST',
+      headers: {Authorization: 'Bearer ' + token, 'Content-Type': 'application/json'},
+      body: JSON.stringify({writes: [{
+        update: {name: firestoreDocumentName(documentPath), fields: firestoreWalletFields(state)},
+        currentDocument: state.firestoreUpdateTime ? {updateTime: state.firestoreUpdateTime} : {exists: false},
+      }]}),
+      signal: AbortSignal.timeout(10000),
+    }
+  );
+  if (!response.ok) {
+    const detail = await response.text().catch(() => '');
+    throw new Error(response.status === 409 || response.status === 412
+      ? 'کیف پول هم‌زمان در دستگاه دیگری تغییر کرد؛ لطفاً دوباره تلاش کنید.'
+      : 'ذخیره امن کیف پول در فایراستور ناموفق بود (' + response.status + '): ' + detail.slice(0, 120));
+  }
+  const committed = await response.json().catch(() => ({})) as {writeResults?: Array<{updateTime?: string}>};
+  state.firestoreUpdateTime = committed.writeResults?.[0]?.updateTime;
+  if (!state.firestoreUpdateTime) {
+    const saved = await readFirestoreDocument(documentPath);
+    state.firestoreUpdateTime = saved?.updateTime;
+  }
+}
+
+const DEFAULT_MYKET_COIN_PACKS = [
+  {sku: 'refigho_coins_100', coins: 100, title: 'بسته ۱۰۰ سکه'},
+  {sku: 'refigho_coins_300', coins: 300, title: 'بسته ۳۰۰ سکه'},
+  {sku: 'refigho_coins_700', coins: 700, title: 'بسته ۷۰۰ سکه'},
+  {sku: 'refigho_coins_1500', coins: 1500, title: 'بسته ۱۵۰۰ سکه'},
+] as const;
+
+type MyketCampaignProduct = {
+  sku: string;
+  campaignId: 'starter' | 'standard' | 'featured' | 'exclusive';
+  title: string;
+  durationDays: number;
+  packageTier: 'starter' | 'standard' | 'featured' | 'exclusive';
+  priority: number;
+  rewardCoins: number;
+  priceLabel: string;
+};
+
+type MyketCampaignOrderDetails = {
+  brandName: string;
+  adTitle: string;
+  description: string;
+  targetUrl: string;
+  imageUrl: string;
+  contactName: string;
+  contactPhone: string;
+};
+
+const DEFAULT_MYKET_CAMPAIGNS: MyketCampaignProduct[] = [
+  {sku: 'refigho_campaign_starter_7d', campaignId: 'starter', title: 'کمپین آشنایی ۷ روزه', durationDays: 7, packageTier: 'starter', priority: 3, rewardCoins: 30, priceLabel: '۹۵۰٬۰۰۰ تومان'},
+  {sku: 'refigho_campaign_standard_30d', campaignId: 'standard', title: 'کمپین استاندارد ۳۰ روزه', durationDays: 30, packageTier: 'standard', priority: 5, rewardCoins: 30, priceLabel: '۲٬۹۰۰٬۰۰۰ تومان'},
+  {sku: 'refigho_campaign_featured_30d', campaignId: 'featured', title: 'کمپین ویژه اولویت‌دار ۳۰ روزه', durationDays: 30, packageTier: 'featured', priority: 9, rewardCoins: 45, priceLabel: '۵٬۸۰۰٬۰۰۰ تومان'},
+  {sku: 'refigho_campaign_exclusive_30d', campaignId: 'exclusive', title: 'اسپانسر انحصاری ۳۰ روزه', durationDays: 30, packageTier: 'exclusive', priority: 10, rewardCoins: 50, priceLabel: '۹٬۰۰۰٬۰۰۰ تومان'},
+];
+
+function getMyketCampaignProducts(): MyketCampaignProduct[] {
+  try {
+    const raw = process.env.MYKET_CAMPAIGN_PRODUCTS?.trim();
+    const parsed = raw ? JSON.parse(raw) : DEFAULT_MYKET_CAMPAIGNS;
+    if (!Array.isArray(parsed)) return [];
+    const allowed = new Set(['starter', 'standard', 'featured', 'exclusive']);
+    return parsed.filter((item: any) =>
+      item && typeof item.sku === 'string' && /^[a-zA-Z0-9_.-]{1,64}$/.test(item.sku) &&
+      allowed.has(item.campaignId) && allowed.has(item.packageTier) &&
+      Number.isInteger(item.durationDays) && item.durationDays >= 1 && item.durationDays <= 365 &&
+      Number.isInteger(item.priority) && item.priority >= 1 && item.priority <= 10 &&
+      Number.isInteger(item.rewardCoins) && item.rewardCoins >= 5 && item.rewardCoins <= 500
+    ).map((item: any) => ({
+      sku: item.sku,
+      campaignId: item.campaignId,
+      title: typeof item.title === 'string' && item.title.trim() ? item.title.trim().slice(0, 100) : 'کمپین تبلیغاتی',
+      durationDays: item.durationDays,
+      packageTier: item.packageTier,
+      priority: item.priority,
+      rewardCoins: item.rewardCoins,
+      priceLabel: typeof item.priceLabel === 'string' && item.priceLabel.trim()
+        ? item.priceLabel.trim().slice(0, 40)
+        : ({starter: '۹۵۰٬۰۰۰ تومان', standard: '۲٬۹۰۰٬۰۰۰ تومان', featured: '۵٬۸۰۰٬۰۰۰ تومان', exclusive: '۹٬۰۰۰٬۰۰۰ تومان'} as Record<string, string>)[item.campaignId],
+    }));
+  } catch {
+    return [];
+  }
+}
+
+function normalizeMyketCampaignOrderDetails(raw: unknown): MyketCampaignOrderDetails | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const value = raw as Record<string, unknown>;
+  const clean = (key: string, max: number) => typeof value[key] === 'string' ? value[key].trim().slice(0, max) : '';
+  const details: MyketCampaignOrderDetails = {
+    brandName: clean('brandName', 80),
+    adTitle: clean('adTitle', 100),
+    description: clean('description', 500),
+    targetUrl: clean('targetUrl', 500),
+    imageUrl: clean('imageUrl', 800),
+    contactName: clean('contactName', 80),
+    contactPhone: clean('contactPhone', 30),
+  };
+  if (details.brandName.length < 2 || details.adTitle.length < 2 ||
+      details.description.length < 10 || details.targetUrl.length < 8 ||
+      details.contactName.length < 2 || details.contactPhone.length < 7) return null;
+  try {
+    const target = new URL(details.targetUrl);
+    if (target.protocol !== 'https:') return null;
+    if (details.imageUrl) {
+      const image = new URL(details.imageUrl);
+      if (image.protocol !== 'https:') return null;
+    }
+  } catch {
+    return null;
+  }
+  return details;
+}
+
+async function createVerifiedMyketCampaignOrder(
+  uid: string,
+  campaign: MyketCampaignProduct,
+  purchase: Record<string, any>,
+  details: MyketCampaignOrderDetails
+): Promise<{orderId: string; alreadySubmitted: boolean}> {
+  const purchaseToken = typeof purchase.token === 'string' ? purchase.token :
+    typeof purchase.purchaseToken === 'string' ? purchase.purchaseToken : '';
+  if (!purchaseToken || purchaseToken.length > 4096) throw new Error('توکن خرید کمپین مایکت معتبر نیست.');
+  const tokenHash = crypto.createHash('sha256').update(purchaseToken).digest('hex');
+  const orderId = 'sponsor_' + tokenHash.slice(0, 20);
+  const orderPath = 'myketCampaignOrders/' + tokenHash;
+  const existing = await readFirestoreDocument(orderPath);
+  if (existing) {
+    if (existing.fields?.uid?.stringValue !== uid) throw new Error('این رسید کمپین قبلاً به حساب دیگری متصل شده است.');
+    return {orderId, alreadySubmitted: true};
+  }
+  const token = await getFirestoreAdminAccessToken();
+  const fields = {
+    uid: {stringValue: uid},
+    orderId: {stringValue: orderId},
+    sku: {stringValue: campaign.sku},
+    campaignId: {stringValue: campaign.campaignId},
+    title: {stringValue: campaign.title},
+    priceLabel: {stringValue: campaign.priceLabel},
+    durationDays: {integerValue: String(campaign.durationDays)},
+    packageTier: {stringValue: campaign.packageTier},
+    priority: {integerValue: String(campaign.priority)},
+    rewardCoins: {integerValue: String(campaign.rewardCoins)},
+    brandName: {stringValue: details.brandName},
+    adTitle: {stringValue: details.adTitle},
+    description: {stringValue: details.description},
+    targetUrl: {stringValue: details.targetUrl},
+    imageUrl: {stringValue: details.imageUrl},
+    contactName: {stringValue: details.contactName},
+    contactPhone: {stringValue: details.contactPhone},
+    status: {stringValue: 'awaiting_admin_review'},
+    purchaseTokenHash: {stringValue: tokenHash},
+    myketOrderId: {stringValue: typeof purchase.orderId === 'string' ? purchase.orderId : ''},
+    createdAt: {timestampValue: new Date().toISOString()},
+  };
+  const commit = await fetch(
+    'https://firestore.googleapis.com/v1/projects/' + encodeURIComponent(firebaseAppletConfig.projectId!) +
+    '/databases/' + encodeURIComponent(firebaseAppletConfig.firestoreDatabaseId || '(default)') + '/documents:commit',
+    {
+      method: 'POST',
+      headers: {Authorization: 'Bearer ' + token, 'Content-Type': 'application/json'},
+      body: JSON.stringify({writes: [{
+        update: {name: firestoreDocumentName(orderPath), fields},
+        currentDocument: {exists: false},
+      }]}),
+      signal: AbortSignal.timeout(10000),
+    }
+  );
+  if (commit.ok) return {orderId, alreadySubmitted: false};
+  if ([409, 412].includes(commit.status)) {
+    const saved = await readFirestoreDocument(orderPath);
+    if (saved?.fields?.uid?.stringValue === uid) return {orderId, alreadySubmitted: true};
+  }
+  const detail = await commit.text().catch(() => '');
+  throw new Error('ثبت سفارش تبلیغاتی پس از پرداخت ناموفق بود (' + commit.status + '): ' + detail.slice(0, 160));
+}
+
+function getMyketCoinPacks(): Array<{sku: string; coins: number; title: string}> {
+  try {
+    // The environment variable can override the starter catalog after the
+    // matching consumable products have been created in the Myket console.
+    const raw = process.env.MYKET_COIN_PACKS?.trim();
+    const parsed = raw ? JSON.parse(raw) : DEFAULT_MYKET_COIN_PACKS;
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((item: any) =>
+      item && typeof item.sku === 'string' && /^[a-zA-Z0-9_.-]{1,64}$/.test(item.sku) &&
+      Number.isInteger(item.coins) && item.coins > 0 && item.coins <= 50000
+    ).map((item: any) => ({
+      sku: item.sku,
+      coins: item.coins,
+      title: typeof item.title === 'string' && item.title.trim() ? item.title.trim().slice(0, 80) : item.coins + ' سکه',
+    }));
+  } catch {
+    return [];
+  }
+}
+
+function requireStableMyketConfiguration(): void {
+  if (!process.env.WALLET_SIGNING_SECRET || process.env.WALLET_SIGNING_SECRET.trim().length < 32) {
+    throw new Error('WALLET_SIGNING_SECRET پایدار و حداقل ۳۲ کاراکتری روی سرور تنظیم نشده است.');
+  }
+  if (!process.env.MYKET_IAB_PUBLIC_KEY?.trim()) {
+    throw new Error('کلید عمومی مایکت در محیط امن سرور تنظیم نشده است.');
+  }
+  if (!firebaseAppletConfig.projectId) {
+    throw new Error('پروژه فایربیس برای ثبت تراکنش تنظیم نشده است.');
+  }
+}
+
+function verifyMyketRsaSignature(originalJson: string, signature: string): boolean {
+  try {
+    const rawKey = process.env.MYKET_IAB_PUBLIC_KEY!.trim();
+    const publicKey = rawKey.includes('BEGIN PUBLIC KEY')
+      ? crypto.createPublicKey(rawKey)
+      : crypto.createPublicKey({key: Buffer.from(rawKey, 'base64'), format: 'der', type: 'spki'});
+    const verifier = crypto.createVerify('RSA-SHA1');
+    verifier.update(originalJson, 'utf8');
+    verifier.end();
+    return verifier.verify(publicKey, signature, 'base64');
+  } catch {
+    return false;
+  }
+}
+
+async function creditVerifiedMyketPurchase(
+  uid: string,
+  sku: string,
+  purchase: Record<string, any>
+): Promise<{wallet: AuthoritativeWalletRecord; alreadyCredited: boolean}> {
+  const purchaseToken = typeof purchase.token === 'string' ? purchase.token :
+    typeof purchase.purchaseToken === 'string' ? purchase.purchaseToken : '';
+  if (!purchaseToken || purchaseToken.length > 4096) throw new Error('توکن خرید مایکت معتبر نیست.');
+  const tokenHash = crypto.createHash('sha256').update(purchaseToken).digest('hex');
+  const walletPath = 'refighoWallets/' + encodeURIComponent(uid);
+  const purchasePath = 'myketPurchases/' + tokenHash;
+  const token = await getFirestoreAdminAccessToken();
+
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const [walletDoc, purchaseDoc] = await Promise.all([
+      readFirestoreDocument(walletPath),
+      readFirestoreDocument(purchasePath),
+    ]);
+    if (purchaseDoc) {
+      const priorUid = purchaseDoc.fields?.uid?.stringValue;
+      if (priorUid !== uid) throw new Error('این رسید قبلاً به حساب دیگری متصل شده است.');
+      if (!walletDoc) throw new Error('سابقه خرید موجود است اما کیف پول کاربر پیدا نشد؛ پشتیبانی لازم است.');
+      return {wallet: walletFromFirestore(walletDoc), alreadyCredited: true};
+    }
+
+    const current = walletDoc ? walletFromFirestore(walletDoc) : (serverWalletsByUid.get(uid) || {
+      coins: SERVER_STARTER_COINS,
+      lastDailyDate: getServerTodayDateKey(),
+      adsWatched: 0,
+      nonce: crypto.randomBytes(12).toString('hex'),
+      lastClaimAt: 0,
+      recentAdClaims: [],
+      claimedSocialMissions: [],
+    });
+    current.coins = Math.min(SERVER_MAX_WALLET_COINS, current.coins + Number(purchase.__creditCoins));
+    current.nonce = crypto.randomBytes(12).toString('hex');
+
+    const walletName = firestoreDocumentName(walletPath);
+    const purchaseName = firestoreDocumentName(purchasePath);
+    const writes = [
+      {
+        update: {
+          name: walletName,
+          fields: firestoreWalletFields(current),
+        },
+        currentDocument: walletDoc?.updateTime ? {updateTime: walletDoc.updateTime} : {exists: false},
+      },
+      {
+        update: {
+          name: purchaseName,
+          fields: {
+            uid: {stringValue: uid},
+            sku: {stringValue: sku},
+            coins: {integerValue: String(purchase.__creditCoins)},
+            tokenHash: {stringValue: tokenHash},
+            orderId: {stringValue: typeof purchase.orderId === 'string' ? purchase.orderId : ''},
+            creditedAt: {timestampValue: new Date().toISOString()},
+          },
+        },
+        currentDocument: {exists: false},
+      },
+    ];
+    const commit = await fetch(
+      'https://firestore.googleapis.com/v1/projects/' + encodeURIComponent(firebaseAppletConfig.projectId!) +
+      '/databases/' + encodeURIComponent(firebaseAppletConfig.firestoreDatabaseId || '(default)') + '/documents:commit',
+      {
+        method: 'POST',
+        headers: {Authorization: 'Bearer ' + token, 'Content-Type': 'application/json'},
+        body: JSON.stringify({writes}),
+        signal: AbortSignal.timeout(10000),
+      }
+    );
+    if (commit.ok) {
+      const committed = await commit.json().catch(() => ({})) as {writeResults?: Array<{updateTime?: string}>};
+      current.firestoreUpdateTime = committed.writeResults?.[0]?.updateTime;
+      if (!current.firestoreUpdateTime) {
+        const saved = await readFirestoreDocument(walletPath);
+        current.firestoreUpdateTime = saved?.updateTime;
+      }
+      serverWalletsByUid.set(uid, current);
+      return {wallet: current, alreadyCredited: false};
+    }
+    if (![409, 412, 429, 500].includes(commit.status)) {
+      const detail = await commit.text().catch(() => '');
+      throw new Error('ثبت اتمیک خرید در فایراستور ناموفق بود (' + commit.status + '): ' + detail.slice(0, 180));
+    }
+  }
+  throw new Error('تراکنش هم‌زمان بود؛ لطفاً چند لحظه بعد بازیابی خرید را دوباره انجام دهید.');
+}
+
+async function resolveOrInitWallet(uid: string, rawWalletToken?: unknown): Promise<AuthoritativeWalletRecord> {
   const today = getServerTodayDateKey();
   const now = Date.now();
   let state = serverWalletsByUid.get(uid);
 
+  // Refresh from Firestore on every wallet request so Cloud Run instances do
+  // not continue spending against stale in-memory balances.
+  try {
+    const stored = await readFirestoreDocument('refighoWallets/' + encodeURIComponent(uid));
+    if (stored) {
+      state = walletFromFirestore(stored);
+    } else if (state) {
+      state.firestoreUpdateTime = undefined;
+    }
+  } catch (error) {
+    console.warn('Persistent wallet read unavailable; using cached recovery state:', error instanceof Error ? error.message : error);
+  }
+
   if (!state) {
     const parsed = verifyHmacPayload<SignedWalletTokenPayload>(rawWalletToken);
     if (
-      parsed &&
-      parsed.v === 1 &&
-      parsed.uid === uid &&
-      typeof parsed.coins === 'number' &&
-      Number.isFinite(parsed.coins) &&
+      parsed && parsed.v === 1 && parsed.uid === uid &&
+      typeof parsed.coins === 'number' && Number.isFinite(parsed.coins) &&
       typeof parsed.lastDailyDate === 'string' &&
-      typeof parsed.adsWatched === 'number' &&
-      Number.isFinite(parsed.adsWatched) &&
+      typeof parsed.adsWatched === 'number' && Number.isFinite(parsed.adsWatched) &&
       typeof parsed.nonce === 'string'
     ) {
       const restoredClaims = pruneAdClaims(parsed.claims, now);
-      const restoredSocial = normalizeSocialClaims(parsed.socialClaims);
       state = {
         coins: Math.max(0, Math.min(SERVER_MAX_WALLET_COINS, Math.round(parsed.coins))),
         lastDailyDate: parsed.lastDailyDate.slice(0, 20),
@@ -347,7 +835,7 @@ function resolveOrInitWallet(uid: string, rawWalletToken?: unknown): Authoritati
         nonce: parsed.nonce,
         lastClaimAt: restoredClaims.length > 0 ? restoredClaims[restoredClaims.length - 1] : 0,
         recentAdClaims: restoredClaims,
-        claimedSocialMissions: restoredSocial,
+        claimedSocialMissions: normalizeSocialClaims(parsed.socialClaims),
       };
     } else {
       state = {
@@ -364,16 +852,31 @@ function resolveOrInitWallet(uid: string, rawWalletToken?: unknown): Authoritati
       const oldestKey = serverWalletsByUid.keys().next().value;
       if (oldestKey) serverWalletsByUid.delete(oldestKey);
     }
-    serverWalletsByUid.set(uid, state);
+  }
+
+  serverWalletsByUid.set(uid, state);
+  if (!state.firestoreUpdateTime) {
+    try { await persistWalletToFirestore(uid, state); }
+    catch (error) {
+      console.warn('Persistent wallet initialization deferred:', error instanceof Error ? error.message : error);
+    }
   }
 
   state.recentAdClaims = pruneAdClaims(state.recentAdClaims, now);
   state.claimedSocialMissions = normalizeSocialClaims(state.claimedSocialMissions);
 
   if (state.lastDailyDate !== today) {
+    const previous = {coins: state.coins, lastDailyDate: state.lastDailyDate, nonce: state.nonce};
     state.coins = Math.min(SERVER_MAX_WALLET_COINS, state.coins + SERVER_DAILY_BONUS_COINS);
     state.lastDailyDate = today;
     state.nonce = crypto.randomBytes(12).toString('hex');
+    try { await persistWalletToFirestore(uid, state); }
+    catch (error) {
+      state.coins = previous.coins;
+      state.lastDailyDate = previous.lastDailyDate;
+      state.nonce = previous.nonce;
+      console.warn('Daily wallet bonus persistence deferred:', error instanceof Error ? error.message : error);
+    }
   }
 
   return state;
@@ -501,6 +1004,136 @@ async function consumeCoinReceipt(
   return {ok: true, uid: caller.uid};
 }
 
+app.get('/api/myket/catalog', async (_req, res) => {
+  const packs = getMyketCoinPacks();
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({available: packs.length > 0, packs});
+});
+
+app.get('/api/myket/campaigns', async (_req, res) => {
+  const campaigns = getMyketCampaignProducts();
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({available: campaigns.length > 0, campaigns});
+});
+
+app.post('/api/myket/intent', async (req, res) => {
+  const caller = await verifyFirebaseCaller(req);
+  if (!caller) { res.status(401).json({error: 'احراز هویت دستگاه برای خرید تایید نشد.'}); return; }
+  try {
+    requireStableMyketConfiguration();
+    const sku = typeof req.body?.sku === 'string' ? req.body.sku.trim() : '';
+    const purchaseType = req.body?.purchaseType === 'campaign' ? 'campaign' : 'coins';
+    const pack = purchaseType === 'coins' ? getMyketCoinPacks().find((item) => item.sku === sku) : null;
+    const campaign = purchaseType === 'campaign' ? getMyketCampaignProducts().find((item) => item.sku === sku) : null;
+    if (!pack && !campaign) { res.status(400).json({error: 'محصول انتخاب‌شده در کاتالوگ امن مایکت تعریف نشده است.'}); return; }
+    const orderDetails = purchaseType === 'campaign' ? normalizeMyketCampaignOrderDetails(req.body?.orderDetails) : null;
+    if (purchaseType === 'campaign' && !orderDetails) {
+      res.status(400).json({error: 'اطلاعات سفارش تبلیغاتی ناقص است؛ نام برند، عنوان، توضیحات، لینک و اطلاعات تماس معتبر لازم است.'});
+      return;
+    }
+
+    if (purchaseType === 'coins') {
+      const walletState = await resolveOrInitWallet(caller.uid);
+      await persistWalletToFirestore(caller.uid, walletState);
+      if (!walletState.firestoreUpdateTime) {
+        throw new Error('ذخیره پایدار کیف پول تایید نشد؛ تا آماده شدن فایراستور پرداخت شروع نمی‌شود.');
+      }
+    } else if (!firebaseAppletConfig.projectId) {
+      throw new Error('پروژه فایربیس برای ثبت سفارش تبلیغاتی تنظیم نشده است.');
+    }
+
+    const issuedAt = Date.now();
+    const developerPayload = signHmacPayload({
+      v: 1,
+      purchaseType,
+      ...(orderDetails ? {orderDetails} : {}),
+      uidHash: crypto.createHash('sha256').update(caller.uid).digest('base64url').slice(0, 22),
+      sku,
+      nonce: crypto.randomBytes(16).toString('base64url'),
+      iat: issuedAt, exp: issuedAt + 15 * 60 * 1000,
+    });
+    res.json({developerPayload});
+  } catch (error) {
+    res.status(503).json({error: error instanceof Error ? error.message : 'تنظیمات امن خرید مایکت کامل نیست.'});
+  }
+});
+
+app.post('/api/myket/verify', async (req, res) => {
+  const caller = await verifyFirebaseCaller(req);
+  if (!caller) { res.status(401).json({error: 'احراز هویت دستگاه برای تایید خرید انجام نشد.'}); return; }
+  try {
+    requireStableMyketConfiguration();
+    const receipt = req.body?.receipt;
+    if (!receipt || typeof receipt.sku !== 'string' || typeof receipt.originalJson !== 'string' ||
+        typeof receipt.signature !== 'string' || receipt.originalJson.length > 20000 || receipt.signature.length > 4096) {
+      res.status(400).json({error: 'اطلاعات رسید خرید ناقص یا نامعتبر است.'}); return;
+    }
+    const pack = getMyketCoinPacks().find((item) => item.sku === receipt.sku);
+    const campaign = getMyketCampaignProducts().find((item) => item.sku === receipt.sku);
+    if (!pack && !campaign) { res.status(400).json({error: 'شناسه محصول در کاتالوگ معتبر مایکت وجود ندارد.'}); return; }
+    let purchase: Record<string, any>;
+    try { purchase = JSON.parse(receipt.originalJson) as Record<string, any>; }
+    catch { res.status(400).json({error: 'ساختار رسید مایکت معتبر نیست.'}); return; }
+
+    const productId = purchase.productId || purchase.sku;
+    const packageName = purchase.packageName;
+    const purchaseState = Number(purchase.purchaseState);
+    if (productId !== receipt.sku || packageName !== 'com.refigho.app' || purchaseState !== 0) {
+      res.status(400).json({error: 'محصول، بسته برنامه یا وضعیت خرید با اطلاعات مورد انتظار مطابقت ندارد.'}); return;
+    }
+    if (typeof purchase.developerPayload !== 'string' || typeof receipt.developerPayload !== 'string' || purchase.developerPayload !== receipt.developerPayload) {
+      res.status(400).json({error: 'شناسه پیگیری خرید با رسید مایکت یکسان نیست.'}); return;
+    }
+    const intent = verifyHmacPayload<{v?: number; purchaseType?: string; orderDetails?: unknown; uidHash?: string; sku?: string; iat?: number; exp?: number}>(purchase.developerPayload);
+    const expectedUidHash = crypto.createHash('sha256').update(caller.uid).digest('base64url').slice(0, 22);
+    const purchaseTime = Number(purchase.purchaseTime);
+    const expectedType = pack ? 'coins' : 'campaign';
+    if (!intent || intent.v !== 1 || intent.purchaseType !== expectedType || intent.uidHash !== expectedUidHash ||
+        intent.sku !== receipt.sku || typeof intent.iat !== 'number' || typeof intent.exp !== 'number' ||
+        !Number.isFinite(purchaseTime) || purchaseTime < intent.iat - 120000 || purchaseTime > intent.exp + 120000) {
+      res.status(403).json({error: 'امضای درخواست خرید معتبر نیست یا مهلت آن پایان یافته است.'}); return;
+    }
+    if (!verifyMyketRsaSignature(receipt.originalJson, receipt.signature)) {
+      res.status(403).json({error: 'امضای دیجیتال رسید مایکت معتبر نیست.'}); return;
+    }
+
+    if (pack) {
+      purchase.__creditCoins = pack.coins;
+      const credited = await creditVerifiedMyketPurchase(caller.uid, pack.sku, purchase);
+      res.json({
+        success: true,
+        purchaseType: 'coins',
+        credited: !credited.alreadyCredited,
+        alreadyCredited: credited.alreadyCredited,
+        earnedCoins: credited.alreadyCredited ? 0 : pack.coins,
+        wallet: {
+          coins: credited.wallet.coins,
+          lastDailyBonusDate: credited.wallet.lastDailyDate,
+          totalAdsWatched: credited.wallet.adsWatched,
+          claimedSocialMissions: credited.wallet.claimedSocialMissions,
+        },
+        walletToken: buildWalletResponse(caller.uid, credited.wallet).walletToken,
+      });
+      return;
+    }
+
+    const verifiedOrderDetails = normalizeMyketCampaignOrderDetails(intent.orderDetails);
+    if (!verifiedOrderDetails) {
+      res.status(403).json({error: 'اطلاعات سفارش در رسید امضاشده معتبر نیست.'}); return;
+    }
+    const submitted = await createVerifiedMyketCampaignOrder(caller.uid, campaign!, purchase, verifiedOrderDetails);
+    res.json({
+      success: true,
+      purchaseType: 'campaign',
+      alreadySubmitted: submitted.alreadySubmitted,
+      order: {id: submitted.orderId, sku: campaign!.sku, campaignId: campaign!.campaignId, title: campaign!.title, status: 'awaiting_admin_review'},
+    });
+  } catch (error) {
+    console.error('Myket receipt verification failed:', error);
+    res.status(503).json({error: error instanceof Error ? error.message : 'تایید و ثبت خرید در سرور انجام نشد.'});
+  }
+});
+
 app.post('/api/wallet/bootstrap', async (req, res) => {
   const caller = await verifyFirebaseCaller(req);
   if (!caller) {
@@ -508,7 +1141,7 @@ app.post('/api/wallet/bootstrap', async (req, res) => {
     return;
   }
   const rawToken = req.body?.walletToken ?? req.headers['x-wallet-token'];
-  const state = resolveOrInitWallet(caller.uid, rawToken);
+  const state = await resolveOrInitWallet(caller.uid, rawToken);
   res.json(buildWalletResponse(caller.uid, state));
 });
 
@@ -525,7 +1158,7 @@ app.post('/api/wallet/spend', async (req, res) => {
     return;
   }
   const rawToken = req.body?.walletToken ?? req.headers['x-wallet-token'];
-  const state = resolveOrInitWallet(caller.uid, rawToken);
+  const state = await resolveOrInitWallet(caller.uid, rawToken);
   if (state.coins < meta.cost) {
     res.status(402).json({
       error: `موجودی سکه برای «${meta.label}» کافی نیست.`,
@@ -535,8 +1168,15 @@ app.post('/api/wallet/spend', async (req, res) => {
     return;
   }
 
+  const previousSpendState = {coins: state.coins, nonce: state.nonce};
   state.coins -= meta.cost;
   state.nonce = crypto.randomBytes(12).toString('hex');
+  try { await persistWalletToFirestore(caller.uid, state); } catch (error) {
+    state.coins = previousSpendState.coins;
+    state.nonce = previousSpendState.nonce;
+    res.status(503).json({error: 'ذخیره امن کیف پول در دسترس نیست؛ سکه‌ای کسر نشد.'});
+    return;
+  }
 
   const rid = crypto.randomBytes(16).toString('hex');
   const exp = Date.now() + 5 * 60 * 1000;
@@ -554,7 +1194,6 @@ app.post('/api/wallet/spend', async (req, res) => {
     spendReceiptToken,
   });
 });
-
 app.post('/api/ads/session/start', async (req, res) => {
   const caller = await verifyFirebaseCaller(req);
   if (!caller) {
@@ -568,7 +1207,7 @@ app.post('/api/ads/session/start', async (req, res) => {
   }
 
   const rawToken = req.body?.walletToken ?? req.headers['x-wallet-token'];
-  const state = resolveOrInitWallet(caller.uid, rawToken);
+  const state = await resolveOrInitWallet(caller.uid, rawToken);
   const now = Date.now();
   const adQuota = getAdQuotaInfo(state, now);
   if (adQuota.remainingInWindow <= 0) {
@@ -650,7 +1289,7 @@ app.post('/api/ads/session/claim', async (req, res) => {
   }
 
   const rawToken = req.body?.walletToken ?? req.headers['x-wallet-token'];
-  const state = resolveOrInitWallet(caller.uid, rawToken);
+  const state = await resolveOrInitWallet(caller.uid, rawToken);
   const preQuota = getAdQuotaInfo(state, now);
   if (preQuota.remainingInWindow <= 0) {
     res.status(429).json({
@@ -667,19 +1306,28 @@ app.post('/api/ads/session/claim', async (req, res) => {
     return;
   }
 
+  const previousAdState = {
+    coins: state.coins, adsWatched: state.adsWatched, lastClaimAt: state.lastClaimAt,
+    recentAdClaims: [...state.recentAdClaims], nonce: state.nonce,
+  };
   session.claimed = true;
   state.coins = Math.min(SERVER_MAX_WALLET_COINS, state.coins + session.rewardCoins);
   state.adsWatched += 1;
   state.lastClaimAt = now;
   state.recentAdClaims = pruneAdClaims([...state.recentAdClaims, now], now);
   state.nonce = crypto.randomBytes(12).toString('hex');
+  try { await persistWalletToFirestore(caller.uid, state); } catch (error) {
+    Object.assign(state, previousAdState);
+    session.claimed = false;
+    res.status(503).json({error: 'ذخیره امن پاداش ممکن نشد؛ لطفاً دوباره تلاش کنید.'});
+    return;
+  }
 
   res.json({
     ...buildWalletResponse(caller.uid, state),
     earnedCoins: session.rewardCoins,
   });
 });
-
 app.post('/api/social-missions/start', async (req, res) => {
   const caller = await verifyFirebaseCaller(req);
   if (!caller) {
@@ -694,7 +1342,7 @@ app.post('/api/social-missions/start', async (req, res) => {
   const missionId = missionIdRaw as SocialMissionId;
   const mission = SERVER_SOCIAL_MISSIONS[missionId];
   const rawToken = req.body?.walletToken ?? req.headers['x-wallet-token'];
-  const state = resolveOrInitWallet(caller.uid, rawToken);
+  const state = await resolveOrInitWallet(caller.uid, rawToken);
 
   if (state.claimedSocialMissions.includes(missionId)) {
     res.status(409).json({
@@ -765,7 +1413,7 @@ app.post('/api/social-missions/claim', async (req, res) => {
 
   const mission = SERVER_SOCIAL_MISSIONS[session.missionId];
   const rawToken = req.body?.walletToken ?? req.headers['x-wallet-token'];
-  const state = resolveOrInitWallet(caller.uid, rawToken);
+  const state = await resolveOrInitWallet(caller.uid, rawToken);
   if (state.claimedSocialMissions.includes(session.missionId)) {
     res.status(409).json({
       code: 'SOCIAL_ALREADY_CLAIMED',
@@ -775,6 +1423,9 @@ app.post('/api/social-missions/claim', async (req, res) => {
     return;
   }
 
+  const previousSocialState = {
+    coins: state.coins, claimedSocialMissions: [...state.claimedSocialMissions], nonce: state.nonce,
+  };
   session.claimed = true;
   state.coins = Math.min(SERVER_MAX_WALLET_COINS, state.coins + session.rewardCoins);
   state.claimedSocialMissions = normalizeSocialClaims([
@@ -782,6 +1433,12 @@ app.post('/api/social-missions/claim', async (req, res) => {
     session.missionId,
   ]);
   state.nonce = crypto.randomBytes(12).toString('hex');
+  try { await persistWalletToFirestore(caller.uid, state); } catch (error) {
+    Object.assign(state, previousSocialState);
+    session.claimed = false;
+    res.status(503).json({error: 'ذخیره امن پاداش ممکن نشد؛ لطفاً دوباره تلاش کنید.'});
+    return;
+  }
 
   res.json({
     ...buildWalletResponse(caller.uid, state),
@@ -789,7 +1446,6 @@ app.post('/api/social-missions/claim', async (req, res) => {
     missionId: session.missionId,
   });
 });
-
 app.post('/api/morning-message', async (req, res) => {
   const coinCheck = await consumeCoinReceipt(req, ['ai_morning_message']);
   if (!coinCheck.ok) {
@@ -2017,7 +2673,9 @@ function isSafePublicAudioUrl(rawUrl: string): URL | null {
 
 function wrapRadioStreamUrl(rawUrl: string): string {
   const cleaned = rawUrl.trim();
-  if (cleaned.startsWith('http://')) {
+  // Route both HTTP and HTTPS audio through Refigho's stream gateway.
+  // This keeps the phone from having to reach third-party audio hosts directly.
+  if (/^https?:\/\//i.test(cleaned)) {
     return `/api/audio-proxy?url=${encodeURIComponent(cleaned)}`;
   }
   return cleaned;
@@ -2091,16 +2749,6 @@ const CURATED_IRAN_STATIONS: ServerMusicTrack[] = [
     source: 'radio',
   },
   {
-    id: 'curated_parsa',
-    title: 'رادیو پارسا (موسیقی ایرانی)',
-    artist: 'Radio Parsa · پخش زنده ایران',
-    streamUrl: wrapRadioStreamUrl('http://parsa.icdndhcp.com:18000/stream'),
-    isLiveStream: true,
-    country: 'ایران',
-    tags: 'persian, iranian',
-    source: 'radio',
-  },
-  {
     id: 'curated_mibl',
     title: 'رادیو میبل (موسیقی و برنامه فارسی)',
     artist: 'MIBL Persian Radio · پخش زنده',
@@ -2118,16 +2766,6 @@ const CURATED_IRAN_STATIONS: ServerMusicTrack[] = [
     isLiveStream: true,
     country: 'فارسی',
     tags: 'persian, music, traditional',
-    source: 'radio',
-  },
-  {
-    id: 'curated_farda',
-    title: 'رادیو فردا (خبر و برنامه زنده فارسی)',
-    artist: 'Radio Farda · پخش زنده ۲۴ ساعته',
-    streamUrl: 'https://stream.radiojar.com/cp13r2cpn3quv',
-    isLiveStream: true,
-    country: 'فارسی',
-    tags: 'persian, news, talk',
     source: 'radio',
   },
   {
@@ -2190,12 +2828,15 @@ const BLOCKED_RADIO_TERMS = [
   'ایران اینترنشنال', 'iran international', 'iranintl',
   'رادیو پارسا', 'radio parsa', 'parsa radio',
   'رادیو فردا', 'radio farda', 'radiofarda',
-  'رادیو مجاهد', 'radio mojahed', 'radio mujahed',
-  'زن زندگی آزادی', 'زن، زندگی، آزادی', 'woman life freedom',
+  'رادیو مجاهد', 'مجاهد', 'مجاهدین', 'radio mojahed', 'radio mujahed', 'mojahed', 'mujahed', 'mojahedin', 'mujahedin', 'mujahideen', 'radio mujahideen',
+  'زن زندگی آزادی', 'زن، زندگی، آزادی', 'woman life freedom', 'woman life liberty', 'zan zendegi azadi', 'zendegi azadi',
   'رادیو زن زندگی آزادی', 'radio zan zendegi azadi',
-  'رادیو بی‌بی‌سی', 'bbc persian', 'رادیو زمانه', 'radio zamaneh',
-  'politics', 'political', 'politics talk', 'religion', 'religious', 'sermon', 'preaching',
-  'اخبار سیاسی', 'سیاسی', 'مذهبی', 'دینی', 'منبر', 'مداحی', 'نوحه', 'قرآن', 'قرائت',
+  'رادیو بی‌بی‌سی', 'bbc persian', 'bbc farsi', 'رادیو زمانه', 'radio zamaneh',
+  'صدای آمریکا', 'voice of america', 'voa persian', 'voa farsi',
+  'politics', 'political', 'politics talk', 'political talk', 'political commentary', 'political discussion',
+  'political news', 'current affairs', 'election', 'government', 'opposition', 'activist', 'activism',
+  'protest', 'regime change', 'religion', 'religious', 'sermon', 'preaching',
+  'اخبار سیاسی', 'گفتگوی سیاسی', 'گفت‌وگوی سیاسی', 'بحث سیاسی', 'فعال سیاسی', 'انتخابات', 'حکومت', 'اپوزیسیون', 'اعتراض', 'سیاسی', 'مذهبی', 'دینی', 'منبر', 'مداحی', 'نوحه', 'قرآن', 'قرائت',
   // Explicit/adult sexual-content stations and search terms (token-boundary matching).
   'sex', 'sexual', 'sex radio', 'adult', 'xxx', 'porn', 'pornography', 'erotic', 'nude', 'nudity',
   'سکس', 'پورن', 'پورنوگرافی', 'جنسی', 'محتوای جنسی', 'محتوای بزرگسال', 'بزرگسال', '۱۸+',
@@ -2212,8 +2853,35 @@ function normalizeRadioFilterText(value: string): string {
     .replace(/\s+/g, ' ');
 }
 
-function isBlockedRadioStation(station: Pick<ServerMusicTrack, 'title' | 'artist' | 'tags'>): boolean {
-  const haystack = ` ${normalizeRadioFilterText(`${station.title} ${station.artist} ${station.tags || ''}`)} `;
+type RadioFilterMetadata = Partial<ServerMusicTrack> & {
+  name?: string;
+  homepage?: string;
+  url?: string;
+  url_resolved?: string;
+  countrycode?: string;
+  genre_id?: string;
+  language?: string;
+  description?: string;
+  website?: string;
+  stationuuid?: string;
+};
+
+function isBlockedRadioStation(station: RadioFilterMetadata): boolean {
+  // Check every directory-provided identifier before a station is mapped or exposed.
+  // Stream URLs are inspected as metadata only; their path is never used to infer music genre.
+  const haystack = ` ${normalizeRadioFilterText([
+    station.id, station.title, station.name, station.artist, station.tags,
+    station.country, station.countrycode, station.language, station.genre_id,
+    station.description, station.homepage, station.website, station.externalUrl,
+    station.url, station.url_resolved, station.streamUrl, station.stationuuid,
+  ].filter((value): value is string => typeof value === 'string').join(' '))} `;
+  const tokens = new Set(haystack.trim().split(' '));
+  if (
+    (tokens.has('زن') && tokens.has('زندگی') && tokens.has('آزادی')) ||
+    (tokens.has('woman') && tokens.has('life') && tokens.has('freedom')) ||
+    (tokens.has('zan') && tokens.has('zendegi') && tokens.has('azadi')) ||
+    tokens.has('zza') || haystack.includes(' radio zza ')
+  ) return true;
   return BLOCKED_RADIO_TERMS.some((term) => {
     const normalizedTerm = normalizeRadioFilterText(term);
     return normalizedTerm.length > 0 && haystack.includes(` ${normalizedTerm} `);
@@ -2286,7 +2954,17 @@ async function queryTuneInStations(query: string, maxResolve = 6): Promise<Serve
       }>;
     };
     const items = (json.body ?? [])
-      .filter((item) => item?.type === 'audio' && (item.guide_id || item.preset_id) && item.text)
+      .filter((item) =>
+        item?.type === 'audio' &&
+        (item.guide_id || item.preset_id) &&
+        item.text &&
+        !isBlockedRadioStation({
+          title: String(item.text || ''),
+          artist: String(item.subtext || ''),
+          tags: String(item.genre_id || ''),
+          artworkUrl: String(item.image || ''),
+        })
+      )
       .slice(0, maxResolve);
 
     const resolved = await Promise.all(
@@ -2346,6 +3024,17 @@ function mapRadioStationsToTracks(stations: RadioBrowserStation[], maxItems = 24
   const seenStreams = new Set<string>();
 
   for (const st of stations) {
+    if (isBlockedRadioStation({
+      name: st?.name,
+      title: st?.name,
+      tags: st?.tags,
+      country: st?.country,
+      countrycode: st?.countrycode,
+      homepage: st?.homepage,
+      url: st?.url,
+      url_resolved: st?.url_resolved,
+      stationuuid: st?.stationuuid,
+    })) continue;
     const rawName = String(st?.name || '').replace(/\s+/g, ' ').trim();
     const rawStream = String(st?.url_resolved || st?.url || '').trim();
     if (!rawName || rawName.length > 90 || rawName.includes('?ref=')) continue;
@@ -2876,6 +3565,127 @@ app.post('/api/radio-stations', async (req, res) => {
   }
 });
 
+type MediaDiagnosticKind = 'radio' | 'music' | 'podcast';
+type MediaDiagnosticResult = {
+  id: string;
+  title: string;
+  kind: MediaDiagnosticKind;
+  outcome: 'playable' | 'restricted' | 'not_found' | 'upstream_error' | 'not_audio' | 'empty_stream' | 'timeout' | 'connection_error' | 'invalid_url';
+  status?: number;
+  elapsedMs: number;
+  contentType?: string;
+  bytesRead?: number;
+  rangeSupported?: boolean;
+  finalHost?: string;
+  reason: string;
+};
+
+async function probeMediaSource(source: unknown): Promise<MediaDiagnosticResult> {
+  const item = source && typeof source === 'object' ? source as Record<string, unknown> : {};
+  const id = typeof item.id === 'string' ? item.id.slice(0, 120) : crypto.randomUUID();
+  const title = typeof item.title === 'string' ? item.title.slice(0, 120) : 'منبع بدون نام';
+  const kind: MediaDiagnosticKind = item.kind === 'podcast' ? 'podcast' : item.kind === 'music' ? 'music' : 'radio';
+  const startedAt = Date.now();
+  const rawInput = typeof item.url === 'string' ? item.url.trim() : '';
+  let target = rawInput;
+
+  try {
+    if (target.startsWith('/api/audio-proxy')) {
+      target = new URL(target, 'https://refigho.ai.studio').searchParams.get('url') || '';
+    } else if (/^https?:\/\/refigho\.ai\.studio\/api\/audio-proxy/i.test(target)) {
+      target = new URL(target).searchParams.get('url') || '';
+    }
+  } catch {
+    target = '';
+  }
+
+  const safeUrl = isSafePublicAudioUrl(target);
+  if (!safeUrl) {
+    return {id, title, kind, outcome: 'invalid_url', elapsedMs: Date.now() - startedAt, reason: 'نشانی منبع معتبر یا عمومی نیست.'};
+  }
+
+  try {
+    const response = await fetch(safeUrl.href, {
+      method: 'GET',
+      headers: {
+        'User-Agent': 'Refigho-Media-Diagnostics/1.0',
+        Accept: 'audio/*, application/ogg, application/octet-stream, */*;q=0.5',
+        Range: 'bytes=0-4095',
+        'Accept-Encoding': 'identity',
+      },
+      redirect: 'follow',
+      signal: AbortSignal.timeout(8000),
+    });
+    const elapsedMs = Date.now() - startedAt;
+    const contentType = (response.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+    const rangeSupported = response.status === 206 || /bytes/i.test(response.headers.get('accept-ranges') || '');
+    const finalHost = (() => { try { return new URL(response.url || safeUrl.href).hostname; } catch { return safeUrl.hostname; } })();
+    let bytesRead = 0;
+    if (response.body) {
+      const reader = response.body.getReader();
+      try {
+        const first = await reader.read();
+        bytesRead = first.value?.byteLength || 0;
+      } finally {
+        try { await reader.cancel(); } catch { /* probe intentionally closes after first chunk */ }
+      }
+    }
+
+    let outcome: MediaDiagnosticResult['outcome'] = 'playable';
+    let reason = 'سرور پاسخ صوتی داده و ابتدای جریان دریافت شد.';
+    if (response.status === 401 || response.status === 403) {
+      outcome = 'restricted'; reason = 'منبع دسترسی را رد کرد (نیازمند مجوز، هدر یا محدودیت منطقه‌ای).';
+    } else if (response.status === 404 || response.status === 410) {
+      outcome = 'not_found'; reason = 'نشانی منبع پیدا نشد یا حذف شده است.';
+    } else if (response.status === 429 || response.status >= 500) {
+      outcome = 'upstream_error'; reason = 'سرور منبع موقتاً خطا می‌دهد یا درخواست‌ها را محدود کرده است.';
+    } else if (!response.ok && response.status !== 206) {
+      outcome = 'upstream_error'; reason = 'سرور منبع پاسخ موفقی نداد.';
+    } else if (contentType.includes('text/html') || contentType.includes('application/json') || contentType.includes('text/xml')) {
+      outcome = 'not_audio'; reason = 'به‌جای فایل یا جریان صوتی، صفحه وب یا داده متنی برگشت.';
+    } else if (bytesRead === 0) {
+      outcome = 'empty_stream'; reason = 'پاسخ دریافت شد اما داده صوتی در ابتدای جریان نرسید.';
+    }
+
+    return {id, title, kind, outcome, status: response.status, elapsedMs, contentType: contentType || undefined, bytesRead, rangeSupported, finalHost, reason};
+  } catch (error) {
+    const elapsedMs = Date.now() - startedAt;
+    const message = error instanceof Error ? error.name : '';
+    const timedOut = message === 'TimeoutError' || message === 'AbortError';
+    return {
+      id, title, kind, outcome: timedOut ? 'timeout' : 'connection_error', elapsedMs,
+      reason: timedOut ? 'منبع در مهلت ۸ ثانیه پاسخ نداد.' : 'اتصال از سرور رفیقو به منبع برقرار نشد.',
+    };
+  }
+}
+
+app.post('/api/media-diagnostics', async (req, res) => {
+  const rawSources = Array.isArray(req.body?.sources) ? req.body.sources.slice(0, 24) : [];
+  if (rawSources.length === 0) {
+    res.status(400).json({error: 'برای آزمایش، حداقل یک منبع لازم است.'});
+    return;
+  }
+
+  const results: MediaDiagnosticResult[] = [];
+  let nextIndex = 0;
+  const worker = async () => {
+    while (nextIndex < rawSources.length) {
+      const index = nextIndex++;
+      results[index] = await probeMediaSource(rawSources[index]);
+    }
+  };
+  await Promise.all(Array.from({length: Math.min(4, rawSources.length)}, () => worker()));
+
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({
+    checkedAt: Date.now(),
+    total: results.length,
+    playable: results.filter((item) => item.outcome === 'playable').length,
+    failed: results.filter((item) => item.outcome !== 'playable').length,
+    results,
+  });
+});
+
 app.get('/api/audio-proxy', async (req, res) => {
   const target = typeof req.query?.url === 'string' ? req.query.url : '';
   const parsedUrl = isSafePublicAudioUrl(target);
@@ -3290,15 +4100,19 @@ app.post('/api/podcast-search', async (req, res) => {
 
   const checkDirectAudioAlive = async (url: string): Promise<boolean> => {
     try {
+      // Many podcast/CDN hosts reject HEAD while supporting normal streaming GET.
+      // A tiny ranged GET is a more reliable availability probe and avoids downloading an episode.
       const r = await fetch(url, {
-        method: 'HEAD',
-        headers: {'User-Agent': 'Refigho/1.0'},
+        method: 'GET',
+        headers: {'User-Agent': 'Refigho/1.0', Range: 'bytes=0-1'},
         redirect: 'follow',
-        signal: AbortSignal.timeout(3000),
+        signal: AbortSignal.timeout(5000),
       });
-      if (!r.ok && r.status !== 206) return false;
       const ct = (r.headers.get('content-type') || '').toLowerCase();
-      return !ct.includes('json') && !ct.includes('html') && !ct.includes('xml');
+      const validStatus = r.ok || r.status === 206;
+      const validType = !ct.includes('json') && !ct.includes('html') && !ct.includes('xml');
+      try { await r.body?.cancel(); } catch { /* best-effort close */ }
+      return validStatus && validType;
     } catch {
       return false;
     }
@@ -4055,12 +4869,31 @@ function withPromiseTimeout<T>(promise: Promise<T>, ms: number, label: string): 
 }
 
 app.get('/api/quick-weather', async (req, res) => {
-  const city = typeof req.query?.city === 'string' && req.query.city.trim() ? req.query.city.trim().slice(0, 40) : 'تهران';
+  const city = typeof req.query?.city === 'string' ? req.query.city.trim().slice(0, 40) : '';
+  if (!city) { res.status(400).json({summary: ''}); return; }
   try {
-    const summary = await fetchWeatherSummaryIfRelevant(`آب و هوای ${city}`);
-    res.json({summary});
+    const geoResponse = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(city)}&count=1&language=fa&format=json`, {signal: AbortSignal.timeout(7000)});
+    if (!geoResponse.ok) throw new Error('weather geocoding unavailable');
+    const geo = await geoResponse.json() as {results?: Array<{latitude:number;longitude:number;name:string;country?:string}>};
+    const place = geo.results?.[0];
+    if (!place) { res.status(404).json({summary: ''}); return; }
+    const weatherUrl = `https://api.open-meteo.com/v1/forecast?latitude=${place.latitude}&longitude=${place.longitude}&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m&timezone=auto`;
+    const weatherResponse = await fetch(weatherUrl, {signal: AbortSignal.timeout(7000)});
+    if (!weatherResponse.ok) throw new Error('weather forecast unavailable');
+    const weather = await weatherResponse.json() as {current?:{time?:string;temperature_2m?:number;relative_humidity_2m?:number;apparent_temperature?:number;weather_code?:number;wind_speed_10m?:number}};
+    const current = weather.current;
+    if (!current || typeof current.temperature_2m !== 'number') throw new Error('weather data missing');
+    const code = current.weather_code ?? -1;
+    const condition = code === 0 ? 'صاف' : code <= 3 ? 'کمی تا نیمه‌ابری' : code <= 48 ? 'مه‌آلود' : code <= 67 ? 'بارانی' : code <= 77 ? 'برفی' : code <= 82 ? 'رگبار' : code <= 86 ? 'بارش برف' : code >= 95 ? 'رعدوبرق' : 'متغیر';
+    const temp = Math.round(current.temperature_2m);
+    const feels = typeof current.apparent_temperature === 'number' ? Math.round(current.apparent_temperature) : temp;
+    const humidity = typeof current.relative_humidity_2m === 'number' ? Math.round(current.relative_humidity_2m) : null;
+    const wind = typeof current.wind_speed_10m === 'number' ? Math.round(current.wind_speed_10m) : null;
+    const observedAt = current.time || '';
+    const summary = `${place.name}${place.country ? '، '+place.country : ''}: ${condition} · دما ${temp}° · دمای احساسی ${feels}°${humidity === null ? '' : ' · رطوبت '+humidity+'٪'}${wind === null ? '' : ' · سرعت باد '+wind+' کیلومتر بر ساعت'}${observedAt ? ' · زمان داده '+observedAt.replace('T',' ') : ''}`;
+    res.json({summary, city: place.name, temperatureC: temp, feelsLikeC: feels, humidityPercent: humidity, windKph: wind, condition, observedAt});
   } catch {
-    res.json({summary: ''});
+    res.status(502).json({summary: ''});
   }
 });
 

@@ -89,6 +89,13 @@ public class IncomingSmsReceiver extends BroadcastReceiver {
                     ? "پیامک جدید"
                     : ("پیامک جدید: " + senderName));
 
+        // Never interrupt video playback. Offer explicit read / skip / block choices instead.
+        if (MediaPlaybackWatcher.shouldDeferSmsForVideo(context)) {
+            SmsPromptActionReceiver.show(context, originatingAddress, senderName, body, riskWarning);
+            return;
+        }
+
+        // Music and ordinary idle use keep the existing brief audio announcement behavior.
         CallAnnouncerService.announcePrivate(
                 context.getApplicationContext(),
                 notifLabel,

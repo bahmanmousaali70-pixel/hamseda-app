@@ -1,4 +1,6 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+
+// Final feature build uses the installed 1.0.1022 APK as the native delta baseline; Android widget package matches com.refigho.app. Superseded builds are cancelled.
 import {BellRing, Volume2, WifiOff, X} from 'lucide-react';
 import {AssistantView} from './components/AssistantView';
 import {CallerAnnouncerView} from './components/CallerAnnouncerView';
@@ -15,6 +17,7 @@ import {SyncSettingsView} from './components/SyncSettingsView';
 import {TodayView} from './components/TodayView';
 import {TopBar} from './components/TopBar';
 import {VoiceLibraryView} from './components/VoiceLibraryView';
+import {UpdateCenter} from './components/UpdateCenter';
 import {DARK_THEME_IDS, getThemeMeta, normalizeThemeId} from './data/themes';
 import {
   addDaysKey,
@@ -104,6 +107,8 @@ import {
   setActiveOfflineEngineNative,
   getNativeCapabilities,
   openAppInfoSettings,
+  openAssistantSettingsNative,
+  openBatteryAndAutostartSettingsNative,
   openXiaomiOtherPermissions,
   precacheNativeWav,
   requestAssistantRoleNative,
@@ -116,6 +121,9 @@ import {
   syncCallersToNative,
   syncSchedulesToNative,
   syncServerBaseUrlToNative,
+  setWidgetPairingDataNative,
+  consumeWidgetShoppingItemsNative,
+  consumeWidgetRemindersNative,
   type NativeCapabilities,
 } from './services/nativeAndroidBridge';
 import {
@@ -220,14 +228,33 @@ const DEFAULT_SETTINGS: AppSettings = {
   myName: 'من',
   partnerName: 'همراه',
   assistantName: 'رفیقو',
+  weatherCity: '',
+  weatherRefreshMinutes: 30,
   assistantWakeWordEnabled: false,
   backgroundKeepAlive: false,
   announceCalls: true,
   announceSms: true,
   autoOpenMorning: true,
-  nightMovieAutoCheck: true,
+  nightMovieAutoCheck: false,
   nightMovieTime: '22:00',
 };
+
+const SYSTEM_GREETING_SCHEDULE_IDS = new Set(['sch-morning', 'sch-goals', 'sch-energy', 'sch-gratitude']);
+
+function normalizeReminderSchedules(items: ScheduledAnnouncement[] | null | undefined): ScheduledAnnouncement[] {
+  const saved = Array.isArray(items) ? items : [];
+  const savedById = new Map(saved.filter((item) => SYSTEM_GREETING_SCHEDULE_IDS.has(item.id)).map((item) => [item.id, item]));
+  const greetings = DEFAULT_SCHEDULES.map((item) => {
+    const previous = savedById.get(item.id);
+    return {
+      ...item,
+      enabled: previous?.enabled ?? item.enabled,
+      voiceName: previous?.voiceName ?? item.voiceName,
+    };
+  });
+  const manualSchedules = saved.filter((item) => !SYSTEM_GREETING_SCHEDULE_IDS.has(item.id));
+  return [...greetings, ...manualSchedules];
+}
 
 const VALID_VOICES: VoiceName[] = ['Kore', 'Zephyr', 'Puck', 'Charon', 'Fenrir'];
 
@@ -283,6 +310,30 @@ export default function App() {
     return 'today';
   });
   const [todaySubSection, setTodaySubSection] = useState<TodaySubSection>('planner');
+  
+  useEffect(() => {
+    const handleWidgetAction = (event: Event | string) => {
+      const action = typeof event === 'string' ? event : (event as CustomEvent<{action?: string}>).detail?.action;
+      if (!action) return;
+      if (action === 'music' || action === 'radio') {
+        setActiveTab('night');
+        setAssistantMediaTrigger({tab: action === 'radio' ? 'radio' : 'tracks', query: action === 'radio' ? 'iran' : undefined, nonce: Date.now()});
+      } else if (action === 'buy') {
+        setActiveTab('tariffs');
+      } else if (action === 'add') {
+        setTodaySubSection('shopping_meals');
+        setActiveTab('today');
+      } else if (action === 'sync') {
+        setActiveTab('sync');
+      }
+      (window as Window & {__refighoWidgetAction?: string}).__refighoWidgetAction = undefined;
+    };
+    window.addEventListener('refigho-widget-action', handleWidgetAction);
+    const pendingWidgetAction = (window as Window & {__refighoWidgetAction?: string}).__refighoWidgetAction;
+    if (pendingWidgetAction) handleWidgetAction(pendingWidgetAction);
+    return () => window.removeEventListener('refigho-widget-action', handleWidgetAction);
+  }, []);
+
   const [driveModeOpen, setDriveModeOpen] = useState(false);
   const [pendingAssistantQuery, setPendingAssistantQuery] = useState<{text: string; nonce: number} | null>(null);
 
@@ -307,10 +358,15 @@ export default function App() {
   const [settings, setSettings] = useState<AppSettings>(() => {
     const saved = readJsonStorage<Partial<AppSettings>>(STORAGE_KEYS.settings, {});
     let alreadyMigrated = false;
+    let reminderPolicyMigrated = false;
     try {
       alreadyMigrated = localStorage.getItem('hamseda_names_migrated_v2') === '1';
       if (!alreadyMigrated) {
         localStorage.setItem('hamseda_names_migrated_v2', '1');
+      }
+      reminderPolicyMigrated = localStorage.getItem('refigho_greeting_only_reminders_v1') === '1';
+      if (!reminderPolicyMigrated) {
+        localStorage.setItem('refigho_greeting_only_reminders_v1', '1');
       }
     } catch {
       // ignore storage errors
@@ -333,6 +389,9 @@ export default function App() {
     return {
       ...DEFAULT_SETTINGS,
       ...saved,
+      weatherCity: typeof saved.weatherCity === 'string' && !['گلبهار، مشهد', 'تهران'].includes(saved.weatherCity.trim()) ? saved.weatherCity : '',
+      weatherRefreshMinutes: saved.weatherRefreshMinutes === 60 ? 60 : 30,
+      nightMovieAutoCheck: reminderPolicyMigrated ? Boolean(saved.nightMovieAutoCheck) : false,
       theme: normalizeThemeId(saved.theme),
       defaultVoice: sanitizeVoiceName(saved.defaultVoice, DEFAULT_SETTINGS.defaultVoice),
       myName: normalizedMyName,
@@ -357,7 +416,7 @@ export default function App() {
     readJsonStorage<SyncedPhoneContact[]>(STORAGE_KEYS.syncedContacts, [])
   );
   const [schedules, setSchedules] = useState<ScheduledAnnouncement[]>(() =>
-    readJsonStorage<ScheduledAnnouncement[]>(STORAGE_KEYS.schedules, DEFAULT_SCHEDULES)
+    normalizeReminderSchedules(readJsonStorage<ScheduledAnnouncement[]>(STORAGE_KEYS.schedules, DEFAULT_SCHEDULES))
   );
   const [shoppingItems, setShoppingItems] = useState<ShoppingItem[]>(() =>
     readJsonStorage<ShoppingItem[]>(STORAGE_KEYS.shopping, [])
@@ -508,6 +567,12 @@ export default function App() {
   const [wallet, setWallet] = useState<WalletSnapshot>(() => readWalletSnapshot());
   const walletRef = useRef<WalletSnapshot>(wallet);
   walletRef.current = wallet;
+
+  const handleMyketWalletUpdated = useCallback((nextWallet: WalletSnapshot) => {
+    walletRef.current = nextWallet;
+    setWallet(nextWallet);
+    writeWalletSnapshot(nextWallet);
+  }, []);
 
   const [activeSponsorAds, setActiveSponsorAds] = useState<SponsorAdItem[]>([]);
   const exclusiveFooterSponsor = useMemo(
@@ -921,6 +986,10 @@ export default function App() {
   }, [shoppingItems]);
 
   useEffect(() => {
+    void setWidgetPairingDataNative(spaceInfo?.spaceId || '');
+  }, [spaceInfo?.spaceId]);
+
+  useEffect(() => {
     localStorage.setItem(STORAGE_KEYS.expenses, JSON.stringify(expenses));
   }, [expenses]);
 
@@ -1003,6 +1072,30 @@ export default function App() {
     document.addEventListener('visibilitychange', onVisibility);
     return () => document.removeEventListener('visibilitychange', onVisibility);
   }, []);
+
+  // Keep the native background service aligned with the user's saved preference.
+  // Capacitor WebView reloads after app updates, so restore it on startup and whenever
+  // the app returns to the foreground instead of relying on a one-time toggle tap.
+  useEffect(() => {
+    if (!nativeCaps.isNative || !settings.backgroundKeepAlive) return;
+
+    let disposed = false;
+    const ensureBackgroundService = () => {
+      if (document.visibilityState !== 'visible') return;
+      void setNativeKeepAliveService(true).then((running) => {
+        if (!disposed) {
+          setNativeCaps((prev) => ({...prev, keepAliveRunning: running}));
+        }
+      });
+    };
+
+    ensureBackgroundService();
+    document.addEventListener('visibilitychange', ensureBackgroundService);
+    return () => {
+      disposed = true;
+      document.removeEventListener('visibilitychange', ensureBackgroundService);
+    };
+  }, [nativeCaps.isNative, settings.backgroundKeepAlive]);
 
   const [cloudAuthError, setCloudAuthError] = useState<string | null>(null);
   const [cloudRetryNonce, setCloudRetryNonce] = useState(0);
@@ -1111,7 +1204,7 @@ export default function App() {
           onGoals: (cloudGoals) => { if (isCloudSpaceHydrated(discovered.spaceId)) setGoals(cloudGoals); },
           onHabits: (cloudHabits) => { if (isCloudSpaceHydrated(discovered.spaceId)) setHabits(cloudHabits); },
           onGratitudes: (cloudGratitudes) => { if (isCloudSpaceHydrated(discovered.spaceId)) setGratitudes(cloudGratitudes); },
-          onSchedules: (cloudSchedules) => { if (isCloudSpaceHydrated(discovered.spaceId)) setSchedules(cloudSchedules); },
+          onSchedules: (cloudSchedules) => { if (isCloudSpaceHydrated(discovered.spaceId)) setSchedules(normalizeReminderSchedules(cloudSchedules)); },
           onShopping: (cloudShopping) => { if (isCloudSpaceHydrated(discovered.spaceId)) setShoppingItems(cloudShopping); },
           onExpenses: (cloudExpenses) => { if (isCloudSpaceHydrated(discovered.spaceId)) setExpenses(cloudExpenses); },
           onBills: (cloudBills) => { if (isCloudSpaceHydrated(discovered.spaceId)) setBills(cloudBills); },
@@ -1238,6 +1331,23 @@ export default function App() {
     },
     [settings.defaultVoice, settings.speechRate, refreshClips, showToast]
   );
+
+  // Explain the setup guide aloud once on the first launch, after the welcome greeting.
+  useEffect(() => {
+    if (!onboardingOpen) return;
+    try {
+      if (localStorage.getItem('refigho_setup_intro_spoken_v1') === '1') return;
+      localStorage.setItem('refigho_setup_intro_spoken_v1', '1');
+    } catch {
+      // Continue with the spoken introduction if storage is unavailable.
+    }
+
+    const intro = 'رفیق عزیز، برای اینکه بتوانم قابلیت‌هایی را که از من می‌خواهی درست و کامل انجام بدهم، لازم است چند تنظیم و مجوز را با راهنمایی خودت فعال کنیم. هر مجوز برای یک قابلیت مشخص است؛ مثلاً کمک می‌کند تماس‌ها، پیام‌ها یا اجرای برنامه در پس‌زمینه را، در صورت انتخاب و اجازه تو، مدیریت کنم. این مراحل را به‌ترتیب انجام بده. اول من را دستیار پیش‌فرض گوشی انتخاب کن، بعد مجوزهای لازم را یکی‌یکی بررسی و تأیید کن. اگر هر مرحله چند پنجره مجوز داشت، همه موارد موردنیازت را تأیید کن و در صورت لزوم همان دکمه را دوباره بزن. هر زمان هم نخواستی، می‌توانی مجوزها را از تنظیمات گوشی تغییر بدهی.';
+    const timer = window.setTimeout(() => {
+      void handleSpeakText(intro, 'معرفی راهنمای راه‌اندازی رفیقو', 'custom');
+    }, settings.autoOpenMorning ? 7000 : 1200);
+    return () => window.clearTimeout(timer);
+  }, [handleSpeakText, onboardingOpen, settings.autoOpenMorning]);
 
   // One friendly, randomized spoken welcome per app session, using the user's current voice.
   useEffect(() => {
@@ -1401,7 +1511,12 @@ export default function App() {
       });
     }
 
-    return [...schedules, ...goalSchedules, ...medSchedules, ...extras];
+    const greetingSchedules = schedules.map((schedule) =>
+      SYSTEM_GREETING_SCHEDULE_IDS.has(schedule.id)
+        ? {...schedule, lastTriggeredDate: triggeredAutoMap[schedule.id]}
+        : schedule
+    );
+    return [...greetingSchedules, ...goalSchedules, ...medSchedules, ...extras];
   }, [
     goals,
     meds,
@@ -1425,7 +1540,7 @@ export default function App() {
 
   const handleMarkTriggered = useCallback(
     (scheduleId: string, dateKey: string) => {
-      if (scheduleId.startsWith('goal-rem-') || scheduleId.startsWith('med-rem-') || scheduleId === 'auto-night-movies') {
+      if (SYSTEM_GREETING_SCHEDULE_IDS.has(scheduleId) || scheduleId.startsWith('goal-rem-') || scheduleId.startsWith('med-rem-') || scheduleId === 'auto-night-movies') {
         setTriggeredAutoMap((prev) => ({...prev, [scheduleId]: dateKey}));
         return;
       }
@@ -1751,6 +1866,49 @@ export default function App() {
     }
   };
 
+  const handleOpenGuideStep = async (step: number) => {
+    if (step === 1) {
+      const result = await openAssistantSettingsNative();
+      showToast(result.ok
+        ? 'تنظیمات دستیار گوشی باز شد؛ رفیقو را انتخاب و تأیید کنید. سپس به مرحله دوم برگردید.'
+        : (result.message || 'باز کردن تنظیمات دستیار ممکن نشد.'));
+      return;
+    }
+    if (step === 2) {
+      const updated = await requestNativePermissionsAndMiuiSetup();
+      if (updated) {
+        setNativeCaps(updated);
+        showToast('درخواست مجوزها انجام شد. اگر اندروید هنوز مجوز دیگری نشان می‌دهد، پس از بازگشت دوباره همین مرحله را بزنید.');
+      } else {
+        showToast('درخواست مجوزها فقط در نسخه اندروید (APK) در دسترس است.');
+      }
+      return;
+    }
+    if (step === 3) {
+      await handleOpenAppInfoSettings();
+      return;
+    }
+    if (step === 4) {
+      await handleOpenXiaomiOtherPermissions();
+      return;
+    }
+    if (step === 5) {
+      const result = await openBatteryAndAutostartSettingsNative();
+      if (!result) showToast('تنظیم باتری و اجرای خودکار فقط در نسخه اندروید (APK) در دسترس است.');
+      return;
+    }
+    if (step === 6) {
+      setOnboardingOpen(false);
+      setActiveTab('sync');
+      window.setTimeout(() => {
+        document.getElementById('refigho-notification-background-settings')?.scrollIntoView({
+          behavior: 'smooth',
+          block: 'center',
+        });
+      }, 250);
+    }
+  };
+
   const handleCycleOfflineMessage = () => {
     const idx = OFFLINE_MORNING_MESSAGES.findIndex((m) => m.id === morningMessage.id);
     const next = OFFLINE_MORNING_MESSAGES[(idx + 1) % OFFLINE_MORNING_MESSAGES.length];
@@ -1842,6 +2000,14 @@ export default function App() {
     if (spaceInfo && isCloudSpaceHydrated(spaceInfo.spaceId)) {
       deleteGoalFromCloud(spaceInfo.spaceId, id).catch(() => {});
     }
+  };
+
+  const handleEditGoal = (id:string, title:string) => {
+    const current = goals.find((item) => item.id === id);
+    if (!current) return;
+    const updated = {...current,title:title.trim() || current.title};
+    setGoals((prev) => prev.map((item) => item.id === id ? updated : item));
+    if (spaceInfo && isCloudSpaceHydrated(spaceInfo.spaceId)) pushGoalToCloud(spaceInfo.spaceId,updated).catch(()=>{});
   };
 
   const handleCarryOverPastGoals = () => {
@@ -2037,13 +2203,14 @@ export default function App() {
   );
 
   // Shopping CRUD
-  const handleAddShoppingItem = (title: string, category: ShoppingCategory = 'grocery', note?: string) => {
+  const handleAddShoppingItem = (title: string, category: ShoppingCategory = 'grocery', note?: string, quantity = 1) => {
     const cleaned = title.trim();
     if (!cleaned) return;
     const item: ShoppingItem = {
       id: `sh-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       title: cleaned,
       note: note?.trim() || undefined,
+      quantity: Math.max(1, Math.floor(quantity || 1)),
       category,
       checked: false,
       createdAt: Date.now(),
@@ -2056,6 +2223,103 @@ export default function App() {
       }
     }
   };
+
+  useEffect(() => {
+    let consuming = false;
+    const consumePendingWidgetReminders = async () => {
+      if (consuming) return;
+      consuming = true;
+      try {
+        const raw = await consumeWidgetRemindersNative();
+        const pending = JSON.parse(raw) as Array<{
+          id?: string; title?: string; customText?: string; time?: string;
+          dateKey?: string; voiceName?: string; days?: 'daily' | 'weekdays' | 'weekends';
+          enabled?: boolean;
+        }>;
+        const created: ScheduledAnnouncement[] = pending
+          .filter((item) => typeof item.id === 'string' && typeof item.title === 'string' && item.title.trim())
+          .map((item) => ({
+            id: item.id!,
+            title: item.title!.trim(),
+            topic: 'custom',
+            customText: item.customText?.trim() || item.title!.trim(),
+            time: item.time || '08:00',
+            dateKey: item.dateKey,
+            days: item.days || 'daily',
+            enabled: item.enabled !== false,
+            voiceName: (item.voiceName || settings.defaultVoice) as VoiceName,
+          }));
+        if (created.length) {
+          setSchedules((prev) => {
+            const ids = new Set(prev.map((item) => item.id));
+            return [...created.filter((item) => !ids.has(item.id)), ...prev];
+          });
+          if (spaceInfo && isCloudSpaceHydrated(spaceInfo.spaceId)) {
+            created.forEach((item) => { pushScheduleToCloud(spaceInfo.spaceId, item).catch(() => {}); });
+          }
+          showToast(`${toPersianDigits(created.length)} یادآور از ویجت ثبت و به رفیقو اضافه شد.`);
+        }
+      } catch {
+        // Ignore invalid queued widget reminders without affecting app startup.
+      } finally {
+        consuming = false;
+      }
+    };
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void consumePendingWidgetReminders();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onVisible);
+    void consumePendingWidgetReminders();
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onVisible);
+    };
+  }, [spaceInfo?.spaceId, showToast, settings.defaultVoice]);
+
+  useEffect(() => {
+    let consuming = false;
+    const consumePendingWidgetShopping = async () => {
+      if (consuming) return;
+      consuming = true;
+      try {
+        const raw = await consumeWidgetShoppingItemsNative();
+        const pending = JSON.parse(raw) as Array<{title?: string; note?: string; quantity?: number; category?: ShoppingCategory}>;
+        const created = pending
+          .filter((item) => typeof item.title === 'string' && item.title.trim())
+          .map((item) => ({
+            id: `sh-widget-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            title: item.title!.trim(),
+            note: item.note?.trim() || undefined,
+            quantity: Math.max(1, Math.floor(item.quantity || 1)),
+            category: item.category || 'grocery',
+            checked: false,
+            createdAt: Date.now(),
+          }));
+        if (created.length) {
+          setShoppingItems((prev) => [...created, ...prev]);
+          if (spaceInfo && isCloudSpaceHydrated(spaceInfo.spaceId)) {
+            created.forEach((item) => { pushShoppingToCloud(spaceInfo.spaceId, item).catch(() => {}); });
+          }
+          showToast(`${toPersianDigits(created.length)} مورد ثبت‌شده از ویجت به لیست خرید اضافه شد.`);
+        }
+      } catch {
+        // Keep normal app startup unaffected by malformed widget queue data.
+      } finally {
+        consuming = false;
+      }
+    };
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void consumePendingWidgetShopping();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onVisible);
+    void consumePendingWidgetShopping();
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onVisible);
+    };
+  }, [spaceInfo?.spaceId, showToast]);
 
   const handleAddShoppingItems = (titles: string[], category: ShoppingCategory = 'grocery', note?: string) => {
     const created: ShoppingItem[] = [];
@@ -2098,6 +2362,14 @@ export default function App() {
     }
   };
 
+  const handleEditShoppingItem = (id: string, patch: {title:string; detail:string}) => {
+    const current = shoppingItems.find((item) => item.id === id);
+    if (!current) return;
+    const updated = {...current, title:patch.title.trim() || current.title, note:patch.detail.trim() || undefined};
+    setShoppingItems((prev) => prev.map((item) => item.id === id ? updated : item));
+    if (spaceInfo && isCloudSpaceHydrated(spaceInfo.spaceId)) pushShoppingToCloud(spaceInfo.spaceId, updated).catch(() => {});
+  };
+
   const handleClearCheckedShopping = () => {
     const removedIds = shoppingItems.filter((it) => it.checked).map((it) => it.id);
     setShoppingItems((prev) => prev.filter((it) => !it.checked));
@@ -2129,12 +2401,20 @@ export default function App() {
     }
   };
 
+  const handleEditExpense = (id: string, patch: {title:string; detail:string; amount:number}) => {
+    const current = expenses.find((item) => item.id === id);
+    if (!current || !Number.isFinite(patch.amount) || patch.amount < 0) return;
+    const updated = {...current, title:patch.title.trim() || current.title, amount:patch.amount};
+    setExpenses((prev) => prev.map((item) => item.id === id ? updated : item));
+    if (spaceInfo && isCloudSpaceHydrated(spaceInfo.spaceId)) pushExpenseToCloud(spaceInfo.spaceId, updated).catch(() => {});
+  };
+
   // Bills CRUD
-  const handleAddBill = (input: Omit<BillReminderItem, 'id' | 'createdAt' | 'paid'>) => {
+  const handleAddBill = (input: Omit<BillReminderItem, 'id' | 'createdAt' | 'paid'>, paid = false) => {
     const created: BillReminderItem = {
       ...input,
       id: `bill-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      paid: false,
+      paid,
       createdAt: Date.now(),
     };
     setBills((prev) => [created, ...prev]);
@@ -2184,6 +2464,14 @@ export default function App() {
     if (spaceInfo && isCloudSpaceHydrated(spaceInfo.spaceId)) {
       deleteBillFromCloud(spaceInfo.spaceId, id).catch(() => {});
     }
+  };
+
+  const handleEditBill = (id: string, patch: {title:string; detail:string; amount:number}) => {
+    const current = bills.find((item) => item.id === id);
+    if (!current || !Number.isFinite(patch.amount) || patch.amount < 0) return;
+    const updated = {...current, title:patch.title.trim() || current.title, note:patch.detail.trim() || undefined, amount:patch.amount};
+    setBills((prev) => prev.map((item) => item.id === id ? updated : item));
+    if (spaceInfo && isCloudSpaceHydrated(spaceInfo.spaceId)) pushBillToCloud(spaceInfo.spaceId, updated).catch(() => {});
   };
 
   // Medications CRUD
@@ -2237,6 +2525,15 @@ export default function App() {
     }
   };
 
+  const handleEditMed = (id:string, patch:{title:string;detail:string}) => {
+    const current = meds.find((item) => item.id === id);
+    if (!current) return;
+    const cleanDosage = patch.detail.trim().replace(/^(دارو|نوبت پزشک)\s*·?\s*/,'');
+    const updated = {...current,name:patch.title.trim() || current.name,dosage:cleanDosage};
+    setMeds((prev) => prev.map((item) => item.id === id ? updated : item));
+    if (spaceInfo && isCloudSpaceHydrated(spaceInfo.spaceId)) pushMedicationToCloud(spaceInfo.spaceId,updated).catch(()=>{});
+  };
+
   // Meal Planner Save
   const handleSaveMealDay = (entry: MealPlanEntry) => {
     setMeals((prev) => prev.map((m) => (m.id === entry.id ? entry : m)));
@@ -2263,6 +2560,14 @@ export default function App() {
     if (spaceInfo && isCloudSpaceHydrated(spaceInfo.spaceId)) {
       deleteVaultNoteFromCloud(spaceInfo.spaceId, id).catch(() => {});
     }
+  };
+
+  const handleEditVaultNote = (id: string, patch: {title:string; detail:string}) => {
+    const current = vaultNotes.find((item) => item.id === id);
+    if (!current) return;
+    const updated = {...current, title:patch.title.trim() || current.title, value:patch.detail};
+    setVaultNotes((prev) => prev.map((item) => item.id === id ? updated : item));
+    if (spaceInfo && isCloudSpaceHydrated(spaceInfo.spaceId)) pushVaultNoteToCloud(spaceInfo.spaceId, updated).catch(() => {});
   };
 
   // Packing Checklist CRUD
@@ -2330,6 +2635,14 @@ export default function App() {
     }
   };
 
+  const handleEditPackingItem = (id:string, title:string) => {
+    const current = packingItems.find((item) => item.id === id);
+    if (!current) return;
+    const updated = {...current,title:title.trim() || current.title};
+    setPackingItems((prev) => prev.map((item) => item.id === id ? updated : item));
+    if (spaceInfo && isCloudSpaceHydrated(spaceInfo.spaceId)) pushPackingToCloud(spaceInfo.spaceId,updated).catch(()=>{});
+  };
+
   const handleSendPackingToShopping = (titles: string[]) => {
     handleAddShoppingItems(titles, 'home', 'از چک‌لیست سفر');
     showToast(`${toPersianDigits(titles.length)} مورد باقیمانده سفر به لیست خرید ارسال شد.`);
@@ -2365,6 +2678,16 @@ export default function App() {
     if (spaceInfo && isCloudSpaceHydrated(spaceInfo.spaceId)) {
       deleteSpecialEventFromCloud(spaceInfo.spaceId, id).catch(() => {});
     }
+  };
+
+  const handleEditSpecialEvent = (id:string, patch:{title:string;detail:string}) => {
+    const current = specialEvents.find((item) => item.id === id);
+    if (!current) return;
+    const kindLabel = current.kind === 'birthday' ? 'تولد' : current.kind === 'anniversary' ? 'سالگرد ازدواج' : current.kind === 'death_anniversary' ? 'سالگرد فوت' : current.kind === 'monthiversary' ? 'ماه‌گرد' : 'مناسبت دیگر';
+    const nextNote = patch.detail.trim() === kindLabel ? current.note : (patch.detail.trim() || undefined);
+    const updated = {...current,title:patch.title.trim() || current.title,note:nextNote};
+    setSpecialEvents((prev) => prev.map((item) => item.id === id ? updated : item));
+    if (spaceInfo && isCloudSpaceHydrated(spaceInfo.spaceId)) pushSpecialEventToCloud(spaceInfo.spaceId,updated).catch(()=>{});
   };
 
   const handleCreateWishMessage = (ev: SpecialEventItem) => {
@@ -2426,6 +2749,14 @@ export default function App() {
     }
   };
 
+  const handleEditChore = (id:string, patch:{title:string;detail:string}) => {
+    const current = homeChores.find((item) => item.id === id);
+    if (!current) return;
+    const updated = {...current,title:patch.title.trim() || current.title,area:patch.detail.trim() || current.area};
+    setHomeChores((prev) => prev.map((item) => item.id === id ? updated : item));
+    if (spaceInfo && isCloudSpaceHydrated(spaceInfo.spaceId)) pushHomeChoreToCloud(spaceInfo.spaceId,updated).catch(()=>{});
+  };
+
   // Daily English & Personality Exercises handlers
   const handleToggleEnglishLearned = (id: string) => {
     setLearnedEnglishIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
@@ -2465,7 +2796,7 @@ export default function App() {
 
   const handleBuildDailyBriefing = useCallback(
     async (mode: 'morning' | 'evening') => {
-      const weatherSummary = isOnline && mode === 'morning' ? await fetchQuickWeatherBrief() : '';
+      const weatherSummary = isOnline && mode === 'morning' && settings.weatherCity.trim() ? await fetchQuickWeatherBrief(settings.weatherCity) : '';
       return buildDailyBriefingText({
         mode,
         selfName: getSelfName(settings, deviceOwner),
@@ -2736,10 +3067,13 @@ export default function App() {
             partnerName={settings.partnerName}
             deviceOwner={deviceOwner}
             defaultVoice={settings.defaultVoice}
+            weatherCity={settings.weatherCity}
+            weatherRefreshMinutes={settings.weatherRefreshMinutes ?? 30}
             onChangeDefaultVoice={(voice) => handleUpdateSettings({defaultVoice: voice})}
             onAddGoal={handleAddGoal}
             onToggleGoal={handleToggleGoal}
             onDeleteGoal={handleDeleteGoal}
+            onEditGoal={handleEditGoal}
             onCarryOverPastGoals={handleCarryOverPastGoals}
             onToggleHabitDate={handleToggleHabitDate}
             onAddHabit={handleAddHabit}
@@ -2748,6 +3082,7 @@ export default function App() {
             onAddShoppingItems={handleAddShoppingItems}
             onToggleShoppingItem={handleToggleShoppingItem}
             onDeleteShoppingItem={handleDeleteShoppingItem}
+            onEditShoppingItem={handleEditShoppingItem}
             onClearCheckedShopping={handleClearCheckedShopping}
             isSpacePaired={Boolean(spaceInfo && isCloudSpaceHydrated(spaceInfo.spaceId))}
             autoAlertShoppingOnAdd={autoAlertShoppingOnAdd}
@@ -2757,9 +3092,11 @@ export default function App() {
             onUpdateBudget={setMonthlyBudget}
             onAddExpense={handleAddExpense}
             onDeleteExpense={handleDeleteExpense}
+            onEditExpense={handleEditExpense}
             onAddBill={handleAddBill}
             onToggleBillPaid={handleToggleBillPaid}
             onDeleteBill={handleDeleteBill}
+            onEditBill={handleEditBill}
             onUpdateSettings={handleUpdateSettings}
             onRequestNotificationPermission={requestNotificationPermission}
             onToggleKeepAlive={handleToggleKeepAlive}
@@ -2773,20 +3110,25 @@ export default function App() {
             onToggleMedTakenToday={handleToggleMedTakenToday}
             onToggleMedEnabled={handleToggleMedEnabled}
             onDeleteMed={handleDeleteMed}
+            onEditMed={handleEditMed}
             onSaveMealDay={handleSaveMealDay}
             onAddVaultNote={handleAddVaultNote}
             onDeleteVaultNote={handleDeleteVaultNote}
+            onEditVaultNote={handleEditVaultNote}
             onAddPackingItem={handleAddPackingItem}
             onAddPackingPreset={handleAddPackingPreset}
             onTogglePackingItem={handleTogglePackingItem}
             onDeletePackingItem={handleDeletePackingItem}
+            onEditPackingItem={handleEditPackingItem}
             onSendPackingToShopping={handleSendPackingToShopping}
             onAddSpecialEvent={handleAddSpecialEvent}
             onDeleteSpecialEvent={handleDeleteSpecialEvent}
+            onEditSpecialEvent={handleEditSpecialEvent}
             onCreateWishMessage={handleCreateWishMessage}
             onAddChore={handleAddChore}
             onMarkChoreDoneToday={handleMarkChoreDoneToday}
             onDeleteChore={handleDeleteChore}
+            onEditChore={handleEditChore}
             onToggleEnglishLearned={handleToggleEnglishLearned}
             onSpeakDailyEnglish={handleSpeakDailyEnglish}
             onChangePersonalityFocus={setPersonalityFocus}
@@ -2846,6 +3188,17 @@ export default function App() {
               })
             }
             onAddShoppingItems={handleAddShoppingItems}
+            onAddSpecialEvent={(input) => handleAddSpecialEvent({...input, owner: input.owner})}
+            onAddBillEntry={(input) => handleAddBill({title:input.title,amount:input.amount,kind:input.kind,dueDateKey:getTodayKey(),cycle:'once'},input.paid===true)}
+            onAddMedication={(input) => handleAddMed({name:input.name,dosage:input.dosage,time:input.time,owner:deviceOwner==='zari'?'zari':'man',kind:input.kind,voiceRemind:true,enabled:true})}
+            onAddVaultNote={(input) => handleAddVaultNote({title:input.title,value:input.value,category:input.category,owner:deviceOwner==='zari'?'zari':'man'})}
+            onAddPackingItem={(title,template) => handleAddPackingItem(title,template,deviceOwner==='zari'?'zari':'man')}
+            onAddHomeChore={(input) => handleAddChore({...input,owner:deviceOwner==='zari'?'zari':'man'})}
+            onSaveMealPlan={(input) => {
+              const labels:Record<string,string>={sat:'شنبه',sun:'یکشنبه',mon:'دوشنبه',tue:'سه‌شنبه',wed:'چهارشنبه',thu:'پنجشنبه',fri:'جمعه'};
+              const current=meals.find(m=>m.id===input.day);
+              handleSaveMealDay({...current,id:input.day,dayLabel:labels[input.day],lunch:input.type==='lunch'?input.text:(current?.lunch||''),dinner:input.type==='dinner'?input.text:(current?.dinner||''),ingredients:input.type==='ingredients'?input.text:(current?.ingredients||'')});
+            }}
             onAddExpenseEntry={(title, amount, category: ExpenseCategory) =>
               handleAddExpense({
                 title,
@@ -2942,6 +3295,7 @@ export default function App() {
         )}
 
         {activeTab === 'sync' && (
+          <>
           <SyncSettingsView
             settings={settings}
             deviceOwner={deviceOwner}
@@ -2949,6 +3303,7 @@ export default function App() {
             localVoiceControls={localVoiceControls}
             onUpdateLocalVoiceControls={handleUpdateLocalVoiceControls}
             onRefreshApp={handleRefreshApp}
+            onOpenGuide={() => setOnboardingOpen(true)}
             goals={goals}
             habits={habits}
             gratitudes={gratitudes}
@@ -2989,6 +3344,10 @@ export default function App() {
             onOpenXiaomiOtherPermissions={handleOpenXiaomiOtherPermissions}
             onStatusToast={showToast}
           />
+          <div className="mt-4">
+            <UpdateCenter />
+          </div>
+          </>
         )}
 
         {(activeTab === 'tariffs' || activeTab === 'admin') && (
@@ -3009,6 +3368,8 @@ export default function App() {
               })
             }
             onStatusToast={showToast}
+            coins={wallet.coins}
+            onWalletUpdated={handleMyketWalletUpdated}
           />
         )}
       </main>
@@ -3090,6 +3451,7 @@ export default function App() {
         open={onboardingOpen}
         initialMyName={settings.myName}
         initialPartnerName={settings.partnerName}
+        onOpenStep={handleOpenGuideStep}
         onComplete={(names, openVoiceLibrary) => {
           try {
             localStorage.setItem('hamseda_onboarding_seen_v1', '1');

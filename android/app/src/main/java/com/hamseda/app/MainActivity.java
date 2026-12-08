@@ -29,15 +29,41 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(RoozhayeNativePlugin.class);
         registerPlugin(NativeAuthDiagnosticsPlugin.class);
         registerPlugin(RefighoPushPlugin.class);
+        registerPlugin(RefighoUpdaterPlugin.class);
+        registerPlugin(MyketIapPlugin.class);
         super.onCreate(savedInstanceState);
         if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 7103);
         }
         installSafeExternalUrlInterceptor();
+        dispatchWidgetAction(getIntent());
         PeriodicWorkRequest updateCheck = new PeriodicWorkRequest.Builder(GithubUpdateWorker.class, 12, TimeUnit.HOURS).build();
         WorkManager.getInstance(getApplicationContext()).enqueueUniquePeriodicWork(
                 "hamseda-github-update-check", ExistingPeriodicWorkPolicy.KEEP, updateCheck);
         WorkManager.getInstance(getApplicationContext()).enqueue(new androidx.work.OneTimeWorkRequest.Builder(GithubUpdateWorker.class).build());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        dispatchWidgetAction(intent);
+    }
+
+    private void dispatchWidgetAction(Intent intent) {
+        if (intent == null) return;
+        String action = intent.getStringExtra("refigho_widget_action");
+        if (action == null || action.trim().isEmpty()) return;
+        intent.removeExtra("refigho_widget_action");
+        final String safeAction = action.replaceAll("[^a-z]", "");
+        if (safeAction.isEmpty()) return;
+        new android.os.Handler(getMainLooper()).postDelayed(() -> {
+            try {
+                if (getBridge() != null && getBridge().getWebView() != null) {
+                    getBridge().getWebView().evaluateJavascript("window.__refighoWidgetAction=\"" + safeAction + "\";window.dispatchEvent(new CustomEvent(\"refigho-widget-action\",{detail:{action:\"" + safeAction + "\"}}));", null);
+                }
+            } catch (Exception ignored) {}
+        }, 900);
     }
 
     private void installSafeExternalUrlInterceptor() {

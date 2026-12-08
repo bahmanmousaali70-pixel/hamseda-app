@@ -39,25 +39,38 @@ function formatTomanWords(amount: number): string {
   return `${toPersianDigits(Math.round(amount).toLocaleString('en-US'))} تومان`;
 }
 
-export async function fetchQuickWeatherBrief(): Promise<string> {
+export async function fetchQuickWeatherBrief(city = ''): Promise<string> {
+  const normalizedCity = city.trim().slice(0, 40);
+  if (!normalizedCity) return '';
+  const cacheKey = 'refigho_weather_cache_v1:' + normalizedCity;
+  const readCache = (): {summary:string; savedAt:number} | null => {
+    try { const value = localStorage.getItem(cacheKey); if (!value) return null; const parsed = JSON.parse(value) as {summary?:unknown;savedAt?:unknown}; if (typeof parsed.summary === 'string' && typeof parsed.savedAt === 'number') return {summary:parsed.summary,savedAt:parsed.savedAt}; } catch {}
+    return null;
+  };
+  const cached = readCache();
   try {
     const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 3500);
+    const timer = window.setTimeout(() => controller.abort(), 6000);
     try {
-      const res = await fetch(apiUrl('/api/quick-weather'), {
-        method: 'GET',
-        signal: controller.signal,
-      });
-      if (!res.ok) return '';
+      const res = await fetch(apiUrl('/api/quick-weather?city=' + encodeURIComponent(normalizedCity)), {method:'GET',signal:controller.signal,headers:{accept:'application/json'}});
+      if (!res.ok) return cached?.summary || '';
       const parsed = await safeReadJsonResponse<{summary?: string}>(res);
-      if (parsed.isHtml || !parsed.data?.summary) return '';
-      return parsed.data.summary.trim();
-    } finally {
-      window.clearTimeout(timer);
-    }
-  } catch {
-    return '';
-  }
+      if (parsed.isHtml || !parsed.data?.summary) return cached?.summary || '';
+      const summary = parsed.data.summary.trim();
+      try { localStorage.setItem(cacheKey, JSON.stringify({summary,savedAt:Date.now()})); } catch {}
+      return summary;
+    } finally { window.clearTimeout(timer); }
+  } catch { return cached?.summary || ''; }
+}
+
+export function getQuickWeatherCacheTimestamp(city = ''): number | null {
+  if (!city.trim()) return null;
+  try {
+    const raw = localStorage.getItem('refigho_weather_cache_v1:' + city.trim().slice(0,40));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as {savedAt?:unknown};
+    return typeof parsed.savedAt === 'number' ? parsed.savedAt : null;
+  } catch { return null; }
 }
 
 export function buildDailyBriefingText(input: DailyBriefingInput): string {

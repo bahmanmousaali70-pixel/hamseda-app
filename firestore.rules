@@ -303,7 +303,7 @@ service cloud.firestore {
         && data.keys().hasOnly(['id', 'title', 'kind', 'jalaliMonth', 'jalaliDay', 'jalaliYear', 'owner', 'note', 'clientCreatedAt', 'authorUid', 'updatedByUid', 'createdAt', 'updatedAt'])
         && data.id is string && data.id == eventId && isValidId(data.id)
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 180
-        && data.kind is string && data.kind in ['birthday', 'anniversary', 'occasion']
+        && data.kind is string && data.kind in ['birthday', 'anniversary', 'death_anniversary', 'monthiversary', 'occasion']
         && data.jalaliMonth is number && data.jalaliMonth >= 1 && data.jalaliMonth <= 12
         && data.jalaliDay is number && data.jalaliDay >= 1 && data.jalaliDay <= 31
         && (!('jalaliYear' in data) || (data.jalaliYear is number && data.jalaliYear >= 1300 && data.jalaliYear <= 1500))
@@ -800,6 +800,92 @@ service cloud.firestore {
           && incoming().updatedAt == request.time;
         allow delete: if isAuthenticatedDevice() && isValidId(spaceId) && isValidId(alertId) && isSpaceMember(spaceId);
       }
+    }
+
+    // Myket purchases are launched by the official Android billing SDK.
+    // The app writes the resulting wallet credit and campaign order directly to Firestore.
+    // Client-side crediting is intentionally accepted for this release; users can alter
+    // their own coin balance, so the wallet is not tamper-proof.
+    match /refighoWallets/{uid} {
+      allow get: if isAuthenticatedDevice() && request.auth.uid == uid;
+      allow list, create, delete: if false;
+      allow update: if isAuthenticatedDevice()
+        && request.auth.uid == uid
+        && incoming().diff(existing()).affectedKeys().hasOnly(['coins', 'updatedAt'])
+        && incoming().coins is number
+        && incoming().coins >= 0
+        && incoming().coins <= 1000000
+        && incoming().updatedAt == request.time;
+    }
+
+    match /myketCoinReceipts/{receiptId} {
+      allow get: if isAuthenticatedDevice()
+        && (!exists(/databases/$(database)/documents/myketCoinReceipts/$(receiptId))
+          || resource.data.uid == request.auth.uid);
+      allow list, update, delete: if false;
+      allow create: if isAuthenticatedDevice()
+        && isValidId(receiptId)
+        && incoming().uid == request.auth.uid
+        && incoming().sku is string
+        && incoming().sku in ['refigho_coins_100', 'refigho_coins_300', 'refigho_coins_700', 'refigho_coins_1500']
+        && incoming().coins is number
+        && incoming().coins > 0
+        && incoming().coins <= 1500
+        && incoming().purchaseTokenHash == receiptId
+        && incoming().createdAt == request.time;
+    }
+
+    match /myketCampaignOrders/{orderId} {
+      allow get: if isAdmin()
+        || (isAuthenticatedDevice()
+          && (!exists(/databases/$(database)/documents/myketCampaignOrders/$(orderId))
+            || resource.data.uid == request.auth.uid));
+      allow list: if isAdmin();
+      allow create: if isAuthenticatedDevice()
+        && isValidId(orderId)
+        && incoming().uid == request.auth.uid
+        && incoming().orderId is string
+        && incoming().sku is string
+        && incoming().sku in ['refigho_campaign_starter_7d', 'refigho_campaign_standard_30d', 'refigho_campaign_featured_30d', 'refigho_campaign_exclusive_30d']
+        && incoming().campaignId is string
+        && incoming().campaignId in ['starter', 'standard', 'featured', 'exclusive']
+        && incoming().title is string
+        && incoming().priceLabel is string
+        && incoming().durationDays is number
+        && incoming().durationDays in [7, 30]
+        && incoming().packageTier is string
+        && incoming().packageTier in ['starter', 'standard', 'featured', 'exclusive']
+        && incoming().priority is number
+        && incoming().rewardCoins is number
+        && incoming().brandName is string
+        && incoming().brandName.size() > 0
+        && incoming().brandName.size() <= 100
+        && incoming().adTitle is string
+        && incoming().adTitle.size() > 0
+        && incoming().adTitle.size() <= 120
+        && incoming().description is string
+        && incoming().description.size() > 0
+        && incoming().description.size() <= 1500
+        && incoming().targetUrl is string
+        && incoming().targetUrl.matches('^https?://.+')
+        && incoming().imageUrl is string
+        && incoming().imageUrl.size() <= 1000
+        && incoming().contactName is string
+        && incoming().contactName.size() > 0
+        && incoming().contactName.size() <= 100
+        && incoming().contactPhone is string
+        && incoming().contactPhone.size() > 0
+        && incoming().contactPhone.size() <= 40
+        && incoming().status == 'awaiting_admin_review'
+        && incoming().purchaseTokenHash == orderId
+        && incoming().createdAt == request.time;
+      allow delete: if false;
+      allow update: if isAdmin()
+        && isValidId(orderId)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+        && incoming().status is string
+        && incoming().status in ['awaiting_admin_review', 'in_progress', 'completed', 'rejected']
+        && incoming().updatedAt == request.time;
     }
 
     match /sponsorAds/{adId} {

@@ -41,6 +41,9 @@ import {
   SPONSOR_PACKAGE_PRESETS,
   subscribeAllSponsorAdsAdmin,
   updateSponsorAd,
+  subscribeMyketCampaignOrders,
+  updateMyketCampaignOrderStatus,
+  type MyketCampaignOrder,
 } from '../services/sponsorAdsService';
 import type {SponsorAdItem, SponsorPackageTier} from '../types/app';
 
@@ -69,6 +72,9 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
   const [authError, setAuthError] = useState<string | null>(null);
   const [ads, setAds] = useState<SponsorAdItem[]>([]);
   const [loadingAds, setLoadingAds] = useState(false);
+  const [campaignOrders, setCampaignOrders] = useState<MyketCampaignOrder[]>([]);
+  const [loadingOrders, setLoadingOrders] = useState(false);
+  const [updatingOrderId, setUpdatingOrderId] = useState<string | null>(null);
 
   // Ad Form State
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -115,6 +121,31 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
     );
     return () => unsub();
   }, [isAdmin, onStatusToast]);
+
+  useEffect(() => {
+    if (!isAdmin) {
+      setCampaignOrders([]);
+      return;
+    }
+    setLoadingOrders(true);
+    const unsub = subscribeMyketCampaignOrders(
+      (orders) => { setCampaignOrders(orders); setLoadingOrders(false); },
+      (message) => { setLoadingOrders(false); onStatusToast(message); }
+    );
+    return () => unsub();
+  }, [isAdmin, onStatusToast]);
+
+  const handleCampaignOrderStatus = async (order: MyketCampaignOrder, status: MyketCampaignOrder['status']) => {
+    setUpdatingOrderId(order.id);
+    try {
+      await updateMyketCampaignOrderStatus(order.id, status);
+      onStatusToast(`وضعیت سفارش ${order.orderId} به‌روزرسانی شد.`);
+    } catch (error) {
+      onStatusToast(formatSponsorErrorFa(error, 'تغییر وضعیت سفارش انجام نشد؛ قوانین Firestore را بررسی کنید.'));
+    } finally {
+      setUpdatingOrderId(null);
+    }
+  };
 
   const resetForm = () => {
     setEditingId(null);
@@ -400,6 +431,45 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
               {toPersianDigits(ads.filter((a) => isSponsorAdLive(a)).length)} آگهی در حال نمایش
             </span>
           </div>
+
+          <section className="rounded-2xl luxury-surface-subtle p-4 sm:p-5 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">سفارش‌های پرداخت‌شده کمپین‌ها</h3>
+              <span className="text-xs text-slate-500">{toPersianDigits(campaignOrders.length)} سفارش</span>
+            </div>
+            {loadingOrders ? (
+              <div className="text-xs text-slate-500 flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> در حال دریافت سفارش‌ها...</div>
+            ) : campaignOrders.length === 0 ? (
+              <p className="text-xs text-slate-500">هنوز سفارش پرداخت‌شده‌ای ثبت نشده است.</p>
+            ) : (
+              <div className="space-y-2">
+                {campaignOrders.map((order) => (
+                  <article key={order.id} className="rounded-xl border border-[var(--luxury-border)] bg-[var(--luxury-surface)] p-3 flex flex-col gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <strong className="text-xs text-slate-900 dark:text-white">{order.title}</strong>
+                      <span className="text-[10px] font-bold text-amber-700 dark:text-amber-300">
+                        {order.status === 'awaiting_admin_review' ? 'در انتظار بررسی' : order.status === 'in_progress' ? 'در حال اجرا' : order.status === 'completed' ? 'تکمیل‌شده' : 'ردشده'}
+                      </span>
+                    </div>
+                    <div className="rounded-lg bg-[var(--luxury-subtle)] p-2.5 space-y-1 text-[11px] leading-5 text-slate-700 dark:text-slate-200">
+                      <div><strong>برند:</strong> {order.brandName} · <strong>عنوان:</strong> {order.adTitle}</div>
+                      <p>{order.description}</p>
+                      <div><strong>مسئول:</strong> {order.contactName} · <strong>تماس:</strong> <span dir="ltr">{order.contactPhone}</span></div>
+                      <a href={order.targetUrl} target="_blank" rel="noopener noreferrer" className="text-emerald-700 dark:text-amber-300 underline break-all" dir="ltr">{order.targetUrl}</a>
+                      {order.imageUrl && <a href={order.imageUrl} target="_blank" rel="noopener noreferrer" className="block text-emerald-700 dark:text-amber-300 underline break-all" dir="ltr">مشاهده تصویر بنر</a>}
+                    </div>
+                    <div className="text-[10px] leading-5 text-slate-500" dir="ltr">{order.orderId} · {order.sku}</div>
+                    <div className="text-[10px] text-slate-500">{toPersianDigits(order.durationDays)} روز · {order.priceLabel} · {order.createdAt ? new Date(order.createdAt).toLocaleString('fa-IR') : 'زمان ثبت نامشخص'}</div>
+                    <div className="flex flex-wrap gap-2">
+                      <button type="button" disabled={updatingOrderId === order.id || order.status === 'in_progress'} onClick={() => void handleCampaignOrderStatus(order, 'in_progress')} className="px-3 py-2 rounded-lg bg-amber-500/15 text-amber-800 dark:text-amber-200 text-[10px] font-bold disabled:opacity-50">شروع اجرا</button>
+                      <button type="button" disabled={updatingOrderId === order.id || order.status === 'completed'} onClick={() => void handleCampaignOrderStatus(order, 'completed')} className="px-3 py-2 rounded-lg bg-emerald-600/15 text-emerald-800 dark:text-emerald-200 text-[10px] font-bold disabled:opacity-50">تکمیل سفارش</button>
+                      <button type="button" disabled={updatingOrderId === order.id || order.status === 'rejected'} onClick={() => void handleCampaignOrderStatus(order, 'rejected')} className="px-3 py-2 rounded-lg bg-rose-600/10 text-rose-800 dark:text-rose-200 text-[10px] font-bold disabled:opacity-50">رد سفارش</button>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
 
           {liveExclusiveAd && (
             <div className="rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700/70 px-4 py-3 flex items-start gap-2.5 text-xs leading-6 text-amber-900 dark:text-amber-200">

@@ -20,6 +20,9 @@ import android.hardware.camera2.CameraManager;
 import android.media.AudioManager;
 import android.media.MediaRecorder;
 import android.net.Uri;
+import android.location.Location;
+import android.location.LocationListener;
+import android.location.LocationManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
@@ -100,6 +103,149 @@ public class RoozhayeNativePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void getCurrentLocation(PluginCall call) {
+        Context ctx = getContext();
+        boolean fine = ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+        boolean coarse = ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+        if (!fine && !coarse) {
+            ActivityCompat.requestPermissions(getActivity(), new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, PERM_REQ_CODE + 20);
+            call.reject("مجوز موقعیت مکانی درخواست شد؛ پس از تأیید دوباره دکمه موقعیت من را بزنید.", "LOCATION_PERMISSION_REQUIRED");
+            return;
+        }
+        LocationManager manager = (LocationManager) ctx.getSystemService(Context.LOCATION_SERVICE);
+        if (manager == null || !manager.isProviderEnabled(LocationManager.GPS_PROVIDER) && !manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) {
+            call.reject("موقعیت مکانی گوشی خاموش است؛ GPS را روشن کنید.", "LOCATION_DISABLED");
+            return;
+        }
+        Location last = null;
+        try {
+            if (fine && manager.isProviderEnabled(LocationManager.GPS_PROVIDER)) last = manager.getLastKnownLocation(LocationManager.GPS_PROVIDER);
+            if (last == null && manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) last = manager.getLastKnownLocation(LocationManager.NETWORK_PROVIDER);
+        } catch (SecurityException ignored) {}
+        if (last != null && System.currentTimeMillis() - last.getTime() < 10 * 60 * 1000) {
+            JSObject result = new JSObject();
+            result.put("latitude", last.getLatitude());
+            result.put("longitude", last.getLongitude());
+            call.resolve(result);
+            return;
+        }
+        final PluginCall saved = call;
+        final LocationListener listener = new LocationListener() {
+            @Override public void onLocationChanged(Location location) {
+                try { manager.removeUpdates(this); } catch (Exception ignored) {}
+                mainHandler.removeCallbacksAndMessages(saved);
+                JSObject result = new JSObject();
+                result.put("latitude", location.getLatitude());
+                result.put("longitude", location.getLongitude());
+                saved.resolve(result);
+            }
+            @Override public void onProviderEnabled(String provider) {}
+            @Override public void onProviderDisabled(String provider) {}
+        };
+        try {
+            String provider = manager.isProviderEnabled(LocationManager.GPS_PROVIDER) && fine ? LocationManager.GPS_PROVIDER : LocationManager.NETWORK_PROVIDER;
+            manager.requestSingleUpdate(provider, listener, Looper.getMainLooper());
+            mainHandler.postAtTime(() -> {
+                try { manager.removeUpdates(listener); } catch (Exception ignored) {}
+                saved.reject("گوشی در مهلت تعیین‌شده موقعیت را پیدا نکرد؛ GPS و دسترسی مکان را بررسی کن.", "LOCATION_TIMEOUT");
+            }, saved, android.os.SystemClock.uptimeMillis() + 15000);
+        } catch (SecurityException ex) {
+            call.reject("مجوز موقعیت مکانی فعال نیست.", "LOCATION_PERMISSION_REQUIRED");
+        } catch (Exception ex) {
+            call.reject("دریافت موقعیت مکانی ناموفق بود.", "LOCATION_UNAVAILABLE");
+        }
+    }
+
+    @PluginMethod
+    public void syncWidgetMediaData(PluginCall call) {
+        String musicJson = call.getString("musicJson", "[]");
+        String radioJson = call.getString("radioJson", "[]");
+        int musicIndex = call.getInt("musicIndex", -1);
+        int radioIndex = call.getInt("radioIndex", -1);
+        try {
+            new org.json.JSONArray(musicJson);
+            new org.json.JSONArray(radioJson);
+            SharedPreferences.Editor editor = getContext().getSharedPreferences("refigho_widget_media", Context.MODE_PRIVATE)
+                    .edit().putString("music_queue", musicJson).putString("radio_queue", radioJson);
+            if (musicIndex >= 0) editor.putInt("music_index", musicIndex);
+            if (radioIndex >= 0) editor.putInt("radio_index", radioIndex);
+            editor.apply();
+            JSObject result = new JSObject();
+            result.put("ok", true);
+            call.resolve(result);
+        } catch (Exception error) {
+            call.reject("اطلاعات پخش ویجت معتبر نیست.", error);
+        }
+    }
+
+    @PluginMethod
+    public void setWidgetPairingData(PluginCall call) {
+        String spaceId = call.getString("spaceId", "").trim();
+        if (!spaceId.isEmpty() && !spaceId.matches("[A-Za-z0-9_-]{3,128}")) {
+            call.reject("کد فضای مشترک معتبر نیست.");
+            return;
+        }
+        getContext().getSharedPreferences("refigho_widget_pairing", Context.MODE_PRIVATE)
+                .edit().putString("space_id", spaceId).apply();
+        JSObject result = new JSObject();
+        result.put("ok", true);
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void consumeWidgetShoppingItems(PluginCall call) {
+        SharedPreferences prefs = getContext().getSharedPreferences("refigho_widget_media", Context.MODE_PRIVATE);
+        String json = prefs.getString("pending_shopping_items", "[]");
+        prefs.edit().putString("pending_shopping_items", "[]").apply();
+        JSObject result = new JSObject();
+        result.put("json", json);
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void consumeWidgetReminders(PluginCall call) {
+        SharedPreferences prefs = getContext().getSharedPreferences("rmz_native_prefs", Context.MODE_PRIVATE);
+        String json = prefs.getString("pending_widget_reminders", "[]");
+        prefs.edit().putString("pending_widget_reminders", "[]").apply();
+        JSObject result = new JSObject();
+        result.put("json", json);
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void playWidgetMedia(PluginCall call) {
+        String mode = call.getString("mode", "music");
+        Intent intent = new Intent(getContext(), WidgetMediaPlaybackService.class);
+        intent.setAction(WidgetMediaPlaybackService.ACTION_CONTROL);
+        intent.putExtra(WidgetMediaPlaybackService.EXTRA_COMMAND, "play");
+        intent.putExtra(WidgetMediaPlaybackService.EXTRA_MODE, "radio".equals(mode) ? "radio" : "music");
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) getContext().startForegroundService(intent);
+            else getContext().startService(intent);
+            JSObject result = new JSObject();
+            result.put("ok", true);
+            call.resolve(result);
+        } catch (Exception error) {
+            call.reject("شروع پخش مستقل ویجت ممکن نشد.", error);
+        }
+    }
+
+    @PluginMethod
+    public void stopWidgetMedia(PluginCall call) {
+        Intent intent = new Intent(getContext(), WidgetMediaPlaybackService.class);
+        intent.setAction(WidgetMediaPlaybackService.ACTION_CONTROL);
+        intent.putExtra(WidgetMediaPlaybackService.EXTRA_COMMAND, "stop");
+        try {
+            getContext().startService(intent);
+            JSObject result = new JSObject();
+            result.put("ok", true);
+            call.resolve(result);
+        } catch (Exception error) {
+            call.reject("توقف پخش ویجت ناموفق بود.", error);
+        }
+    }
+
+    @PluginMethod
     public void getNativeCapabilities(PluginCall call) {
         call.resolve(buildCapsObject());
     }
@@ -143,6 +289,27 @@ public class RoozhayeNativePlugin extends Plugin {
         JSObject result = new JSObject();
         result.put("ok", false);
         result.put("message", "باز کردن تنظیمات دستیار این دستگاه ممکن نشد.");
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void openBluetoothSettings(PluginCall call) {
+        JSObject result = new JSObject();
+        try {
+            Intent intent = new Intent(Settings.ACTION_BLUETOOTH_SETTINGS);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            if (intent.resolveActivity(getContext().getPackageManager()) == null) {
+                result.put("ok", false);
+                result.put("message", "تنظیمات بلوتوث در این دستگاه در دسترس نیست.");
+            } else {
+                getContext().startActivity(intent);
+                result.put("ok", true);
+                result.put("message", "تنظیمات بلوتوث باز شد.");
+            }
+        } catch (Exception error) {
+            result.put("ok", false);
+            result.put("message", "باز کردن تنظیمات بلوتوث ممکن نشد.");
+        }
         call.resolve(result);
     }
 
@@ -230,8 +397,7 @@ public class RoozhayeNativePlugin extends Plugin {
             return;
         }
         List<String> smsPerms = new ArrayList<>();
-        if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.READ_CALL_LOG) != PackageManager.PERMISSION_GRANTED) {
-            smsPerms.add(Manifest.permission.READ_CALL_LOG);
+        if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.READ_CALL_LOG) != PackageManager.PERMISSION_GRANTED) {            smsPerms.add(Manifest.permission.READ_CALL_LOG);
         }
         if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECEIVE_SMS) != PackageManager.PERMISSION_GRANTED) {
             smsPerms.add(Manifest.permission.RECEIVE_SMS);
@@ -343,6 +509,14 @@ public class RoozhayeNativePlugin extends Plugin {
         }
 
         final AtomicBoolean settled = new AtomicBoolean(false);
+        final Runnable listenTimeout = () -> {
+            if (!settled.compareAndSet(false, true)) return;
+            destroyActiveRecognizer();
+            JSObject timeoutResult = new JSObject();
+            timeoutResult.put("ok", false);
+            timeoutResult.put("error", "زمان گوش دادن تمام شد.");
+            call.resolve(timeoutResult);
+        };
         mainHandler.post(() -> {
             destroyActiveRecognizer();
 
@@ -350,9 +524,9 @@ public class RoozhayeNativePlugin extends Plugin {
             boolean hasOfflineVosk = WakeWordForegroundService.isOfflineModelReady(ctx);
             boolean speechRecAvailable = SpeechRecognizer.isRecognitionAvailable(ctx);
 
-            // Fast-path: when offline and the Vosk Persian model is ready on disk,
-            // use genuine offline Vosk recognition directly instead of failing on Google network ASR.
-            if (!hasNetwork && hasOfflineVosk) {
+            // Prefer streaming Vosk whenever the Persian model is available. It keeps
+            // collecting successive spoken command segments until five seconds of silence.
+            if (hasOfflineVosk) {
                 startVoskOnceRecognition(ctx, call, settled, 0);
                 return;
             }
@@ -369,7 +543,11 @@ public class RoozhayeNativePlugin extends Plugin {
                 recognizer.setRecognitionListener(new RecognitionListener() {
                     @Override public void onReadyForSpeech(Bundle params) {}
                     @Override public void onBeginningOfSpeech() {}
-                    @Override public void onRmsChanged(float rmsdB) {}
+                    @Override public void onRmsChanged(float rmsdB) {
+                        JSObject level = new JSObject();
+                        level.put("rms", rmsdB);
+                        notifyListeners("speechLevel", level);
+                    }
                     @Override public void onBufferReceived(byte[] buffer) {}
                     @Override public void onEndOfSpeech() {}
                     @Override public void onPartialResults(Bundle partialResults) {}
@@ -384,9 +562,11 @@ public class RoozhayeNativePlugin extends Plugin {
                                         || error == SpeechRecognizer.ERROR_SERVER
                                         || error == SpeechRecognizer.ERROR_CLIENT;
                         if (shouldTryVoskFallback && !settled.get()) {
+                            mainHandler.removeCallbacks(listenTimeout);
                             startVoskOnceRecognition(ctx, call, settled, error);
                             return;
                         }
+                        mainHandler.removeCallbacks(listenTimeout);
                         if (!settled.compareAndSet(false, true)) return;
                         JSObject ret = new JSObject();
                         ret.put("ok", false);
@@ -397,6 +577,7 @@ public class RoozhayeNativePlugin extends Plugin {
 
                     @Override
                     public void onResults(Bundle results) {
+                        mainHandler.removeCallbacks(listenTimeout);
                         if (!settled.compareAndSet(false, true)) return;
                         destroyRecognizerIfCurrent(recognizer);
                         ArrayList<String> matches = results != null
@@ -428,11 +609,13 @@ public class RoozhayeNativePlugin extends Plugin {
                 intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "fa-IR");
                 intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5);
                 intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false);
-                intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 10000L);
-                intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 7000L);
+                intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 5000L);
+                intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 5000L);
                 intent.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, ctx.getPackageName());
+                mainHandler.postDelayed(listenTimeout, 15000L);
                 recognizer.startListening(intent);
             } catch (Exception e) {
+                mainHandler.removeCallbacks(listenTimeout);
                 destroyActiveRecognizer();
                 if (!settled.get()) {
                     startVoskOnceRecognition(ctx, call, settled, -1);
@@ -467,12 +650,13 @@ public class RoozhayeNativePlugin extends Plugin {
                 final Recognizer boundRec = voskRec;
                 final SpeechService boundService = voskService;
                 final String[] lastPartial = new String[]{""};
+                final StringBuilder completedTranscript = new StringBuilder();
 
                 Runnable cleanupTimeout = () -> {
                     if (settled.compareAndSet(false, true)) {
                         clearVoskReferencesIfCurrent(boundService, boundRec, boundModel);
                         asyncCleanupVosk(boundService, boundRec, boundModel);
-                        String text = lastPartial[0].trim();
+                        String text = composeRecognizedTranscript(completedTranscript.toString(), lastPartial[0]);
                         JSObject ret = new JSObject();
                         ret.put("ok", !text.isEmpty());
                         ret.put("offlineEngine", "vosk");
@@ -495,20 +679,30 @@ public class RoozhayeNativePlugin extends Plugin {
                 boolean started = boundService.startListening(new org.vosk.android.RecognitionListener() {
                     @Override public void onPartialResult(String hypothesis) {
                         String p = extractVoskField(hypothesis, "partial");
-                        if (!p.isEmpty()) lastPartial[0] = p;
+                        if (!p.isEmpty()) {
+                            lastPartial[0] = p;
+                            // Keep listening while speech continues; each new partial result
+                            // restarts the five-second silence window.
+                            mainHandler.removeCallbacks(cleanupTimeout);
+                            mainHandler.postDelayed(cleanupTimeout, 5000L);
+                        }
                     }
 
                     @Override public void onResult(String hypothesis) {
                         String text = extractVoskField(hypothesis, "text");
                         if (text.isEmpty()) return;
-                        finishWithTranscript(text);
+                        appendRecognizedSegment(completedTranscript, text);
+                        lastPartial[0] = "";
+                        mainHandler.removeCallbacks(cleanupTimeout);
+                        mainHandler.postDelayed(cleanupTimeout, 5000L);
                     }
 
                     @Override public void onFinalResult(String hypothesis) {
                         String text = extractVoskField(hypothesis, "text");
-                        if (text.isEmpty()) text = lastPartial[0].trim();
-                        if (!text.isEmpty()) {
-                            finishWithTranscript(text);
+                        if (!text.isEmpty()) appendRecognizedSegment(completedTranscript, text);
+                        String combined = composeRecognizedTranscript(completedTranscript.toString(), lastPartial[0]);
+                        if (!combined.isEmpty()) {
+                            finishWithTranscript(combined);
                         } else if (settled.compareAndSet(false, true)) {
                             mainHandler.removeCallbacks(cleanupTimeout);
                             clearVoskReferencesIfCurrent(boundService, boundRec, boundModel);
@@ -557,7 +751,9 @@ public class RoozhayeNativePlugin extends Plugin {
                 if (!started) {
                     throw new IllegalStateException("میکروفون در دسترس نیست.");
                 }
-                mainHandler.postDelayed(cleanupTimeout, 11000L);
+                // If nothing is spoken, return after five seconds; each recognized speech
+                // segment renews this same inactivity window.
+                mainHandler.postDelayed(cleanupTimeout, 5000L);
             } catch (Exception e) {
                 clearVoskReferencesIfCurrent(voskService, voskRec, voskModel);
                 asyncCleanupVosk(voskService, voskRec, voskModel);
@@ -575,6 +771,29 @@ public class RoozhayeNativePlugin extends Plugin {
                 }
             }
         }, "RefighoVoskListenOnce").start();
+    }
+
+    private void appendRecognizedSegment(StringBuilder target, String segment) {
+        if (target == null || segment == null) return;
+        String incoming = segment.trim();
+        if (incoming.isEmpty()) return;
+        String existing = target.toString().trim();
+        if (existing.isEmpty()) {
+            target.append(incoming);
+        } else if (existing.equals(incoming) || existing.endsWith(incoming)) {
+            return;
+        } else if (incoming.startsWith(existing)) {
+            target.setLength(0);
+            target.append(incoming);
+        } else {
+            target.append(" ").append(incoming);
+        }
+    }
+
+    private String composeRecognizedTranscript(String completed, String partial) {
+        StringBuilder combined = new StringBuilder(completed == null ? "" : completed.trim());
+        appendRecognizedSegment(combined, partial);
+        return combined.toString().trim();
     }
 
     private String extractVoskField(String json, String key) {
@@ -610,8 +829,7 @@ public class RoozhayeNativePlugin extends Plugin {
             try {
                 if (mdl != null) mdl.close();
             } catch (Exception ignored) {}
-        }, "RefighoVoskCleanup").start();
-    }
+        }, "RefighoVoskCleanup").start();    }
 
     @PluginMethod
     public void stopListening(PluginCall call) {
@@ -1010,8 +1228,7 @@ public class RoozhayeNativePlugin extends Plugin {
                     Activity activity = getActivity();
                     boolean movedToBackground = activity != null && activity.moveTaskToBack(true);
                     ret.put("ok", movedToBackground);
-                    ret.put("message", movedToBackground
-                            ? "رفیقو به پس‌زمینه رفت."
+                    ret.put("message", movedToBackground                            ? "رفیقو به پس‌زمینه رفت."
                             : "خروج از برنامه در این دستگاه در دسترس نیست.");
                     call.resolve(ret);
                     return;
@@ -1410,8 +1627,7 @@ public class RoozhayeNativePlugin extends Plugin {
             Intent detailsIntent = new Intent(
                     Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                     Uri.parse("package:" + ctx.getPackageName())
-            );
-            detailsIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            );            detailsIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             ctx.startActivity(detailsIntent);
             return true;
         } catch (Exception ignored) {
@@ -1568,9 +1784,85 @@ public class RoozhayeNativePlugin extends Plugin {
                 .putBoolean("sms_skip_bank_and_otp", skipBankAndOtp == null || skipBankAndOtp)
                 .putLong("sms_quiet_until", quietUntil)
                 .apply();
+        SmsPromptActionReceiver.replaceBlockedSendersFromPolicy(
+                getContext(), blockedSenders != null ? blockedSenders : "");
         JSObject ret = new JSObject();
         ret.put("ok", true);
         ret.put("quietUntil", quietUntil);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void getBlockedSmsSenders(PluginCall call) {
+        SharedPreferences prefs = getContext().getSharedPreferences("rmz_native_prefs", Context.MODE_PRIVATE);
+        String raw = prefs.getString("sms_blocked_senders", "");
+        JSONArray senders = new JSONArray();
+        if (raw != null) {
+            for (String item : raw.split("[\\n,;]+")) {
+                String value = item == null ? "" : item.trim();
+                if (!value.isEmpty()) senders.put(value);
+            }
+        }
+        JSObject result = new JSObject();
+        result.put("senders", senders);
+        call.resolve(result);
+    }
+
+
+    @PluginMethod
+    public void getSmsAndCallProtectionPolicy(PluginCall call) {
+        SharedPreferences prefs = getContext().getSharedPreferences("rmz_native_prefs", Context.MODE_PRIVATE);
+        JSObject ret = new JSObject();
+        ret.put("blockedSenders", prefs.getString("sms_blocked_senders", ""));
+        ret.put("blockedEntriesJson", SmsPromptActionReceiver.getBlockedEntriesJson(getContext()));
+        ret.put("blockedKeywords", prefs.getString("sms_blocked_keywords", "تبریک برنده شدید\nجایزه رایگان\nخرید شارژ\nوام فوری"));
+        ret.put("importantSenders", prefs.getString("sms_important_senders", ""));
+        ret.put("quietUntil", prefs.getLong("sms_quiet_until", 0L));
+        ret.put("summarize", prefs.getBoolean("sms_summarize", true));
+        ret.put("filterOperatorPromotions", prefs.getBoolean("sms_filter_operator_promotions", true));
+        ret.put("skipBankAndOtp", prefs.getBoolean("sms_skip_bank_and_otp", true));
+        ret.put("callScamWarningEnabled", prefs.getBoolean("call_scam_warning_enabled", true));
+        ret.put("callWarnUnsaved", prefs.getBoolean("call_warn_unsaved", true));
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void setCallProtectionPolicy(PluginCall call) {
+        Boolean scamWarning = call.getBoolean("callScamWarningEnabled", true);
+        Boolean warnUnsaved = call.getBoolean("callWarnUnsaved", true);
+        SharedPreferences prefs = getContext().getSharedPreferences("rmz_native_prefs", Context.MODE_PRIVATE);
+        prefs.edit()
+                .putBoolean("call_scam_warning_enabled", scamWarning == null || scamWarning)
+                .putBoolean("call_warn_unsaved", warnUnsaved == null || warnUnsaved)
+                .commit();
+        JSObject ret = new JSObject();
+        ret.put("ok", true);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void addBlockedEntry(PluginCall call) {
+        String key = call.getString("key", "");
+        String label = call.getString("label", key);
+        String type = call.getString("type", "manual");
+        boolean ok = SmsPromptActionReceiver.addBlockedEntry(getContext(), key, label, type);
+        SharedPreferences prefs = getContext().getSharedPreferences("rmz_native_prefs", Context.MODE_PRIVATE);
+        JSObject ret = new JSObject();
+        ret.put("ok", ok);
+        ret.put("blockedSenders", prefs.getString("sms_blocked_senders", ""));
+        ret.put("blockedEntriesJson", SmsPromptActionReceiver.getBlockedEntriesJson(getContext()));
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void removeBlockedEntry(PluginCall call) {
+        String key = call.getString("key", "");
+        boolean ok = SmsPromptActionReceiver.removeBlockedEntry(getContext(), key);
+        SharedPreferences prefs = getContext().getSharedPreferences("rmz_native_prefs", Context.MODE_PRIVATE);
+        JSObject ret = new JSObject();
+        ret.put("ok", ok);
+        ret.put("blockedSenders", prefs.getString("sms_blocked_senders", ""));
+        ret.put("blockedEntriesJson", SmsPromptActionReceiver.getBlockedEntriesJson(getContext()));
         call.resolve(ret);
     }
 
@@ -1734,8 +2026,7 @@ public class RoozhayeNativePlugin extends Plugin {
     @PluginMethod
     public void markScheduleFiredNatively(PluginCall call) {
         String scheduleId = call.getString("scheduleId", "");
-        String todayKey = call.getString("todayKey", "");
-        if (scheduleId != null && !scheduleId.isEmpty() && todayKey != null && !todayKey.isEmpty()) {
+        String todayKey = call.getString("todayKey", "");        if (scheduleId != null && !scheduleId.isEmpty() && todayKey != null && !todayKey.isEmpty()) {
             SharedPreferences prefs = getContext().getSharedPreferences("rmz_native_prefs", Context.MODE_PRIVATE);
             prefs.edit()
                     .putString("fired_today_" + scheduleId, todayKey)
@@ -2134,8 +2425,7 @@ public class RoozhayeNativePlugin extends Plugin {
             call.resolve(ret);
         } catch (Exception e) {
             JSObject ret = new JSObject();
-            ret.put("ok", false);
-            ret.put("error", e.getMessage() != null ? e.getMessage() : "امکان باز کردن لینک در برنامه خارجی نبود.");
+            ret.put("ok", false);            ret.put("error", e.getMessage() != null ? e.getMessage() : "امکان باز کردن لینک در برنامه خارجی نبود.");
             call.resolve(ret);
         }
     }

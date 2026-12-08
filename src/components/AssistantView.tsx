@@ -39,6 +39,7 @@ import {
 } from '../services/assistantEngine';
 import {
   consumePendingWakeCommandNative,
+  addSpeechLevelListenerNative,
   executeDeviceActionNative,
   getOfflineEngineStatusesNative,
   getWakeWordStatusNative,
@@ -67,6 +68,12 @@ import type {
   SyncedPhoneContact,
   TodaySubSection,
   VoiceName,
+  SpecialEventKind,
+  BillKind,
+  MedicationKind,
+  VaultCategory,
+  PackingTemplateId,
+  WeekdayId,
 } from '../types/app';
 import {
   getPartnerNameForDevice,
@@ -107,6 +114,13 @@ interface AssistantViewProps {
   onAddGoalTitle: (title: string) => void;
   onAddShoppingItems: (titles: string[], category?: ShoppingCategory, note?: string) => void;
   onAddExpenseEntry: (title: string, amount: number, category: ExpenseCategory) => void;
+  onAddSpecialEvent: (input:{title:string;kind:SpecialEventKind;jalaliMonth:number;jalaliDay:number;owner:'man'|'zari'|'both'})=>void;
+  onAddBillEntry:(input:{title:string;amount:number;kind:BillKind;paid?:boolean})=>void;
+  onAddMedication:(input:{name:string;dosage:string;time:string;kind:MedicationKind})=>void;
+  onAddVaultNote:(input:{title:string;value:string;category:VaultCategory})=>void;
+  onAddPackingItem:(title:string,template:PackingTemplateId)=>void;
+  onAddHomeChore:(input:{title:string;area:string;intervalDays:number})=>void;
+  onSaveMealPlan:(input:{day:WeekdayId;type:'lunch'|'dinner'|'ingredients';text:string})=>void;
   onBuildDailyBriefing: (mode: 'morning' | 'evening') => Promise<string>;
   onSpeakDailyEnglish?: () => void;
   onOpenDriveMode: () => void;
@@ -170,6 +184,13 @@ const ACTION_LABELS: Partial<Record<AssistantActionType, string>> = {
   add_goal: 'افزودن هدف امروز',
   add_shopping_item: 'افزودن به لیست خرید',
   add_expense: 'ثبت هزینه روزانه',
+  add_special_event: 'ثبت مناسبت شمسی',
+  add_bill: 'ثبت قبض و پرداخت',
+  add_medication: 'ثبت دارو یا نوبت',
+  add_vault_note: 'ثبت یادداشت',
+  add_travel_item: 'افزودن وسیله به چک‌لیست سفر',
+  add_home_chore: 'ثبت کار خانه',
+  add_meal_plan: 'ثبت برنامه غذایی',
   daily_briefing: 'گزارش هوشمند ۳۰ ثانیه‌ای',
   daily_english: 'مرور ۵ عبارت انگلیسی',
   open_drive_mode: 'حالت ایمن رانندگی',
@@ -240,6 +261,13 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
   onAddGoalTitle,
   onAddShoppingItems,
   onAddExpenseEntry,
+  onAddSpecialEvent,
+  onAddBillEntry,
+  onAddMedication,
+  onAddVaultNote,
+  onAddPackingItem,
+  onAddHomeChore,
+  onSaveMealPlan,
   onBuildDailyBriefing,
   onSpeakDailyEnglish,
   onOpenDriveMode,
@@ -260,6 +288,7 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
   const [textInput, setTextInput] = useState('');
   const [isBusy, setIsBusy] = useState(false);
   const [isListeningOnce, setIsListeningOnce] = useState(false);
+  const [speechRms,setSpeechRms] = useState(0);
   const [isWakeListening, setIsWakeListening] = useState(false);
   const [wakeStatus, setWakeStatus] = useState<WakeWordStatusNative>({
     enabled: false,
@@ -290,6 +319,13 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
   useEffect(() => {
     setAssistantNameDraft(settings.assistantName?.trim() || 'رفیقو');
   }, [settings.assistantName]);
+
+  useEffect(() => {
+    let disposed = false;
+    let handle: {remove:()=>Promise<void>} | null = null;
+    void addSpeechLevelListenerNative(level => { if (!disposed) setSpeechRms(level); }).then(value => { if (disposed) { if (value) void value.remove(); } else { handle = value; } });
+    return () => { disposed = true; if (handle) void handle.remove(); };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -510,6 +546,20 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
           onAddGoalTitle(result.goalTitle.trim());
         } else if (result.action === 'add_shopping_item' && result.shoppingItems && result.shoppingItems.length > 0) {
           onAddShoppingItems(result.shoppingItems, 'grocery');
+        } else if (result.action === 'add_special_event' && result.specialEventTitle && result.specialEventKind && result.specialEventMonth && result.specialEventDay) {
+          onAddSpecialEvent({title:result.specialEventTitle,kind:result.specialEventKind, jalaliMonth:result.specialEventMonth,jalaliDay:result.specialEventDay,owner:deviceOwner==='zari'?'zari':'man'});
+        } else if (result.action === 'add_bill' && result.billTitle && result.billAmount !== undefined) {
+          onAddBillEntry({title:result.billTitle,amount:result.billAmount,kind:result.billKind||'bill',paid:result.billPaid===true});
+        } else if (result.action === 'add_medication' && result.medicationName) {
+          onAddMedication({name:result.medicationName,dosage:result.medicationDosage||'',time:result.medicationTime||'08:00',kind:result.medicationKind||'med'});
+        } else if (result.action === 'add_vault_note' && result.vaultNoteTitle) {
+          onAddVaultNote({title:result.vaultNoteTitle,value:result.vaultNoteValue||'',category:'note'});
+        } else if (result.action === 'add_travel_item' && result.packingTitle) {
+          onAddPackingItem(result.packingTitle,result.packingTemplate||'road');
+        } else if (result.action === 'add_home_chore' && result.choreTitle) {
+          onAddHomeChore({title:result.choreTitle,area:result.choreArea||'سایر کارهای خانه',intervalDays:result.choreIntervalDays||7});
+        } else if (result.action === 'add_meal_plan' && result.mealDay && result.mealType && result.mealText) {
+          onSaveMealPlan({day:result.mealDay,type:result.mealType,text:result.mealText});
         } else if (result.action === 'add_expense' && result.expenseAmount && result.expenseAmount > 0) {
           onAddExpenseEntry(
             result.expenseTitle?.trim() || 'هزینه روزانه',
@@ -727,10 +777,17 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
             const recognizedCommand = evaluated.find(
               (item) => item.result && item.result.action !== 'answer'
             );
-            await executeUtterance(
-              (callLike || recognizedCommand || evaluated[0]).transcript,
-              true
-            );
+            const selectedTranscript = (callLike || recognizedCommand || evaluated[0]).transcript;
+            const commands = selectedTranscript
+              .split(/(?:[،؛,]|\s+و سپس\s+|\s+بعدش\s+|\s+سپس\s+)/)
+              .map(part => part.trim())
+              .filter(part => part.length > 2)
+              .slice(0, 4);
+            if (commands.length > 1) {
+              for (const command of commands) await executeUtterance(command, true);
+            } else {
+              await executeUtterance(selectedTranscript, true);
+            }
           }
         } else if (res.error && res.errorCode !== 6 && res.errorCode !== 7) {
           onStatusToast(res.error);
@@ -912,6 +969,11 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
                   : `صحبت با ${assistantName}`}
               </span>
             </button>
+            {(isListeningOnce || isSpeaking) && (
+              <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800" aria-label="سطح صدای واقعی میکروفون">
+                <div className="h-full rounded-full bg-teal-500 transition-[width] duration-100" style={{width: (isListeningOnce ? Math.max(5, Math.round(speechRms * 100)) : isSpeaking ? 45 : 0) + '%'}} />
+              </div>
+            )}
 
             {isSpeaking && (
               <button
