@@ -313,10 +313,11 @@ export const SponsorTariffView: React.FC<SponsorTariffViewProps> = ({
                   <div className="space-y-3">
                     <div className="text-xs font-bold text-emerald-700 dark:text-amber-300">{toPersianDigits(campaign.durationDays)} روز</div>
                     <h3 className="text-base font-extrabold text-slate-900 dark:text-white">{campaign.title}</h3>
-                    <div className="rounded-xl luxury-surface-subtle px-3.5 py-2.5">
-                      {campaign.price
-                        ? <div className="text-base font-black text-emerald-800 dark:text-amber-300">قیمت مایکت: {campaign.price}</div>
-                        : <div className="text-xs text-amber-700 dark:text-amber-300">قیمت این محصول از مایکت دریافت نشد؛ محصول باید در پنل مایکت فعال شود.</div>}
+                    <div className="rounded-xl luxury-surface-subtle px-3.5 py-2.5 space-y-1">
+                      <div className="text-base font-black text-emerald-800 dark:text-amber-300">
+                        {campaign.price ? `قیمت مایکت: ${campaign.price}` : `تعرفه: ${campaign.priceLabel}`}
+                      </div>
+                      {!campaign.price && <div className="text-[10px] leading-5 text-amber-700 dark:text-amber-300">پرداخت پس از فعال‌سازی همین شناسه محصول در پنل مایکت در دسترس خواهد بود.</div>}
                     </div>
                     <ul className="space-y-2 pt-1">
                       {(features[campaign.campaignId] || []).map((feature) => (
