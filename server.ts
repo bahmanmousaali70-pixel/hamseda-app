@@ -57,7 +57,7 @@ app.use('/__/auth', async (req, res, next) => {
     const setCookies = (upstream.headers as Headers & {getSetCookie?: () => string[]}).getSetCookie?.() || [];
     if (setCookies.length) {
       res.setHeader('Set-Cookie', setCookies.map((cookie) =>
-        cookie.replace(/;\\s*Domain=modified-transport-wv0ns\\.firebaseapp\\.com/ig, '')
+        cookie.replace(/;\s*Domain=modified-transport-wv0ns\.firebaseapp\.com/ig, '')
       ));
     }
     const responseBody = Buffer.from(await upstream.arrayBuffer());
