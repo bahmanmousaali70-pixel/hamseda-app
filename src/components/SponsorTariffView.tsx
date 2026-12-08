@@ -228,7 +228,7 @@ export const SponsorTariffView: React.FC<SponsorTariffViewProps> = ({
             <div className="rounded-2xl border border-white/10 bg-white/5 p-4"><strong className="text-xs text-amber-200">۳. پرداخت در مایکت</strong><p className="mt-2 text-xs leading-6 text-zinc-300">پرداخت مبلغ همان کمپین از طریق درون‌پرداخت رسمی مایکت انجام می‌شود؛ بدون پرداخت موفق، سفارش خریداری‌شده ثبت نمی‌شود.</p></div>
             <div className="rounded-2xl border border-white/10 bg-white/5 p-4"><strong className="text-xs text-amber-200">۴. بررسی و اجرا</strong><p className="mt-2 text-xs leading-6 text-zinc-300">محتوا از نظر کامل‌بودن و ضوابط تبلیغاتی بررسی می‌شود؛ پس از تأیید، طبق مشخصات طرح اجرا و وضعیت سفارش در رفیقو پیگیری می‌شود.</p></div>
           </div>
-          <div className="rounded-2xl border border-amber-200/15 bg-amber-200/5 p-4 text-xs leading-7 text-amber-50/90"><strong>نکات شفاف برای خریدار:</strong> ثبت سفارش به معنی انتشار فوری یا تضمین تعداد مشخصی بازدید و کلیک نیست. زمان‌بندی و محل نمایش تابع طرح انتخابی و تأیید محتوای ارسالی است. لینک مقصد و تصویر بنر باید متعلق به سفارش‌دهنده یا دارای مجوز استفاده باشد.</div>
+          <div className="rounded-2xl border border-amber-200/15 bg-amber-200/5 p-4 text-xs leading-7 text-amber-50/90"><strong>نکات شفاف برای خریدار:</strong> ثبت سفارش به معنی انتشار فوری یا تضمین تعداد مشخصی بازدید و کلیک نیست. زمان‌بندی و محل نمایش تابع طرح انتخابی و تأیید محتوای ارسالی است. پس از ارسال ایمیل و تأیید پرداخت، زمان اجرای تبلیغ با سفارش‌دهنده هماهنگ می‌شود. لینک مقصد و تصویر بنر باید متعلق به سفارش‌دهنده یا دارای مجوز استفاده باشد.</div>
         </section>
 
         {pendingEmailDraft && (
