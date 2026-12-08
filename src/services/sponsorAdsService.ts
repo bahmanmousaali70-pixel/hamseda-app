@@ -33,27 +33,25 @@ export const SPONSOR_PACKAGE_PRESETS: Record<
     shortLabel: string;
     durationDays: number;
     priority: number;
-    defaultCoins: number;
     hint: string;
   }
 > = {
   starter: {
     id: 'starter',
-    label: 'پکیج آشنایی (۷ روز)',
-    shortLabel: 'آشنایی ۷ روزه',
+    label: 'تبلیغ آزمایشی کوتاه‌مدت',
+    shortLabel: 'آزمایشی',
     durationDays: 7,
     priority: 3,
-    defaultCoins: 30,
-    hint: 'نمایش معمولی در چرخه سکه به مدت ۷ روز',
+    hint: 'جایگاه پایه برای آزمون تبلیغ با بودجه محدود',
   },
   standard: {
     id: 'standard',
-    label: 'پکیج استاندارد ماهانه (۳۰ روز)',
-    shortLabel: 'استاندارد ۳۰ روزه',
+    label: 'تبلیغ اقتصادی',
+    shortLabel: 'اقتصادی',
     durationDays: 30,
     priority: 5,
     defaultCoins: 30,
-    hint: 'حضور مداوم در چرخه سکه به مدت ۳۰ روز',
+    hint: 'نمایش متعادل با اولویت استاندارد',
   },
   featured: {
     id: 'featured',
@@ -61,8 +59,7 @@ export const SPONSOR_PACKAGE_PRESETS: Record<
     shortLabel: 'ویژه اولویت‌دار',
     durationDays: 30,
     priority: 9,
-    defaultCoins: 45,
-    hint: 'اولویت اول صف نمایش + پاداش سکه بالاتر',
+    hint: 'اولویت بالاتر در چرخه نمایش و گزارش عملکرد',
   },
   exclusive: {
     id: 'exclusive',
@@ -70,14 +67,13 @@ export const SPONSOR_PACKAGE_PRESETS: Record<
     shortLabel: 'انحصاری تک‌برند',
     durationDays: 30,
     priority: 10,
-    defaultCoins: 50,
-    hint: 'حذف آگهی رقیب + نمایش نام برند در فوتر کل برنامه',
+    hint: 'جایگاه انحصاری و اولویت ویژه برای برند',
   },
 };
 
-export const STARTER_COINS = 50;
-export const DAILY_BONUS_COINS = 10;
-export const DEFAULT_AD_REWARD_COINS = 30;
+export const STARTER_COINS = 0;
+export const DAILY_BONUS_COINS = 0;
+export const DEFAULT_AD_REWARD_COINS = 0;
 export const DEFAULT_AD_DURATION_SECONDS = 10;
 
 const WALLET_STORAGE_KEY = 'hamseda_coin_wallet_v1';
@@ -784,7 +780,7 @@ export async function createSponsorAd(input: {
     description: input.description.trim().slice(0, 300),
     imageUrl: safeImage || '',
     linkUrl: safeLink.slice(0, 1000),
-    rewardCoins: Math.max(5, Math.min(500, Math.round(input.rewardCoins || DEFAULT_AD_REWARD_COINS))),
+    rewardCoins: Math.max(0, Math.min(500, Math.round(input.rewardCoins ?? 0))),
     durationSeconds: Math.max(5, Math.min(60, Math.round(input.durationSeconds || DEFAULT_AD_DURATION_SECONDS))),
     active: Boolean(input.active),
     packageTier,
@@ -847,7 +843,7 @@ export async function updateSponsorAd(
     fields.linkUrl = safe;
   }
   if (typeof patch.rewardCoins === 'number') {
-    fields.rewardCoins = Math.max(5, Math.min(500, Math.round(patch.rewardCoins)));
+    fields.rewardCoins = Math.max(0, Math.min(500, Math.round(patch.rewardCoins)));
   }
   if (typeof patch.durationSeconds === 'number') {
     fields.durationSeconds = Math.max(5, Math.min(60, Math.round(patch.durationSeconds)));
