@@ -235,7 +235,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   announceCalls: true,
   announceSms: true,
   autoOpenMorning: true,
-  nightMovieAutoCheck: true,
+  nightMovieAutoCheck: false,
   nightMovieTime: '22:00',
 };
 
@@ -358,10 +358,15 @@ export default function App() {
   const [settings, setSettings] = useState<AppSettings>(() => {
     const saved = readJsonStorage<Partial<AppSettings>>(STORAGE_KEYS.settings, {});
     let alreadyMigrated = false;
+    let reminderPolicyMigrated = false;
     try {
       alreadyMigrated = localStorage.getItem('hamseda_names_migrated_v2') === '1';
       if (!alreadyMigrated) {
         localStorage.setItem('hamseda_names_migrated_v2', '1');
+      }
+      reminderPolicyMigrated = localStorage.getItem('refigho_greeting_only_reminders_v1') === '1';
+      if (!reminderPolicyMigrated) {
+        localStorage.setItem('refigho_greeting_only_reminders_v1', '1');
       }
     } catch {
       // ignore storage errors
@@ -386,6 +391,7 @@ export default function App() {
       ...saved,
       weatherCity: typeof saved.weatherCity === 'string' && !['گلبهار، مشهد', 'تهران'].includes(saved.weatherCity.trim()) ? saved.weatherCity : '',
       weatherRefreshMinutes: saved.weatherRefreshMinutes === 60 ? 60 : 30,
+      nightMovieAutoCheck: reminderPolicyMigrated ? Boolean(saved.nightMovieAutoCheck) : false,
       theme: normalizeThemeId(saved.theme),
       defaultVoice: sanitizeVoiceName(saved.defaultVoice, DEFAULT_SETTINGS.defaultVoice),
       myName: normalizedMyName,
