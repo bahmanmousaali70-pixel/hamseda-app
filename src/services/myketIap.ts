@@ -83,22 +83,6 @@ async function receiptHash(receipt: MyketPurchaseReceipt): Promise<{hash: string
   return {hash, purchase};
 }
 
-function campaignStorageKeyFromPayload(payload: string): string | null {
-  try {
-    const parsed = JSON.parse(payload) as {v?: number; ref?: string};
-    if (parsed.v !== 1 || typeof parsed.ref !== 'string' || !/^[a-f0-9]{24}$/.test(parsed.ref)) return null;
-    return 'refigho_myket_campaign_' + parsed.ref;
-  } catch { return null; }
-}
-function campaignDetailsFromPayload(payload: string): MyketCampaignOrderDetails | null {
-  const key = campaignStorageKeyFromPayload(payload);
-  if (!key) return null;
-  try {
-    const raw = localStorage.getItem(key);
-    return raw ? JSON.parse(raw) as MyketCampaignOrderDetails : null;
-  } catch { return null; }
-}
-
 function validateCampaignDetails(details: MyketCampaignOrderDetails): MyketCampaignOrderDetails {
   const clean = {
     brandName: details.brandName.trim().slice(0, 100),
@@ -143,15 +127,10 @@ export async function buyMyketCampaign(sku: string, orderDetails: MyketCampaignO
   if (!campaign) throw new Error('این کمپین در فهرست محصولات مایکت وجود ندارد.');
   const clean = validateCampaignDetails(orderDetails);
   await MyketIap.initialize();
-  const ref = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
-  const storageKey = 'refigho_myket_campaign_' + ref;
-  localStorage.setItem(storageKey, JSON.stringify(clean));
-  let receipt: MyketPurchaseReceipt;
+    let receipt: MyketPurchaseReceipt;
   try {
-    receipt = await MyketIap.purchase({sku, developerPayload: JSON.stringify({v: 1, ref})});
+    receipt = await MyketIap.purchase({sku});
   } catch (error) {
-    // Keep the draft only if a purchase is still present in inventory; otherwise it is safe to clear.
-    localStorage.removeItem(storageKey);
     throw error;
   }
   const {hash} = await receiptHash(receipt);
@@ -165,9 +144,4 @@ export async function buyMyketCampaign(sku: string, orderDetails: MyketCampaignO
     alreadySubmitted: false,
     consumePending,
   };
-}
-
-nsumePending});
-  }
-  return results;
 }
