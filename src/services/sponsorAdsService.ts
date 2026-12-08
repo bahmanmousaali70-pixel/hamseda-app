@@ -84,6 +84,23 @@ export const DAILY_BONUS_COINS = 0;
 export const DEFAULT_AD_REWARD_COINS = 0;
 export const DEFAULT_AD_DURATION_SECONDS = 10;
 
+export interface SponsorPlacementSettings { today: boolean; footer: boolean; }
+export const DEFAULT_SPONSOR_PLACEMENTS: SponsorPlacementSettings = {today: true, footer: true};
+const sponsorPlacementSettingsRef = () => doc(db, 'sponsorSettings', 'placements');
+
+export function subscribeSponsorPlacementSettings(onUpdate: (settings: SponsorPlacementSettings) => void, onError?: (message: string) => void): () => void {
+  if (!auth.currentUser) { onUpdate(DEFAULT_SPONSOR_PLACEMENTS); return () => {}; }
+  return onSnapshot(sponsorPlacementSettingsRef(), (snapshot) => {
+    const data = snapshot.data();
+    onUpdate({today: typeof data?.today === 'boolean' ? data.today : true, footer: typeof data?.footer === 'boolean' ? data.footer : true});
+  }, (error) => { console.warn('Sponsor placement settings listener:', error); onError?.('خواندن تنظیمات جایگاه تبلیغات ناموفق بود.'); });
+}
+
+export async function saveSponsorPlacementSettings(settings: SponsorPlacementSettings): Promise<void> {
+  if (!auth.currentUser || auth.currentUser.isAnonymous) throw new Error('برای ذخیره تنظیمات باید با حساب مدیر وارد شوید.');
+  await setDoc(sponsorPlacementSettingsRef(), {today: Boolean(settings.today), footer: Boolean(settings.footer), updatedByUid: auth.currentUser.uid, updatedAt: serverTimestamp()}, {merge: true});
+}
+
 const WALLET_STORAGE_KEY = 'hamseda_coin_wallet_v1';
 const WALLET_TOKEN_STORAGE_KEY = 'hamseda_coin_wallet_token_v1';
 
