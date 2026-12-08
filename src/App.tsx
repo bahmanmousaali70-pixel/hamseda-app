@@ -561,7 +561,6 @@ export default function App() {
   // Sponsor ads are display-only; advertising purchases are handled separately through Myket.
   const [activeSponsorAds, setActiveSponsorAds] = useState<SponsorAdItem[]>([]);
   const [sponsorPlacements, setSponsorPlacements] = useState<SponsorPlacementSettings>(DEFAULT_SPONSOR_PLACEMENTS);
-  useEffect(() => subscribeSponsorPlacementSettings(setSponsorPlacements), []);
   const exclusiveFooterSponsor = useMemo(
     () => sponsorPlacements.footer ? getExclusiveFooterSponsor(activeSponsorAds) : null,
     [activeSponsorAds, sponsorPlacements.footer]
@@ -991,6 +990,7 @@ export default function App() {
   useEffect(() => {
     let unsubSpace: (() => void) | null = null;
     let unsubSponsorAds: (() => void) | null = null;
+    let unsubSponsorPlacements: (() => void) | null = null;
     let active = true;
 
     const unsubAuth = onAuthStateChanged(auth, async (user) => {
@@ -1001,6 +1001,10 @@ export default function App() {
       if (unsubSponsorAds) {
         unsubSponsorAds();
         unsubSponsorAds = null;
+      }
+      if (unsubSponsorPlacements) {
+        unsubSponsorPlacements();
+        unsubSponsorPlacements = null;
       }
 
       if (!user) {
@@ -1035,9 +1039,10 @@ export default function App() {
       }
       setCloudBusy(true);
       unsubSponsorAds = subscribeActiveSponsorAds((ads) => {
-        if (active) {
-          setActiveSponsorAds(ads);
-        }
+        if (active) setActiveSponsorAds(ads);
+      });
+      unsubSponsorPlacements = subscribeSponsorPlacementSettings((settings) => {
+        if (active) setSponsorPlacements(settings);
       });
       try {
         const discovered = await ensureUserAndDiscoverSpace(user);
@@ -1113,6 +1118,7 @@ export default function App() {
       unsubAuth();
       if (unsubSpace) unsubSpace();
       if (unsubSponsorAds) unsubSponsorAds();
+      if (unsubSponsorPlacements) unsubSponsorPlacements();
     };
   }, [showToast, cloudRetryNonce]);
 
