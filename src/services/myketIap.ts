@@ -1,7 +1,4 @@
 import {Capacitor, registerPlugin} from '@capacitor/core';
-import {doc, runTransaction, serverTimestamp} from 'firebase/firestore';
-import {auth, db, ensureAnonymousDeviceIdentity} from './firebaseClient';
-import {syncWalletWithServer, writeWalletSnapshot, type WalletSnapshot} from './sponsorAdsService';
 
 export interface MyketPurchaseReceipt {
   success: true;
@@ -12,9 +9,6 @@ export interface MyketPurchaseReceipt {
 }
 export interface MyketSkuDetails { sku: string; price: string; title: string; description: string; }
 export interface MyketInventoryResult { success: true; purchases: MyketPurchaseReceipt[]; skuDetails: MyketSkuDetails[]; }
-export interface MyketCoinPack { sku: string; coins: number; title: string; price?: string; }
-export interface MyketCoinStore { available: boolean; packs: MyketCoinPack[]; warning?: string; restoredWallet?: WalletSnapshot; }
-export interface MyketPurchaseResult { wallet: WalletSnapshot; alreadyCredited: boolean; consumePending: boolean; }
 export interface MyketCampaignProduct {
   sku: string;
   campaignId: 'starter' | 'standard' | 'featured' | 'exclusive';
@@ -22,7 +16,6 @@ export interface MyketCampaignProduct {
   durationDays: number;
   packageTier: 'starter' | 'standard' | 'featured' | 'exclusive';
   priority: number;
-  rewardCoins: number;
   priceLabel: string;
   price?: string;
 }
@@ -56,20 +49,13 @@ export interface MyketIapPlugin {
 }
 export const MyketIap = registerPlugin<MyketIapPlugin>('MyketIap');
 
-const DEFAULT_COIN_CATALOG: MyketCoinPack[] = [
-  {sku: 'refigho_coins_100', coins: 100, title: 'بسته ۱۰۰ سکه'},
-  {sku: 'refigho_coins_300', coins: 300, title: 'بسته ۳۰۰ سکه'},
-  {sku: 'refigho_coins_700', coins: 700, title: 'بسته ۷۰۰ سکه'},
-  {sku: 'refigho_coins_1500', coins: 1500, title: 'بسته ۱۵۰۰ سکه'},
-];
 const DEFAULT_CAMPAIGN_CATALOG: MyketCampaignProduct[] = [
-  {sku: 'refigho_campaign_starter_7d', campaignId: 'starter', title: 'کمپین آشنایی ۷ روزه', durationDays: 7, packageTier: 'starter', priority: 3, rewardCoins: 30, priceLabel: '۹۵۰٬۰۰۰ تومان'},
-  {sku: 'refigho_campaign_standard_30d', campaignId: 'standard', title: 'کمپین استاندارد ۳۰ روزه', durationDays: 30, packageTier: 'standard', priority: 5, rewardCoins: 30, priceLabel: '۲٬۹۰۰٬۰۰۰ تومان'},
-  {sku: 'refigho_campaign_featured_30d', campaignId: 'featured', title: 'کمپین ویژه اولویت‌دار ۳۰ روزه', durationDays: 30, packageTier: 'featured', priority: 9, rewardCoins: 45, priceLabel: '۵٬۸۰۰٬۰۰۰ تومان'},
-  {sku: 'refigho_campaign_exclusive_30d', campaignId: 'exclusive', title: 'اسپانسر انحصاری ۳۰ روزه', durationDays: 30, packageTier: 'exclusive', priority: 10, rewardCoins: 50, priceLabel: '۹٬۰۰۰٬۰۰۰ تومان'},
+  {sku: 'refigho_campaign_starter_7d', campaignId: 'starter', title: 'تبلیغ آزمایشی ۱ روزه', durationDays: 1, packageTier: 'starter', priority: 3, priceLabel: 'قیمت رسمی مایکت'},
+  {sku: 'refigho_campaign_standard_30d', campaignId: 'standard', title: 'تبلیغ اقتصادی ۷ روزه', durationDays: 7, packageTier: 'standard', priority: 5, priceLabel: 'قیمت رسمی مایکت'},
+  {sku: 'refigho_campaign_featured_30d', campaignId: 'featured', title: 'تبلیغ ویژه ۱۴ روزه', durationDays: 14, packageTier: 'featured', priority: 8, priceLabel: 'قیمت رسمی مایکت'},
+  {sku: 'refigho_campaign_exclusive_30d', campaignId: 'exclusive', title: 'اسپانسر انحصاری ۳۰ روزه', durationDays: 30, packageTier: 'exclusive', priority: 10, priceLabel: 'قیمت رسمی مایکت'},
 ];
 
-function getCatalog(): MyketCoinPack[] { return DEFAULT_COIN_CATALOG; }
 function getCampaignCatalog(): MyketCampaignProduct[] { return DEFAULT_CAMPAIGN_CATALOG; }
 
 function parsePurchase(receipt: MyketPurchaseReceipt): Record<string, unknown> {
@@ -95,50 +81,6 @@ async function receiptHash(receipt: MyketPurchaseReceipt): Promise<{hash: string
   const digest = await crypto.subtle.digest('SHA-256', bytes);
   const hash = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
   return {hash, purchase};
-}
-
-function walletFromData(data: Record<string, unknown>): WalletSnapshot {
-  return {
-    coins: typeof data.coins === 'number' ? data.coins : 0,
-    lastDailyBonusDate: typeof data.lastDailyDate === 'string' ? data.lastDailyDate : '',
-    totalAdsWatched: typeof data.adsWatched === 'number' ? data.adsWatched : 0,
-    claimedSocialMissions: Array.isArray(data.claimedSocialMissions)
-      ? data.claimedSocialMissions.filter((item): item is string => typeof item === 'string')
-      : [],
-  };
-}
-
-async function creditCoinPurchase(receipt: MyketPurchaseReceipt, pack: MyketCoinPack): Promise<{wallet: WalletSnapshot; alreadyCredited: boolean}> {
-  const user = auth.currentUser ?? await ensureAnonymousDeviceIdentity();
-  // Bootstrap only initializes/refreshes the existing wallet. The Myket receipt is
-  // not sent to Cloud Run; the credit itself is committed directly to Firestore.
-  await syncWalletWithServer();
-  const {hash, purchase} = await receiptHash(receipt);
-  const walletRef = doc(db, 'refighoWallets', user.uid);
-  const receiptRef = doc(db, 'myketCoinReceipts', hash);
-  const result = await runTransaction(db, async (transaction) => {
-    const receiptSnap = await transaction.get(receiptRef);
-    const walletSnap = await transaction.get(walletRef);
-    if (!walletSnap.exists()) throw new Error('کیف پول هنوز در فایربیس ساخته نشده است؛ خرید را از بخش بازیابی دوباره بررسی کنید.');
-    const walletData = walletSnap.data() as Record<string, unknown>;
-    if (receiptSnap.exists()) {
-      return {wallet: walletFromData(walletData), alreadyCredited: true};
-    }
-    const currentCoins = typeof walletData.coins === 'number' ? walletData.coins : 0;
-    const nextCoins = Math.min(1000000, currentCoins + pack.coins);
-    transaction.update(walletRef, {coins: nextCoins, updatedAt: serverTimestamp()});
-    transaction.set(receiptRef, {
-      uid: user.uid,
-      sku: pack.sku,
-      coins: pack.coins,
-      purchaseTokenHash: hash,
-      myketOrderId: typeof purchase.orderId === 'string' ? purchase.orderId : '',
-      createdAt: serverTimestamp(),
-    });
-    return {wallet: {...walletFromData(walletData), coins: nextCoins}, alreadyCredited: false};
-  });
-  writeWalletSnapshot(result.wallet);
-  return result;
 }
 
 function campaignStorageKeyFromPayload(payload: string): string | null {
@@ -173,45 +115,6 @@ function validateCampaignDetails(details: MyketCampaignOrderDetails): MyketCampa
   return clean;
 }
 
-async function submitCampaignOrder(receipt: MyketPurchaseReceipt, campaign: MyketCampaignProduct, details: MyketCampaignOrderDetails): Promise<{orderId: string; alreadySubmitted: boolean}> {
-  const user = auth.currentUser ?? await ensureAnonymousDeviceIdentity();
-  const {hash, purchase} = await receiptHash(receipt);
-  const clean = validateCampaignDetails(details);
-  const orderRef = doc(db, 'myketCampaignOrders', hash);
-  return runTransaction(db, async (transaction) => {
-    const existing = await transaction.get(orderRef);
-    const orderId = 'sponsor_' + hash.slice(0, 20);
-    if (existing.exists()) {
-      if (existing.data().uid !== user.uid) throw new Error('این رسید خرید قبلاً به حساب دیگری متصل شده است.');
-      return {orderId: typeof existing.data().orderId === 'string' ? existing.data().orderId : orderId, alreadySubmitted: true};
-    }
-    transaction.set(orderRef, {
-      uid: user.uid,
-      orderId,
-      sku: campaign.sku,
-      campaignId: campaign.campaignId,
-      title: campaign.title,
-      priceLabel: campaign.priceLabel,
-      durationDays: campaign.durationDays,
-      packageTier: campaign.packageTier,
-      priority: campaign.priority,
-      rewardCoins: campaign.rewardCoins,
-      brandName: clean.brandName,
-      adTitle: clean.adTitle,
-      description: clean.description,
-      targetUrl: clean.targetUrl,
-      imageUrl: clean.imageUrl || '',
-      contactName: clean.contactName,
-      contactPhone: clean.contactPhone,
-      status: 'awaiting_admin_review',
-      purchaseTokenHash: hash,
-      myketOrderId: typeof purchase.orderId === 'string' ? purchase.orderId : '',
-      createdAt: serverTimestamp(),
-    });
-    return {orderId, alreadySubmitted: false};
-  });
-}
-
 async function consumeReceipt(receipt: MyketPurchaseReceipt): Promise<boolean> {
   try {
     const consumed = await MyketIap.consume({sku: receipt.sku});
@@ -219,74 +122,19 @@ async function consumeReceipt(receipt: MyketPurchaseReceipt): Promise<boolean> {
   } catch { return true; }
 }
 
-export async function loadMyketCoinStore(): Promise<MyketCoinStore> {
-  const packs = getCatalog();
-  if (!Capacitor.isNativePlatform()) return {available: true, packs, warning: 'خرید درون‌برنامه‌ای فقط داخل نسخه اندروید نصب‌شده از مایکت فعال است.'};
-  try {
-    await MyketIap.initialize();
-    const inventory = await MyketIap.queryInventory({skus: packs.map((pack) => pack.sku)});
-    const details = new Map<string, MyketSkuDetails>(inventory.skuDetails.map((item) => [item.sku, item] as const));
-    let restoredWallet: WalletSnapshot | undefined;
-    for (const receipt of inventory.purchases) {
-      const pack = packs.find((item) => item.sku === receipt.sku);
-      if (!pack) continue;
-      try {
-        const credited = await creditCoinPurchase(receipt, pack);
-        restoredWallet = credited.wallet;
-        await consumeReceipt(receipt);
-      } catch (error) {
-        console.warn('Myket coin purchase recovery deferred:', error);
-      }
-    }
-    return {available: true, packs: packs.map((pack) => ({...pack, price: details.get(pack.sku)?.price})), restoredWallet};
-  } catch (error) {
-    return {available: true, packs, warning: error instanceof Error ? error.message : 'اتصال به برنامه مایکت برقرار نشد.'};
-  }
-}
-
 export async function loadMyketCampaignStore(): Promise<MyketCampaignStore> {
   const campaigns = getCampaignCatalog();
   if (!Capacitor.isNativePlatform()) {
-    return {available: true, campaigns, warning: 'نمایش تعرفه‌ها فعال است؛ پرداخت فقط در نسخه اندرویدی نصب‌شده از مایکت انجام می‌شود.'};
+    return {available: true, campaigns, warning: 'تعرفه‌ها قابل مشاهده‌اند؛ پرداخت فقط در نسخه اندرویدی نصب‌شده از مایکت انجام می‌شود.'};
   }
   try {
     await MyketIap.initialize();
     const inventory = await MyketIap.queryInventory({skus: campaigns.map((item) => item.sku)});
     const details = new Map<string, MyketSkuDetails>(inventory.skuDetails.map((item) => [item.sku, item] as const));
-    let restoredOrders = 0;
-    for (const receipt of inventory.purchases) {
-      const campaign = campaigns.find((item) => item.sku === receipt.sku);
-      const orderDetails = campaignDetailsFromPayload(receipt.developerPayload);
-      if (!campaign || !orderDetails) continue;
-      try {
-        await submitCampaignOrder(receipt, campaign, orderDetails);
-        const storageKey = campaignStorageKeyFromPayload(receipt.developerPayload);
-        if (storageKey) localStorage.removeItem(storageKey);
-        await consumeReceipt(receipt);
-        restoredOrders++;
-      } catch (error) {
-        console.warn('Myket campaign order recovery deferred:', error);
-      }
-    }
-    return {
-      available: true,
-      campaigns: campaigns.map((item) => ({...item, price: details.get(item.sku)?.price})),
-      restoredOrders,
-    };
+    return {available: true, campaigns: campaigns.map((item) => ({...item, price: details.get(item.sku)?.price}))};
   } catch (error) {
     return {available: true, campaigns, warning: error instanceof Error ? error.message : 'اتصال به فروشگاه مایکت برقرار نشد.'};
   }
-}
-
-export async function buyMyketCoinPack(sku: string): Promise<MyketPurchaseResult> {
-  if (!Capacitor.isNativePlatform()) throw new Error('برای خرید سکه، رفیقو را از نسخه نصب‌شده با مایکت باز کنید.');
-  const pack = getCatalog().find((item) => item.sku === sku);
-  if (!pack) throw new Error('این بسته در فهرست محصولات مایکت وجود ندارد.');
-  await MyketIap.initialize();
-  const receipt = await MyketIap.purchase({sku});
-  const credited = await creditCoinPurchase(receipt, pack);
-  const consumePending = await consumeReceipt(receipt);
-  return {...credited, consumePending};
 }
 
 export async function buyMyketCampaign(sku: string, orderDetails: MyketCampaignOrderDetails): Promise<MyketCampaignPurchaseResult> {
@@ -306,29 +154,20 @@ export async function buyMyketCampaign(sku: string, orderDetails: MyketCampaignO
     localStorage.removeItem(storageKey);
     throw error;
   }
-  const submitted = await submitCampaignOrder(receipt, campaign, clean);
-  localStorage.removeItem(storageKey);
+  const {hash} = await receiptHash(receipt);
+  const orderId = 'sponsor_' + hash.slice(0, 20);
+  // No Firestore or Cloud Run write is required: the buyer confirms the prefilled
+  // order email after Myket payment, and the owner verifies the receipt manually.
   const consumePending = await consumeReceipt(receipt);
   return {
-    orderId: submitted.orderId,
+    orderId,
     title: campaign.title,
-    alreadySubmitted: submitted.alreadySubmitted,
+    alreadySubmitted: false,
     consumePending,
   };
 }
 
-export async function restoreMyketPurchases(): Promise<MyketPurchaseResult[]> {
-  if (!Capacitor.isNativePlatform()) return [];
-  const packs = getCatalog();
-  await MyketIap.initialize();
-  const inventory = await MyketIap.queryInventory({skus: packs.map((pack) => pack.sku)});
-  const results: MyketPurchaseResult[] = [];
-  for (const receipt of inventory.purchases) {
-    const pack = packs.find((item) => item.sku === receipt.sku);
-    if (!pack) continue;
-    const credited = await creditCoinPurchase(receipt, pack);
-    const consumePending = await consumeReceipt(receipt);
-    results.push({...credited, consumePending});
+nsumePending});
   }
   return results;
 }
