@@ -160,11 +160,11 @@ export const SponsorTariffView: React.FC<SponsorTariffViewProps> = ({
       <section className="luxury-card p-6 sm:p-8 space-y-5">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
           <div className="space-y-2.5 max-w-3xl">
-            <div className="inline-flex items-center gap-2 text-xs font-bold text-emerald-700 dark:text-amber-300">
+            <div className="inline-flex items-center gap-2 text-xs font-bold text-amber-700 dark:text-amber-300">
               <button
                 type="button"
                 onClick={handleSecretBadgeTap}
-                className="w-8 h-8 rounded-xl bg-emerald-700/10 dark:bg-amber-400/15 text-emerald-800 dark:text-amber-300 flex items-center justify-center cursor-default select-none"
+                className="w-8 h-8 rounded-xl bg-amber-700/10 dark:bg-amber-400/15 text-amber-800 dark:text-amber-300 flex items-center justify-center cursor-default select-none"
                 aria-label="نشان حامیان رفیقو"
               >
                 <ShieldCheck className={`w-4 h-4 ${tapProgress >= 3 ? 'scale-110 transition-transform' : ''}`} />
@@ -186,7 +186,7 @@ export const SponsorTariffView: React.FC<SponsorTariffViewProps> = ({
             <button
               type="button"
               onClick={onOpenRewardModal}
-              className="min-h-[46px] px-5 rounded-xl bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-600 text-white text-xs sm:text-sm font-bold flex items-center gap-2 cursor-pointer shadow-sm"
+              className="min-h-[46px] px-5 rounded-xl bg-amber-800 hover:bg-amber-900 dark:bg-amber-600 text-white text-xs sm:text-sm font-bold flex items-center gap-2 cursor-pointer shadow-sm"
             >
               <Coins className="w-4 h-4 text-amber-300" />
               <span>دریافت سکه رایگان (مشاهده حامی)</span>
@@ -197,7 +197,7 @@ export const SponsorTariffView: React.FC<SponsorTariffViewProps> = ({
         {/* Model Highlights */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
           <div className="rounded-2xl luxury-surface-subtle p-4 space-y-1.5">
-            <div className="flex items-center gap-2 text-xs font-extrabold text-emerald-800 dark:text-amber-300">
+            <div className="flex items-center gap-2 text-xs font-extrabold text-amber-800 dark:text-amber-300">
               <Timer className="w-4 h-4" />
               <span>مکث ۱۰ ثانیه‌ای اختیاری</span>
             </div>
@@ -207,7 +207,7 @@ export const SponsorTariffView: React.FC<SponsorTariffViewProps> = ({
           </div>
 
           <div className="rounded-2xl luxury-surface-subtle p-4 space-y-1.5">
-            <div className="flex items-center gap-2 text-xs font-extrabold text-emerald-800 dark:text-amber-300">
+            <div className="flex items-center gap-2 text-xs font-extrabold text-amber-800 dark:text-amber-300">
               <Clock className="w-4 h-4" />
               <span>محدودیت ضداسپم (۳ ساعت / ۲ بار)</span>
             </div>
@@ -217,7 +217,7 @@ export const SponsorTariffView: React.FC<SponsorTariffViewProps> = ({
           </div>
 
           <div className="rounded-2xl luxury-surface-subtle p-4 space-y-1.5">
-            <div className="flex items-center gap-2 text-xs font-extrabold text-emerald-800 dark:text-amber-300">
+            <div className="flex items-center gap-2 text-xs font-extrabold text-amber-800 dark:text-amber-300">
               <Sparkles className="w-4 h-4" />
               <span>بخش‌های رایگان همیشه باز</span>
             </div>
@@ -278,7 +278,7 @@ export const SponsorTariffView: React.FC<SponsorTariffViewProps> = ({
       <section className="luxury-card p-5 sm:p-6 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <div className="flex items-center gap-2 text-emerald-800 dark:text-amber-300">
+            <div className="flex items-center gap-2 text-amber-800 dark:text-amber-300">
               <Coins className="w-5 h-5" />
               <h2 className="text-lg font-extrabold">خرید سکه از مایکت</h2>
             </div>
@@ -307,7 +307,7 @@ export const SponsorTariffView: React.FC<SponsorTariffViewProps> = ({
                   type="button"
                   disabled={!!buyingSku || !!coinStore.warning || !pack.price?.trim()}
                   onClick={() => void handleBuyCoinPack(pack.sku)}
-                  className="min-h-[44px] rounded-xl bg-emerald-800 hover:bg-emerald-900 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-extrabold flex items-center justify-center gap-2"
+                  className="min-h-[44px] rounded-xl bg-amber-800 hover:bg-amber-900 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-extrabold flex items-center justify-center gap-2"
                 >
                   {buyingSku === pack.sku
                     ? <Loader2 className="w-4 h-4 animate-spin" />
@@ -357,18 +357,18 @@ export const SponsorTariffView: React.FC<SponsorTariffViewProps> = ({
               return (
                 <article key={campaign.sku} className="luxury-card rounded-2xl p-5 flex flex-col justify-between gap-4">
                   <div className="space-y-3">
-                    <div className="text-xs font-bold text-emerald-700 dark:text-amber-300">{toPersianDigits(campaign.durationDays)} روز</div>
+                    <div className="text-xs font-bold text-amber-700 dark:text-amber-300">{toPersianDigits(campaign.durationDays)} روز</div>
                     <h3 className="text-base font-extrabold text-slate-900 dark:text-white">{campaign.title}</h3>
                     <div className="rounded-xl luxury-surface-subtle px-3.5 py-2.5 space-y-1">
-                      <div className="text-base font-black text-emerald-800 dark:text-amber-300">
-                        {campaign.price ? `قیمت مایکت: ${campaign.price}` : `تعرفه: ${campaign.priceLabel}`}
+                      <div className="text-base font-black text-amber-800 dark:text-amber-300">
+                        {campaign.price ? `مبلغ قابل پرداخت در مایکت: ${campaign.price}` : 'مبلغ نهایی هنوز در فروشگاه مایکت فعال نشده است'}
                       </div>
-                      {!campaign.price && <div className="text-[10px] leading-5 text-amber-700 dark:text-amber-300">پرداخت پس از فعال‌سازی همین شناسه محصول در پنل مایکت در دسترس خواهد بود.</div>}
+                      {!campaign.price && <div className="text-[10px] leading-5 text-amber-700 dark:text-amber-300">تا زمانی که قیمت رسمی این شناسه در فروشگاه مایکت دریافت نشود، دکمه خرید غیرفعال می‌ماند.</div>}
                     </div>
                     <ul className="space-y-2 pt-1">
                       {(features[campaign.campaignId] || []).map((feature) => (
                         <li key={feature} className="flex items-start gap-2 text-xs leading-6 text-slate-700 dark:text-slate-200">
-                          <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-amber-300 shrink-0 mt-1" />
+                          <CheckCircle2 className="w-4 h-4 text-amber-600 dark:text-amber-300 shrink-0 mt-1" />
                           <span>{feature}</span>
                         </li>
                       ))}
@@ -378,7 +378,7 @@ export const SponsorTariffView: React.FC<SponsorTariffViewProps> = ({
                     type="button"
                     disabled={!!buyingCampaignSku || !campaign.price?.trim() || !campaignStore.available || !!campaignStore.warning}
                     onClick={() => setSelectedCampaignSku(campaign.sku)}
-                    className="min-h-[44px] px-4 rounded-xl bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-600 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold flex items-center justify-center gap-2"
+                    className="min-h-[44px] px-4 rounded-xl bg-amber-800 hover:bg-amber-900 dark:bg-amber-600 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold flex items-center justify-center gap-2"
                   >
                     <ShoppingCart className="w-4 h-4" />
                     ثبت جزئیات سفارش
@@ -447,7 +447,7 @@ export const SponsorTariffView: React.FC<SponsorTariffViewProps> = ({
               </label>
             </div>
             <div className="flex flex-wrap gap-2">
-              <button type="submit" disabled={!!buyingCampaignSku} className="min-h-[44px] px-5 rounded-xl bg-emerald-800 hover:bg-emerald-900 disabled:opacity-50 text-white text-xs font-extrabold flex items-center gap-2">
+              <button type="submit" disabled={!!buyingCampaignSku} className="min-h-[44px] px-5 rounded-xl bg-amber-800 hover:bg-amber-900 disabled:opacity-50 text-white text-xs font-extrabold flex items-center gap-2">
                 {buyingCampaignSku ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShoppingCart className="w-4 h-4" />}
                 پرداخت و ثبت نهایی سفارش با مایکت
               </button>
@@ -460,7 +460,7 @@ export const SponsorTariffView: React.FC<SponsorTariffViewProps> = ({
 
       {/* Transparent Coin System Overview */}
       <section className="luxury-card p-6 sm:p-7 space-y-4">
-        <div className="flex items-center gap-2 text-xs font-bold text-emerald-700 dark:text-amber-300">
+        <div className="flex items-center gap-2 text-xs font-bold text-amber-700 dark:text-amber-300">
           <Megaphone className="w-4 h-4" />
           <span>شفافیت کامل سیستم سکه رفیقو</span>
         </div>
@@ -489,7 +489,7 @@ export const SponsorTariffView: React.FC<SponsorTariffViewProps> = ({
           </div>
 
           <div className="rounded-2xl luxury-surface-subtle p-4 space-y-2.5">
-            <div className="text-xs font-extrabold text-emerald-800 dark:text-emerald-300">
+            <div className="text-xs font-extrabold text-amber-800 dark:text-amber-300">
               بخش‌های کاملاً رایگان و نامحدود (بدون نیاز به سکه):
             </div>
             <ul className="text-xs leading-7 text-slate-700 dark:text-slate-200 space-y-1">
