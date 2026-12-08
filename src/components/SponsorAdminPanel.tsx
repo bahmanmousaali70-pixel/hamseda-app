@@ -772,14 +772,17 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
                             {ad.active ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
                             <span>{ad.active ? 'توقف' : 'فعال'}</span>
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => handleExtendDays(ad, 30)}
-                            className="min-h-[36px] px-2.5 rounded-lg bg-[var(--luxury-subtle)] text-xs font-semibold text-emerald-700 dark:text-emerald-300 flex items-center gap-1 cursor-pointer"
-                          >
-                            <CalendarClock className="w-3.5 h-3.5" />
-                            <span>+۳۰ روز</span>
-                          </button>
+                          {[1, 7, 14, 30].map((days) => (
+                            <button
+                              key={days}
+                              type="button"
+                              onClick={() => handleExtendDays(ad, days)}
+                              className="min-h-[36px] px-2.5 rounded-lg bg-[var(--luxury-subtle)] text-xs font-semibold text-emerald-700 dark:text-emerald-300 flex items-center gap-1 cursor-pointer"
+                            >
+                              {days === 30 && <CalendarClock className="w-3.5 h-3.5" />}
+                              <span>+{toPersianDigits(days)} روز</span>
+                            </button>
+                          ))}
                           <button
                             type="button"
                             onClick={() => handleResetStats(ad)}
