@@ -51,35 +51,39 @@ function normalizeSponsorPricing(value: unknown): SponsorPricing {
   return result;
 }
 
+const SPONSOR_PRICING_STORAGE_KEY = 'refigho_sponsor_pricing_v1';
+
 export async function loadSponsorPricing(): Promise<SponsorPricing> {
   try {
-    await ensureAnonymousDeviceIdentity();
-    const snapshot = await getDoc(doc(db, 'sponsorSettings', 'pricing'));
-    return snapshot.exists() ? normalizeSponsorPricing(snapshot.data().prices) : DEFAULT_SPONSOR_PRICING;
+    const raw = localStorage.getItem(SPONSOR_PRICING_STORAGE_KEY);
+    return raw ? normalizeSponsorPricing(JSON.parse(raw)) : {...DEFAULT_SPONSOR_PRICING};
   } catch {
-    return DEFAULT_SPONSOR_PRICING;
+    return {...DEFAULT_SPONSOR_PRICING};
   }
 }
 
+/** Local-only suggested tariff editor. Actual checkout prices always come from Myket SKU details. */
 export function subscribeSponsorPricing(
   onUpdate: (pricing: SponsorPricing) => void,
-  onError: (message: string) => void
+  _onError: (message: string) => void
 ): () => void {
-  return onSnapshot(doc(db, 'sponsorSettings', 'pricing'), (snapshot) => {
-    onUpdate(snapshot.exists() ? normalizeSponsorPricing(snapshot.data().prices) : DEFAULT_SPONSOR_PRICING);
-  }, (error) => onError(formatSponsorErrorFa(error, 'خطا در دریافت تعرفه‌ها')));
+  void loadSponsorPricing().then(onUpdate);
+  const onLocalUpdate = (event: Event) => {
+    const detail = (event as CustomEvent<SponsorPricing>).detail;
+    if (detail) onUpdate(normalizeSponsorPricing(detail));
+  };
+  window.addEventListener('refigho:sponsor-pricing', onLocalUpdate);
+  return () => window.removeEventListener('refigho:sponsor-pricing', onLocalUpdate);
 }
 
 export async function saveSponsorPricing(prices: SponsorPricing): Promise<void> {
-  if (!auth.currentUser || auth.currentUser.isAnonymous) {
-    throw new Error('برای تغییر تعرفه‌ها باید با حساب مدیریت وارد شوید.');
-  }
   const normalized = normalizeSponsorPricing(prices);
-  await setDoc(doc(db, 'sponsorSettings', 'pricing'), {
-    prices: normalized,
-    updatedByUid: auth.currentUser.uid,
-    updatedAt: serverTimestamp(),
-  }, {merge: true});
+  try {
+    localStorage.setItem(SPONSOR_PRICING_STORAGE_KEY, JSON.stringify(normalized));
+    window.dispatchEvent(new CustomEvent('refigho:sponsor-pricing', {detail: normalized}));
+  } catch {
+    throw new Error('ذخیره تعرفه روی این دستگاه امکان‌پذیر نشد.');
+  }
 }
 
 export const SPONSOR_PACKAGE_PRESETS: Record<
