@@ -86,6 +86,9 @@ import {
   recordSponsorAdClick,
   recordSponsorAdImpression,
   subscribeActiveSponsorAds,
+  subscribeSponsorPlacementSettings,
+  DEFAULT_SPONSOR_PLACEMENTS,
+  type SponsorPlacementSettings,
 } from './services/sponsorAdsService';
 import {buildDailyBriefingText, fetchQuickWeatherBrief} from './services/dailyBriefing';
 import {
@@ -557,18 +560,20 @@ export default function App() {
 
   // Sponsor ads are display-only; advertising purchases are handled separately through Myket.
   const [activeSponsorAds, setActiveSponsorAds] = useState<SponsorAdItem[]>([]);
+  const [sponsorPlacements, setSponsorPlacements] = useState<SponsorPlacementSettings>(DEFAULT_SPONSOR_PLACEMENTS);
+  useEffect(() => subscribeSponsorPlacementSettings(setSponsorPlacements), []);
   const exclusiveFooterSponsor = useMemo(
-    () => getExclusiveFooterSponsor(activeSponsorAds),
-    [activeSponsorAds]
+    () => sponsorPlacements.footer ? getExclusiveFooterSponsor(activeSponsorAds) : null,
+    [activeSponsorAds, sponsorPlacements.footer]
   );
   const featuredSponsorAd = useMemo(
     () => activeSponsorAds
-      .filter((ad) => ad.active && (ad.placement === 'today' || ad.placement === 'both' || !ad.placement) && (!ad.expiresAt || ad.expiresAt > Date.now()))
+      .filter((ad) => sponsorPlacements.today && ad.active && (ad.placement === 'today' || ad.placement === 'both' || !ad.placement) && (!ad.expiresAt || ad.expiresAt > Date.now()))
       .sort((a, b) => {
         const exclusiveRank = Number(b.packageTier === 'exclusive') - Number(a.packageTier === 'exclusive');
         return exclusiveRank || (b.priority ?? 5) - (a.priority ?? 5);
       })[0] ?? null,
-    [activeSponsorAds]
+    [activeSponsorAds, sponsorPlacements.today]
   );
 
   useEffect(() => {
@@ -3244,7 +3249,7 @@ export default function App() {
           رفیقو · برنامه‌ریزی روزانه، لیست خرید و غذا، مالی و تسویه، دارو، مناسبت‌ها، سفر، حالت رانندگی و دستیار صوتی فارسی
         </div>
         <div className="flex flex-wrap items-center justify-center gap-3">
-          <span>
+          {sponsorPlacements.footer && <span>
             {exclusiveFooterSponsor?.exclusive
               ? 'نسخه رایگان رفیقو برای همه · اسپانسر انحصاری: '
               : 'نسخه رایگان رفیقو برای همه · با حمایت '}
@@ -3257,7 +3262,7 @@ export default function App() {
             >
               {exclusiveFooterSponsor ? exclusiveFooterSponsor.label : 'tapnfc.ir'}
             </a>
-          </span>
+          </span>}
           <span aria-hidden="true">·</span>
           <button
             type="button"
