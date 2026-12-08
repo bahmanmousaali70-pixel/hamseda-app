@@ -3,6 +3,7 @@ import {
   deleteDoc,
   doc,
   getDocs,
+  getDoc,
   increment,
   onSnapshot,
   orderBy,
@@ -24,6 +25,61 @@ import {
 import type {CoinGatedFeatureKey, SponsorAdItem, SponsorPackageTier, SponsorAdPlacement} from '../types/app';
 
 export const SPONSOR_CONTACT_PROFILE_URL = 'https://tapnfc.ir/bahman-mousaali';
+
+export type SponsorPricing = Record<SponsorPackageTier, number>;
+
+export const DEFAULT_SPONSOR_PRICING: SponsorPricing = {
+  starter: 149000,
+  standard: 590000,
+  featured: 990000,
+  exclusive: 1790000,
+};
+
+export function formatSponsorPriceLabel(amount: number): string {
+  return `${Math.max(0, Math.round(amount)).toLocaleString('fa-IR')} تومان`;
+}
+
+function normalizeSponsorPricing(value: unknown): SponsorPricing {
+  const raw = value && typeof value === 'object' ? value as Record<string, unknown> : {};
+  const result = {...DEFAULT_SPONSOR_PRICING};
+  (Object.keys(result) as SponsorPackageTier[]).forEach((tier) => {
+    const amount = Number(raw[tier]);
+    if (Number.isFinite(amount) && amount >= 1000 && amount <= 1000000000) {
+      result[tier] = Math.round(amount);
+    }
+  });
+  return result;
+}
+
+export async function loadSponsorPricing(): Promise<SponsorPricing> {
+  try {
+    const snapshot = await getDoc(doc(db, 'sponsorSettings', 'pricing'));
+    return snapshot.exists() ? normalizeSponsorPricing(snapshot.data().prices) : DEFAULT_SPONSOR_PRICING;
+  } catch {
+    return DEFAULT_SPONSOR_PRICING;
+  }
+}
+
+export function subscribeSponsorPricing(
+  onUpdate: (pricing: SponsorPricing) => void,
+  onError: (message: string) => void
+): () => void {
+  return onSnapshot(doc(db, 'sponsorSettings', 'pricing'), (snapshot) => {
+    onUpdate(snapshot.exists() ? normalizeSponsorPricing(snapshot.data().prices) : DEFAULT_SPONSOR_PRICING);
+  }, (error) => onError(formatSponsorErrorFa(error, 'خطا در دریافت تعرفه‌ها')));
+}
+
+export async function saveSponsorPricing(prices: SponsorPricing): Promise<void> {
+  if (!auth.currentUser || auth.currentUser.isAnonymous) {
+    throw new Error('برای تغییر تعرفه‌ها باید با حساب مدیریت وارد شوید.');
+  }
+  const normalized = normalizeSponsorPricing(prices);
+  await setDoc(doc(db, 'sponsorSettings', 'pricing'), {
+    prices: normalized,
+    updatedByUid: auth.currentUser.uid,
+    updatedAt: serverTimestamp(),
+  }, {merge: true});
+}
 
 export const SPONSOR_PACKAGE_PRESETS: Record<
   SponsorPackageTier,
