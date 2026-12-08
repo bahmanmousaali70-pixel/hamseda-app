@@ -1,5 +1,5 @@
 import {Capacitor, registerPlugin} from '@capacitor/core';
-import {formatSponsorPriceLabel, DEFAULT_SPONSOR_PRICING} from './sponsorAdsService';
+import {formatSponsorPriceLabel, DEFAULT_SPONSOR_PRICING} from './sponsorPricing';
 
 export interface MyketPurchaseReceipt {
   success: true;
