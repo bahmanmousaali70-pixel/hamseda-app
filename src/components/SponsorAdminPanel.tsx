@@ -74,7 +74,6 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
   const [description, setDescription] = useState('');
   const [imageUrl, setImageUrl] = useState('');
   const [linkUrl, setLinkUrl] = useState('https://');
-  const [durationSeconds, setDurationSeconds] = useState(DEFAULT_AD_DURATION_SECONDS);
   const [packageTier, setPackageTier] = useState<SponsorPackageTier>('standard');
   const [placement, setPlacement] = useState<SponsorAdPlacement>('today');
   const [priority, setPriority] = useState<number>(SPONSOR_PACKAGE_PRESETS.standard.priority);
@@ -120,7 +119,6 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
     setDescription('');
     setImageUrl('');
     setLinkUrl('https://');
-    setDurationSeconds(DEFAULT_AD_DURATION_SECONDS);
     setPackageTier('standard');
     setPlacement('today');
     setPriority(SPONSOR_PACKAGE_PRESETS.standard.priority);
@@ -218,7 +216,7 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
           description: cleanDesc,
           imageUrl: safeImg || '',
           linkUrl: safeLink,
-          durationSeconds,
+          durationSeconds: DEFAULT_AD_DURATION_SECONDS,
           rewardCoins: 0,
           packageTier,
           placement,
@@ -266,7 +264,6 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
     setDescription(ad.description);
     setImageUrl(ad.imageUrl);
     setLinkUrl(ad.linkUrl);
-    setDurationSeconds(ad.durationSeconds);
     setPackageTier(ad.packageTier ?? 'standard');
     setPlacement(ad.placement ?? 'today');
     setPriority(ad.priority ?? SPONSOR_PACKAGE_PRESETS[ad.packageTier ?? 'standard'].priority);
@@ -561,20 +558,7 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
                 <p className="mt-1 text-[10px] leading-5 text-slate-500">جایگاه بنر و فوتر را مستقل از مدت و اولویت قرارداد انتخاب کن.</p>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                    زمان تایمر (ثانیه)
-                  </label>
-                  <input
-                    type="number"
-                    min={5}
-                    max={60}
-                    value={durationSeconds}
-                    onChange={(e) => setDurationSeconds(Number(e.target.value) || 10)}
-                    className="w-full min-h-[42px] px-3 rounded-xl border border-[var(--luxury-border)] bg-[var(--luxury-surface)] text-xs font-mono-num text-slate-900 dark:text-white"
-                  />
-                </div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                 <div>
                   <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
                     اولویت صف (۱ تا ۱۰)
