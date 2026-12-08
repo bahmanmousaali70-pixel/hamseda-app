@@ -21,9 +21,18 @@ import {
   handleFirestoreError,
   OperationType,
 } from './firebaseClient';
-import type {CoinGatedFeatureKey, SponsorAdItem, SponsorPackageTier} from '../types/app';
+import type {CoinGatedFeatureKey, SponsorAdItem, SponsorPackageTier, SponsorAdPlacement} from '../types/app';
 
 export const SPONSOR_CONTACT_PROFILE_URL = 'https://tapnfc.ir/bahman-mousaali';
+
+export {
+  DEFAULT_SPONSOR_PRICING,
+  formatSponsorPriceLabel,
+  loadSponsorPricing,
+  saveSponsorPricing,
+  subscribeSponsorPricing,
+} from './sponsorPricing';
+export type {SponsorPricing} from './sponsorPricing';
 
 export const SPONSOR_PACKAGE_PRESETS: Record<
   SponsorPackageTier,
@@ -33,52 +42,64 @@ export const SPONSOR_PACKAGE_PRESETS: Record<
     shortLabel: string;
     durationDays: number;
     priority: number;
-    defaultCoins: number;
     hint: string;
   }
 > = {
   starter: {
     id: 'starter',
-    label: 'پکیج آشنایی (۷ روز)',
-    shortLabel: 'آشنایی ۷ روزه',
-    durationDays: 7,
+    label: 'تبلیغ آزمایشی یک‌روزه',
+    shortLabel: 'آزمایشی ۱ روزه',
+    durationDays: 1,
     priority: 3,
-    defaultCoins: 30,
-    hint: 'نمایش معمولی در چرخه سکه به مدت ۷ روز',
+    hint: 'جایگاه پایه برای آزمون تبلیغ با بودجه محدود',
   },
   standard: {
     id: 'standard',
-    label: 'پکیج استاندارد ماهانه (۳۰ روز)',
-    shortLabel: 'استاندارد ۳۰ روزه',
-    durationDays: 30,
+    label: 'تبلیغ اقتصادی هفت‌روزه',
+    shortLabel: 'اقتصادی ۷ روزه',
+    durationDays: 7,
     priority: 5,
-    defaultCoins: 30,
-    hint: 'حضور مداوم در چرخه سکه به مدت ۳۰ روز',
+    hint: 'نمایش متعادل با اولویت استاندارد',
   },
   featured: {
     id: 'featured',
-    label: 'پکیج ویژه پربازدید (اولویت‌دار)',
-    shortLabel: 'ویژه اولویت‌دار',
-    durationDays: 30,
-    priority: 9,
-    defaultCoins: 45,
-    hint: 'اولویت اول صف نمایش + پاداش سکه بالاتر',
+    label: 'تبلیغ ویژه چهارده‌روزه',
+    shortLabel: 'ویژه ۱۴ روزه',
+    durationDays: 14,
+    priority: 8,
+    hint: 'اولویت بالاتر در چرخه نمایش و گزارش عملکرد',
   },
   exclusive: {
     id: 'exclusive',
-    label: 'اسپانسر انحصاری (تک‌برند)',
-    shortLabel: 'انحصاری تک‌برند',
+    label: 'اسپانسر انحصاری سی‌روزه',
+    shortLabel: 'انحصاری ۳۰ روزه',
     durationDays: 30,
     priority: 10,
-    defaultCoins: 50,
-    hint: 'حذف آگهی رقیب + نمایش نام برند در فوتر کل برنامه',
+    hint: 'جایگاه انحصاری و اولویت ویژه برای برند',
   },
 };
 
-export const STARTER_COINS = 50;
-export const DAILY_BONUS_COINS = 10;
-export const DEFAULT_AD_REWARD_COINS = 30;
+export const STARTER_COINS = 0;
+export const DAILY_BONUS_COINS = 0;
+export const DEFAULT_AD_REWARD_COINS = 0;
 export const DEFAULT_AD_DURATION_SECONDS = 10;
+
+export interface SponsorPlacementSettings { today: boolean; footer: boolean; }
+export const DEFAULT_SPONSOR_PLACEMENTS: SponsorPlacementSettings = {today: true, footer: true};
+const sponsorPlacementSettingsRef = () => doc(db, 'sponsorSettings', 'placements');
+
+export function subscribeSponsorPlacementSettings(onUpdate: (settings: SponsorPlacementSettings) => void, onError?: (message: string) => void): () => void {
+  if (!auth.currentUser) { onUpdate(DEFAULT_SPONSOR_PLACEMENTS); return () => {}; }
+  return onSnapshot(sponsorPlacementSettingsRef(), (snapshot) => {
+    const data = snapshot.data();
+    onUpdate({today: typeof data?.today === 'boolean' ? data.today : true, footer: typeof data?.footer === 'boolean' ? data.footer : true});
+  }, (error) => { console.warn('Sponsor placement settings listener:', error); onError?.('خواندن تنظیمات جایگاه تبلیغات ناموفق بود.'); });
+}
+
+export async function saveSponsorPlacementSettings(settings: SponsorPlacementSettings): Promise<void> {
+  if (!auth.currentUser || auth.currentUser.isAnonymous) throw new Error('برای ذخیره تنظیمات باید با حساب مدیر وارد شوید.');
+  await setDoc(sponsorPlacementSettingsRef(), {today: Boolean(settings.today), footer: Boolean(settings.footer), updatedByUid: auth.currentUser.uid, updatedAt: serverTimestamp()}, {merge: true});
+}
 
 const WALLET_STORAGE_KEY = 'hamseda_coin_wallet_v1';
 const WALLET_TOKEN_STORAGE_KEY = 'hamseda_coin_wallet_token_v1';
@@ -610,6 +631,7 @@ function mapDocToSponsorAd(id: string, data: Record<string, unknown>): SponsorAd
     durationSeconds: typeof data.durationSeconds === 'number' ? data.durationSeconds : DEFAULT_AD_DURATION_SECONDS,
     active: Boolean(data.active),
     packageTier,
+    placement: data.placement === 'footer' || data.placement === 'both' ? data.placement : 'today',
     priority: typeof data.priority === 'number' ? Math.max(1, Math.min(10, Math.round(data.priority))) : defaultPriority,
     durationDays: typeof data.durationDays === 'number' ? Math.max(0, Math.round(data.durationDays)) : 0,
     expiresAt: typeof data.expiresAt === 'number' ? data.expiresAt : 0,
@@ -629,16 +651,15 @@ export function isSponsorAdLive(ad: SponsorAdItem, now = Date.now()): boolean {
 export function getExclusiveFooterSponsor(
   ads: SponsorAdItem[],
   now = Date.now()
-): {label: string; url: string} | null {
-  const exclusives = ads
-    .filter((a) => isSponsorAdLive(a, now) && a.packageTier === 'exclusive')
-    .sort((a, b) => (b.priority ?? 10) - (a.priority ?? 10));
-  if (exclusives.length === 0) return null;
-  const top = exclusives[0];
-  return {
-    label: (top.brandLabel || '').trim() || top.title,
-    url: sanitizeHttpUrl(top.linkUrl) || 'https://tapnfc.ir',
-  };
+): {label: string; url: string; exclusive: boolean} | null {
+  const footerAds = ads
+    .filter((ad) => isSponsorAdLive(ad, now) && (ad.placement === 'footer' || ad.placement === 'both' || !ad.placement))
+    .sort((a, b) => {
+      const exclusiveRank = Number(b.packageTier === 'exclusive') - Number(a.packageTier === 'exclusive');
+      return exclusiveRank || (b.priority ?? 5) - (a.priority ?? 5);
+    });
+  const selected = footerAds[0];
+  return selected ? {label: selected.brandLabel?.trim() || selected.title, url: selected.linkUrl, exclusive: selected.packageTier === 'exclusive'} : null;
 }
 
 export async function fetchActiveSponsorAds(): Promise<SponsorAdItem[]> {
@@ -748,6 +769,7 @@ export async function createSponsorAd(input: {
   durationSeconds: number;
   active: boolean;
   packageTier?: SponsorPackageTier;
+  placement?: SponsorAdPlacement;
   priority?: number;
   durationDays?: number;
   expiresAt?: number;
@@ -783,10 +805,11 @@ export async function createSponsorAd(input: {
     description: input.description.trim().slice(0, 300),
     imageUrl: safeImage || '',
     linkUrl: safeLink.slice(0, 1000),
-    rewardCoins: Math.max(5, Math.min(500, Math.round(input.rewardCoins || DEFAULT_AD_REWARD_COINS))),
+    rewardCoins: Math.max(0, Math.min(500, Math.round(input.rewardCoins ?? 0))),
     durationSeconds: Math.max(5, Math.min(60, Math.round(input.durationSeconds || DEFAULT_AD_DURATION_SECONDS))),
     active: Boolean(input.active),
     packageTier,
+    placement: input.placement ?? 'today',
     priority,
     durationDays,
     expiresAt: computedExpiresAt,
@@ -817,6 +840,7 @@ export async function updateSponsorAd(
     durationSeconds?: number;
     active?: boolean;
     packageTier?: SponsorPackageTier;
+    placement?: SponsorAdPlacement;
     priority?: number;
     durationDays?: number;
     expiresAt?: number;
@@ -844,13 +868,14 @@ export async function updateSponsorAd(
     fields.linkUrl = safe;
   }
   if (typeof patch.rewardCoins === 'number') {
-    fields.rewardCoins = Math.max(5, Math.min(500, Math.round(patch.rewardCoins)));
+    fields.rewardCoins = Math.max(0, Math.min(500, Math.round(patch.rewardCoins)));
   }
   if (typeof patch.durationSeconds === 'number') {
     fields.durationSeconds = Math.max(5, Math.min(60, Math.round(patch.durationSeconds)));
   }
   if (typeof patch.active === 'boolean') fields.active = patch.active;
   if (patch.packageTier) fields.packageTier = patch.packageTier;
+  if (patch.placement === 'today' || patch.placement === 'footer' || patch.placement === 'both') fields.placement = patch.placement;
   if (typeof patch.priority === 'number') {
     fields.priority = Math.max(1, Math.min(10, Math.round(patch.priority)));
   }

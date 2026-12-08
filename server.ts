@@ -15,6 +15,58 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
+// Firebase Auth same-origin helper proxy. The web app uses refigho.ai.studio
+// as authDomain so OAuth state/iframe storage stays first-party in Chrome.
+app.use('/__/auth', async (req, res, next) => {
+  try {
+    const authPath = req.originalUrl;
+    const upstreamUrl = 'https://modified-transport-wv0ns.firebaseapp.com' + authPath;
+    const headers = new Headers();
+    for (const [name, value] of Object.entries(req.headers)) {
+      if (value === undefined || ['host', 'connection', 'content-length'].includes(name.toLowerCase())) continue;
+      headers.set(name, Array.isArray(value) ? value.join(', ') : String(value));
+    }
+    const method = req.method.toUpperCase();
+    const body = method === 'GET' || method === 'HEAD'
+      ? undefined
+      : await new Promise<Buffer>((resolve, reject) => {
+          const chunks: Buffer[] = [];
+          req.on('data', (chunk: Buffer | string) => chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)));
+          req.on('end', () => resolve(Buffer.concat(chunks)));
+          req.on('error', reject);
+        });
+    const upstream = await fetch(upstreamUrl, {
+      method,
+      headers,
+      body: body as BodyInit | undefined,
+      redirect: 'manual',
+      signal: AbortSignal.timeout(20000),
+    });
+    res.status(upstream.status);
+    upstream.headers.forEach((value, name) => {
+      if (['transfer-encoding', 'connection', 'content-encoding', 'content-length'].includes(name.toLowerCase())) return;
+      if (name.toLowerCase() === 'location') {
+        res.setHeader(name, value.replace(
+          'https://modified-transport-wv0ns.firebaseapp.com',
+          'https://refigho.ai.studio'
+        ));
+      } else if (name.toLowerCase() !== 'set-cookie') {
+        res.setHeader(name, value);
+      }
+    });
+    const setCookies = (upstream.headers as Headers & {getSetCookie?: () => string[]}).getSetCookie?.() || [];
+    if (setCookies.length) {
+      res.setHeader('Set-Cookie', setCookies.map((cookie) =>
+        cookie.replace(/;\s*Domain=modified-transport-wv0ns\.firebaseapp\.com/ig, '')
+      ));
+    }
+    const responseBody = Buffer.from(await upstream.arrayBuffer());
+    res.end(responseBody);
+  } catch (error) {
+    next(error);
+  }
+});
+
 app.use(express.json({limit: '2mb'}));
 app.use('/api', (req, res, next) => {
   res.setHeader('Access-Control-Allow-Origin', req.headers.origin || '*');
@@ -536,10 +588,10 @@ type MyketCampaignOrderDetails = {
 };
 
 const DEFAULT_MYKET_CAMPAIGNS: MyketCampaignProduct[] = [
-  {sku: 'refigho_campaign_starter_7d', campaignId: 'starter', title: 'کمپین آشنایی ۷ روزه', durationDays: 7, packageTier: 'starter', priority: 3, rewardCoins: 30, priceLabel: '۹۵۰٬۰۰۰ تومان'},
-  {sku: 'refigho_campaign_standard_30d', campaignId: 'standard', title: 'کمپین استاندارد ۳۰ روزه', durationDays: 30, packageTier: 'standard', priority: 5, rewardCoins: 30, priceLabel: '۲٬۹۰۰٬۰۰۰ تومان'},
-  {sku: 'refigho_campaign_featured_30d', campaignId: 'featured', title: 'کمپین ویژه اولویت‌دار ۳۰ روزه', durationDays: 30, packageTier: 'featured', priority: 9, rewardCoins: 45, priceLabel: '۵٬۸۰۰٬۰۰۰ تومان'},
-  {sku: 'refigho_campaign_exclusive_30d', campaignId: 'exclusive', title: 'اسپانسر انحصاری ۳۰ روزه', durationDays: 30, packageTier: 'exclusive', priority: 10, rewardCoins: 50, priceLabel: '۹٬۰۰۰٬۰۰۰ تومان'},
+  {sku: 'refigho_campaign_starter_7d', campaignId: 'starter', title: 'تبلیغ آزمایشی ۱ روزه', durationDays: 1, packageTier: 'starter', priority: 3, rewardCoins: 0, priceLabel: '۱۴۹٬۰۰۰ تومان'},
+  {sku: 'refigho_campaign_standard_30d', campaignId: 'standard', title: 'تبلیغ اقتصادی ۷ روزه', durationDays: 7, packageTier: 'standard', priority: 5, rewardCoins: 0, priceLabel: '۵۹۰٬۰۰۰ تومان'},
+  {sku: 'refigho_campaign_featured_30d', campaignId: 'featured', title: 'تبلیغ ویژه ۱۴ روزه', durationDays: 14, packageTier: 'featured', priority: 8, rewardCoins: 0, priceLabel: '۹۹۰٬۰۰۰ تومان'},
+  {sku: 'refigho_campaign_exclusive_30d', campaignId: 'exclusive', title: 'اسپانسر انحصاری ۳۰ روزه', durationDays: 30, packageTier: 'exclusive', priority: 10, rewardCoins: 0, priceLabel: '۱٬۷۹۰٬۰۰۰ تومان'},
 ];
 
 function getMyketCampaignProducts(): MyketCampaignProduct[] {
@@ -553,7 +605,7 @@ function getMyketCampaignProducts(): MyketCampaignProduct[] {
       allowed.has(item.campaignId) && allowed.has(item.packageTier) &&
       Number.isInteger(item.durationDays) && item.durationDays >= 1 && item.durationDays <= 365 &&
       Number.isInteger(item.priority) && item.priority >= 1 && item.priority <= 10 &&
-      Number.isInteger(item.rewardCoins) && item.rewardCoins >= 5 && item.rewardCoins <= 500
+      Number.isInteger(item.rewardCoins) && item.rewardCoins >= 0 && item.rewardCoins <= 500
     ).map((item: any) => ({
       sku: item.sku,
       campaignId: item.campaignId,
@@ -564,7 +616,7 @@ function getMyketCampaignProducts(): MyketCampaignProduct[] {
       rewardCoins: item.rewardCoins,
       priceLabel: typeof item.priceLabel === 'string' && item.priceLabel.trim()
         ? item.priceLabel.trim().slice(0, 40)
-        : ({starter: '۹۵۰٬۰۰۰ تومان', standard: '۲٬۹۰۰٬۰۰۰ تومان', featured: '۵٬۸۰۰٬۰۰۰ تومان', exclusive: '۹٬۰۰۰٬۰۰۰ تومان'} as Record<string, string>)[item.campaignId],
+        : ({starter: '۱۴۹٬۰۰۰ تومان', standard: '۵۹۰٬۰۰۰ تومان', featured: '۹۹۰٬۰۰۰ تومان', exclusive: '۱٬۷۹۰٬۰۰۰ تومان'} as Record<string, string>)[item.campaignId],
     }));
   } catch {
     return [];
@@ -975,32 +1027,62 @@ async function fetchAuthoritativeAdFromFirestore(
   }
 }
 
+type AiUsagePolicy = {maxPerDay: number; cooldownMs: number; label: string};
+const AI_USAGE_POLICIES: Record<string, AiUsagePolicy> = {
+  ai_morning_message: {maxPerDay: 3, cooldownMs: 2 * 60 * 60 * 1000, label: 'پیام روز'},
+  ai_special_message: {maxPerDay: 3, cooldownMs: 2 * 60 * 60 * 1000, label: 'پیام مناسبتی'},
+  ai_movies_discover: {maxPerDay: 4, cooldownMs: 60 * 60 * 1000, label: 'پیشنهاد فیلم و سریال'},
+  ai_music_discover: {maxPerDay: 4, cooldownMs: 60 * 60 * 1000, label: 'پیشنهاد موسیقی'},
+  ai_assistant_online: {maxPerDay: 20, cooldownMs: 30 * 60 * 1000, label: 'دستیار آنلاین'},
+  ai_studio_voice: {maxPerDay: 5, cooldownMs: 2 * 60 * 60 * 1000, label: 'صدای استودیویی'},
+  ai_phonetic: {maxPerDay: 8, cooldownMs: 60 * 60 * 1000, label: 'تحلیل تلفظ'},
+};
+const aiUsageByUser = new Map<string, number[]>();
+
+function checkAiUsageLimit(uid: string, feature: string, now = Date.now()):
+  {ok: true} | {ok: false; retryAfterSeconds: number; message: string} {
+  const policy = AI_USAGE_POLICIES[feature] || {maxPerDay: 6, cooldownMs: 60 * 60 * 1000, label: 'این قابلیت'};
+  const key = uid + ':' + feature;
+  const cutoff = now - 24 * 60 * 60 * 1000;
+  const recent = (aiUsageByUser.get(key) || []).filter((stamp) => stamp > cutoff && stamp <= now + 60000);
+  const last = recent.length ? recent[recent.length - 1] : 0;
+  const cooldownRemaining = last ? policy.cooldownMs - (now - last) : 0;
+  if (recent.length >= policy.maxPerDay || cooldownRemaining > 0) {
+    const dailyRemaining = recent.length >= policy.maxPerDay ? Math.max(1, recent[0] + 24 * 60 * 60 * 1000 - now) : 0;
+    const waitMs = Math.max(cooldownRemaining, dailyRemaining);
+    const minutes = Math.max(1, Math.ceil(waitMs / 60000));
+    const hours = Math.floor(minutes / 60);
+    const remainder = minutes % 60;
+    const fa = (n: number) => String(n).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[Number(d)]);
+    const waitLabel = hours ? (remainder ? fa(hours) + ' ساعت و ' + fa(remainder) + ' دقیقه' : fa(hours) + ' ساعت') : fa(minutes) + ' دقیقه';
+    return {ok: false, retryAfterSeconds: Math.ceil(waitMs / 1000), message: 'سهمیه ' + policy.label + ' فعلاً تکمیل شده است. برای مدیریت سهمیه رایگان، ' + waitLabel + ' دیگر دوباره تلاش کنید.'};
+  }
+  recent.push(now);
+  aiUsageByUser.set(key, recent);
+  if (aiUsageByUser.size > 12000) {
+    for (const [entryKey, stamps] of aiUsageByUser) {
+      if (!stamps.some((stamp) => stamp > cutoff)) aiUsageByUser.delete(entryKey);
+      if (aiUsageByUser.size <= 9000) break;
+    }
+  }
+  return {ok: true};
+}
+
 async function consumeCoinReceipt(
   req: express.Request,
   allowedFeatures: string[]
-): Promise<{ok: true; uid: string} | {ok: false; status: number; error: string}> {
+): Promise<{ok: true; uid: string} | {ok: false; status: number; error: string; retryAfterSeconds?: number}> {
+  // AI features no longer spend virtual coins. Authenticate and apply a shared
+  // per-account limit before spending a Gemini/API request.
   const caller = await verifyFirebaseCaller(req);
   if (!caller) {
-    return {ok: false, status: 401, error: 'احراز هویت دستگاه برای تایید سکه انجام نشده است.'};
+    return {ok: false, status: 401, error: 'برای استفاده از دستیار، احراز هویت دستگاه لازم است.'};
   }
-  const receiptToken = req.headers['x-coin-receipt'];
-  const parsed = verifyHmacPayload<{rid?: string; uid?: string; feature?: string; exp?: number}>(receiptToken);
-  if (
-    !parsed ||
-    typeof parsed.rid !== 'string' ||
-    parsed.uid !== caller.uid ||
-    typeof parsed.feature !== 'string' ||
-    !allowedFeatures.includes(parsed.feature) ||
-    typeof parsed.exp !== 'number' ||
-    Date.now() > parsed.exp
-  ) {
-    return {ok: false, status: 402, error: 'برای استفاده از این قابلیت، ابتدا تاییدیه سکه دریافت کنید.'};
+  const feature = allowedFeatures[0] || 'unknown';
+  const usage = checkAiUsageLimit(caller.uid, feature);
+  if (!usage.ok) {
+    return {ok: false, status: 429, error: usage.message, retryAfterSeconds: usage.retryAfterSeconds};
   }
-  const stored = validSpendReceipts.get(parsed.rid);
-  if (!stored || stored.uid !== caller.uid || stored.feature !== parsed.feature || Date.now() > stored.exp) {
-    return {ok: false, status: 402, error: 'کد مصرف سکه منقضی یا قبلاً استفاده شده است.'};
-  }
-  validSpendReceipts.delete(parsed.rid);
   return {ok: true, uid: caller.uid};
 }
 
@@ -2073,6 +2155,11 @@ function runWithTtsPacing<T>(task: () => Promise<T>): Promise<T> {
 }
 
 app.post('/api/tts', async (req, res) => {
+  const usageCheck = await consumeCoinReceipt(req, ['ai_studio_voice']);
+  if (!usageCheck.ok) {
+    res.status(usageCheck.status).json({error: usageCheck.error});
+    return;
+  }
   const text = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
   if (!text) {
     res.status(400).json({error: 'متن برای تبدیل به گفتار ارسال نشده است.'});
@@ -2239,6 +2326,11 @@ app.post('/api/tts', async (req, res) => {
 });
 
 app.post('/api/tts-stream', async (req, res) => {
+  const usageCheck = await consumeCoinReceipt(req, ['ai_studio_voice']);
+  if (!usageCheck.ok) {
+    res.status(usageCheck.status).json({error: usageCheck.error});
+    return;
+  }
   const text = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
   if (!text) {
     res.status(400).json({error: 'متن برای تبدیل به گفتار ارسال نشده است.'});
@@ -2547,6 +2639,11 @@ ${details ? `نکات یا خاطرات دلخواه برای اشاره در م
 });
 
 app.post('/api/batch-phonetic', async (req, res) => {
+  const usageCheck = await consumeCoinReceipt(req, ['ai_phonetic']);
+  if (!usageCheck.ok) {
+    res.status(usageCheck.status).json({error: usageCheck.error});
+    return;
+  }
   const rawNames = Array.isArray(req.body?.names) ? (req.body.names as unknown[]) : [];
   const cleanNames = Array.from(
     new Set(

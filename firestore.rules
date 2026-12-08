@@ -353,7 +353,7 @@ service cloud.firestore {
 
     function isValidSponsorAd(data, adId) {
       return data.keys().hasAll(['id', 'title', 'description', 'imageUrl', 'linkUrl', 'rewardCoins', 'durationSeconds', 'active', 'impressions', 'clicks', 'createdByUid', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['id', 'title', 'description', 'imageUrl', 'linkUrl', 'rewardCoins', 'durationSeconds', 'active', 'packageTier', 'priority', 'durationDays', 'expiresAt', 'brandLabel', 'impressions', 'clicks', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'title', 'description', 'imageUrl', 'linkUrl', 'rewardCoins', 'durationSeconds', 'active', 'packageTier', 'placement', 'priority', 'durationDays', 'expiresAt', 'brandLabel', 'impressions', 'clicks', 'createdByUid', 'createdAt', 'updatedAt'])
         && data.id is string && data.id == adId && isValidId(data.id)
         && data.title is string && data.title.size() >= 2 && data.title.size() <= 120
         && data.description is string && data.description.size() >= 2 && data.description.size() <= 300
@@ -363,6 +363,7 @@ service cloud.firestore {
         && data.durationSeconds is number && data.durationSeconds >= 5 && data.durationSeconds <= 60
         && data.active is bool
         && (!('packageTier' in data) || (data.packageTier is string && data.packageTier in ['starter', 'standard', 'featured', 'exclusive']))
+        && (!('placement' in data) || (data.placement is string && data.placement in ['today', 'footer', 'both']))
         && (!('priority' in data) || (data.priority is number && data.priority >= 1 && data.priority <= 10))
         && (!('durationDays' in data) || (data.durationDays is number && data.durationDays >= 0 && data.durationDays <= 365))
         && (!('expiresAt' in data) || (data.expiresAt is number && data.expiresAt >= 0 && data.expiresAt <= 9999999999999))
@@ -888,6 +889,17 @@ service cloud.firestore {
         && incoming().updatedAt == request.time;
     }
 
+    match /sponsorSettings/{settingId} {
+      allow get: if isAuthenticatedDevice() && settingId == 'placements';
+      allow list: if false;
+      allow create, update: if isAdmin() && settingId == 'placements'
+        && incoming().keys().hasOnly(['today', 'footer', 'updatedByUid', 'updatedAt'])
+        && incoming().keys().hasAll(['today', 'footer', 'updatedByUid', 'updatedAt'])
+        && incoming().today is bool && incoming().footer is bool
+        && incoming().updatedByUid == request.auth.uid && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && settingId == 'placements';
+    }
+
     match /sponsorAds/{adId} {
       allow get: if isAuthenticatedDevice() && isValidId(adId) && (resource.data.active == true || isAdmin());
       allow list: if isAuthenticatedDevice() && (resource.data.active == true || isAdmin());
@@ -906,7 +918,7 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'imageUrl', 'linkUrl', 'rewardCoins', 'durationSeconds', 'active', 'packageTier', 'priority', 'durationDays', 'expiresAt', 'brandLabel', 'impressions', 'clicks', 'updatedAt']))
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'imageUrl', 'linkUrl', 'rewardCoins', 'durationSeconds', 'active', 'packageTier', 'placement', 'priority', 'durationDays', 'expiresAt', 'brandLabel', 'impressions', 'clicks', 'updatedAt']))
           || (isAuthenticatedDevice()
             && existing().active == true
             && incoming().diff(existing()).affectedKeys().hasOnly(['impressions', 'updatedAt'])

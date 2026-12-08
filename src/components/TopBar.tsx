@@ -3,7 +3,6 @@ import type {AppSettings} from '../types/app';
 import {
   AudioLines,
   Car,
-  Coins,
   Download,
   HeartHandshake,
   HelpCircle,
@@ -32,10 +31,8 @@ interface TopBarProps {
   selfName: string;
   assistantName: string;
   theme: AppSettings['theme'];
-  coins: number;
   masterSpeakerEnabled: boolean;
   onSelectTheme: (theme: AppSettings['theme']) => void;
-  onOpenSponsorReward: () => void;
   onToggleMasterSpeaker: () => void;
   onRefreshApp: () => void;
   onSelectTab: (tab: AppTab) => void;
@@ -66,7 +63,7 @@ const MOBILE_PRIMARY_TABS: {id: Exclude<AppTab, 'gratitude' | 'voice' | 'tariffs
 ];
 
 const MORE_DRAWER_TABS: {id: AppTab; label: string; subtitle: string; icon: React.FC<{className?: string}>}[] = [
-  {id: 'tariffs', label: 'تعرفه تبلیغات و حمایت', subtitle: 'تعرفه درج بنر غیرمزاحم، مدل ۳ ساعته و شفافیت سکه', icon: Megaphone},
+  {id: 'tariffs', label: 'تعرفه تبلیغات و حمایت', subtitle: 'طرح‌های تبلیغاتی کوتاه‌مدت تا بلندمدت', icon: Megaphone},
   {id: 'family', label: 'سلامت خانواده', subtitle: 'پرونده سلامت و یادداشت‌های مراقبتی', icon: Users},
   {id: 'gratitude', label: 'شکرگذاری و انرژی', subtitle: 'ثبت شکرگذاری روزانه و پیام انرژی‌بخش', icon: HeartHandshake},
   {id: 'voice', label: 'کتابخانه صوتی', subtitle: 'صداهای ذخیره‌شده، حذف نویز و کلون صدا', icon: AudioLines},
@@ -78,10 +75,8 @@ export const TopBar: React.FC<TopBarProps> = ({
   selfName,
   assistantName,
   theme,
-  coins,
   masterSpeakerEnabled,
   onSelectTheme,
-  onOpenSponsorReward,
   onToggleMasterSpeaker,
   onRefreshApp,
   onSelectTab,
@@ -170,19 +165,6 @@ export const TopBar: React.FC<TopBarProps> = ({
           </nav>
 
           <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-1.5 sm:gap-2">
-            <button
-              type="button"
-              onClick={onOpenSponsorReward}
-              title="افزایش سکه رایگان · مشاهده حامی (+۳۰) یا عضویت در اینستاگرام و بله (+۳۰۰ سکه)"
-              className="min-h-[40px] px-2.5 sm:px-3 rounded-xl border border-amber-400/55 bg-amber-50/95 dark:bg-amber-950/45 text-amber-800 dark:text-amber-200 flex items-center gap-1.5 text-xs font-extrabold cursor-pointer shrink-0 shadow-xs hover:brightness-95 transition-all"
-            >
-              <Coins className="w-4 h-4 text-amber-600 dark:text-amber-300 shrink-0" />
-              <span className="font-mono-num tabular-nums">{toPersianDigits(coins)}</span>
-              <span className="text-[10px] sm:text-[11px] font-extrabold text-emerald-800 dark:text-amber-100 border-r border-amber-400/45 pr-1.5 whitespace-nowrap">
-                افزایش سکه +
-              </span>
-            </button>
-
             <div className="relative">
               <button
                 type="button"
@@ -197,7 +179,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                 <Moon className="w-4 h-4" />
               </button>
               {showThemeMenu && (
-                <div className="absolute left-0 top-[calc(100%+10px)] z-[70] w-72 rounded-2xl border border-[var(--luxury-border)] bg-[var(--luxury-surface)] p-2.5 shadow-2xl">
+                <div className="absolute right-0 top-[calc(100%+10px)] z-[70] w-[min(18rem,calc(100vw-1.5rem))] max-h-[min(70dvh,34rem)] overflow-y-auto overscroll-contain rounded-2xl border border-[var(--luxury-border)] bg-[var(--luxury-surface)] p-2.5 shadow-2xl">
                   <div className="px-2 pb-2 text-xs font-extrabold text-slate-700 dark:text-amber-100">
                     انتخاب پوسته رفیقو (۶ تم کامل)
                   </div>

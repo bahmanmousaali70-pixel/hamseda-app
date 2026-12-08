@@ -248,6 +248,7 @@ export type CoinGatedFeatureKey =
   | 'ai_phonetic';
 
 export type SponsorPackageTier = 'starter' | 'standard' | 'featured' | 'exclusive';
+export type SponsorAdPlacement = 'today' | 'footer' | 'both';
 
 export interface SponsorAdItem {
   id: string;
@@ -259,6 +260,7 @@ export interface SponsorAdItem {
   durationSeconds: number;
   active: boolean;
   packageTier?: SponsorPackageTier;
+  placement?: SponsorAdPlacement;
   priority?: number;
   durationDays?: number;
   expiresAt?: number;

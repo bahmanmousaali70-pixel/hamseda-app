@@ -2,7 +2,6 @@ import React, {useEffect, useState} from 'react';
 import {
   CalendarClock,
   CheckCircle2,
-  Coins,
   Crown,
   Edit3,
   Eye,
@@ -32,7 +31,6 @@ import {
 import {
   createSponsorAd,
   DEFAULT_AD_DURATION_SECONDS,
-  DEFAULT_AD_REWARD_COINS,
   deleteSponsorAd,
   formatSponsorErrorFa,
   isSponsorAdLive,
@@ -41,11 +39,17 @@ import {
   SPONSOR_PACKAGE_PRESETS,
   subscribeAllSponsorAdsAdmin,
   updateSponsorAd,
-  subscribeMyketCampaignOrders,
-  updateMyketCampaignOrderStatus,
-  type MyketCampaignOrder,
+  DEFAULT_SPONSOR_PRICING,
+  formatSponsorPriceLabel,
+  saveSponsorPricing,
+  subscribeSponsorPricing,
+  DEFAULT_SPONSOR_PLACEMENTS,
+  saveSponsorPlacementSettings,
+  subscribeSponsorPlacementSettings,
 } from '../services/sponsorAdsService';
-import type {SponsorAdItem, SponsorPackageTier} from '../types/app';
+import type {SponsorPlacementSettings} from '../services/sponsorAdsService';
+import type {SponsorAdItem, SponsorPackageTier, SponsorAdPlacement} from '../types/app';
+import type {SponsorPricing} from '../services/sponsorAdsService';
 
 interface SponsorAdminPanelProps {
   onStatusToast: (msg: string) => void;
@@ -72,9 +76,10 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
   const [authError, setAuthError] = useState<string | null>(null);
   const [ads, setAds] = useState<SponsorAdItem[]>([]);
   const [loadingAds, setLoadingAds] = useState(false);
-  const [campaignOrders, setCampaignOrders] = useState<MyketCampaignOrder[]>([]);
-  const [loadingOrders, setLoadingOrders] = useState(false);
-  const [updatingOrderId, setUpdatingOrderId] = useState<string | null>(null);
+  const [sponsorPricing, setSponsorPricing] = useState<SponsorPricing>(DEFAULT_SPONSOR_PRICING);
+  const [pricingSaving, setPricingSaving] = useState(false);
+  const [placements, setPlacements] = useState<SponsorPlacementSettings>(DEFAULT_SPONSOR_PLACEMENTS);
+  const [placementsSaving, setPlacementsSaving] = useState(false);
 
   // Ad Form State
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -82,11 +87,10 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
   const [description, setDescription] = useState('');
   const [imageUrl, setImageUrl] = useState('');
   const [linkUrl, setLinkUrl] = useState('https://');
-  const [durationSeconds, setDurationSeconds] = useState(DEFAULT_AD_DURATION_SECONDS);
-  const [rewardCoins, setRewardCoins] = useState(DEFAULT_AD_REWARD_COINS);
   const [packageTier, setPackageTier] = useState<SponsorPackageTier>('standard');
+  const [placement, setPlacement] = useState<SponsorAdPlacement>('today');
   const [priority, setPriority] = useState<number>(SPONSOR_PACKAGE_PRESETS.standard.priority);
-  const [durationDays, setDurationDays] = useState<number>(30);
+  const [durationDays, setDurationDays] = useState<number>(7);
   const [brandLabel, setBrandLabel] = useState('');
   const [recalculateExpiryOnSave, setRecalculateExpiryOnSave] = useState(true);
   const [active, setActive] = useState(true);
@@ -123,28 +127,17 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
   }, [isAdmin, onStatusToast]);
 
   useEffect(() => {
-    if (!isAdmin) {
-      setCampaignOrders([]);
-      return;
-    }
-    setLoadingOrders(true);
-    const unsub = subscribeMyketCampaignOrders(
-      (orders) => { setCampaignOrders(orders); setLoadingOrders(false); },
-      (message) => { setLoadingOrders(false); onStatusToast(message); }
-    );
-    return () => unsub();
+    if (!isAdmin) return;
+    const unsubPricing = subscribeSponsorPricing(setSponsorPricing, onStatusToast);
+    const unsubPlacements = subscribeSponsorPlacementSettings(setPlacements, onStatusToast);
+    return () => { unsubPricing(); unsubPlacements(); };
   }, [isAdmin, onStatusToast]);
 
-  const handleCampaignOrderStatus = async (order: MyketCampaignOrder, status: MyketCampaignOrder['status']) => {
-    setUpdatingOrderId(order.id);
-    try {
-      await updateMyketCampaignOrderStatus(order.id, status);
-      onStatusToast(`وضعیت سفارش ${order.orderId} به‌روزرسانی شد.`);
-    } catch (error) {
-      onStatusToast(formatSponsorErrorFa(error, 'تغییر وضعیت سفارش انجام نشد؛ قوانین Firestore را بررسی کنید.'));
-    } finally {
-      setUpdatingOrderId(null);
-    }
+  const handleSavePlacements = async () => {
+    setPlacementsSaving(true);
+    try { await saveSponsorPlacementSettings(placements); onStatusToast('جایگاه‌های تبلیغات ذخیره شد و برای همه کاربران اعمال می‌شود.'); }
+    catch (error) { onStatusToast(formatSponsorErrorFa(error, 'ذخیره جایگاه‌های تبلیغات ناموفق بود.')); }
+    finally { setPlacementsSaving(false); }
   };
 
   const resetForm = () => {
@@ -153,11 +146,10 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
     setDescription('');
     setImageUrl('');
     setLinkUrl('https://');
-    setDurationSeconds(DEFAULT_AD_DURATION_SECONDS);
-    setRewardCoins(DEFAULT_AD_REWARD_COINS);
     setPackageTier('standard');
+    setPlacement('today');
     setPriority(SPONSOR_PACKAGE_PRESETS.standard.priority);
-    setDurationDays(30);
+    setDurationDays(7);
     setBrandLabel('');
     setRecalculateExpiryOnSave(true);
     setActive(true);
@@ -167,10 +159,29 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
   const applyPackagePreset = (tier: SponsorPackageTier) => {
     const preset = SPONSOR_PACKAGE_PRESETS[tier];
     setPackageTier(tier);
-    setDurationDays(preset.durationDays);
+    setDurationDays(sponsorPricing[tier]?.durationDays ?? preset.durationDays);
     setPriority(preset.priority);
-    setRewardCoins(preset.defaultCoins);
     setRecalculateExpiryOnSave(true);
+  };
+
+  const handleSaveSponsorPricing = async () => {
+    const values = Object.values(sponsorPricing);
+    if (values.some((value) =>
+      !Number.isFinite(value.price) || value.price < 1000 || value.price > 1000000000 ||
+      !Number.isFinite(value.durationDays) || value.durationDays < 0 || value.durationDays > 365
+    )) {
+      onStatusToast('قیمت هر تعرفه باید بین ۱٬۰۰۰ تا ۱٬۰۰۰٬۰۰۰٬۰۰۰ تومان و مدت آن بین صفر تا ۳۶۵ روز باشد.');
+      return;
+    }
+    setPricingSaving(true);
+    try {
+      await saveSponsorPricing(sponsorPricing);
+      onStatusToast('قیمت و مدت تعرفه‌ها روی این دستگاه ذخیره شد. برای تغییر مبلغ پرداخت واقعی، قیمت محصول متناظر را هم در پنل مایکت تغییر بده.');
+    } catch (error) {
+      onStatusToast(formatSponsorErrorFa(error, 'ذخیره تعرفه‌ها ناموفق بود.'));
+    } finally {
+      setPricingSaving(false);
+    }
   };
 
   const handleGoogleAdminLogin = async () => {
@@ -252,9 +263,10 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
           description: cleanDesc,
           imageUrl: safeImg || '',
           linkUrl: safeLink,
-          durationSeconds,
-          rewardCoins,
+          durationSeconds: DEFAULT_AD_DURATION_SECONDS,
+          rewardCoins: 0,
           packageTier,
+          placement,
           priority,
           durationDays: cleanDays,
           ...(recalculateExpiryOnSave ? {expiresAt: nextExpiresAt} : {}),
@@ -270,9 +282,10 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
           description: cleanDesc,
           imageUrl: safeImg || '',
           linkUrl: safeLink,
-          durationSeconds,
-          rewardCoins,
+          durationSeconds: DEFAULT_AD_DURATION_SECONDS,
+          rewardCoins: 0,
           packageTier,
+          placement,
           priority,
           durationDays: cleanDays,
           expiresAt: nextExpiresAt,
@@ -299,12 +312,10 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
     setDescription(ad.description);
     setImageUrl(ad.imageUrl);
     setLinkUrl(ad.linkUrl);
-    setDurationSeconds(ad.durationSeconds);
-    setRewardCoins(ad.rewardCoins);
     setPackageTier(ad.packageTier ?? 'standard');
+    setPlacement(ad.placement ?? 'today');
     setPriority(ad.priority ?? SPONSOR_PACKAGE_PRESETS[ad.packageTier ?? 'standard'].priority);
-    setDurationDays(ad.durationDays ?? 0);
-    setBrandLabel(ad.brandLabel ?? '');
+    setDurationDays(ad.durationDays ?? 0);    setBrandLabel(ad.brandLabel ?? '');
     setRecalculateExpiryOnSave(false);
     setActive(ad.active);
     setFormFeedback(null);
@@ -432,43 +443,10 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
             </span>
           </div>
 
-          <section className="rounded-2xl luxury-surface-subtle p-4 sm:p-5 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">سفارش‌های پرداخت‌شده کمپین‌ها</h3>
-              <span className="text-xs text-slate-500">{toPersianDigits(campaignOrders.length)} سفارش</span>
-            </div>
-            {loadingOrders ? (
-              <div className="text-xs text-slate-500 flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> در حال دریافت سفارش‌ها...</div>
-            ) : campaignOrders.length === 0 ? (
-              <p className="text-xs text-slate-500">هنوز سفارش پرداخت‌شده‌ای ثبت نشده است.</p>
-            ) : (
-              <div className="space-y-2">
-                {campaignOrders.map((order) => (
-                  <article key={order.id} className="rounded-xl border border-[var(--luxury-border)] bg-[var(--luxury-surface)] p-3 flex flex-col gap-2">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <strong className="text-xs text-slate-900 dark:text-white">{order.title}</strong>
-                      <span className="text-[10px] font-bold text-amber-700 dark:text-amber-300">
-                        {order.status === 'awaiting_admin_review' ? 'در انتظار بررسی' : order.status === 'in_progress' ? 'در حال اجرا' : order.status === 'completed' ? 'تکمیل‌شده' : 'ردشده'}
-                      </span>
-                    </div>
-                    <div className="rounded-lg bg-[var(--luxury-subtle)] p-2.5 space-y-1 text-[11px] leading-5 text-slate-700 dark:text-slate-200">
-                      <div><strong>برند:</strong> {order.brandName} · <strong>عنوان:</strong> {order.adTitle}</div>
-                      <p>{order.description}</p>
-                      <div><strong>مسئول:</strong> {order.contactName} · <strong>تماس:</strong> <span dir="ltr">{order.contactPhone}</span></div>
-                      <a href={order.targetUrl} target="_blank" rel="noopener noreferrer" className="text-emerald-700 dark:text-amber-300 underline break-all" dir="ltr">{order.targetUrl}</a>
-                      {order.imageUrl && <a href={order.imageUrl} target="_blank" rel="noopener noreferrer" className="block text-emerald-700 dark:text-amber-300 underline break-all" dir="ltr">مشاهده تصویر بنر</a>}
-                    </div>
-                    <div className="text-[10px] leading-5 text-slate-500" dir="ltr">{order.orderId} · {order.sku}</div>
-                    <div className="text-[10px] text-slate-500">{toPersianDigits(order.durationDays)} روز · {order.priceLabel} · {order.createdAt ? new Date(order.createdAt).toLocaleString('fa-IR') : 'زمان ثبت نامشخص'}</div>
-                    <div className="flex flex-wrap gap-2">
-                      <button type="button" disabled={updatingOrderId === order.id || order.status === 'in_progress'} onClick={() => void handleCampaignOrderStatus(order, 'in_progress')} className="px-3 py-2 rounded-lg bg-amber-500/15 text-amber-800 dark:text-amber-200 text-[10px] font-bold disabled:opacity-50">شروع اجرا</button>
-                      <button type="button" disabled={updatingOrderId === order.id || order.status === 'completed'} onClick={() => void handleCampaignOrderStatus(order, 'completed')} className="px-3 py-2 rounded-lg bg-emerald-600/15 text-emerald-800 dark:text-emerald-200 text-[10px] font-bold disabled:opacity-50">تکمیل سفارش</button>
-                      <button type="button" disabled={updatingOrderId === order.id || order.status === 'rejected'} onClick={() => void handleCampaignOrderStatus(order, 'rejected')} className="px-3 py-2 rounded-lg bg-rose-600/10 text-rose-800 dark:text-rose-200 text-[10px] font-bold disabled:opacity-50">رد سفارش</button>
-                    </div>
-                  </article>
-                ))}
-              </div>
-            )}
+          <section className="rounded-2xl luxury-surface-subtle p-4 sm:p-5 space-y-2">
+            <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">روند دریافت سفارش‌های تبلیغاتی</h3>
+            <p className="text-xs leading-6 text-slate-600 dark:text-slate-300">پس از پرداخت مایکت، خریدار پیش‌نویس ایمیل را به نشانی زیر ارسال می‌کند. پیش از شروع تبلیغ، شماره سفارش و پرداخت را در پنل مایکت بررسی کن؛ سپس از همین پنل آگهی را بساز، زمان‌بندی کن، فعال یا متوقف کن و آمارش را مدیریت کن.</p>
+            <a href="mailto:bahman.mousaali70@gmail.com" className="inline-flex text-sm font-bold text-amber-700 dark:text-amber-300" dir="ltr">bahman.mousaali70@gmail.com</a>
           </section>
 
           {liveExclusiveAd && (
@@ -480,6 +458,68 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
               </div>
             </div>
           )}
+
+          <section className="rounded-2xl luxury-surface-subtle border border-amber-400/35 p-4 sm:p-5 space-y-3">
+            <div><h3 className="text-sm font-extrabold text-slate-900 dark:text-white">تنظیمات جایگاه نمایش تبلیغات</h3><p className="text-[11px] leading-5 text-slate-500 dark:text-slate-400">مشخص کن تبلیغات فعال در کدام بخش‌های برنامه اجازه نمایش داشته باشند. تغییرات پس از ذخیره برای همه کاربران اعمال می‌شود.</p></div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <label className="flex items-center gap-3 rounded-xl border border-[var(--luxury-border)] bg-[var(--luxury-surface)] p-3 cursor-pointer"><input type="checkbox" checked={placements.today} onChange={(e) => setPlacements((v) => ({...v, today: e.target.checked}))} className="w-4 h-4 accent-emerald-700" /><span className="text-xs font-bold text-slate-800 dark:text-slate-100">بنر صفحه امروز</span></label>
+              <label className="flex items-center gap-3 rounded-xl border border-[var(--luxury-border)] bg-[var(--luxury-surface)] p-3 cursor-pointer"><input type="checkbox" checked={placements.footer} onChange={(e) => setPlacements((v) => ({...v, footer: e.target.checked}))} className="w-4 h-4 accent-emerald-700" /><span className="text-xs font-bold text-slate-800 dark:text-slate-100">حامی در پایین برنامه (فوتر)</span></label>
+            </div>
+            <button type="button" onClick={handleSavePlacements} disabled={placementsSaving} className="min-h-[42px] w-full sm:w-auto px-5 rounded-xl bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-600 text-white text-xs font-bold disabled:opacity-60">{placementsSaving ? 'در حال ذخیره…' : 'ذخیره جایگاه‌های تبلیغات'}</button>
+          </section>
+
+          <div className="rounded-2xl luxury-surface-subtle border border-[var(--luxury-border)] p-4 sm:p-5 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">مدیریت تعرفه‌ها و قیمت‌گذاری</h3>
+                <p className="text-[11px] leading-5 text-slate-500 dark:text-slate-400">برای هر پکیج، مدت نمایش و قیمت مرجع را جداگانه تنظیم کن. این مقادیر روی همین دستگاه ذخیره می‌شوند.</p>
+              </div>
+              <button type="button" onClick={() => setSponsorPricing({...DEFAULT_SPONSOR_PRICING})} className="text-[11px] font-bold text-amber-700 dark:text-amber-300">بازگشت به تعرفه‌های اولیه</button>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+              {PACKAGE_TIER_ORDER.map((tier) => (
+                <label key={tier} className="block rounded-xl border border-[var(--luxury-border)] bg-[var(--luxury-surface)] p-3">
+                  <span className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-2">{SPONSOR_PACKAGE_PRESETS[tier].label}</span>
+                  <span className="block text-[10px] text-slate-500 mb-1">مدت نمایش (روز)</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={365}
+                    step={1}
+                    inputMode="numeric"
+                    value={sponsorPricing[tier].durationDays}
+                    onChange={(event) => setSponsorPricing((current) => ({
+                      ...current,
+                      [tier]: {...current[tier], durationDays: Math.max(0, Math.min(365, Number(event.target.value) || 0))}
+                    }))}
+                    className="w-full min-h-[40px] rounded-lg border border-[var(--luxury-border)] bg-[var(--luxury-surface-subtle)] px-3 text-sm font-bold text-slate-900 dark:text-white mb-2"
+                  />
+                  <span className="block text-[10px] text-slate-500 mb-1">قیمت مرجع (تومان)</span>
+                  <input
+                    type="number"
+                    min={1000}
+                    max={1000000000}
+                    step={1000}
+                    inputMode="numeric"
+                    value={sponsorPricing[tier].price}
+                    onChange={(event) => setSponsorPricing((current) => ({
+                      ...current,
+                      [tier]: {...current[tier], price: Math.max(0, Number(event.target.value) || 0)}
+                    }))}
+                    className="w-full min-h-[40px] rounded-lg border border-[var(--luxury-border)] bg-[var(--luxury-surface-subtle)] px-3 text-sm font-bold text-slate-900 dark:text-white"
+                  />
+                  <span className="mt-1 block text-[10px] text-slate-500">{formatSponsorPriceLabel(sponsorPricing[tier].price)}</span>
+                </label>
+              ))}
+            </div>
+            <div className="rounded-xl bg-amber-500/10 border border-amber-500/20 px-3 py-2 text-[11px] leading-6 text-amber-800 dark:text-amber-200">
+              نکته مهم: مدت و قیمت این بخش، تعرفه مرجع و پیش‌فرض فرم ثبت تبلیغ هستند و فقط روی همین دستگاه ذخیره می‌شوند. مبلغ پرداخت واقعی مشتری همچنان از محصول مایکت می‌آید؛ برای تغییر مبلغ خرید باید قیمت همان محصول را هم در پنل مایکت عوض کنی.
+            </div>
+            <button type="button" onClick={handleSaveSponsorPricing} disabled={pricingSaving} className="min-h-[44px] px-5 rounded-xl bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-600 text-white text-xs font-bold flex items-center justify-center gap-2 disabled:opacity-60">
+              {pricingSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
+              ذخیره تعرفه‌های مرجع
+            </button>
+          </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             {/* Create/Edit Form */}
@@ -502,7 +542,7 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
               {/* 1-Click Tariff Presets */}
               <div className="space-y-1.5">
                 <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
-                  انتخاب سریع پکیج تعرفه (پیش‌تنظیم خودکار مدت، اولویت و سکه)
+                  انتخاب سریع پکیج تعرفه (پیش‌تنظیم خودکار مدت و اولویت)
                 </label>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                   {PACKAGE_TIER_ORDER.map((tierId) => {
@@ -601,8 +641,7 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
                     {previewImgStatus !== 'broken' && (
                       <img
                         src={candidateImg}
-                        alt="پیش‌نمایش بنر"
-                        referrerPolicy="no-referrer"
+                        alt="پیش‌نمایش بنر"                        referrerPolicy="no-referrer"
                         onLoad={() => setPreviewImgStatus('ok')}
                         onError={() => setPreviewImgStatus('broken')}
                         className="w-full max-h-36 object-cover rounded-lg"
@@ -617,33 +656,17 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
                 );
               })()}
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                    زمان تایمر (ثانیه)
-                  </label>
-                  <input
-                    type="number"
-                    min={5}
-                    max={60}
-                    value={durationSeconds}
-                    onChange={(e) => setDurationSeconds(Number(e.target.value) || 10)}
-                    className="w-full min-h-[42px] px-3 rounded-xl border border-[var(--luxury-border)] bg-[var(--luxury-surface)] text-xs font-mono-num text-slate-900 dark:text-white"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                    پاداش سکه (۵-۵۰۰)
-                  </label>
-                  <input
-                    type="number"
-                    min={5}
-                    max={500}
-                    value={rewardCoins}
-                    onChange={(e) => setRewardCoins(Number(e.target.value) || 30)}
-                    className="w-full min-h-[42px] px-3 rounded-xl border border-[var(--luxury-border)] bg-[var(--luxury-surface)] text-xs font-mono-num text-slate-900 dark:text-white"
-                  />
-                </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">جایگاه نمایش تبلیغ</label>
+                <select value={placement} onChange={(e) => setPlacement(e.target.value as SponsorAdPlacement)} className="w-full min-h-[44px] rounded-xl border border-[var(--luxury-border)] bg-[var(--luxury-surface)] px-3 text-xs text-slate-900 dark:text-white">
+                  <option value="today">بنر صفحه امروز</option>
+                  <option value="footer">فوتر برنامه</option>
+                  <option value="both">هر دو جایگاه</option>
+                </select>
+                <p className="mt-1 text-[10px] leading-5 text-slate-500">جایگاه بنر و فوتر را مستقل از مدت و اولویت قرارداد انتخاب کن.</p>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                 <div>
                   <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
                     اولویت صف (۱ تا ۱۰)
@@ -818,11 +841,8 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
                               {toPersianDigits(ad.clicks)} کلیک ({toPersianDigits(ctr)}٪)
                             </span>
                           </span>
-                          <span className="inline-flex items-center gap-1">
-                            <Coins className="w-3.5 h-3.5 text-amber-500" />
-                            <span>
-                              +{toPersianDigits(ad.rewardCoins)} سکه · {toPersianDigits(ad.durationSeconds)}ثانیه
-                            </span>
+                          <span className="inline-flex items-center gap-1 text-[10px]">
+                            اولویت {toPersianDigits(ad.priority ?? 5)} · {toPersianDigits(ad.durationDays ?? 0)} روز
                           </span>
                           <span className="inline-flex items-center gap-1">
                             <CalendarClock className="w-3.5 h-3.5" />
@@ -859,14 +879,17 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
                             {ad.active ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
                             <span>{ad.active ? 'توقف' : 'فعال'}</span>
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => handleExtendDays(ad, 30)}
-                            className="min-h-[36px] px-2.5 rounded-lg bg-[var(--luxury-subtle)] text-xs font-semibold text-emerald-700 dark:text-emerald-300 flex items-center gap-1 cursor-pointer"
-                          >
-                            <CalendarClock className="w-3.5 h-3.5" />
-                            <span>+۳۰ روز</span>
-                          </button>
+                          {[1, 7, 14, 30].map((days) => (
+                            <button
+                              key={days}
+                              type="button"
+                              onClick={() => handleExtendDays(ad, days)}
+                              className="min-h-[36px] px-2.5 rounded-lg bg-[var(--luxury-subtle)] text-xs font-semibold text-emerald-700 dark:text-emerald-300 flex items-center gap-1 cursor-pointer"
+                            >
+                              {days === 30 && <CalendarClock className="w-3.5 h-3.5" />}
+                              <span>+{toPersianDigits(days)} روز</span>
+                            </button>
+                          ))}
                           <button
                             type="button"
                             onClick={() => handleResetStats(ad)}
@@ -905,4 +928,3 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
     </section>
   );
 };
-

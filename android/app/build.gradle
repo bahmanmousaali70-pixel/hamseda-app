@@ -244,6 +244,9 @@ repositories {
 dependencies {
     implementation 'ir.myket:billing:2.2'
     implementation 'com.google.firebase:firebase-messaging:24.1.2'
+    implementation 'androidx.credentials:credentials:1.5.0'
+    implementation 'androidx.credentials:credentials-play-services-auth:1.5.0'
+    implementation 'com.google.android.libraries.identity.googleid:googleid:1.1.1'
     implementation 'org.apache.commons:commons-compress:1.27.1'
     implementation fileTree(include: ['*.jar'], dir: 'libs')
     implementation files('libs/sherpa-onnx.aar')

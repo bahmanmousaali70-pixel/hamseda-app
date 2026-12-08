@@ -1,4 +1,4 @@
-import {registerPlugin} from '@capacitor/core';
+import {Capacitor, registerPlugin} from '@capacitor/core';
 import {initializeApp} from 'firebase/app';
 import {
   getAuth,
@@ -6,6 +6,9 @@ import {
   onAuthStateChanged,
   signInAnonymously,
   signInWithPopup,
+  signInWithCredential,
+  browserLocalPersistence,
+  setPersistence,
   signOut,
   type User,
 } from 'firebase/auth';
@@ -152,6 +155,13 @@ interface NativeAuthDiagnosticsPlugin {
 
 const NativeAuthDiagnostics = registerPlugin<NativeAuthDiagnosticsPlugin>('NativeAuthDiagnostics');
 
+interface NativeGoogleAuthPlugin {
+  signIn(options: {serverClientId: string}): Promise<{idToken: string}>;
+}
+
+const NativeGoogleAuth = registerPlugin<NativeGoogleAuthPlugin>('NativeGoogleAuth');
+
+
 export interface FirebaseAuthNetworkDiagnostics {
   identityToolkit: string;
   secureToken: string;
@@ -238,11 +248,26 @@ export async function ensureAnonymousDeviceIdentity(): Promise<User> {
 
 /** Signs in the app owner via Google Auth to unlock the Firestore-protected Sponsor Admin Panel. */
 export async function signInAdminWithGoogle(): Promise<User> {
-  const provider = new GoogleAuthProvider();
-  provider.setCustomParameters({prompt: 'select_account'});
+  let signedUser: User;
 
-  const res = await signInWithPopup(auth, provider);
-  const signedUser = res.user;
+  if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android') {
+    const credential = await NativeGoogleAuth.signIn({
+      serverClientId: firebaseConfig.oAuthClientId,
+    });
+    if (!credential?.idToken) {
+      throw new Error('گوگل توکن ورود را برنگرداند؛ دوباره تلاش کنید.');
+    }
+    const firebaseCredential = GoogleAuthProvider.credential(credential.idToken);
+    const res = await signInWithCredential(auth, firebaseCredential);
+    signedUser = res.user;
+  } else {
+    // Browser-only fallback. Never launch a popup from the Android APK.
+    await setPersistence(auth, browserLocalPersistence);
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({prompt: 'select_account'});
+    const res = await signInWithPopup(auth, provider);
+    signedUser = res.user;
+  }
 
   if (!isVerifiedAdminUser(signedUser)) {
     await signOut(auth);

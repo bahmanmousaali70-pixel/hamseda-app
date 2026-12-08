@@ -37,20 +37,29 @@ public class RefighoUpdaterPlugin extends Plugin {
     @PluginMethod
     public void fetchReleases(PluginCall call) {
         new Thread(() -> {
-            HttpURLConnection connection = null;
+            // Query both sources on every check. The Refigho proxy may be served
+            // from an older CDN/Cloud Run cache, so it must never hide a newer
+            // GitHub release. GitHub's direct response wins for duplicate tags.
+            String stamp = String.valueOf(System.currentTimeMillis());
             String[] endpoints = new String[] {
-                "https://refigho.ai.studio/api/updates/releases",
-                "https://api.github.com/repos/bahmanmousaali70-pixel/hamseda-app/releases?per_page=100&page=1"
+                "https://api.github.com/repos/bahmanmousaali70-pixel/hamseda-app/releases?per_page=100&page=1&refigho_refresh=" + stamp,
+                "https://refigho.ai.studio/api/updates/releases?refigho_refresh=" + stamp
             };
+            LinkedHashMap<String, JSONObject> merged = new LinkedHashMap<>();
             Exception lastError = null;
+            int successfulSources = 0;
             for (String endpoint : endpoints) {
+                HttpURLConnection connection = null;
                 try {
                     connection = (HttpURLConnection) new URL(endpoint).openConnection();
                     connection.setRequestMethod("GET");
                     connection.setConnectTimeout(12000);
                     connection.setReadTimeout(25000);
+                    connection.setUseCaches(false);
                     connection.setRequestProperty("Accept", "application/vnd.github+json");
-                    connection.setRequestProperty("User-Agent", "Refigho-Android-Updater/1.1");
+                    connection.setRequestProperty("Cache-Control", "no-cache, no-store, max-age=0");
+                    connection.setRequestProperty("Pragma", "no-cache");
+                    connection.setRequestProperty("User-Agent", "Refigho-Android-Updater/1.2");
                     connection.setRequestProperty("X-GitHub-Api-Version", "2022-11-28");
                     int status = connection.getResponseCode();
                     InputStream stream = status >= 200 && status < 300 ? connection.getInputStream() : connection.getErrorStream();
@@ -60,26 +69,39 @@ public class RefighoUpdaterPlugin extends Plugin {
                             byte[] buffer = new byte[8192];
                             int count;
                             while ((count = input.read(buffer)) != -1) {
-                                if (output.size() + count > 5 * 1024 * 1024) throw new IOException("Release metadata is too large");
+                                if (output.size() + count > 8 * 1024 * 1024) throw new IOException("Release metadata is too large");
                                 output.write(buffer, 0, count);
                             }
                         }
                     }
-                    String responseBody = output.toString("UTF-8");
                     if (status < 200 || status >= 300) throw new IOException("Update metadata HTTP " + status);
-                    new JSONArray(responseBody);
-                    com.getcapacitor.JSObject result = new com.getcapacitor.JSObject();
-                    result.put("json", responseBody);
-                    result.put("source", endpoint.startsWith("https://refigho.ai.studio/") ? "refigho" : "github-fallback");
-                    call.resolve(result);
-                    return;
+                    JSONArray releases = new JSONArray(output.toString("UTF-8"));
+                    successfulSources++;
+                    for (int i = 0; i < releases.length(); i++) {
+                        JSONObject release = releases.getJSONObject(i);
+                        String tag = release.optString("tag_name", "");
+                        if (tag.isEmpty()) continue;
+                        // First source is GitHub direct; proxy entries only fill gaps.
+                        if (!merged.containsKey(tag)) merged.put(tag, release);
+                    }
                 } catch (Exception error) {
                     lastError = error;
                 } finally {
-                    if (connection != null) { connection.disconnect(); connection = null; }
+                    if (connection != null) connection.disconnect();
                 }
             }
-            call.reject("بررسی نسخه جدید از سرور رفیقو و مسیر جایگزین ناموفق بود: " + (lastError == null || lastError.getMessage() == null ? "خطای شبکه" : lastError.getMessage()), "RELEASE_FETCH_FAILED", lastError);
+            if (successfulSources == 0 || merged.isEmpty()) {
+                call.reject("بررسی نسخه جدید از هر دو مسیر رفیقو و گیت‌هاب ناموفق بود: " +
+                        (lastError == null || lastError.getMessage() == null ? "خطای شبکه" : lastError.getMessage()),
+                        "RELEASE_FETCH_FAILED", lastError);
+                return;
+            }
+            JSONArray resultReleases = new JSONArray();
+            for (JSONObject release : merged.values()) resultReleases.put(release);
+            com.getcapacitor.JSObject result = new com.getcapacitor.JSObject();
+            result.put("json", resultReleases.toString());
+            result.put("source", successfulSources == 2 ? "github+refigho" : "single-source");
+            call.resolve(result);
         }, "RefighoReleaseCheck").start();
     }
 
