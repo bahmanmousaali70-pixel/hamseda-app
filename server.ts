@@ -2103,6 +2103,11 @@ function runWithTtsPacing<T>(task: () => Promise<T>): Promise<T> {
 }
 
 app.post('/api/tts', async (req, res) => {
+  const usageCheck = await consumeCoinReceipt(req, ['ai_studio_voice']);
+  if (!usageCheck.ok) {
+    res.status(usageCheck.status).json({error: usageCheck.error});
+    return;
+  }
   const text = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
   if (!text) {
     res.status(400).json({error: 'متن برای تبدیل به گفتار ارسال نشده است.'});
@@ -2269,6 +2274,11 @@ app.post('/api/tts', async (req, res) => {
 });
 
 app.post('/api/tts-stream', async (req, res) => {
+  const usageCheck = await consumeCoinReceipt(req, ['ai_studio_voice']);
+  if (!usageCheck.ok) {
+    res.status(usageCheck.status).json({error: usageCheck.error});
+    return;
+  }
   const text = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
   if (!text) {
     res.status(400).json({error: 'متن برای تبدیل به گفتار ارسال نشده است.'});
@@ -2577,6 +2587,11 @@ ${details ? `نکات یا خاطرات دلخواه برای اشاره در م
 });
 
 app.post('/api/batch-phonetic', async (req, res) => {
+  const usageCheck = await consumeCoinReceipt(req, ['ai_phonetic']);
+  if (!usageCheck.ok) {
+    res.status(usageCheck.status).json({error: usageCheck.error});
+    return;
+  }
   const rawNames = Array.isArray(req.body?.names) ? (req.body.names as unknown[]) : [];
   const cleanNames = Array.from(
     new Set(
