@@ -161,9 +161,16 @@ const firebaseAppletConfig: FirebaseAppletConfig = (() => {
   }
 })();
 
-const WALLET_HMAC_KEY: Buffer = process.env.WALLET_SIGNING_SECRET?.trim()
+const WALLET_HMAC_KEY: Buffer | null = process.env.WALLET_SIGNING_SECRET?.trim()
   ? Buffer.from(process.env.WALLET_SIGNING_SECRET.trim(), 'utf8')
-  : crypto.randomBytes(32);
+  : null;
+
+function requireWalletSigningKey(): Buffer {
+  if (!WALLET_HMAC_KEY || WALLET_HMAC_KEY.length < 32) {
+    throw new Error('WALLET_SIGNING_SECRET پایدار و حداقل ۳۲ کاراکتری روی سرور تنظیم نشده است.');
+  }
+  return WALLET_HMAC_KEY;
+}
 
 const SERVER_STARTER_COINS = 50;
 const SERVER_DAILY_BONUS_COINS = 10;
@@ -276,7 +283,7 @@ const validSpendReceipts = new Map<string, SpendReceiptRecord>();
 
 function signHmacPayload(payload: object): string {
   const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
-  const sig = crypto.createHmac('sha256', WALLET_HMAC_KEY).update(encoded).digest('base64url');
+  const sig = crypto.createHmac('sha256', requireWalletSigningKey()).update(encoded).digest('base64url');
   return `${encoded}.${sig}`;
 }
 
@@ -286,7 +293,7 @@ function verifyHmacPayload<T>(token: unknown): T | null {
   if (parts.length !== 2) return null;
   const [encoded, sig] = parts;
   if (!encoded || !sig || encoded.length > 4096 || sig.length > 256) return null;
-  const expectedSig = crypto.createHmac('sha256', WALLET_HMAC_KEY).update(encoded).digest();
+  const expectedSig = crypto.createHmac('sha256', requireWalletSigningKey()).update(encoded).digest();
   let actualSig: Buffer;
   try {
     actualSig = Buffer.from(sig, 'base64url');
@@ -506,6 +513,103 @@ const DEFAULT_MYKET_COIN_PACKS = [
   {sku: 'refigho_coins_700', coins: 700, title: 'بسته ۷۰۰ سکه'},
   {sku: 'refigho_coins_1500', coins: 1500, title: 'بسته ۱۵۰۰ سکه'},
 ] as const;
+
+type MyketCampaignProduct = {
+  sku: string;
+  campaignId: 'starter' | 'standard' | 'featured' | 'exclusive';
+  title: string;
+  durationDays: number;
+  packageTier: 'starter' | 'standard' | 'featured' | 'exclusive';
+  priority: number;
+  rewardCoins: number;
+};
+
+const DEFAULT_MYKET_CAMPAIGNS: MyketCampaignProduct[] = [
+  {sku: 'refigho_campaign_starter_7d', campaignId: 'starter', title: 'کمپین آشنایی ۷ روزه', durationDays: 7, packageTier: 'starter', priority: 3, rewardCoins: 30},
+  {sku: 'refigho_campaign_standard_30d', campaignId: 'standard', title: 'کمپین استاندارد ۳۰ روزه', durationDays: 30, packageTier: 'standard', priority: 5, rewardCoins: 30},
+  {sku: 'refigho_campaign_featured_30d', campaignId: 'featured', title: 'کمپین ویژه اولویت‌دار ۳۰ روزه', durationDays: 30, packageTier: 'featured', priority: 9, rewardCoins: 45},
+  {sku: 'refigho_campaign_exclusive_30d', campaignId: 'exclusive', title: 'اسپانسر انحصاری ۳۰ روزه', durationDays: 30, packageTier: 'exclusive', priority: 10, rewardCoins: 50},
+];
+
+function getMyketCampaignProducts(): MyketCampaignProduct[] {
+  try {
+    const raw = process.env.MYKET_CAMPAIGN_PRODUCTS?.trim();
+    const parsed = raw ? JSON.parse(raw) : DEFAULT_MYKET_CAMPAIGNS;
+    if (!Array.isArray(parsed)) return [];
+    const allowed = new Set(['starter', 'standard', 'featured', 'exclusive']);
+    return parsed.filter((item: any) =>
+      item && typeof item.sku === 'string' && /^[a-zA-Z0-9_.-]{1,64}$/.test(item.sku) &&
+      allowed.has(item.campaignId) && allowed.has(item.packageTier) &&
+      Number.isInteger(item.durationDays) && item.durationDays >= 1 && item.durationDays <= 365 &&
+      Number.isInteger(item.priority) && item.priority >= 1 && item.priority <= 10 &&
+      Number.isInteger(item.rewardCoins) && item.rewardCoins >= 5 && item.rewardCoins <= 500
+    ).map((item: any) => ({
+      sku: item.sku,
+      campaignId: item.campaignId,
+      title: typeof item.title === 'string' && item.title.trim() ? item.title.trim().slice(0, 100) : 'کمپین تبلیغاتی',
+      durationDays: item.durationDays,
+      packageTier: item.packageTier,
+      priority: item.priority,
+      rewardCoins: item.rewardCoins,
+    }));
+  } catch {
+    return [];
+  }
+}
+
+async function createVerifiedMyketCampaignOrder(
+  uid: string,
+  campaign: MyketCampaignProduct,
+  purchase: Record<string, any>
+): Promise<{orderId: string; alreadySubmitted: boolean}> {
+  const purchaseToken = typeof purchase.token === 'string' ? purchase.token :
+    typeof purchase.purchaseToken === 'string' ? purchase.purchaseToken : '';
+  if (!purchaseToken || purchaseToken.length > 4096) throw new Error('توکن خرید کمپین مایکت معتبر نیست.');
+  const tokenHash = crypto.createHash('sha256').update(purchaseToken).digest('hex');
+  const orderId = 'sponsor_' + tokenHash.slice(0, 20);
+  const orderPath = 'myketCampaignOrders/' + tokenHash;
+  const existing = await readFirestoreDocument(orderPath);
+  if (existing) {
+    if (existing.fields?.uid?.stringValue !== uid) throw new Error('این رسید کمپین قبلاً به حساب دیگری متصل شده است.');
+    return {orderId, alreadySubmitted: true};
+  }
+  const token = await getFirestoreAdminAccessToken();
+  const fields = {
+    uid: {stringValue: uid},
+    orderId: {stringValue: orderId},
+    sku: {stringValue: campaign.sku},
+    campaignId: {stringValue: campaign.campaignId},
+    title: {stringValue: campaign.title},
+    durationDays: {integerValue: String(campaign.durationDays)},
+    packageTier: {stringValue: campaign.packageTier},
+    priority: {integerValue: String(campaign.priority)},
+    rewardCoins: {integerValue: String(campaign.rewardCoins)},
+    status: {stringValue: 'awaiting_admin_review'},
+    purchaseTokenHash: {stringValue: tokenHash},
+    myketOrderId: {stringValue: typeof purchase.orderId === 'string' ? purchase.orderId : ''},
+    createdAt: {timestampValue: new Date().toISOString()},
+  };
+  const commit = await fetch(
+    'https://firestore.googleapis.com/v1/projects/' + encodeURIComponent(firebaseAppletConfig.projectId!) +
+    '/databases/' + encodeURIComponent(firebaseAppletConfig.firestoreDatabaseId || '(default)') + '/documents:commit',
+    {
+      method: 'POST',
+      headers: {Authorization: 'Bearer ' + token, 'Content-Type': 'application/json'},
+      body: JSON.stringify({writes: [{
+        update: {name: firestoreDocumentName(orderPath), fields},
+        currentDocument: {exists: false},
+      }]}),
+      signal: AbortSignal.timeout(10000),
+    }
+  );
+  if (commit.ok) return {orderId, alreadySubmitted: false};
+  if ([409, 412].includes(commit.status)) {
+    const saved = await readFirestoreDocument(orderPath);
+    if (saved?.fields?.uid?.stringValue === uid) return {orderId, alreadySubmitted: true};
+  }
+  const detail = await commit.text().catch(() => '');
+  throw new Error('ثبت سفارش تبلیغاتی پس از پرداخت ناموفق بود (' + commit.status + '): ' + detail.slice(0, 160));
+}
 
 function getMyketCoinPacks(): Array<{sku: string; coins: number; title: string}> {
   try {
@@ -854,26 +958,37 @@ app.get('/api/myket/catalog', async (_req, res) => {
   res.json({available: packs.length > 0, packs});
 });
 
+app.get('/api/myket/campaigns', async (_req, res) => {
+  const campaigns = getMyketCampaignProducts();
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({available: campaigns.length > 0, campaigns});
+});
+
 app.post('/api/myket/intent', async (req, res) => {
   const caller = await verifyFirebaseCaller(req);
   if (!caller) { res.status(401).json({error: 'احراز هویت دستگاه برای خرید تایید نشد.'}); return; }
   try {
     requireStableMyketConfiguration();
     const sku = typeof req.body?.sku === 'string' ? req.body.sku.trim() : '';
-    const pack = getMyketCoinPacks().find((item) => item.sku === sku);
-    if (!pack) { res.status(400).json({error: 'بسته سکه انتخاب‌شده در کاتالوگ امن مایکت تعریف نشده است.'}); return; }
+    const purchaseType = req.body?.purchaseType === 'campaign' ? 'campaign' : 'coins';
+    const pack = purchaseType === 'coins' ? getMyketCoinPacks().find((item) => item.sku === sku) : null;
+    const campaign = purchaseType === 'campaign' ? getMyketCampaignProducts().find((item) => item.sku === sku) : null;
+    if (!pack && !campaign) { res.status(400).json({error: 'محصول انتخاب‌شده در کاتالوگ امن مایکت تعریف نشده است.'}); return; }
 
-    // Never open the payment UI until this user's durable wallet can be read
-    // and conditionally written by the Cloud Run service identity.
-    const walletState = await resolveOrInitWallet(caller.uid);
-    await persistWalletToFirestore(caller.uid, walletState);
-    if (!walletState.firestoreUpdateTime) {
-      throw new Error('ذخیره پایدار کیف پول تایید نشد؛ تا آماده شدن فایراستور پرداخت شروع نمی‌شود.');
+    if (purchaseType === 'coins') {
+      const walletState = await resolveOrInitWallet(caller.uid);
+      await persistWalletToFirestore(caller.uid, walletState);
+      if (!walletState.firestoreUpdateTime) {
+        throw new Error('ذخیره پایدار کیف پول تایید نشد؛ تا آماده شدن فایراستور پرداخت شروع نمی‌شود.');
+      }
+    } else if (!firebaseAppletConfig.projectId) {
+      throw new Error('پروژه فایربیس برای ثبت سفارش تبلیغاتی تنظیم نشده است.');
     }
 
     const issuedAt = Date.now();
     const developerPayload = signHmacPayload({
       v: 1,
+      purchaseType,
       uidHash: crypto.createHash('sha256').update(caller.uid).digest('base64url').slice(0, 22),
       sku,
       nonce: crypto.randomBytes(16).toString('base64url'),
@@ -896,7 +1011,8 @@ app.post('/api/myket/verify', async (req, res) => {
       res.status(400).json({error: 'اطلاعات رسید خرید ناقص یا نامعتبر است.'}); return;
     }
     const pack = getMyketCoinPacks().find((item) => item.sku === receipt.sku);
-    if (!pack) { res.status(400).json({error: 'شناسه محصول در کاتالوگ معتبر مایکت وجود ندارد.'}); return; }
+    const campaign = getMyketCampaignProducts().find((item) => item.sku === receipt.sku);
+    if (!pack && !campaign) { res.status(400).json({error: 'شناسه محصول در کاتالوگ معتبر مایکت وجود ندارد.'}); return; }
     let purchase: Record<string, any>;
     try { purchase = JSON.parse(receipt.originalJson) as Record<string, any>; }
     catch { res.status(400).json({error: 'ساختار رسید مایکت معتبر نیست.'}); return; }
@@ -910,32 +1026,45 @@ app.post('/api/myket/verify', async (req, res) => {
     if (typeof purchase.developerPayload !== 'string' || typeof receipt.developerPayload !== 'string' || purchase.developerPayload !== receipt.developerPayload) {
       res.status(400).json({error: 'شناسه پیگیری خرید با رسید مایکت یکسان نیست.'}); return;
     }
-    const intent = verifyHmacPayload<{v?: number; uidHash?: string; sku?: string; iat?: number; exp?: number}>(purchase.developerPayload);
+    const intent = verifyHmacPayload<{v?: number; purchaseType?: string; uidHash?: string; sku?: string; iat?: number; exp?: number}>(purchase.developerPayload);
     const expectedUidHash = crypto.createHash('sha256').update(caller.uid).digest('base64url').slice(0, 22);
     const purchaseTime = Number(purchase.purchaseTime);
-    if (!intent || intent.v !== 1 || intent.uidHash !== expectedUidHash || intent.sku !== pack.sku ||
-        typeof intent.iat !== 'number' || typeof intent.exp !== 'number' || !Number.isFinite(purchaseTime) ||
-        purchaseTime < intent.iat - 120000 || purchaseTime > intent.exp + 120000) {
+    const expectedType = pack ? 'coins' : 'campaign';
+    if (!intent || intent.v !== 1 || intent.purchaseType !== expectedType || intent.uidHash !== expectedUidHash ||
+        intent.sku !== receipt.sku || typeof intent.iat !== 'number' || typeof intent.exp !== 'number' ||
+        !Number.isFinite(purchaseTime) || purchaseTime < intent.iat - 120000 || purchaseTime > intent.exp + 120000) {
       res.status(403).json({error: 'امضای درخواست خرید معتبر نیست یا مهلت آن پایان یافته است.'}); return;
     }
     if (!verifyMyketRsaSignature(receipt.originalJson, receipt.signature)) {
       res.status(403).json({error: 'امضای دیجیتال رسید مایکت معتبر نیست.'}); return;
     }
 
-    purchase.__creditCoins = pack.coins;
-    const credited = await creditVerifiedMyketPurchase(caller.uid, pack.sku, purchase);
+    if (pack) {
+      purchase.__creditCoins = pack.coins;
+      const credited = await creditVerifiedMyketPurchase(caller.uid, pack.sku, purchase);
+      res.json({
+        success: true,
+        purchaseType: 'coins',
+        credited: !credited.alreadyCredited,
+        alreadyCredited: credited.alreadyCredited,
+        earnedCoins: credited.alreadyCredited ? 0 : pack.coins,
+        wallet: {
+          coins: credited.wallet.coins,
+          lastDailyBonusDate: credited.wallet.lastDailyDate,
+          totalAdsWatched: credited.wallet.adsWatched,
+          claimedSocialMissions: credited.wallet.claimedSocialMissions,
+        },
+        walletToken: buildWalletResponse(caller.uid, credited.wallet).walletToken,
+      });
+      return;
+    }
+
+    const submitted = await createVerifiedMyketCampaignOrder(caller.uid, campaign!, purchase);
     res.json({
       success: true,
-      credited: !credited.alreadyCredited,
-      alreadyCredited: credited.alreadyCredited,
-      earnedCoins: credited.alreadyCredited ? 0 : pack.coins,
-      wallet: {
-        coins: credited.wallet.coins,
-        lastDailyBonusDate: credited.wallet.lastDailyDate,
-        totalAdsWatched: credited.wallet.adsWatched,
-        claimedSocialMissions: credited.wallet.claimedSocialMissions,
-      },
-      walletToken: buildWalletResponse(caller.uid, credited.wallet).walletToken,
+      purchaseType: 'campaign',
+      alreadySubmitted: submitted.alreadySubmitted,
+      order: {id: submitted.orderId, sku: campaign!.sku, campaignId: campaign!.campaignId, title: campaign!.title, status: 'awaiting_admin_review'},
     });
   } catch (error) {
     console.error('Myket receipt verification failed:', error);
