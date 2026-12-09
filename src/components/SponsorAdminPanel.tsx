@@ -1,4 +1,5 @@
 import React, {useEffect, useState} from 'react';
+import {SectionHelp} from './SectionHelp';
 import {
   CalendarClock,
   CheckCircle2,
@@ -168,7 +169,8 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
     const values = Object.values(sponsorPricing);
     if (values.some((value) =>
       !Number.isFinite(value.price) || value.price < 1000 || value.price > 1000000000 ||
-      !Number.isFinite(value.durationDays) || value.durationDays < 0 || value.durationDays > 365
+      !Number.isFinite(value.durationDays) || value.durationDays < 0 || value.durationDays > 365 ||
+      !value.displayTitle.trim() || value.displayTitle.length > 60
     )) {
       onStatusToast('قیمت هر تعرفه باید بین ۱٬۰۰۰ تا ۱٬۰۰۰٬۰۰۰٬۰۰۰ تومان و مدت آن بین صفر تا ۳۶۵ روز باشد.');
       return;
@@ -460,7 +462,7 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
           )}
 
           <section className="rounded-2xl luxury-surface-subtle border border-amber-400/35 p-4 sm:p-5 space-y-3">
-            <div><h3 className="text-sm font-extrabold text-slate-900 dark:text-white">تنظیمات جایگاه نمایش تبلیغات</h3><p className="text-[11px] leading-5 text-slate-500 dark:text-slate-400">مشخص کن تبلیغات فعال در کدام بخش‌های برنامه اجازه نمایش داشته باشند. تغییرات پس از ذخیره برای همه کاربران اعمال می‌شود.</p></div>
+            <div><h3 className="text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-2">تنظیمات جایگاه نمایش تبلیغات <SectionHelp title="جایگاه و اندازه بنر" description="محل نمایش تبلیغ و اندازه تصویر بنر را تعیین کن. پس از ذخیره، تنظیمات برای نمایش بنر اعمال می‌شود." /></h3><p className="text-[11px] leading-5 text-slate-500 dark:text-slate-400">مشخص کن تبلیغات فعال در کدام بخش‌های برنامه اجازه نمایش داشته باشند. تغییرات پس از ذخیره برای همه کاربران اعمال می‌شود.</p></div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <label className="flex items-center gap-3 rounded-xl border border-[var(--luxury-border)] bg-[var(--luxury-surface)] p-3 cursor-pointer"><input type="checkbox" checked={placements.today} onChange={(e) => setPlacements((v) => ({...v, today: e.target.checked}))} className="w-4 h-4 accent-emerald-700" /><span className="text-xs font-bold text-slate-800 dark:text-slate-100">بنر صفحه امروز</span></label>
               <label className="flex items-center gap-3 rounded-xl border border-[var(--luxury-border)] bg-[var(--luxury-surface)] p-3 cursor-pointer"><input type="checkbox" checked={placements.footer} onChange={(e) => setPlacements((v) => ({...v, footer: e.target.checked}))} className="w-4 h-4 accent-emerald-700" /><span className="text-xs font-bold text-slate-800 dark:text-slate-100">حامی در پایین برنامه (فوتر)</span></label>
@@ -471,7 +473,7 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
           <div className="rounded-2xl luxury-surface-subtle border border-[var(--luxury-border)] p-4 sm:p-5 space-y-3">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
-                <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">مدیریت تعرفه‌ها و قیمت‌گذاری</h3>
+                <h3 className="text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-2">مدیریت تعرفه‌ها و قیمت‌گذاری <SectionHelp title="کارت‌های تعرفه" description="عنوان نمایشی هر کارت، مدت و قیمت مرجع را ویرایش کن. قیمت واقعی پرداخت همچنان از محصول فروشگاه مایکت خوانده می‌شود." /></h3>
                 <p className="text-[11px] leading-5 text-slate-500 dark:text-slate-400">برای هر پکیج، مدت نمایش و قیمت مرجع را جداگانه تنظیم کن. این مقادیر روی همین دستگاه ذخیره می‌شوند.</p>
               </div>
               <button type="button" onClick={() => setSponsorPricing({...DEFAULT_SPONSOR_PRICING})} className="text-[11px] font-bold text-amber-700 dark:text-amber-300">بازگشت به تعرفه‌های اولیه</button>
@@ -479,7 +481,17 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
               {PACKAGE_TIER_ORDER.map((tier) => (
                 <label key={tier} className="block rounded-xl border border-[var(--luxury-border)] bg-[var(--luxury-surface)] p-3">
-                  <span className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-2">{SPONSOR_PACKAGE_PRESETS[tier].label}</span>
+                  <span className="block text-[10px] text-slate-500 mb-1">عنوان کارت</span>
+                  <input
+                    type="text"
+                    maxLength={60}
+                    value={sponsorPricing[tier].displayTitle}
+                    onChange={(event) => setSponsorPricing((current) => ({
+                      ...current,
+                      [tier]: {...current[tier], displayTitle: event.target.value.slice(0, 60)}
+                    }))}
+                    className="mb-2 w-full min-h-[40px] rounded-lg border border-[var(--luxury-border)] bg-[var(--luxury-surface-subtle)] px-3 text-sm font-bold text-slate-900 dark:text-white"
+                  />
                   <span className="block text-[10px] text-slate-500 mb-1">مدت نمایش (روز)</span>
                   <input
                     type="number"
