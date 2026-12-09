@@ -97,6 +97,8 @@ export interface ScheduledAnnouncement {
   /** Gregorian YYYY-MM-DD for a one-time reminder; omitted for recurring schedules. */
   dateKey?: string;
   lastTriggeredDate?: string;
+  /** Date key on which this reminder was checked as completed. Recurring reminders reset each day. */
+  completedDateKey?: string;
 }
 
 export type ShoppingCategory = 'grocery' | 'home' | 'health' | 'note';
