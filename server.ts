@@ -3579,6 +3579,11 @@ app.post('/api/radio-stations', async (req, res) => {
         'پارسا': 'radio parsa',
         'طنز': 'comedy',
         'کمدی': 'comedy',
+        'سرگرمی': 'entertainment',
+        'داستان': 'story',
+        'نمایش رادیویی': 'radio drama',
+        'کودک': 'children',
+        'فرهنگی': 'culture',
         'ورزشی': 'sports',
         'فردا': 'radio farda',
       };
