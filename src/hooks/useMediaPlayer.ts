@@ -437,7 +437,7 @@ export function useMediaPlayer(opts: {
       if (navigationToken === undefined) radioNavigationIdRef.current = actionId;
       if (actionId !== radioNavigationIdRef.current) return false;
       const station = list[index];
-      if (isRestrictedRadioStation(station)) {
+      if (isRestrictedRadioStation(station, true)) {
         onStatusToast('این ایستگاه به دلیل محتوای سیاسی در رفیقو مسدود است.');
         return false;
       }
