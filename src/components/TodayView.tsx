@@ -86,6 +86,7 @@ import {ExpenseTrackerPanel, ShoppingChecklistPanel} from './PracticalToolsView'
 import {ReminderCenter} from './ReminderCenter';
 import {TodayEssentials} from './TodayEssentials';
 import {UnifiedTodayFeed} from './UnifiedTodayFeed';
+import {SectionHelp} from './SectionHelp';
 
 interface TodayViewProps {
   goals: GoalItem[];
@@ -602,7 +603,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
           <div className="luxury-card p-5 space-y-3">
             <div className="flex items-center justify-between gap-3">
               <div>
-                <h2 className="text-lg font-extrabold text-slate-900 dark:text-white">گزارش روز</h2>
+                <h2 className="flex items-center gap-2 text-lg font-extrabold text-slate-900 dark:text-white">گزارش روز <SectionHelp title="گزارش روز" description="خلاصه برنامه‌های امروز، وضعیت کارها و اطلاعات روزانه را از این بخش مرور کن." /></h2>
                 <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{jalaliToday}</p>
               </div>
               <span className="rounded-full bg-emerald-100 dark:bg-emerald-950 px-3 py-1 text-xs font-bold text-emerald-800 dark:text-emerald-300">{greetingTitle}</span>
