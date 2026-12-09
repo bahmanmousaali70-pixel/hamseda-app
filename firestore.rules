@@ -157,7 +157,9 @@ service cloud.firestore {
         && data.voiceName is string && data.voiceName in ['Kore', 'Zephyr', 'Puck', 'Charon', 'Fenrir']
         && (!('customText' in data) || (data.customText is string && data.customText.size() <= 600))
         && data.days is string && data.days in ['daily', 'weekdays', 'weekends']
-        && (!('dateKey' in data) || data.dateKey == null || (data.dateKey is string && data.dateKey.matches('^\\d{4}-\\d{2}-\\d{2}
+        && (!('dateKey' in data) || data.dateKey == null || (data.dateKey is string && data.dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')))
+        && (!('completedDateKey' in data) || data.completedDateKey == null || (data.completedDateKey is string && data.completedDateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')))
+        && (!('lastTriggeredDate' in data) || (data.lastTriggeredDate is string && data.lastTriggeredDate.size() <= 20))
         && data.authorUid is string && isValidId(data.authorUid)
         && data.updatedByUid is string && data.updatedByUid == request.auth.uid && isValidId(data.updatedByUid)
         && data.createdAt is timestamp
