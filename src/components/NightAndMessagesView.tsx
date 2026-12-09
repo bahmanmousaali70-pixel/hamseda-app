@@ -148,15 +148,15 @@ const MUSIC_MOOD_PRESETS = [
 
 const RADIO_CATEGORY_PRESETS: {id: Exclude<RadioCategory, 'custom'>; label: string}[] = [
   {id: 'iran', label: 'رادیوهای داخل ایران'},
-  {id: 'persian_music', label: 'موسیقی فارسی در جهان'},
-  {id: 'iran_pop', label: 'پاپ و جوان'},
-  {id: 'iran_traditional', label: 'سنتی و محلی ایران'},
-  {id: 'iran_rap', label: 'رپ فارسی'},
-  {id: 'iran_sports', label: 'ورزش ایران'},
-  {id: 'iran_culture', label: 'فرهنگ و هنر'},
-  {id: 'world', label: 'موسیقی بین‌المللی'},
-  {id: 'world_rap', label: 'رپ و هیپ‌هاپ جهان'},
+  {id: 'music', label: 'موسیقی؛ ایرانی و خارجی'},
+  {id: 'sports', label: 'ورزش؛ ایرانی و خارجی'},
+  {id: 'pop', label: 'پاپ و آهنگ‌های روز'},
+  {id: 'traditional', label: 'سنتی و محلی'},
+  {id: 'rap', label: 'رپ و هیپ‌هاپ'},
+  {id: 'jazz', label: 'جاز'},
+  {id: 'rock', label: 'راک'},
   {id: 'chill', label: 'آرامش و بی‌کلام'},
+  {id: 'culture', label: 'فرهنگ و هنر'},
 ];
 
 function formatTrackClock(seconds: number): string {
