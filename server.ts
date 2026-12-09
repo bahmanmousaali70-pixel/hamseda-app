@@ -3691,7 +3691,7 @@ app.post('/api/radio-stations', async (req, res) => {
     console.error('Radio stations lookup error:', err);
     res.json({
       category,
-      stations: (category === 'iran' || category === 'persian_music' ? CURATED_IRAN_STATIONS : CURATED_WORLD_CHILL_STATIONS).filter((station) => !isBlockedRadioStation(station)),
+      stations: (category === 'iran' || category === 'persian_music' ? CURATED_IRAN_STATIONS : CURATED_WORLD_CHILL_STATIONS).filter((station) => !isBlockedRadioStation(station) && (Boolean(rawQuery) || !normalizeRadioFilterText(`${station.title} ${station.artist} ${station.id}`).includes('parsa'))),
     });
   }
 });
