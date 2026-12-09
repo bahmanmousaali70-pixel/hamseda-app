@@ -92,30 +92,83 @@ export interface SponsorPlacementSettings {
 }
 export const DEFAULT_SPONSOR_PLACEMENTS: SponsorPlacementSettings = {today: true, footer: true, bannerWidth: 100, bannerHeight: 176};
 const sponsorPlacementSettingsRef = () => doc(db, 'sponsorSettings', 'placements');
+const SPONSOR_BANNER_SIZE_STORAGE_KEY = 'refigho_sponsor_banner_size_v1';
+const SPONSOR_BANNER_SIZE_EVENT = 'refigho:sponsor-banner-size';
 
-export function subscribeSponsorPlacementSettings(onUpdate: (settings: SponsorPlacementSettings) => void, onError?: (message: string) => void): () => void {
-  if (!auth.currentUser) { onUpdate(DEFAULT_SPONSOR_PLACEMENTS); return () => {}; }
-  return onSnapshot(sponsorPlacementSettingsRef(), (snapshot) => {
-    const data = snapshot.data();
-    onUpdate({
-      today: typeof data?.today === 'boolean' ? data.today : true,
-      footer: typeof data?.footer === 'boolean' ? data.footer : true,
-      bannerWidth: typeof data?.bannerWidth === 'number' ? Math.max(65, Math.min(100, Math.round(data.bannerWidth))) : DEFAULT_SPONSOR_PLACEMENTS.bannerWidth,
-      bannerHeight: typeof data?.bannerHeight === 'number' ? Math.max(80, Math.min(260, Math.round(data.bannerHeight))) : DEFAULT_SPONSOR_PLACEMENTS.bannerHeight,
-    });
-  }, (error) => { console.warn('Sponsor placement settings listener:', error); onError?.('خواندن تنظیمات جایگاه تبلیغات ناموفق بود.'); });
+function readLocalSponsorBannerSize(): Pick<SponsorPlacementSettings, 'bannerWidth' | 'bannerHeight'> {
+  try {
+    const raw = localStorage.getItem(SPONSOR_BANNER_SIZE_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    return {
+      bannerWidth: typeof parsed.bannerWidth === 'number' ? Math.max(65, Math.min(100, Math.round(parsed.bannerWidth))) : DEFAULT_SPONSOR_PLACEMENTS.bannerWidth,
+      bannerHeight: typeof parsed.bannerHeight === 'number' ? Math.max(80, Math.min(260, Math.round(parsed.bannerHeight))) : DEFAULT_SPONSOR_PLACEMENTS.bannerHeight,
+    };
+  } catch {
+    return {bannerWidth: DEFAULT_SPONSOR_PLACEMENTS.bannerWidth, bannerHeight: DEFAULT_SPONSOR_PLACEMENTS.bannerHeight};
+  }
 }
 
-export async function saveSponsorPlacementSettings(settings: SponsorPlacementSettings): Promise<void> {
+export function subscribeSponsorPlacementSettings(onUpdate: (settings: SponsorPlacementSettings) => void, onError?: (message: string) => void): () => void {
+  let cloudSettings: Partial<SponsorPlacementSettings> = {};
+  const emit = () => {
+    const localSize = readLocalSponsorBannerSize();
+    onUpdate({
+      today: typeof cloudSettings.today === 'boolean' ? cloudSettings.today : true,
+      footer: typeof cloudSettings.footer === 'boolean' ? cloudSettings.footer : true,
+      bannerWidth: typeof cloudSettings.bannerWidth === 'number' ? Math.max(65, Math.min(100, Math.round(cloudSettings.bannerWidth))) : localSize.bannerWidth,
+      bannerHeight: typeof cloudSettings.bannerHeight === 'number' ? Math.max(80, Math.min(260, Math.round(cloudSettings.bannerHeight))) : localSize.bannerHeight,
+    });
+  };
+  const onLocalSizeChange = () => emit();
+  if (typeof window !== 'undefined') window.addEventListener(SPONSOR_BANNER_SIZE_EVENT, onLocalSizeChange);
+  if (!auth.currentUser) {
+    emit();
+    return () => { if (typeof window !== 'undefined') window.removeEventListener(SPONSOR_BANNER_SIZE_EVENT, onLocalSizeChange); };
+  }
+  const unsubscribe = onSnapshot(sponsorPlacementSettingsRef(), (snapshot) => {
+    cloudSettings = snapshot.data() ?? {};
+    emit();
+  }, (error) => { console.warn('Sponsor placement settings listener:', error); onError?.('خواندن تنظیمات جایگاه تبلیغات ناموفق بود.'); });
+  return () => {
+    unsubscribe();
+    if (typeof window !== 'undefined') window.removeEventListener(SPONSOR_BANNER_SIZE_EVENT, onLocalSizeChange);
+  };
+}
+
+export async function saveSponsorPlacementSettings(settings: SponsorPlacementSettings): Promise<boolean> {
   if (!auth.currentUser || auth.currentUser.isAnonymous) throw new Error('برای ذخیره تنظیمات باید با حساب مدیر وارد شوید.');
-  await setDoc(sponsorPlacementSettingsRef(), {
-    today: Boolean(settings.today),
-    footer: Boolean(settings.footer),
-    bannerWidth: Math.max(65, Math.min(100, Math.round(settings.bannerWidth || DEFAULT_SPONSOR_PLACEMENTS.bannerWidth))),
-    bannerHeight: Math.max(80, Math.min(260, Math.round(settings.bannerHeight || DEFAULT_SPONSOR_PLACEMENTS.bannerHeight))),
-    updatedByUid: auth.currentUser.uid,
-    updatedAt: serverTimestamp(),
-  }, {merge: true});
+  const bannerWidth = Math.max(65, Math.min(100, Math.round(settings.bannerWidth || DEFAULT_SPONSOR_PLACEMENTS.bannerWidth)));
+  const bannerHeight = Math.max(80, Math.min(260, Math.round(settings.bannerHeight || DEFAULT_SPONSOR_PLACEMENTS.bannerHeight)));
+  try {
+    localStorage.setItem(SPONSOR_BANNER_SIZE_STORAGE_KEY, JSON.stringify({bannerWidth, bannerHeight}));
+    if (typeof window !== 'undefined') window.dispatchEvent(new Event(SPONSOR_BANNER_SIZE_EVENT));
+  } catch {
+    // Keep cloud placement settings usable even if local storage is unavailable.
+  }
+  const identity = {updatedByUid: auth.currentUser.uid, updatedAt: serverTimestamp()};
+  try {
+    await setDoc(sponsorPlacementSettingsRef(), {
+      today: Boolean(settings.today),
+      footer: Boolean(settings.footer),
+      bannerWidth,
+      bannerHeight,
+      ...identity,
+    }, {merge: true});
+    return true;
+  } catch (fullWriteError) {
+    // Older deployed rules accept only the placement toggles. Keep those working while
+    // the chosen banner dimensions remain saved locally on the admin device.
+    try {
+      await setDoc(sponsorPlacementSettingsRef(), {
+        today: Boolean(settings.today),
+        footer: Boolean(settings.footer),
+        ...identity,
+      }, {merge: true});
+      return false;
+    } catch {
+      throw fullWriteError;
+    }
+  }
 }
 
 const WALLET_STORAGE_KEY = 'hamseda_coin_wallet_v1';
