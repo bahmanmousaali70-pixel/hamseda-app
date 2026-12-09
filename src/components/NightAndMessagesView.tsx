@@ -906,6 +906,7 @@ export const NightAndMessagesView: React.FC<NightAndMessagesViewProps> = ({
                   onChange={(e) => handleFetchRadio(e.target.value as RadioCategory)}
                   className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 dark:border-emerald-900 bg-slate-50/70 dark:bg-[#0B1312] text-sm font-semibold text-slate-800 dark:text-white"
                 >
+                  <option value="custom">جستجوی آزاد</option>
                   {RADIO_CATEGORY_PRESETS.map((cat) => <option key={cat.id} value={cat.id}>{cat.label}</option>)}
                 </select>
                 <span className="text-[11px] text-slate-500 dark:text-slate-400">۱۰ دسته‌بندی منتخب و بدون تکرار</span>
