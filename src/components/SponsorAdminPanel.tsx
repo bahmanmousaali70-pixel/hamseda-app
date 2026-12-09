@@ -42,7 +42,6 @@ import type {SponsorPricing} from '../services/sponsorAdsService';
 import {
   createSponsorAd,
   deleteSponsorAd,
-  getSponsorAdsAdmin,
   saveSponsorPricing,
   subscribeSponsorPricing,
   saveSponsorPlacementSettings,
