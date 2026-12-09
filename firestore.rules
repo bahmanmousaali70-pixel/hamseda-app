@@ -358,7 +358,7 @@ service cloud.firestore {
 
     function isValidSponsorAd(data, adId) {
       return data.keys().hasAll(['id', 'title', 'description', 'imageUrl', 'linkUrl', 'rewardCoins', 'durationSeconds', 'active', 'impressions', 'clicks', 'createdByUid', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['id', 'title', 'description', 'imageUrl', 'linkUrl', 'rewardCoins', 'durationSeconds', 'active', 'packageTier', 'placement', 'priority', 'durationDays', 'expiresAt', 'brandLabel', 'impressions', 'clicks', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'title', 'description', 'imageUrl', 'linkUrl', 'rewardCoins', 'durationSeconds', 'active', 'packageTier', 'placement', 'priority', 'durationDays', 'expiresAt', 'brandLabel', 'bannerWidth', 'bannerHeight', 'impressions', 'clicks', 'createdByUid', 'createdAt', 'updatedAt'])
         && data.id is string && data.id == adId && isValidId(data.id)
         && data.title is string && data.title.size() >= 2 && data.title.size() <= 120
         && data.description is string && data.description.size() >= 2 && data.description.size() <= 300
@@ -373,6 +373,8 @@ service cloud.firestore {
         && (!('durationDays' in data) || (data.durationDays is number && data.durationDays >= 0 && data.durationDays <= 365))
         && (!('expiresAt' in data) || (data.expiresAt is number && data.expiresAt >= 0 && data.expiresAt <= 9999999999999))
         && (!('brandLabel' in data) || (data.brandLabel is string && data.brandLabel.size() <= 60))
+        && (!('bannerWidth' in data) || (data.bannerWidth is number && data.bannerWidth >= 65 && data.bannerWidth <= 100))
+        && (!('bannerHeight' in data) || (data.bannerHeight is number && data.bannerHeight >= 80 && data.bannerHeight <= 260))
         && data.impressions is number && data.impressions >= 0 && data.impressions <= 100000000
         && data.clicks is number && data.clicks >= 0 && data.clicks <= 100000000
         && data.createdByUid is string && isValidId(data.createdByUid)
@@ -382,7 +384,7 @@ service cloud.firestore {
 
     function isValidSponsorAdAdminPatch(data, oldData) {
       let changed = data.diff(oldData).affectedKeys();
-      return changed.hasOnly(['title', 'description', 'imageUrl', 'linkUrl', 'rewardCoins', 'durationSeconds', 'active', 'packageTier', 'placement', 'priority', 'durationDays', 'expiresAt', 'brandLabel', 'impressions', 'clicks', 'updatedAt'])
+      return changed.hasOnly(['title', 'description', 'imageUrl', 'linkUrl', 'rewardCoins', 'durationSeconds', 'active', 'packageTier', 'placement', 'priority', 'durationDays', 'expiresAt', 'brandLabel', 'bannerWidth', 'bannerHeight', 'impressions', 'clicks', 'updatedAt'])
         && (!changed.hasAny(['title']) || (data.title is string && data.title.size() >= 2 && data.title.size() <= 120))
         && (!changed.hasAny(['description']) || (data.description is string && data.description.size() >= 2 && data.description.size() <= 300))
         && (!changed.hasAny(['imageUrl']) || (data.imageUrl is string && data.imageUrl.size() <= 1000 && (data.imageUrl == '' || data.imageUrl.matches('^https?://.+'))))
@@ -396,6 +398,8 @@ service cloud.firestore {
         && (!changed.hasAny(['durationDays']) || (data.durationDays is number && data.durationDays >= 0 && data.durationDays <= 365))
         && (!changed.hasAny(['expiresAt']) || (data.expiresAt is number && data.expiresAt >= 0 && data.expiresAt <= 9999999999999))
         && (!changed.hasAny(['brandLabel']) || (data.brandLabel is string && data.brandLabel.size() <= 60))
+        && (!changed.hasAny(['bannerWidth']) || (data.bannerWidth is number && data.bannerWidth >= 65 && data.bannerWidth <= 100))
+        && (!changed.hasAny(['bannerHeight']) || (data.bannerHeight is number && data.bannerHeight >= 80 && data.bannerHeight <= 260))
         && (!changed.hasAny(['impressions']) || (data.impressions is number && data.impressions >= 0 && data.impressions <= 100000000))
         && (!changed.hasAny(['clicks']) || (data.clicks is number && data.clicks >= 0 && data.clicks <= 100000000));
     }
