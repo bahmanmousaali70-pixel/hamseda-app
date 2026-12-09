@@ -896,10 +896,10 @@ service cloud.firestore {
       allow list: if false;
       allow create, update: if isAdmin() && settingId == 'placements'
         && incoming().keys().hasOnly(['today', 'footer', 'bannerWidth', 'bannerHeight', 'updatedByUid', 'updatedAt'])
-        && incoming().keys().hasAll(['today', 'footer', 'bannerWidth', 'bannerHeight', 'updatedByUid', 'updatedAt'])
+        && incoming().keys().hasAll(['today', 'footer', 'updatedByUid', 'updatedAt'])
         && incoming().today is bool && incoming().footer is bool
-        && incoming().bannerWidth is number && incoming().bannerWidth >= 65 && incoming().bannerWidth <= 100
-        && incoming().bannerHeight is number && incoming().bannerHeight >= 80 && incoming().bannerHeight <= 260
+        && (!('bannerWidth' in incoming()) || (incoming().bannerWidth is number && incoming().bannerWidth >= 65 && incoming().bannerWidth <= 100))
+        && (!('bannerHeight' in incoming()) || (incoming().bannerHeight is number && incoming().bannerHeight >= 80 && incoming().bannerHeight <= 260))
         && incoming().updatedByUid == request.auth.uid && incoming().updatedAt == request.time;
       allow delete: if isAdmin() && settingId == 'placements';
     }
