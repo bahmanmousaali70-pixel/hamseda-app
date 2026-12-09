@@ -36,8 +36,6 @@ export const PersistentMiniPlayer: React.FC<PersistentMiniPlayerProps> = ({
   const [position, setPosition] = React.useState<{left: number; top: number} | null>(null);
   const dragRef = React.useRef<{pointerId: number; offsetX: number; offsetY: number} | null>(null);
   const wasDraggedRef = React.useRef(false);
-  if (!visible) return null;
-
   const isRadio = player.activePlayerMode === 'radio';
   const activeItem = isRadio ? player.activeRadioStation : player.activeMusicTrack;
   const isPlaying = isRadio ? player.isRadioPlaying : player.isMusicPlaying;
@@ -76,7 +74,7 @@ export const PersistentMiniPlayer: React.FC<PersistentMiniPlayerProps> = ({
     ? {left: position.left, top: position.top, bottom: 'auto', right: 'auto'}
     : {left: 12, bottom: 76, right: 'auto'};
 
-  if (dismissed) return null;
+  if (!visible || dismissed) return null;
   if (!activeItem || (!isPlaying && !isLoading && currentIndex < 0)) return null;
 
   if (collapsed) {
