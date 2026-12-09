@@ -136,9 +136,16 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
 
   const handleSavePlacements = async () => {
     setPlacementsSaving(true);
-    try { await saveSponsorPlacementSettings(placements); onStatusToast('جایگاه‌های تبلیغات ذخیره شد و برای همه کاربران اعمال می‌شود.'); }
-    catch (error) { onStatusToast(formatSponsorErrorFa(error, 'ذخیره جایگاه‌های تبلیغات ناموفق بود.')); }
-    finally { setPlacementsSaving(false); }
+    try {
+      const syncedForEveryone = await saveSponsorPlacementSettings(placements);
+      onStatusToast(syncedForEveryone
+        ? 'جایگاه و اندازه بنر برای همه کاربران ذخیره شد.'
+        : 'جایگاه تبلیغ برای همه ذخیره شد؛ اندازه بنر فعلاً روی همین گوشی ذخیره شده است. برای همگام‌سازی اندازه در همه گوشی‌ها، قوانین فایربیس باید به‌روزرسانی شوند.');
+    } catch (error) {
+      onStatusToast(formatSponsorErrorFa(error, 'ذخیره تنظیمات تبلیغات ناموفق بود.'));
+    } finally {
+      setPlacementsSaving(false);
+    }
   };
 
   const resetForm = () => {
