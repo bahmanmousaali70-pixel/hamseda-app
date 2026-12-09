@@ -11,8 +11,10 @@ import {
 } from 'lucide-react';
 import {buyMyketCampaign, loadMyketCampaignStore, type MyketCampaignOrderDetails, type MyketCampaignStore} from '../services/myketIap';
 import {toPersianDigits} from '../data/persianLibrary';
+import {DEFAULT_SPONSOR_PRICING, subscribeSponsorPricing} from '../services/sponsorAdsService';
+import type {SponsorPricing} from '../services/sponsorAdsService';
 import {SponsorAdminPanel} from './SponsorAdminPanel';
-import type {SponsorAdItem} from '../types/app';
+import type {SponsorAdItem, SponsorPackageTier} from '../types/app';
 
 interface SponsorTariffViewProps {
   adminUnlocked: boolean;
@@ -35,6 +37,7 @@ export const SponsorTariffView: React.FC<SponsorTariffViewProps> = ({
   const tapTimerRef = useRef<number | null>(null);
   const [tapProgress, setTapProgress] = useState(0);
   const [campaignStore, setCampaignStore] = useState<MyketCampaignStore>({available: false, campaigns: []});
+  const [sponsorPricing, setSponsorPricing] = useState<SponsorPricing>(DEFAULT_SPONSOR_PRICING);
   const [campaignStoreLoading, setCampaignStoreLoading] = useState(true);
   const [buyingCampaignSku, setBuyingCampaignSku] = useState<string | null>(null);
   const [selectedCampaignSku, setSelectedCampaignSku] = useState<string | null>(null);
@@ -62,6 +65,8 @@ export const SponsorTariffView: React.FC<SponsorTariffViewProps> = ({
       }
     };
   }, []);
+
+  useEffect(() => subscribeSponsorPricing(setSponsorPricing, onStatusToast), [onStatusToast]);
 
   useEffect(() => {
     let active = true;
@@ -175,6 +180,7 @@ export const SponsorTariffView: React.FC<SponsorTariffViewProps> = ({
         ) : campaignStore.campaigns.length > 0 ? (
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
             {campaignStore.campaigns.map((campaign) => {
+              const displayTitle = sponsorPricing[campaign.campaignId as SponsorPackageTier]?.displayTitle?.trim() || campaign.title;
               const features: Record<string, string[]> = {
                 starter: ['جایگاه پایه در چرخه نمایش', 'مناسب شروع و آزمون تبلیغ', 'گزارش بازدید و کلیک'],
                 standard: ['نمایش در چرخه تبلیغات اسپانسری', 'اولویت استاندارد', 'امکان اصلاح محتوای تبلیغ با هماهنگی مدیر'],
@@ -185,7 +191,7 @@ export const SponsorTariffView: React.FC<SponsorTariffViewProps> = ({
                 <article key={campaign.sku} className="luxury-card rounded-2xl p-5 flex flex-col justify-between gap-4">
                   <div className="space-y-3">
                     <div className="text-xs font-bold text-amber-700 dark:text-amber-300">{toPersianDigits(campaign.durationDays)} روز</div>
-                    <h3 className="text-base font-extrabold text-slate-900 dark:text-white">{campaign.title}</h3>
+                    <h3 className="text-base font-extrabold text-slate-900 dark:text-white">{displayTitle}</h3>
                     <div className="rounded-xl luxury-surface-subtle px-3.5 py-2.5 space-y-1">
                       <div className="text-base font-black text-amber-800 dark:text-amber-300">
                         {campaign.price ? `قیمت نهایی در مایکت: ${campaign.price}` : `تعرفه پیشنهادی: ${campaign.priceLabel}`}
