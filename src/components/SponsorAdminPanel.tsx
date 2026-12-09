@@ -92,6 +92,8 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
   const [placement, setPlacement] = useState<SponsorAdPlacement>('today');
   const [priority, setPriority] = useState<number>(SPONSOR_PACKAGE_PRESETS.standard.priority);
   const [durationDays, setDurationDays] = useState<number>(7);
+  const [bannerWidth, setBannerWidth] = useState<number>(100);
+  const [bannerHeight, setBannerHeight] = useState<number>(160);
   const [brandLabel, setBrandLabel] = useState('');
   const [recalculateExpiryOnSave, setRecalculateExpiryOnSave] = useState(true);
   const [active, setActive] = useState(true);
@@ -158,6 +160,8 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
     setPlacement('today');
     setPriority(SPONSOR_PACKAGE_PRESETS.standard.priority);
     setDurationDays(7);
+    setBannerWidth(100);
+    setBannerHeight(160);
     setBrandLabel('');
     setRecalculateExpiryOnSave(true);
     setActive(true);
@@ -280,6 +284,8 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
           durationDays: cleanDays,
           ...(recalculateExpiryOnSave ? {expiresAt: nextExpiresAt} : {}),
           brandLabel: brandLabel.trim(),
+          bannerWidth,
+          bannerHeight,
           active,
         });
         const msg = `تغییرات بنر «${cleanTitle}» ذخیره شد و فوراً برای کاربران فعال است.`;
@@ -299,6 +305,8 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
           durationDays: cleanDays,
           expiresAt: nextExpiresAt,
           brandLabel: brandLabel.trim(),
+          bannerWidth,
+          bannerHeight,
           active,
         });
         const msg = `بنر «${cleanTitle}» (${SPONSOR_PACKAGE_PRESETS[packageTier].shortLabel}) ثبت و منتشر شد!`;
@@ -324,7 +332,10 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
     setPackageTier(ad.packageTier ?? 'standard');
     setPlacement(ad.placement ?? 'today');
     setPriority(ad.priority ?? SPONSOR_PACKAGE_PRESETS[ad.packageTier ?? 'standard'].priority);
-    setDurationDays(ad.durationDays ?? 0);    setBrandLabel(ad.brandLabel ?? '');
+    setDurationDays(ad.durationDays ?? 0);
+    setBannerWidth(ad.bannerWidth ?? 100);
+    setBannerHeight(ad.bannerHeight ?? 160);
+    setBrandLabel(ad.brandLabel ?? '');
     setRecalculateExpiryOnSave(false);
     setActive(ad.active);
     setFormFeedback(null);
@@ -685,6 +696,32 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
                 );
               })()}
 
+              <div className="rounded-2xl border border-amber-400/25 bg-[var(--luxury-surface)] p-3.5 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h4 className="text-xs font-extrabold text-slate-900 dark:text-white">اندازه اختصاصی همین بنر</h4>
+                    <p className="text-[10px] text-slate-500">تنظیمات هر بنر مستقل از بنرهای دیگر ذخیره می‌شود.</p>
+                  </div>
+                  <span className="text-[10px] font-bold text-amber-700 dark:text-amber-300">{toPersianDigits(bannerWidth)}٪ × {toPersianDigits(bannerHeight)} پیکسل</span>
+                </div>
+                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                  عرض: {toPersianDigits(bannerWidth)}٪
+                  <input type="range" min={65} max={100} step={1} value={bannerWidth} onChange={(e) => setBannerWidth(Number(e.target.value))} className="mt-2 w-full accent-amber-600"/>
+                </label>
+                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                  ارتفاع تصویر: {toPersianDigits(bannerHeight)} پیکسل
+                  <input type="range" min={80} max={260} step={4} value={bannerHeight} onChange={(e) => setBannerHeight(Number(e.target.value))} className="mt-2 w-full accent-amber-600"/>
+                </label>
+                <div className="mx-auto max-w-full overflow-hidden rounded-xl border border-amber-300/30 bg-[#11100d] text-white shadow-lg transition-all duration-150" style={{width: bannerWidth + '%'}}>
+                  {sanitizeHttpUrl(normalizeSponsorUrlInput(imageUrl)) ? <img src={sanitizeHttpUrl(normalizeSponsorUrlInput(imageUrl)) || ''} alt="پیش‌نمایش زنده بنر" className="block w-full object-cover" style={{height: bannerHeight + 'px'}}/> : <div className="flex items-center justify-center bg-gradient-to-r from-amber-950 to-slate-900 px-3 text-center text-xs font-bold" style={{height: bannerHeight + 'px'}}>پیش‌نمایش تصویر بنر</div>}
+                  <div className="p-3">
+                    <div className="text-[9px] font-bold text-amber-200">حامی رفیقو</div>
+                    <div className="truncate text-xs font-extrabold">{title || 'عنوان برند یا کمپین'}</div>
+                    <p className="mt-1 line-clamp-2 text-[10px] leading-5 text-zinc-300">{description || 'متن معرفی تبلیغ در این قسمت نمایش داده می‌شود.'}</p>
+                  </div>
+                </div>
+              </div>
+
               <div>
                 <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">جایگاه نمایش تبلیغ</label>
                 <select value={placement} onChange={(e) => setPlacement(e.target.value as SponsorAdPlacement)} className="w-full min-h-[44px] rounded-xl border border-[var(--luxury-border)] bg-[var(--luxury-surface)] px-3 text-xs text-slate-900 dark:text-white">
@@ -693,6 +730,16 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
                   <option value="both">هر دو جایگاه</option>
                 </select>
                 <p className="mt-1 text-[10px] leading-5 text-slate-500">جایگاه بنر و فوتر را مستقل از مدت و اولویت قرارداد انتخاب کن.</p>
+                <div className="grid grid-cols-2 gap-2 mt-2">
+                  <div className="rounded-lg border border-[var(--luxury-border)] bg-[var(--luxury-surface)] p-2 text-center">
+                    <div className="text-[9px] font-bold text-slate-500">پیش‌نمایش صفحه امروز</div>
+                    <div className="mx-auto mt-2 rounded-md bg-gradient-to-r from-amber-800 to-slate-900 p-2 text-[9px] font-bold text-white" style={{width: placement === 'footer' ? '42%' : '100%'}}>بنر تبلیغاتی</div>
+                  </div>
+                  <div className="rounded-lg border border-[var(--luxury-border)] bg-[var(--luxury-surface)] p-2 text-center">
+                    <div className="text-[9px] font-bold text-slate-500">پیش‌نمایش فوتر</div>
+                    <div className="mt-2 rounded-md border border-dashed border-amber-400/50 bg-slate-900 p-2 text-[9px] font-bold text-white" style={{opacity: placement === 'today' ? 0.35 : 1}}>حامی رفیقو · تبلیغ</div>
+                  </div>
+                </div>
               </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
