@@ -3065,10 +3065,10 @@ export default function App() {
             rel="noopener noreferrer"
             onClick={() => { void recordSponsorAdClick(featuredSponsorAd.id); }}
             className="mx-auto mt-4 block overflow-hidden rounded-2xl border border-amber-400/30 bg-[#11100d] text-white shadow-lg transition-transform hover:scale-[1.005]"
-            style={{width: `${sponsorPlacements.bannerWidth}%`}}
+            style={{width: `${featuredSponsorAd.bannerWidth ?? sponsorPlacements.bannerWidth}%`}}
           >
             {featuredSponsorAd.imageUrl && (
-              <img src={featuredSponsorAd.imageUrl} alt={featuredSponsorAd.title} loading="lazy" className="block w-full object-cover" style={{height: `${sponsorPlacements.bannerHeight}px`}} />
+              <img src={featuredSponsorAd.imageUrl} alt={featuredSponsorAd.title} loading="lazy" className="block w-full object-cover" style={{height: `${featuredSponsorAd.bannerHeight ?? sponsorPlacements.bannerHeight}px`}} />
             )}
             <div className="flex items-center justify-between gap-3 p-4">
               <div className="min-w-0">
