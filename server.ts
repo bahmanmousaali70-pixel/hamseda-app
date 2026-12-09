@@ -2937,7 +2937,6 @@ const CURATED_WORLD_CHILL_STATIONS: ServerMusicTrack[] = [
 
 const BLOCKED_RADIO_TERMS = [
   'ایران اینترنشنال', 'iran international', 'iranintl',
-  'رادیو پارسا', 'radio parsa', 'parsa radio',
   'رادیو فردا', 'radio farda', 'radiofarda',
   'رادیو مجاهد', 'مجاهد', 'مجاهدین', 'radio mojahed', 'radio mujahed', 'mojahed', 'mujahed', 'mojahedin', 'mujahedin', 'mujahideen', 'radio mujahideen',
   'زن زندگی آزادی', 'زن، زندگی، آزادی', 'woman life freedom', 'woman life liberty', 'zan zendegi azadi', 'zendegi azadi',
@@ -3660,6 +3659,7 @@ app.post('/api/radio-stations', async (req, res) => {
     tracks = tracks
       .filter(
         (station) =>
+          (Boolean(rawQuery) || !normalizeRadioFilterText(`${station.title} ${station.artist} ${station.id}`).includes('parsa')) &&
           !isBlockedRadioStation(station) &&
           (category !== 'world' || isMusicOnlyWorldStation(station))
       )
