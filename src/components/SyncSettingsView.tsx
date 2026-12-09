@@ -1,4 +1,5 @@
 import React, {useEffect, useRef, useState} from 'react';
+import {SectionHelp} from './SectionHelp';
 import {
   Bell,
   BellOff,
@@ -480,7 +481,7 @@ export const SyncSettingsView: React.FC<SyncSettingsViewProps> = ({
     <div className="space-y-8">
       <section className="rounded-2xl border border-emerald-300/70 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/25 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h2 className="text-sm font-extrabold text-emerald-900 dark:text-emerald-200">راهنمای تنظیمات و مجوزهای رفیقو</h2>
+          <h2 className="text-sm font-extrabold text-emerald-900 dark:text-emerald-200">راهنمای تنظیمات و مجوزهای رفیقو <SectionHelp title="تنظیمات و مجوزها" description="راهنمای کلی مجوزها، همگام‌سازی و رفتارهای خودکار برنامه." /></h2>
           <p className="mt-1 text-xs leading-5 text-slate-600 dark:text-slate-300">شش مرحله راه‌اندازی، از دستیار پیش‌فرض تا مجوز پنجره بازشو و اجرای پس‌زمینه.</p>
         </div>
         <button type="button" onClick={onOpenGuide} className="min-h-[44px] px-5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-extrabold cursor-pointer shrink-0">
@@ -495,7 +496,7 @@ export const SyncSettingsView: React.FC<SyncSettingsViewProps> = ({
               تشخیص هوشمند کاربر این گوشی (ذخیره اختصاصی روی همین دستگاه)
             </div>
             <h2 className="text-lg sm:text-xl font-extrabold text-slate-900 dark:text-white">
-              این برنامه الان روی گوشی چه کسی نصب است؟
+              این برنامه الان روی گوشی چه کسی نصب است؟ <SectionHelp title="هویت گوشی" description="مشخص کن این گوشی متعلق به کدام کاربر است تا اعلان‌ها و نام‌ها درست نمایش داده شوند." />
             </h2>
             <p className="text-xs sm:text-sm leading-6 text-slate-600 dark:text-slate-300">
               این انتخاب فقط روی همین گوشی ذخیره می‌شود و با همگام‌سازی ابری تغییر نمی‌کند؛ اگر انتخاب کنید «گوشی {settings.partnerName.trim() || 'همراه'}»، تمام خطاب‌ها و دستیار صوتی اول {settings.partnerName.trim() || 'همراه'} را صدا می‌زنند.
@@ -569,7 +570,7 @@ export const SyncSettingsView: React.FC<SyncSettingsViewProps> = ({
               <span>تنظیم کلی سخنگو (مختص همین گوشی: {selfName})</span>
             </div>
             <h2 className="text-lg sm:text-xl font-extrabold text-slate-900 dark:text-white">
-              حالت سخنگوی خودکار یا دستی کردن (بی‌صدا) روی گوشی {selfName}
+              حالت سخنگوی خودکار یا دستی کردن (بی‌صدا) روی گوشی {selfName} <SectionHelp title="سخنگوی خودکار" description="با این تنظیم، اعلام صوتی خودکار را روی همین گوشی روشن یا خاموش کن." />
             </h2>
             <p className="text-xs sm:text-sm leading-6 text-slate-600 dark:text-slate-300 max-w-3xl">
               این تنظیم فقط روی <strong>گوشی {selfName}</strong> اعمال می‌شود و گوشی {partnerOtherName} را تغییر نمی‌دهد. در حالت عادی همه‌چیز خودکار با صدا اعلام می‌شود؛ با خاموش کردن این کلید، برنامه کاملاً به <strong>حالت دستی</strong> می‌رود و هیچ تماس، پیامک، یادآور صبحگاهی یا پاسخ دستیاری خودکار بلند خوانده نمی‌شود (فقط وقتی خودتان دکمه پخش را بزنید صدا می‌آید).
@@ -685,7 +686,7 @@ export const SyncSettingsView: React.FC<SyncSettingsViewProps> = ({
           <span>اتصال دو دستگاه بدون ورود به حساب گوگل</span>
         </div>
         <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white">
-          همگام‌سازی دو گوشی با کد اتصال
+          همگام‌سازی دو گوشی با کد اتصال <SectionHelp title="همگام‌سازی دو گوشی" description="برای نمایش یکسان اطلاعات روی دو گوشی، آن‌ها را با کد اتصال جفت کن." />
         </h2>
         <p className="text-sm leading-7 text-slate-600 dark:text-slate-300">
           رفیقو برای هر نصب یک شناسه امن و ناشناس می‌سازد. برای اتصال گوشی دوم، کد فضای مشترک را فقط با همراه مورداعتماد خود به اشتراک بگذارید؛ نیازی به Gmail یا ساخت حساب کاربری نیست. هنگام اتصال با کد، اطلاعات محلی این گوشی به‌صورت خودکار و امن بدون بازنویسی داده‌های موجود ادغام می‌شوند (تنظیمات دستگاه و لیست تماس‌گیرندگان روی هر گوشی محلی می‌مانند) و از آن لحظه تمام تغییرات و حذف‌ها در هر دو گوشی به‌صورت لحظه‌ای و آفلاین/آنلاین همگام می‌شوند.
@@ -752,7 +753,7 @@ export const SyncSettingsView: React.FC<SyncSettingsViewProps> = ({
               </span>
             </div>
             <h2 className="mt-2 text-lg sm:text-xl font-bold text-slate-900 dark:text-white">
-              سرویس دائمی پس‌زمینه، اعلام خودکار تماس ورودی و ساخت فایل APK در گیت‌هاب
+              سرویس دائمی پس‌زمینه، اعلام خودکار تماس ورودی و ساخت فایل APK در گیت‌هاب <SectionHelp title="اجرای پس‌زمینه" description="مجوزهای لازم برای اجرای پایدار یادآورها و اعلان‌ها را مدیریت کن." />
             </h2>
             <p className="mt-1.5 text-xs sm:text-sm leading-6 text-slate-600 dark:text-slate-300 max-w-3xl">
               پروژه بومی اندروید (Capacitor + سرویس پس‌زمینه کاتلین + گیرنده تماس ورودی + آلارم دقیق بیدارباش) و گردش‌کار گیت‌هاب (<code dir="ltr">.github/workflows/build-apk.yml</code>) داخل کدهای این برنامه آماده شده است.
@@ -937,7 +938,7 @@ export const SyncSettingsView: React.FC<SyncSettingsViewProps> = ({
 
       <section className="rounded-2xl bg-white dark:bg-[#121E1C] border border-slate-200/80 dark:border-emerald-950/70 p-5 sm:p-6 space-y-4">
         <div>
-          <h2 className="text-lg font-bold text-slate-900 dark:text-white">مدیریت هوشمند خواندن پیامک‌ها</h2>
+          <h2 className="text-lg font-bold text-slate-900 dark:text-white">مدیریت هوشمند خواندن پیامک‌ها <SectionHelp title="مدیریت پیامک" description="مشخص کن کدام پیامک‌ها خوانده شوند و کدام فرستنده‌ها مسدود بمانند." /></h2>
           <p className="mt-1 text-xs leading-6 text-slate-500 dark:text-slate-400">
             تنظیمات روی گوشی و به‌صورت آفلاین ذخیره می‌شود. پیامک‌ها همچنان دریافت می‌شوند؛ فقط خواندن خودکار آن‌ها کنترل می‌شود.
           </p>
@@ -1032,7 +1033,7 @@ export const SyncSettingsView: React.FC<SyncSettingsViewProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Preferences */}
         <section className="lg:col-span-5 rounded-2xl bg-white dark:bg-[#121E1C] border border-slate-200/80 dark:border-emerald-950/70 p-6 space-y-5">
-          <h2 className="text-lg font-bold text-slate-900 dark:text-white">شخصی‌سازی و ظاهر</h2>
+          <h2 className="text-lg font-bold text-slate-900 dark:text-white">شخصی‌سازی و ظاهر <SectionHelp title="شخصی‌سازی" description="نام‌ها، صدا و تنظیمات ظاهری رفیقو را تغییر بده." /></h2>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
@@ -1138,7 +1139,7 @@ export const SyncSettingsView: React.FC<SyncSettingsViewProps> = ({
         <section className="lg:col-span-7 rounded-2xl bg-white dark:bg-[#121E1C] border border-slate-200/80 dark:border-emerald-950/70 p-6 space-y-5">
           <div>
             <h2 className="text-lg font-bold text-slate-900 dark:text-white">
-              پشتیبان‌گیری دستی و انتقال آفلاین فایل (JSON)
+              پشتیبان‌گیری دستی و انتقال آفلاین فایل (JSON) <SectionHelp title="پشتیبان‌گیری" description="از اطلاعات نسخه پشتیبان بگیر یا فایل پشتیبان را روی گوشی دیگری وارد کن." />
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
               علاوه بر همگام‌سازی خودکار ابری، همیشه می‌توانید یک نسخه فایل پشتیبان در گوشی ذخیره کنید.
@@ -1220,7 +1221,7 @@ export const SyncSettingsView: React.FC<SyncSettingsViewProps> = ({
       <section className="rounded-2xl luxury-card p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border border-amber-300/60 dark:border-emerald-800/70">
         <div>
           <h2 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white">
-            نسخه رایگان رفیقو برای همه · با حمایت TapNFC.ir
+            نسخه رایگان رفیقو برای همه · با حمایت TapNFC.ir <SectionHelp title="حمایت از رفیقو" description="این بخش درباره حمایت و تبلیغات داخل برنامه است." />
           </h2>
           <p className="mt-1 text-xs sm:text-sm leading-6 text-slate-600 dark:text-slate-300">
             استفاده از امکانات برنامه‌ریزی، دستیار فارسی و همگام‌سازی برای تمامی زوج‌ها و کاربران به‌صورت رایگان با پشتیبانی TapNFC فراهم شده است.
