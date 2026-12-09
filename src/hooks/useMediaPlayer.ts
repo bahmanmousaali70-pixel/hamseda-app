@@ -27,7 +27,9 @@ function directMediaCandidates(item: MusicTrack): string[] {
 }
 
 function resolveDirectMediaUrl(url: string): string {
-  return url;
+  // Resolve the server-provided audio gateway against the configured Cloud Run API host.
+  // A relative /api path would otherwise point at the local Capacitor WebView origin.
+  return url.startsWith('/api/') ? apiUrl(url) : url;
 }
 
 function isRestrictedRadioStation(station: Partial<MusicTrack> & {name?: string; description?: string; homepage?: string; website?: string; url?: string; url_resolved?: string; stationuuid?: string; language?: string; countrycode?: string}): boolean {
