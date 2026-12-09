@@ -97,7 +97,7 @@ export interface PersistentMediaPlayer {
   setSleepMinutesAndSync: (mins: number) => void;
   setRadioStations: React.Dispatch<React.SetStateAction<MusicTrack[]>>;
   startMusicAtIndex: (index: number, list?: MusicTrack[]) => void;
-  startRadioAtIndex: (index: number, list?: MusicTrack[]) => void;
+  startRadioAtIndex: (index: number, list?: MusicTrack[]) => Promise<boolean>;
   togglePlayItem: (index: number, group: 'tracks' | 'radio') => void;
   pauseMusicOnly: () => void;
   pauseRadioOnly: () => void;
@@ -167,6 +167,7 @@ export function useMediaPlayer(opts: {
   const radioAudioRef = useRef<HTMLAudioElement | null>(null);
   const radioSourceCandidatesRef = useRef<string[]>([]);
   const radioSourceIndexRef = useRef<number>(0);
+  const radioPlayAttemptIdRef = useRef<number>(0);
   const radioReconnectAttemptsRef = useRef<number>(0);
   const radioReconnectTimerRef = useRef<number | null>(null);
   const radioStableTimerRef = useRef<number | null>(null);
@@ -254,6 +255,7 @@ export function useMediaPlayer(opts: {
 
   const pauseRadioOnly = useCallback(() => {
     userStoppedRadioRef.current = true;
+    radioPlayAttemptIdRef.current += 1;
     clearRadioTimers();
     const el = radioAudioRef.current;
     if (el) el.pause();
@@ -277,6 +279,7 @@ export function useMediaPlayer(opts: {
 
   const stopRadioPlayback = useCallback(() => {
     userStoppedRadioRef.current = true;
+    radioPlayAttemptIdRef.current += 1;
     clearRadioTimers();
     radioReconnectAttemptsRef.current = 0;
     const el = radioAudioRef.current;
@@ -359,14 +362,17 @@ export function useMediaPlayer(opts: {
   );
 
   const startRadioAtIndex = useCallback(
-    (index: number, list: MusicTrack[] = radioStations) => {
-      if (index < 0 || index >= list.length) return;
+    async (index: number, list: MusicTrack[] = radioStations): Promise<boolean> => {
+      if (index < 0 || index >= list.length) return false;
       const station = list[index];
-      if (isRestrictedRadioStation(station)) { onStatusToast('این ایستگاه به دلیل محتوای سیاسی در رفیقو مسدود است.'); return; }
+      if (isRestrictedRadioStation(station)) {
+        onStatusToast('این ایستگاه به دلیل محتوای سیاسی در رفیقو مسدود است.');
+        return false;
+      }
       const el = radioAudioRef.current;
-      if (!el) return;
+      if (!el) return false;
       const candidates = directMediaCandidates(station);
-      if (!candidates.length) { onStatusToast(`برای «${station.title}» لینک مستقیم معتبری وجود ندارد.`); return; }
+      if (!candidates.length) return false;
 
       userStoppedRadioRef.current = false;
       clearRadioTimers();
@@ -379,24 +385,35 @@ export function useMediaPlayer(opts: {
       setIsRadioPlaying(false);
       if (sleepMinutes > 0 && sleepRemainingSec === null) setSleepRemainingSec(sleepMinutes * 60);
 
-      el.src = resolveDirectMediaUrl(candidates[0]);
-      el.load();
-      void el.play().then(() => {
-        setIsRadioPlaying(true); setIsRadioLoading(false);
-      }).catch(() => {
-        if (radioSourceCandidatesRef.current.length > 1) {
-          radioSourceIndexRef.current = 1;
-          el.src = resolveDirectMediaUrl(radioSourceCandidatesRef.current[1]);
-          el.load();
-          void el.play().then(() => { setIsRadioPlaying(true); setIsRadioLoading(false); }).catch(() => {
-            setIsRadioLoading(false); setIsRadioPlaying(false);
-            onStatusToast(`مسیرهای مستقیم ایستگاه «${station.title}» پاسخ ندادند.`);
-          });
-        } else {
-          setIsRadioLoading(false); setIsRadioPlaying(false);
-          onStatusToast(`ایستگاه «${station.title}» از مسیر مستقیم قابل پخش نیست.`);
+      for (let candidateIndex = 0; candidateIndex < candidates.length; candidateIndex += 1) {
+        if (userStoppedRadioRef.current) return false;
+        const attemptId = ++radioPlayAttemptIdRef.current;
+        radioSourceIndexRef.current = candidateIndex;
+        el.pause();
+        el.src = resolveDirectMediaUrl(candidates[candidateIndex]);
+        el.load();
+        let timeoutId: number | null = null;
+        const playResult = await Promise.race([
+          el.play().then(() => true).catch(() => false),
+          new Promise<boolean>((resolve) => {
+            timeoutId = window.setTimeout(() => resolve(false), 8000);
+          }),
+        ]);
+        if (timeoutId !== null) window.clearTimeout(timeoutId);
+        if (attemptId !== radioPlayAttemptIdRef.current || userStoppedRadioRef.current) return false;
+        if (playResult) {
+          setIsRadioPlaying(true);
+          setIsRadioLoading(false);
+          return true;
         }
-      });
+      }
+
+      setIsRadioLoading(false);
+      setIsRadioPlaying(false);
+      el.pause();
+      el.removeAttribute('src');
+      el.load();
+      return false;
     },
     [radioStations, clearRadioTimers, pauseMusicOnly, sleepMinutes, sleepRemainingSec, onStatusToast]
   );
@@ -417,8 +434,15 @@ export function useMediaPlayer(opts: {
       }
 
       if (radioReconnectAttemptsRef.current >= 3) {
-        setIsRadioPlaying(false); setIsRadioLoading(false);
-        onStatusToast(`اتصال رادیو «${activeRadioStation.title}» برقرار نشد؛ منبع یا شبکه را بررسی کنید.`);
+        setIsRadioPlaying(false);
+        setIsRadioLoading(false);
+        if (radioStations.length > 1 && currentRadioIndex >= 0) {
+          const nextIndex = (currentRadioIndex + 1) % radioStations.length;
+          onStatusToast(`ایستگاه «${activeRadioStation.title}» پاسخ نداد؛ ایستگاه بعدی را امتحان می‌کنم.`);
+          void startRadioAtIndex(nextIndex, radioStations);
+        } else {
+          onStatusToast(`اتصال رادیو «${activeRadioStation.title}» برقرار نشد؛ منبع یا شبکه را بررسی کنید.`);
+        }
         return;
       }
       radioReconnectAttemptsRef.current += 1;
@@ -523,11 +547,15 @@ export function useMediaPlayer(opts: {
     startRadioAtIndex(nextIdx, radioStations);
   }, [radioStations, currentRadioIndex, startRadioAtIndex]);
 
-  const handleNextRadio = useCallback(() => {
+  const handleNextRadio = useCallback(async () => {
     if (radioStations.length === 0) return;
-    const nextIdx = currentRadioIndex + 1 >= radioStations.length ? 0 : currentRadioIndex + 1;
-    startRadioAtIndex(nextIdx, radioStations);
-  }, [radioStations, currentRadioIndex, startRadioAtIndex]);
+    for (let offset = 1; offset <= radioStations.length; offset += 1) {
+      const nextIndex = (Math.max(currentRadioIndex, -1) + offset) % radioStations.length;
+      const started = await startRadioAtIndex(nextIndex, radioStations);
+      if (started) return;
+    }
+    onStatusToast('لینک هیچ‌یک از ایستگاه‌های این فهرست از این اتصال قابل پخش نبود.');
+  }, [radioStations, currentRadioIndex, startRadioAtIndex, onStatusToast]);
 
   const handleSeekMusic = useCallback((val: number) => {
     const el = musicAudioRef.current;
@@ -735,6 +763,10 @@ export function useMediaPlayer(opts: {
       radio: {
         onCanPlay: () => setIsRadioLoading(false),
         onPlaying: () => {
+          if (userStoppedRadioRef.current) {
+            radioAudioRef.current?.pause();
+            return;
+          }
           setIsRadioLoading(false);
           setIsRadioPlaying(true);
           if (radioStableTimerRef.current !== null) window.clearTimeout(radioStableTimerRef.current);
