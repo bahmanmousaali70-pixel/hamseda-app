@@ -147,11 +147,31 @@ const MUSIC_MOOD_PRESETS = [
 ];
 
 const RADIO_CATEGORY_PRESETS: {id: Exclude<RadioCategory, 'custom'>; label: string}[] = [
-  {id: 'iran', label: 'رادیوهای ایران و فارسی'},
-  {id: 'world', label: 'برترین رادیوهای جهان'},
+  {id: 'iran', label: 'همه رادیوهای ایران و فارسی'},
+  {id: 'world', label: 'موسیقی جهان'},
+  {id: 'iran_traditional', label: 'ایران · سنتی و محلی'},
+  {id: 'world_traditional', label: 'جهان · سنتی و فولکلور'},
+  {id: 'iran_sports', label: 'ایران · ورزش'},
+  {id: 'world_sports', label: 'جهان · ورزش'},
+  {id: 'iran_pop', label: 'ایران · پاپ'},
+  {id: 'world_pop', label: 'جهان · پاپ'},
+  {id: 'iran_classical', label: 'ایران · کلاسیک'},
+  {id: 'world_classical', label: 'جهان · کلاسیک'},
+  {id: 'iran_jazz', label: 'ایران · جاز'},
+  {id: 'world_jazz', label: 'جهان · جاز'},
+  {id: 'iran_rock', label: 'ایران · راک'},
+  {id: 'world_rock', label: 'جهان · راک'},
+  {id: 'iran_comedy', label: 'ایران · طنز و سرگرمی'},
+  {id: 'world_comedy', label: 'جهان · طنز و سرگرمی'},
+  {id: 'iran_culture', label: 'ایران · فرهنگ و هنر'},
+  {id: 'world_culture', label: 'جهان · فرهنگ و هنر'},
+  {id: 'iran_story', label: 'ایران · داستان و نمایش'},
+  {id: 'world_story', label: 'جهان · داستان و نمایش'},
+  {id: 'iran_children', label: 'ایران · کودک'},
+  {id: 'world_children', label: 'جهان · کودک'},
   {id: 'chill', label: 'آرامش، پیانو و لایت'},
-  {id: 'persian_music', label: 'موسیقی ایرانی و سنتی'},
-  {id: 'persian_fun', label: 'طنز، سرگرمی و ورزش فارسی'},
+  {id: 'persian_music', label: 'موسیقی فارسی'},
+  {id: 'persian_fun', label: 'سرگرمی و ورزش فارسی'},
 ];
 
 function formatTrackClock(seconds: number): string {
