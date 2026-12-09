@@ -3633,7 +3633,7 @@ app.post('/api/radio-stations', async (req, res) => {
       };
       const relevance = relevancePatterns[genre];
       const relevant = directoryTracks.filter((station) => {
-        const metadata = normalizeRadioFilterText([station.title, station.artist, station.tags || '', station.description || ''].join(' '));
+        const metadata = normalizeRadioFilterText([station.title, station.artist, station.tags || ''].join(' '));
         return relevance.test(metadata);
       });
       tracks = relevant.slice(0, 100);
