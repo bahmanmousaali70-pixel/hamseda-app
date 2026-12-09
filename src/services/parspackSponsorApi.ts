@@ -1,4 +1,4 @@
-import type {SponsorAdItem, SponsorPackageTier, SponsorAdPlacement} from '../types/app';
+import type {SponsorAdItem, SponsorPackageTier} from '../types/app';
 import type {SponsorPricing} from './sponsorPricing';
 import type {SponsorPlacementSettings, MyketCampaignOrder} from './sponsorAdsService';
 
@@ -153,3 +153,12 @@ export const DEFAULT_SPONSOR_PRICING: SponsorPricing = {
 };
 export function formatSponsorPriceLabel(amount:number):string { return `${Math.max(0,Math.round(amount)).toLocaleString('fa-IR')} تومان`; }
 export const DEFAULT_SPONSOR_PLACEMENTS: SponsorPlacementSettings = {today:true,footer:true,bannerWidth:100,bannerHeight:176};
+
+export async function fetchPublicSponsorAds(): Promise<SponsorAdItem[]> {
+  const result = await request<{ads: SponsorAdItem[]}>('/ads');
+  return result.ads || [];
+}
+export async function recordPublicSponsorMetric(id: string, metric: 'impression' | 'click'): Promise<void> {
+  if (!id || id === 'house-tapnfc') return;
+  await request('/ads/' + encodeURIComponent(id) + '/' + metric, {method: 'POST', body: '{}'});
+}
