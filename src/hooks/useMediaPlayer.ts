@@ -780,16 +780,20 @@ export function useMediaPlayer(opts: {
           }
         },
         onEnded: () => {
-          if (!userStoppedRadioRef.current && activeRadioStation) {
+          if (!userStoppedRadioRef.current && isRadioPlaying && activeRadioStation) {
             attemptLiveRadioReconnect('ended');
           } else {
             setIsRadioPlaying(false);
           }
         },
-        onError: () => attemptLiveRadioReconnect('error'),
+        onError: () => {
+          // During initial loading, startRadioAtIndex already tries every direct mirror.
+          // Avoid racing its fallback loop with a second reconnect loop.
+          if (!userStoppedRadioRef.current && !isRadioLoading) attemptLiveRadioReconnect('error');
+        },
       },
     }),
-    [tracks.length, handleNextMusic, handleMusicError, isRadioPlaying, activeRadioStation, attemptLiveRadioReconnect]
+    [tracks.length, handleNextMusic, handleMusicError, isRadioPlaying, isRadioLoading, activeRadioStation, attemptLiveRadioReconnect]
   );
 
   return {
