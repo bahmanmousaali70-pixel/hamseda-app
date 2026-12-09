@@ -235,11 +235,23 @@ const DEFAULT_SETTINGS: AppSettings = {
 };
 
 const SYSTEM_GREETING_SCHEDULE_IDS = new Set(['sch-morning', 'sch-goals', 'sch-energy', 'sch-gratitude']);
+const DELETED_SYSTEM_SCHEDULES_KEY = 'refigho_deleted_system_schedules_v1';
+
+function readDeletedSystemScheduleIds(): Set<string> {
+  try {
+    const raw = localStorage.getItem(DELETED_SYSTEM_SCHEDULES_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return new Set(Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : []);
+  } catch {
+    return new Set();
+  }
+}
 
 function normalizeReminderSchedules(items: ScheduledAnnouncement[] | null | undefined): ScheduledAnnouncement[] {
   const saved = Array.isArray(items) ? items : [];
-  const savedById = new Map(saved.filter((item) => SYSTEM_GREETING_SCHEDULE_IDS.has(item.id)).map((item) => [item.id, item]));
-  const greetings = DEFAULT_SCHEDULES.map((item) => {
+  const deletedSystemIds = readDeletedSystemScheduleIds();
+  const savedById = new Map(saved.filter((item) => SYSTEM_GREETING_SCHEDULE_IDS.has(item.id) && !deletedSystemIds.has(item.id)).map((item) => [item.id, item]));
+  const greetings = DEFAULT_SCHEDULES.filter((item) => !deletedSystemIds.has(item.id)).map((item) => {
     const previous = savedById.get(item.id);
     return {
       ...item,
@@ -247,7 +259,7 @@ function normalizeReminderSchedules(items: ScheduledAnnouncement[] | null | unde
       voiceName: previous?.voiceName ?? item.voiceName,
     };
   });
-  const manualSchedules = saved.filter((item) => !SYSTEM_GREETING_SCHEDULE_IDS.has(item.id));
+  const manualSchedules = saved.filter((item) => !SYSTEM_GREETING_SCHEDULE_IDS.has(item.id) && !deletedSystemIds.has(item.id));
   return [...greetings, ...manualSchedules];
 }
 
@@ -1636,6 +1648,12 @@ export default function App() {
 
   const handleDeleteSchedule = useCallback(
     (id: string) => {
+      pendingLocalSchedulesRef.current.delete(id);
+      if (SYSTEM_GREETING_SCHEDULE_IDS.has(id)) {
+        const deleted = readDeletedSystemScheduleIds();
+        deleted.add(id);
+        try { localStorage.setItem(DELETED_SYSTEM_SCHEDULES_KEY, JSON.stringify([...deleted])); } catch { /* keep in-memory removal */ }
+      }
       setSchedules((prev) => prev.filter((s) => s.id !== id));
       if (spaceInfo && isCloudSpaceHydrated(spaceInfo.spaceId)) {
         deleteScheduleFromCloud(spaceInfo.spaceId, id).catch(() => {});
