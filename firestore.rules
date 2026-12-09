@@ -16,10 +16,13 @@ service cloud.firestore {
     }
 
     function isAdmin() {
+      // Firebase's verified email claim is the authority for the single owner account.
+      // Do not also require firebase.sign_in_provider == 'google.com': Android
+      // Google OAuth handoff can refresh/restore a verified owner session with a
+      // different provider marker even though Firebase confirms the same email.
       return isSignedIn()
         && request.auth.token.email == 'mehdi.secret7@gmail.com'
-        && request.auth.token.email_verified == true
-        && request.auth.token.firebase.sign_in_provider == 'google.com';
+        && request.auth.token.email_verified == true;
     }
 
     function isValidId(id) {
@@ -1727,9 +1730,11 @@ service cloud.firestore {
       allow get: if isAuthenticatedDevice() && settingId == 'placements';
       allow list: if false;
       allow create, update: if isAdmin() && settingId == 'placements'
-        && incoming().keys().hasOnly(['today', 'footer', 'updatedByUid', 'updatedAt'])
+        && incoming().keys().hasOnly(['today', 'footer', 'bannerWidth', 'bannerHeight', 'updatedByUid', 'updatedAt'])
         && incoming().keys().hasAll(['today', 'footer', 'updatedByUid', 'updatedAt'])
         && incoming().today is bool && incoming().footer is bool
+        && (!('bannerWidth' in incoming()) || (incoming().bannerWidth is number && incoming().bannerWidth >= 65 && incoming().bannerWidth <= 100))
+        && (!('bannerHeight' in incoming()) || (incoming().bannerHeight is number && incoming().bannerHeight >= 80 && incoming().bannerHeight <= 260))
         && incoming().updatedByUid == request.auth.uid && incoming().updatedAt == request.time;
       allow delete: if isAdmin() && settingId == 'placements';
     }
