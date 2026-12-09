@@ -21,36 +21,35 @@ import {
 } from 'lucide-react';
 import {toPersianDigits} from '../data/persianLibrary';
 import {
-  ADMIN_EMAIL,
-  auth,
-  isVerifiedAdminUser,
-  onAuthStateChanged,
-  signInAdminWithGoogle,
-  signOutAdminToAnonymous,
-  type User,
-} from '../services/firebaseClient';
+  checkSponsorAdminSession,
+  loginSponsorAdmin,
+  logoutSponsorAdmin,
+} from '../services/parspackSponsorApi';
 import {
-  createSponsorAd,
   DEFAULT_AD_DURATION_SECONDS,
-  deleteSponsorAd,
   formatSponsorErrorFa,
   isSponsorAdLive,
   normalizeSponsorUrlInput,
   sanitizeHttpUrl,
   SPONSOR_PACKAGE_PRESETS,
-  subscribeAllSponsorAdsAdmin,
-  updateSponsorAd,
   DEFAULT_SPONSOR_PRICING,
   formatSponsorPriceLabel,
-  saveSponsorPricing,
-  subscribeSponsorPricing,
   DEFAULT_SPONSOR_PLACEMENTS,
-  saveSponsorPlacementSettings,
-  subscribeSponsorPlacementSettings,
 } from '../services/sponsorAdsService';
 import type {SponsorPlacementSettings} from '../services/sponsorAdsService';
 import type {SponsorAdItem, SponsorPackageTier, SponsorAdPlacement} from '../types/app';
 import type {SponsorPricing} from '../services/sponsorAdsService';
+import {
+  createSponsorAd,
+  deleteSponsorAd,
+  getSponsorAdsAdmin,
+  saveSponsorPricing,
+  subscribeSponsorPricing,
+  saveSponsorPlacementSettings,
+  subscribeSponsorPlacementSettings,
+  subscribeAllSponsorAdsAdmin,
+  updateSponsorAd,
+} from '../services/parspackSponsorApi';
 
 interface SponsorAdminPanelProps {
   onStatusToast: (msg: string) => void;
@@ -72,7 +71,9 @@ function getDaysRemainingLabel(ad: SponsorAdItem): {text: string; expired: boole
 }
 
 export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToast, onPreviewAd}) => {
-  const [currentUser, setCurrentUser] = useState<User | null>(auth.currentUser);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [adminUsername, setAdminUsername] = useState('');
+  const [adminPassword, setAdminPassword] = useState('');
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [ads, setAds] = useState<SponsorAdItem[]>([]);
@@ -102,13 +103,10 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
   const [previewImgStatus, setPreviewImgStatus] = useState<'idle' | 'ok' | 'broken'>('idle');
 
   useEffect(() => {
-    const unsub = onAuthStateChanged(auth, (u) => {
-      setCurrentUser(u);
-    });
-    return () => unsub();
+    let mounted = true;
+    void checkSponsorAdminSession().then((ok) => { if (mounted) setIsAdmin(ok); });
+    return () => { mounted = false; };
   }, []);
-
-  const isAdmin = isVerifiedAdminUser(currentUser);
 
   useEffect(() => {
     if (!isAdmin) {
@@ -197,23 +195,16 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
     }
   };
 
-  const handleGoogleAdminLogin = async () => {
+  const handlePhpAdminLogin = async () => {
     setAuthBusy(true);
     setAuthError(null);
     try {
-      await signInAdminWithGoogle();
-      onStatusToast('ورود مدیر با حساب گوگل تایید شد. پنل مدیریت اسپانسر فعال گردید.');
+      await loginSponsorAdmin(adminUsername.trim(), adminPassword);
+      setIsAdmin(true);
+      setAdminPassword('');
+      onStatusToast('ورود امن مدیر به پنل تبلیغات انجام شد.');
     } catch (err) {
-      const code = (err as {code?: string})?.code;
-      let msg = err instanceof Error ? err.message : 'ورود ادمین تایید نشد.';
-      if (code === 'auth/popup-closed-by-user') {
-        msg = 'پنجره ورود گوگل بسته شد.';
-      } else if (code === 'auth/popup-blocked') {
-        msg = 'مرورگر پنجره ورود گوگل را مسدود کرد؛ لطفاً اجازه پاپ‌آپ بدهید یا صفحه را در مرورگر کروم باز کنید.';
-      } else if (code === 'auth/unauthorized-domain') {
-        const origin = typeof window !== 'undefined' ? window.location.origin : '';
-        msg = `دامنه فعلی (${origin}) در فهرست Authorized Domains فایربیس ثبت نشده است.`;
-      }
+      const msg = formatSponsorErrorFa(err, 'ورود مدیر ناموفق بود.');
       setAuthError(msg);
       onStatusToast(msg);
     } finally {
@@ -224,10 +215,11 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
   const handleAdminSignOut = async () => {
     setAuthBusy(true);
     try {
-      await signOutAdminToAnonymous();
+      await logoutSponsorAdmin();
+      setIsAdmin(false);
       resetForm();
       setFormFeedback(null);
-      onStatusToast('خروج از حالت مدیریت انجام شد؛ دستگاه به حالت عادی برگشت.');
+      onStatusToast('از پنل مدیریت تبلیغات خارج شدید.');
     } catch {
       onStatusToast('خطا در خروج از پنل مدیریت.');
     } finally {
@@ -427,21 +419,25 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
                 <p className="text-xs leading-6 text-slate-600 dark:text-slate-300">
                   بدون رمز ثابت در کد؛ امنیت نوشتن و ویرایش تبلیغات مستقیماً روی سرور فایربیس فقط برای ایمیل تاییدشده{' '}
                   <span className="font-mono-num font-bold" dir="ltr">
-                    {ADMIN_EMAIL}
+                    مدیر سامانه
                   </span>{' '}
                   قفل شده است.
                 </p>
               </div>
             </div>
 
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 w-full">
+              <input type="text" autoComplete="username" value={adminUsername} onChange={(e) => setAdminUsername(e.target.value)} placeholder="نام کاربری مدیر" className="min-h-[44px] rounded-xl border border-[var(--luxury-border)] bg-[var(--luxury-surface)] px-3 text-sm text-slate-900 dark:text-white" />
+              <input type="password" autoComplete="current-password" value={adminPassword} onChange={(e) => setAdminPassword(e.target.value)} placeholder="رمز عبور مدیر" className="min-h-[44px] rounded-xl border border-[var(--luxury-border)] bg-[var(--luxury-surface)] px-3 text-sm text-slate-900 dark:text-white" />
+            </div>
             <button
               type="button"
-              onClick={handleGoogleAdminLogin}
+              onClick={handlePhpAdminLogin}
               disabled={authBusy}
               className="min-h-[46px] px-5 rounded-xl bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-600 text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 shrink-0 cursor-pointer disabled:opacity-60"
             >
               {authBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
-              <span>ورود ادمین با گوگل</span>
+              <span>ورود امن مدیر</span>
             </button>
           </div>
 
@@ -456,7 +452,7 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
           <div className="rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/70 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
             <span className="flex items-center gap-2 font-bold text-emerald-900 dark:text-emerald-200">
               <CheckCircle2 className="w-4 h-4 shrink-0" />
-              <span>نشست ادمین تایید شد ({currentUser?.email})</span>
+              <span>نشست ادمین تایید شد ({adminUsername || 'مدیر'})</span>
             </span>
             <span className="text-emerald-700 dark:text-emerald-300 font-bold">
               {toPersianDigits(ads.filter((a) => isSponsorAdLive(a)).length)} آگهی در حال نمایش
