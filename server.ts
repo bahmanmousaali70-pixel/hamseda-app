@@ -3675,7 +3675,7 @@ app.post('/api/radio-stations', async (req, res) => {
         const proxyUrl = directUrl ? wrapRadioStreamUrl(directUrl) : original;
         const fallbacks = Array.from(new Set([
           ...(station.fallbackStreamUrls || []),
-          ...(directUrl && /^https?:\\/\\//i.test(directUrl) ? [directUrl] : []),
+          ...(directUrl && /^https?:\/\//i.test(directUrl) ? [directUrl] : []),
         ])).filter((url) => url !== proxyUrl);
         return {...station, streamUrl: proxyUrl, fallbackStreamUrls: fallbacks};
       });
