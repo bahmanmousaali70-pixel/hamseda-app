@@ -1058,9 +1058,10 @@ export const NightAndMessagesView: React.FC<NightAndMessagesViewProps> = ({
                     type="button"
                     onClick={mediaTab === 'radio' ? handlePrevRadio : handlePrevMusic}
                     aria-label="مورد قبلی"
+                    title="ایستگاه قبلی"
                     className="flex h-11 w-11 items-center justify-center rounded-full border border-white/10 bg-white/[0.07] text-cyan-50 transition hover:bg-white/15 active:scale-95"
                   >
-                    <SkipForward className="h-5 w-5" />
+                    <SkipBack className="h-5 w-5" />
                   </button>
                   <button
                     type="button"
@@ -1077,9 +1078,10 @@ export const NightAndMessagesView: React.FC<NightAndMessagesViewProps> = ({
                     type="button"
                     onClick={mediaTab === 'radio' ? handleNextRadio : handleNextMusic}
                     aria-label="مورد بعدی"
+                    title="ایستگاه بعدی"
                     className="flex h-11 w-11 items-center justify-center rounded-full border border-white/10 bg-white/[0.07] text-cyan-50 transition hover:bg-white/15 active:scale-95"
                   >
-                    <SkipBack className="h-5 w-5" />
+                    <SkipForward className="h-5 w-5" />
                   </button>
                 </div>
 
