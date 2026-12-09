@@ -38,7 +38,7 @@ jobs:
         run: VITE_APP_VERSION=1.0.0 npm run build
 
   build-apk:
-    if: true # User explicitly requested the 1.0.1586-based delta build.
+    if: true # User explicitly confirmed the installed 1.0.1596 baseline for this delta build.
     runs-on: ubuntu-latest
     env:
       APP_VERSION: 1.0.${{ github.run_number }}
@@ -312,8 +312,8 @@ jobs:
             # User-confirmed installed APK baseline: 1.0.1474.
             BASE_TAG="dev-v1.0.1474"
           elif [ "$GITHUB_REF" = "refs/heads/feature/refigho-admin-firestore-fix-1534" ]; then
-            # User-confirmed installed APK baseline for this radio/search + HLS update: 1.0.1586.
-            BASE_TAG="dev-v1.0.1586"
+            # User-confirmed installed APK baseline for the Firestore admin banner fix: 1.0.1596.
+            BASE_TAG="dev-v1.0.1596"
           elif [ "$GITHUB_REF" = "refs/heads/feature/refigho-core-feed-radio-1502" ]; then
             # User-confirmed installed APK baseline: 1.0.1502.
             BASE_TAG="dev-v1.0.1502"
