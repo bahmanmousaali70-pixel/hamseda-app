@@ -15,7 +15,30 @@ permissions:
   contents: write
 
 jobs:
+  # This branch is for review only: validate web code without producing an APK or delta.
+  validate-web-only:
+    if: github.ref == 'refs/heads/feature/refigho-admin-firestore-fix-1534'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.0'
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Type-check
+        run: npm run lint
+      - name: Build web bundle
+        run: VITE_APP_VERSION=1.0.0 npm run build
+
   build-apk:
+    if: github.ref != 'refs/heads/feature/refigho-admin-firestore-fix-1534'
     runs-on: ubuntu-latest
     env:
       APP_VERSION: 1.0.${{ github.run_number }}
