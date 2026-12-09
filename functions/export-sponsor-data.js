@@ -35,7 +35,7 @@ async function main() {
     sourceProjectId: admin.app().options.projectId || process.env.GCLOUD_PROJECT || '',
     sponsorAds: adsSnap.docs.map((doc) => ({...normalize(doc.data()), id: doc.id})),
     sponsorSettings: {placements: placementsSnap.exists ? normalize(placementsSnap.data()) : null},
-    myketCampaignOrders: ordersSnap.docs.map((doc) => ({id: doc.id, ...normalize(doc.data())})),
+    myketCampaignOrders: ordersSnap.docs.map((doc) => ({...normalize(doc.data()), id: doc.id})),
     sponsorPricing: null,
     notes: ['Pricing was stored in the admin device localStorage in the inspected app version; export it separately from the admin device before migration.'],
   };
