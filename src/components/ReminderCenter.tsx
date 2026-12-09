@@ -53,6 +53,7 @@ export const ReminderCenter: React.FC<ReminderCenterProps> = ({
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
     const cleanTitle = title.trim() || TOPIC_LABELS[topic];
+    if (scheduleMode === 'once' && new Date(`${dateKey}T${time}:00`).getTime() <= Date.now()) { onStatusToast('برای یادآور یک‌باره، تاریخ و ساعت باید در آینده باشد.'); return; }
     if (topic === 'custom' && !customText.trim()) {
       onStatusToast('برای یادآور دلخواه، متن اعلام را وارد کن.');
       return;
