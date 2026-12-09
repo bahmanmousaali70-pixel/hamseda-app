@@ -1586,6 +1586,7 @@ export default function App() {
       setSchedules((prev) => {
         const next = prev.map((s) => (s.id === id ? {...s, enabled: !s.enabled} : s));
         const target = next.find((s) => s.id === id);
+        if (target && pendingLocalSchedulesRef.current.has(id)) pendingLocalSchedulesRef.current.set(id, target);
         if (target && spaceInfo && isCloudSpaceHydrated(spaceInfo.spaceId)) {
           pushScheduleToCloud(spaceInfo.spaceId, target).catch(() => {});
         }
@@ -1608,6 +1609,7 @@ export default function App() {
           };
         });
         const target = next.find((schedule) => schedule.id === id);
+        if (target && pendingLocalSchedulesRef.current.has(id)) pendingLocalSchedulesRef.current.set(id, target);
         if (target && spaceInfo && isCloudSpaceHydrated(spaceInfo.spaceId)) {
           pushScheduleToCloud(spaceInfo.spaceId, target).catch(() => {});
         }
@@ -1622,6 +1624,7 @@ export default function App() {
       setSchedules((prev) => {
         const next = prev.map((s) => (s.id === id ? {...s, ...patch} : s));
         const target = next.find((s) => s.id === id);
+        if (target && pendingLocalSchedulesRef.current.has(id)) pendingLocalSchedulesRef.current.set(id, target);
         if (target && spaceInfo && isCloudSpaceHydrated(spaceInfo.spaceId)) {
           pushScheduleToCloud(spaceInfo.spaceId, target).catch(() => {});
         }
