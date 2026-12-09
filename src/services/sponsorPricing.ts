@@ -3,15 +3,16 @@ import type {SponsorPackageTier} from '../types/app';
 export interface SponsorTariff {
   price: number;
   durationDays: number;
+  displayTitle: string;
 }
 
 export type SponsorPricing = Record<SponsorPackageTier, SponsorTariff>;
 
 export const DEFAULT_SPONSOR_PRICING: SponsorPricing = {
-  starter: {price: 149000, durationDays: 1},
-  standard: {price: 590000, durationDays: 7},
-  featured: {price: 990000, durationDays: 14},
-  exclusive: {price: 1790000, durationDays: 30},
+  starter: {price: 149000, durationDays: 1, displayTitle: 'طرح شروع'},
+  standard: {price: 590000, durationDays: 7, displayTitle: 'طرح استاندارد'},
+  featured: {price: 990000, durationDays: 14, displayTitle: 'طرح ویژه'},
+  exclusive: {price: 1790000, durationDays: 30, displayTitle: 'اسپانسر انحصاری'},
 };
 
 const SPONSOR_PRICING_STORAGE_KEY = 'refigho_sponsor_pricing_v2';
@@ -41,6 +42,8 @@ function normalizeSponsorPricing(value: unknown): SponsorPricing {
         ? Math.round(price) : result[tier].price,
       durationDays: Number.isFinite(days) && days >= 0 && days <= 365
         ? Math.round(days) : result[tier].durationDays,
+      displayTitle: typeof item.displayTitle === 'string' && item.displayTitle.trim()
+        ? item.displayTitle.trim().slice(0, 60) : result[tier].displayTitle,
     };
   });
   return result;
