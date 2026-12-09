@@ -828,7 +828,9 @@ export async function syncSchedulesToNative(
 ): Promise<void> {
   if (!isNativeAndroid()) return;
   try {
-    const payload: NativeSchedulePayload[] = schedules.map((s) => ({
+    const today = new Date();
+  const todayKey = [today.getFullYear(), String(today.getMonth()+1).padStart(2,'0'), String(today.getDate()).padStart(2,'0')].join('-');
+  const payload: NativeSchedulePayload[] = schedules.filter((s) => s.completedDateKey !== (s.dateKey || todayKey)).map((s) => ({
       id: s.id,
       title: s.title,
       time: s.time,
