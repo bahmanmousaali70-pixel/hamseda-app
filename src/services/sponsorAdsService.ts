@@ -926,6 +926,19 @@ export async function createSponsorAd(input: {
   };
 
   try {
+    // Create rules require the verified admin email claim. Refresh it here as
+    // well as in updateSponsorAd; otherwise a stale ID token can reject a new ad.
+    const currentUser = auth.currentUser;
+    if (!currentUser || currentUser.isAnonymous) {
+      throw new Error('برای ثبت بنر باید با حساب مدیر وارد شوید.');
+    }
+    await currentUser.getIdToken(true);
+    if (
+      currentUser.email?.toLowerCase() !== 'mehdi.secret7@gmail.com' ||
+      !currentUser.emailVerified
+    ) {
+      throw new Error('حساب مدیر تأییدشده نیست؛ دوباره ورود مدیر را انجام دهید.');
+    }
     await setDoc(doc(db, 'sponsorAds', id), docData);
     return id;
   } catch (err) {
