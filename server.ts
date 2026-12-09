@@ -3594,50 +3594,49 @@ app.post('/api/radio-stations', async (req, res) => {
     let tracks: ServerMusicTrack[] = [];
     let notice = '';
 
-    const themedCategory = category.match(/^(iran|world)_(traditional|sports|pop|classical|jazz|rock|comedy|culture|story|children|rap)$/);
+    const themedCategory = category.match(/^(traditional|sports|pop|classical|jazz|rock|comedy|culture|story|children|rap|music)$/);
     if (themedCategory) {
-      const [, region, genre] = themedCategory;
+      const [, genre] = themedCategory;
       const genreTags: Record<string, string[]> = {
-        traditional: ['traditional', 'folk', 'classical iranian', 'persian music'],
-        sports: ['sports', 'sport'],
-        pop: ['pop', 'top40', 'hits'],
-        classical: ['classical', 'classical music'],
-        jazz: ['jazz', 'smooth jazz'],
-        rock: ['rock', 'classic rock', 'alternative rock'],
+        traditional: ['traditional', 'folk', 'classical iranian', 'persian traditional'],
+        sports: ['sports', 'sport', 'sports talk', 'football', 'soccer', 'basketball', 'athletics'],
+        pop: ['pop', 'top40', 'hits', 'dance pop'],
+        classical: ['classical', 'classical music', 'orchestra'],
+        jazz: ['jazz', 'smooth jazz', 'bebop'],
+        rock: ['rock', 'classic rock', 'alternative rock', 'metal'],
         comedy: ['comedy', 'humor', 'entertainment'],
         culture: ['culture', 'cultural', 'arts'],
         story: ['story', 'stories', 'radio drama', 'drama'],
         children: ['children', 'kids', 'childrens'],
         rap: ['rap', 'hip hop', 'hip-hop'],
+        music: ['music', 'pop', 'top40', 'hits', 'rock', 'jazz', 'classical', 'dance', 'electronic', 'hip hop', 'rap', 'country', 'folk', 'reggae', 'soul', 'blues'],
       };
       const tags = genreTags[genre] || [genre];
-      const queries = tags.map((tag) => {
-        const params = new URLSearchParams({
-          tag,
-          limit: '70',
-          hidebroken: 'true',
-          order: 'votes',
-          reverse: 'true',
-        });
-        if (region === 'iran') params.set('countrycode', 'IR');
-        return queryRadioBrowser(params.toString());
-      });
+      const queries = tags.map((tag) => queryRadioBrowser(new URLSearchParams({
+        tag, limit: genre === 'music' ? '45' : '70', hidebroken: 'true', order: 'votes', reverse: 'true',
+      }).toString()));
       const results = await Promise.all(queries);
-      const rawStations = results.flat();
-      const scopedStations = rawStations.filter((station) =>
-        region === 'iran'
-          ? String(station.countrycode || '').toUpperCase() === 'IR'
-          : String(station.countrycode || '').toUpperCase() !== 'IR'
-      );
-      const directoryTracks = mapRadioStationsToTracks(scopedStations, 100);
-      const curatedTracks = region === 'iran'
-        ? CURATED_IRAN_STATIONS.filter((station) =>
-            normalizeRadioFilterText(station.country || '') === 'ایران' &&
-            tags.some((tag) => normalizeRadioFilterText(station.tags || '').includes(normalizeRadioFilterText(tag.split(' ')[0])))
-          )
-        : [];
-      const seenStreams = new Set(curatedTracks.map((station) => station.streamUrl));
-      tracks = [...curatedTracks, ...directoryTracks.filter((station) => !seenStreams.has(station.streamUrl))].slice(0, 100);
+      const directoryTracks = mapRadioStationsToTracks(results.flat(), 180);
+      const relevancePatterns: Record<string, RegExp> = {
+        sports: /\\b(sport|sports|football|soccer|basketball|athletic|baseball|tennis)\\b|ورزش|فوتبال|بسکتبال|والیبال|تنیس/i,
+        traditional: /traditional|folk|classical iranian|persian traditional|سنتی|محلی/i,
+        pop: /\\b(pop|top ?40|hits|dance pop)\\b|پاپ/i,
+        classical: /classical|orchestra|سمفون|کلاسیک/i,
+        jazz: /\\b(jazz|bebop)\\b|جاز/i,
+        rock: /\\b(rock|metal|punk)\\b|راک/i,
+        comedy: /comedy|humor|entertainment|طنز|کمدی/i,
+        culture: /culture|cultural|arts|فرهنگ|هنر/i,
+        story: /story|stories|drama|داستان|نمایش/i,
+        children: /children|kids|childrens|کودک/i,
+        rap: /\\b(rap|hip ?hop)\\b|رپ/i,
+        music: /music|pop|top ?40|hits|rock|jazz|classical|dance|electronic|hip ?hop|rap|country|folk|reggae|soul|blues|موسیقی|موزیک|پاپ|رپ|جاز|راک/i,
+      };
+      const relevance = relevancePatterns[genre];
+      const relevant = directoryTracks.filter((station) => {
+        const metadata = normalizeRadioFilterText([station.title, station.artist, station.tags || '', station.description || ''].join(' '));
+        return relevance.test(metadata);
+      });
+      tracks = relevant.slice(0, 100);
     } else if (category === 'custom' && rawQuery) {
       let enQuery = rawQuery;
       const persianDict: Record<string, string> = {
