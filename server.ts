@@ -2821,6 +2821,61 @@ const CURATED_IRAN_STATIONS: ServerMusicTrack[] = [
     externalUrl: 'https://radioava.ir/',
   },
   {
+    id: 'curated_irib_javan',
+    title: 'رادیو جوان · IRIB Radio Javan',
+    artist: 'صداوسیمای ایران · سرگرمی و موسیقی',
+    streamUrl: 'https://s1.cdn1.iranseda.ir:1935/liveedge/radio-javan/playlist.m3u8',
+    isLiveStream: true,
+    country: 'ایران',
+    tags: 'iran, persian, pop, entertainment, music',
+    source: 'radio',
+    externalUrl: 'https://radiojavan.ir/',
+  },
+  {
+    id: 'curated_irib_farhang',
+    title: 'رادیو فرهنگ · IRIB Radio Farhang',
+    artist: 'صداوسیمای ایران · فرهنگ، هنر و گفت‌وگو',
+    streamUrl: 'https://s0.cdn1.iranseda.ir:1935/liveedge/radio-farhang/playlist.m3u8',
+    isLiveStream: true,
+    country: 'ایران',
+    tags: 'iran, persian, culture, arts, talk',
+    source: 'radio',
+    externalUrl: 'https://radiofarhang.ir/',
+  },
+  {
+    id: 'curated_irib_varzesh',
+    title: 'رادیو ورزش · IRIB Radio Varzesh',
+    artist: 'صداوسیمای ایران · ورزش و مسابقات',
+    streamUrl: 'https://s0.cdn1.iranseda.ir:1935/liveedge/radio-varzesh/playlist.m3u8',
+    isLiveStream: true,
+    country: 'ایران',
+    tags: 'iran, persian, sports, sport',
+    source: 'radio',
+    externalUrl: 'https://radiovarzesh.ir/',
+  },
+  {
+    id: 'curated_persian_rap',
+    title: 'Persian Rap Radio · رادیو رپ فارسی',
+    artist: 'ایران · رپ و هیپ‌هاپ فارسی',
+    streamUrl: 'https://stream.zeno.fm/ak8z3nnzq8rvv',
+    isLiveStream: true,
+    country: 'ایران',
+    tags: 'iran, persian, rap, hip hop, r&b',
+    source: 'radio',
+    externalUrl: 'https://tingfm.com/radio/26976',
+  },
+  {
+    id: 'curated_irib_ava',
+    title: 'رادیو آوا · IRIB Radio Ava',
+    artist: 'صداوسیمای ایران · موسیقی پاپ، محلی و سنتی',
+    streamUrl: 'https://s2.cdn1.iranseda.ir:1935/liveedge/radio-avaa/playlist.m3u8',
+    isLiveStream: true,
+    country: 'ایران',
+    tags: 'iran, persian, pop, folk, traditional, music',
+    source: 'radio',
+    externalUrl: 'https://radioava.ir/',
+  },
+  {
     id: 'curated_navahang',
     title: 'رادیو نواهنگ (موزیک پاپ و آرام ایرانی)',
     artist: 'Radio Navahang · پخش زنده شبانه‌روزی',
@@ -3574,7 +3629,15 @@ app.post('/api/radio-stations', async (req, res) => {
           ? String(station.countrycode || '').toUpperCase() === 'IR'
           : String(station.countrycode || '').toUpperCase() !== 'IR'
       );
-      tracks = mapRadioStationsToTracks(scopedStations, 100);
+      const directoryTracks = mapRadioStationsToTracks(scopedStations, 100);
+      const curatedTracks = region === 'iran'
+        ? CURATED_IRAN_STATIONS.filter((station) =>
+            normalizeRadioFilterText(station.country || '') === 'ایران' &&
+            tags.some((tag) => normalizeRadioFilterText(station.tags || '').includes(normalizeRadioFilterText(tag.split(' ')[0])))
+          )
+        : [];
+      const seenStreams = new Set(curatedTracks.map((station) => station.streamUrl));
+      tracks = [...curatedTracks, ...directoryTracks.filter((station) => !seenStreams.has(station.streamUrl))].slice(0, 100);
     } else if (category === 'custom' && rawQuery) {
       let enQuery = rawQuery;
       const persianDict: Record<string, string> = {
