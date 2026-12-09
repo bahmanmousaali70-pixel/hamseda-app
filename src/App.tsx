@@ -413,6 +413,7 @@ export default function App() {
   const [schedules, setSchedules] = useState<ScheduledAnnouncement[]>(() =>
     normalizeReminderSchedules(readJsonStorage<ScheduledAnnouncement[]>(STORAGE_KEYS.schedules, DEFAULT_SCHEDULES))
   );
+  const pendingLocalSchedulesRef = useRef<Map<string, ScheduledAnnouncement>>(new Map());
   const [shoppingItems, setShoppingItems] = useState<ShoppingItem[]>(() =>
     readJsonStorage<ShoppingItem[]>(STORAGE_KEYS.shopping, [])
   );
@@ -1059,7 +1060,12 @@ export default function App() {
           onGoals: (cloudGoals) => { if (isCloudSpaceHydrated(discovered.spaceId)) setGoals(cloudGoals); },
           onHabits: (cloudHabits) => { if (isCloudSpaceHydrated(discovered.spaceId)) setHabits(cloudHabits); },
           onGratitudes: (cloudGratitudes) => { if (isCloudSpaceHydrated(discovered.spaceId)) setGratitudes(cloudGratitudes); },
-          onSchedules: (cloudSchedules) => { if (isCloudSpaceHydrated(discovered.spaceId)) setSchedules(normalizeReminderSchedules(cloudSchedules)); },
+          onSchedules: (cloudSchedules) => {
+            if (!isCloudSpaceHydrated(discovered.spaceId)) return;
+            const pending = pendingLocalSchedulesRef.current;
+            const merged = [...pending.values(), ...cloudSchedules.filter((item) => !pending.has(item.id))];
+            setSchedules(normalizeReminderSchedules(merged));
+          },
           onShopping: (cloudShopping) => { if (isCloudSpaceHydrated(discovered.spaceId)) setShoppingItems(cloudShopping); },
           onExpenses: (cloudExpenses) => { if (isCloudSpaceHydrated(discovered.spaceId)) setExpenses(cloudExpenses); },
           onBills: (cloudBills) => { if (isCloudSpaceHydrated(discovered.spaceId)) setBills(cloudBills); },
@@ -1557,7 +1563,13 @@ export default function App() {
       const created: ScheduledAnnouncement = {...item, id: `sch-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`};
       setSchedules((prev) => [created, ...prev]);
       if (spaceInfo && isCloudSpaceHydrated(spaceInfo.spaceId)) {
-        pushScheduleToCloud(spaceInfo.spaceId, created).catch(() => {});
+        // Keep a local pending copy until Firestore confirms the new document in its snapshot.
+        pendingLocalSchedulesRef.current.set(created.id, created);
+        pushScheduleToCloud(spaceInfo.spaceId, created).then(() => {
+          pendingLocalSchedulesRef.current.delete(created.id);
+        }).catch(() => {
+          // Preserve the local reminder if cloud sync is temporarily unavailable.
+        });
       }
     },
     [spaceInfo]
