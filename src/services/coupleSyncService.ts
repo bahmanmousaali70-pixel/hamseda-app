@@ -352,7 +352,9 @@ export function subscribeToCoupleSpace(
               voiceName: data.voiceName ?? 'Kore',
               customText: typeof data.customText === 'string' ? data.customText : undefined,
               days: data.days ?? 'daily',
+              dateKey: typeof data.dateKey === 'string' ? data.dateKey : undefined,
               lastTriggeredDate: typeof data.lastTriggeredDate === 'string' ? data.lastTriggeredDate : undefined,
+              completedDateKey: typeof data.completedDateKey === 'string' ? data.completedDateKey : undefined,
             } as ScheduledAnnouncement;
           })
           .filter((item): item is ScheduledAnnouncement => item !== null);
@@ -906,6 +908,8 @@ export async function pushScheduleToCloud(
         ? schedule.voiceName
         : 'Kore',
     days: schedule.days,
+    dateKey: schedule.dateKey || null,
+    completedDateKey: schedule.completedDateKey || null,
     updatedByUid: uid,
     updatedAt: serverTimestamp(),
   };
