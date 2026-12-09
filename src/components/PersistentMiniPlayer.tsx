@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   Disc3,
+  GripHorizontal,
   Loader2,
   Pause,
   Play,
@@ -31,6 +32,10 @@ export const PersistentMiniPlayer: React.FC<PersistentMiniPlayerProps> = ({
   onOpenMediaTab,
 }) => {
   const [collapsed, setCollapsed] = React.useState(false);
+  const [dismissed, setDismissed] = React.useState(false);
+  const [position, setPosition] = React.useState<{left: number; top: number} | null>(null);
+  const dragRef = React.useRef<{pointerId: number; offsetX: number; offsetY: number} | null>(null);
+  const wasDraggedRef = React.useRef(false);
   if (!visible) return null;
 
   const isRadio = player.activePlayerMode === 'radio';
@@ -39,20 +44,60 @@ export const PersistentMiniPlayer: React.FC<PersistentMiniPlayerProps> = ({
   const isLoading = isRadio ? player.isRadioLoading : player.isMusicLoading;
   const currentIndex = isRadio ? player.currentRadioIndex : player.currentMusicIndex;
 
+  React.useEffect(() => { setDismissed(false); }, [activeItem?.id]);
+  React.useEffect(() => { if (isPlaying) setDismissed(false); }, [isPlaying]);
+
+  const beginDrag = (event: React.PointerEvent<HTMLDivElement>) => {
+    const panel = event.currentTarget.parentElement;
+    if (!panel) return;
+    const rect = panel.getBoundingClientRect();
+    dragRef.current = {pointerId: event.pointerId, offsetX: event.clientX - rect.left, offsetY: event.clientY - rect.top};
+    wasDraggedRef.current = false;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    event.preventDefault();
+  };
+  const moveDrag = (event: React.PointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    wasDraggedRef.current = true;
+    const panel = event.currentTarget.parentElement;
+    const rect = panel?.getBoundingClientRect();
+    const width = rect?.width ?? 220;
+    const height = rect?.height ?? 90;
+    setPosition({
+      left: Math.max(8, Math.min(window.innerWidth - width - 8, event.clientX - drag.offsetX)),
+      top: Math.max(8, Math.min(window.innerHeight - height - 8, event.clientY - drag.offsetY)),
+    });
+  };
+  const endDrag = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (dragRef.current?.pointerId === event.pointerId) dragRef.current = null;
+  };
+  const floatingStyle: React.CSSProperties = position
+    ? {left: position.left, top: position.top, bottom: 'auto', right: 'auto'}
+    : {left: 12, bottom: 76, right: 'auto'};
+
+  if (dismissed) return null;
   if (!activeItem || (!isPlaying && !isLoading && currentIndex < 0)) return null;
 
   if (collapsed) {
     return (
       <button
         type="button"
-        onClick={() => setCollapsed(false)}
-        className="fixed bottom-[76px] lg:bottom-5 left-3 z-[60] flex items-center gap-2 rounded-full border border-cyan-200/25 bg-[#071B22]/95 px-4 py-3 text-white shadow-[0_12px_35px_rgba(2,12,20,0.45)] backdrop-blur-2xl"
-        aria-label="باز کردن پلیر شناور"
+        onClick={() => {
+          if (wasDraggedRef.current) { wasDraggedRef.current = false; return; }
+          setCollapsed(false);
+          if (currentIndex >= 0 && !isPlaying) player.togglePlayItem(currentIndex, isRadio ? 'radio' : 'tracks');
+        }}
+        style={floatingStyle}
+        className="fixed z-[60] flex items-center gap-2 rounded-full border border-cyan-200/25 bg-[#071B22]/95 px-4 py-3 text-white shadow-[0_12px_35px_rgba(2,12,20,0.45)] backdrop-blur-2xl"
+        aria-label="ادامه پخش و باز کردن پلیر شناور"
         dir="rtl"
       >
+        <span className="touch-none cursor-move rounded-full p-1 text-cyan-200/70" onPointerDown={beginDrag} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag} onClick={(e) => e.stopPropagation()}><GripHorizontal className="h-4 w-4"/></span>
         {isRadio ? <Radio className="h-4 w-4 text-cyan-200" /> : <Disc3 className="h-4 w-4 text-cyan-200" />}
         <span className="max-w-[150px] truncate text-xs font-bold">{activeItem.title}</span>
         {isPlaying && <span className="h-2 w-2 rounded-full bg-emerald-300" />}
+        {!isPlaying && <Play className="h-3.5 w-3.5 text-cyan-100"/>}
       </button>
     );
   }
@@ -62,8 +107,9 @@ export const PersistentMiniPlayer: React.FC<PersistentMiniPlayerProps> = ({
     : 0;
 
   const stopPlayback = () => {
-    if (isRadio) player.stopRadioPlayback();
-    else player.stopMusicPlayback();
+    if (isRadio) player.pauseRadioOnly();
+    else player.pauseMusicOnly();
+    setCollapsed(true);
   };
 
   const togglePlayback = () => {
@@ -83,19 +129,22 @@ export const PersistentMiniPlayer: React.FC<PersistentMiniPlayerProps> = ({
 
   return (
     <section
-      className="fixed bottom-[76px] lg:bottom-5 left-3 right-3 lg:left-auto lg:right-6 lg:w-[430px] z-[60] overflow-hidden rounded-[26px] border border-cyan-200/20 bg-[#071B22]/95 text-white shadow-[0_18px_55px_rgba(2,12,20,0.48)] backdrop-blur-2xl"
+      style={floatingStyle}\n      className="fixed w-[calc(100vw-24px)] max-w-[430px] z-[60] overflow-hidden rounded-[26px] border border-cyan-200/20 bg-[#071B22]/95 text-white shadow-[0_18px_55px_rgba(2,12,20,0.48)] backdrop-blur-2xl"
       role="region"
       aria-label="پخش‌کننده پیوسته رفیقو"
       dir="rtl"
     >
+      <div className="relative z-10 flex h-5 items-center justify-center touch-none cursor-move bg-white/[0.025] text-cyan-100/45" onPointerDown={beginDrag} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag}>
+        <GripHorizontal className="h-4 w-8"/>
+      </div>
       <div className="pointer-events-none absolute -top-16 -left-10 h-36 w-36 rounded-full bg-cyan-400/10 blur-3xl" />
       <div className="pointer-events-none absolute -bottom-20 right-10 h-36 w-36 rounded-full bg-emerald-400/10 blur-3xl" />
 
       <button
         type="button"
-        onClick={() => setCollapsed(true)}
-        aria-label="جمع کردن پلیر شناور"
-        title="بستن پلیر شناور"
+        onClick={() => setDismissed(true)}
+        aria-label="بستن کامل پلیر شناور"
+        title="بستن کامل پلیر"
         className="absolute left-2 top-2 z-10 flex h-7 w-7 items-center justify-center rounded-full border border-white/10 bg-black/25 text-white/65 transition hover:border-rose-200/30 hover:bg-rose-400/15 hover:text-rose-100"
       >
         <X className="h-3.5 w-3.5" />
