@@ -3655,11 +3655,30 @@ app.post('/api/radio-stations', async (req, res) => {
       tracks = musicOnly.length > 0 ? musicOnly.slice(0, 26) : CURATED_WORLD_CHILL_STATIONS;
     }
 
-    tracks = tracks.filter(
-      (station) =>
-        !isBlockedRadioStation(station) &&
-        (category !== 'world' || isMusicOnlyWorldStation(station))
-    );
+    tracks = tracks
+      .filter(
+        (station) =>
+          !isBlockedRadioStation(station) &&
+          (category !== 'world' || isMusicOnlyWorldStation(station))
+      )
+      .map((station) => {
+        const original = String(station.streamUrl || '').trim();
+        if (!original) return station;
+        let directUrl = original;
+        if (original.startsWith('/api/audio-proxy?url=')) {
+          try {
+            directUrl = new URL(original, 'https://refigho.invalid').searchParams.get('url') || '';
+          } catch {
+            directUrl = '';
+          }
+        }
+        const proxyUrl = directUrl ? wrapRadioStreamUrl(directUrl) : original;
+        const fallbacks = Array.from(new Set([
+          ...(station.fallbackStreamUrls || []),
+          ...(directUrl && /^https?:\\/\\//i.test(directUrl) ? [directUrl] : []),
+        ])).filter((url) => url !== proxyUrl);
+        return {...station, streamUrl: proxyUrl, fallbackStreamUrls: fallbacks};
+      });
 
     res.json({
       category,
