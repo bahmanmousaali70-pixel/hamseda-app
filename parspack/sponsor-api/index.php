@@ -4,7 +4,7 @@ declare(strict_types=1);
 $config = require __DIR__ . '/config.php';
 $secure = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off');
 session_name($config['session_name'] ?: 'hamseda_sponsor_admin');
-session_set_cookie_params(['lifetime'=>0,'path'=>'/','secure'=>$secure,'httponly'=>true,'samesite'=>'Strict']);
+session_set_cookie_params(['lifetime'=>0,'path'=>'/','secure'=>$secure,'httponly'=>true,'samesite'=>($secure ? 'None' : 'Strict')]);
 session_start();
 
 header('Content-Type: application/json; charset=utf-8');
