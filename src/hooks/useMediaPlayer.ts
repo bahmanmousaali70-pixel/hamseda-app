@@ -32,7 +32,7 @@ function resolveDirectMediaUrl(url: string): string {
   return url.startsWith('/api/') ? apiUrl(url) : url;
 }
 
-function isRestrictedRadioStation(station: Partial<MusicTrack> & {name?: string; description?: string; homepage?: string; website?: string; url?: string; url_resolved?: string; stationuuid?: string; language?: string; countrycode?: string}): boolean {
+function isRestrictedRadioStation(station: Partial<MusicTrack> & {name?: string; description?: string; homepage?: string; website?: string; url?: string; url_resolved?: string; stationuuid?: string; language?: string; countrycode?: string}, allowParsa = false): boolean {
   const normalized = [
     station.id, station.title, station.name, station.artist, station.tags,
     station.description, station.homepage, station.website, station.url,
@@ -45,7 +45,6 @@ function isRestrictedRadioStation(station: Partial<MusicTrack> & {name?: string;
     .replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replace(/\s+/g, ' ');
   const words = new Set(normalized.split(' '));
   const blockedPhrases = [
-    'رادیو پارسا', 'radio parsa', 'parsa radio',
     'رادیو فردا', 'radio farda', 'radiofarda',
     'رادیو مجاهد', 'radio mojahed', 'radio mujahed', 'radio mujahideen',
     'مجاهدین', 'mojahedin', 'mujahedin', 'mujahideen',
@@ -60,6 +59,7 @@ function isRestrictedRadioStation(station: Partial<MusicTrack> & {name?: string;
     'سیاست', 'سیاسی', 'دولت', 'حکومت', 'انتخابات', 'اپوزیسیون', 'فعال سیاسی', 'اعتراض', 'اعتراضات', 'اخبار سیاسی', 'گفتگوی سیاسی', 'گفت و گوی سیاسی', 'بحث سیاسی', 'تحلیل سیاسی', 'رادیو سیاسی',
     'زن زندگی آزادی', 'zan zendegi azadi', 'radio zza',
   ];
+  if (!allowParsa && (normalized.includes('رادیو پارسا') || normalized.includes('radio parsa') || normalized.includes('parsa radio'))) return true;
   if (words.has('zza') || (words.has('زن') && words.has('زندگی') && words.has('آزادی')) ||
       (words.has('woman') && words.has('life') && words.has('freedom')) ||
       (words.has('zan') && words.has('zendegi') && words.has('azadi'))) return true;
@@ -634,7 +634,7 @@ export function useMediaPlayer(opts: {
         if (!res.ok) throw new Error(parsed.data.error || 'خطا در دریافت رادیوها');
         // Apply the political-station blocklist, but preserve the original list layout and source.
         const list = Array.isArray(parsed.data.stations)
-          ? parsed.data.stations.filter((station) => !isRestrictedRadioStation(station))
+          ? parsed.data.stations .filter((station) => !isRestrictedRadioStation(station, Boolean(customQueryText.trim())))
           : [];
         stopRadioPlayback();
         setCurrentRadioIndex(-1);
