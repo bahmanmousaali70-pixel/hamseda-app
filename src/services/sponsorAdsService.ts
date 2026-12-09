@@ -715,6 +715,8 @@ function mapDocToSponsorAd(id: string, data: Record<string, unknown>): SponsorAd
     durationDays: typeof data.durationDays === 'number' ? Math.max(0, Math.round(data.durationDays)) : 0,
     expiresAt: typeof data.expiresAt === 'number' ? data.expiresAt : 0,
     brandLabel: typeof data.brandLabel === 'string' ? data.brandLabel : '',
+    bannerWidth: typeof data.bannerWidth === 'number' ? Math.max(65, Math.min(100, Math.round(data.bannerWidth))) : 100,
+    bannerHeight: typeof data.bannerHeight === 'number' ? Math.max(80, Math.min(260, Math.round(data.bannerHeight))) : 160,
     impressions: typeof data.impressions === 'number' ? data.impressions : 0,
     clicks: typeof data.clicks === 'number' ? data.clicks : 0,
     createdByUid: String(data.createdByUid || ''),
@@ -853,6 +855,8 @@ export async function createSponsorAd(input: {
   durationDays?: number;
   expiresAt?: number;
   brandLabel?: string;
+  bannerWidth?: number;
+  bannerHeight?: number;
 }): Promise<string> {
   const uid = auth.currentUser?.uid;
   if (!uid) throw new Error('ابتدا وارد حساب ادمین شوید.');
@@ -893,6 +897,8 @@ export async function createSponsorAd(input: {
     durationDays,
     expiresAt: computedExpiresAt,
     brandLabel: (input.brandLabel || '').trim().slice(0, 60),
+    bannerWidth: Math.max(65, Math.min(100, Math.round(input.bannerWidth ?? 100))),
+    bannerHeight: Math.max(80, Math.min(260, Math.round(input.bannerHeight ?? 160))),
     impressions: 0,
     clicks: 0,
     createdByUid: uid,
@@ -924,6 +930,8 @@ export async function updateSponsorAd(
     durationDays?: number;
     expiresAt?: number;
     brandLabel?: string;
+    bannerWidth?: number;
+    bannerHeight?: number;
     impressions?: number;
     clicks?: number;
   }
@@ -967,6 +975,8 @@ export async function updateSponsorAd(
   if (typeof patch.brandLabel === 'string') {
     fields.brandLabel = patch.brandLabel.trim().slice(0, 60);
   }
+  if (typeof patch.bannerWidth === 'number') fields.bannerWidth = Math.max(65, Math.min(100, Math.round(patch.bannerWidth)));
+  if (typeof patch.bannerHeight === 'number') fields.bannerHeight = Math.max(80, Math.min(260, Math.round(patch.bannerHeight)));
   if (typeof patch.impressions === 'number') {
     fields.impressions = Math.max(0, Math.round(patch.impressions));
   }
