@@ -284,6 +284,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
   onToggleKeepAlive,
   onAddSchedule,
   onToggleSchedule,
+  onToggleScheduleDone,
   onUpdateSchedule,
   onDeleteSchedule,
   onTestSchedule,
