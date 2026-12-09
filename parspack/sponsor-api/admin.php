@@ -47,7 +47,7 @@ $csrf = (string)($_SESSION['csrf'] ?? '');
 <section class="panel"><div class="top"><h2>آگهی‌های ثبت‌شده</h2><button class="secondary" id="refresh">به‌روزرسانی</button></div><div id="adsList"><p class="muted">در حال دریافت...</p></div></section></section>
 <section class="panel"><h2>سفارش‌های کمپین مایکت</h2><p class="muted">این بخش سفارش‌هایی را نشان می‌دهد که به جدول سرور منتقل شده‌اند. در نسخه اول، سفارش‌های قدیمی Firestore خودکار منتقل نمی‌شوند و باید قبل از قطع Firebase وارد شوند.</p><div id="orders"><p class="muted">در حال دریافت...</p></div></section>
 <script>
-const API=location.pathname.replace(/\\/admin\\.php$/,'');const CSRF=<?=json_encode($csrf)?>;const $=id=>document.getElementById(id);let ads=[],pricing={};
+const API=location.pathname.slice(0,-10);const CSRF=<?=json_encode($csrf)?>;const $=id=>document.getElementById(id);let ads=[],pricing={};
 const defaults={starter:{price:149000,durationDays:1,displayTitle:'طرح شروع'},standard:{price:590000,durationDays:7,displayTitle:'طرح استاندارد'},featured:{price:990000,durationDays:14,displayTitle:'طرح ویژه'},exclusive:{price:1790000,durationDays:30,displayTitle:'اسپانسر انحصاری'}};
 function msg(s,bad=false){const n=$('notice');n.textContent=s;n.classList.remove('hidden');n.style.background=bad?'#572c2c':'#20382e';}
 async function api(path,method='GET',data){const r=await fetch(API+path,{method,credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':CSRF,...(data?{'Accept':'application/json'}:{})},body:data?JSON.stringify(data):undefined});let j={};try{j=await r.json()}catch{}if(!r.ok)throw new Error(j.error||'خطا در ارتباط با سرور');return j;}
