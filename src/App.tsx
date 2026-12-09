@@ -398,6 +398,7 @@ export default function App() {
   const [goals, setGoals] = useState<GoalItem[]>(() =>
     readJsonStorage<GoalItem[]>(STORAGE_KEYS.goals, DEFAULT_GOALS)
   );
+  const pendingLocalGoalsRef = useRef<Map<string, GoalItem>>(new Map());
   const [habits, setHabits] = useState<HabitItem[]>(() =>
     readJsonStorage<HabitItem[]>(STORAGE_KEYS.habits, DEFAULT_HABITS)
   );
@@ -1057,7 +1058,12 @@ export default function App() {
         if (!active) return;
         setSpaceInfo(discovered);
         unsubSpace = subscribeToCoupleSpace(discovered.spaceId, {
-          onGoals: (cloudGoals) => { if (isCloudSpaceHydrated(discovered.spaceId)) setGoals(cloudGoals); },
+          onGoals: (cloudGoals) => {
+            if (!isCloudSpaceHydrated(discovered.spaceId)) return;
+            const pending = pendingLocalGoalsRef.current;
+            const merged = [...pending.values(), ...cloudGoals.filter((item) => !pending.has(item.id))];
+            setGoals(merged);
+          },
           onHabits: (cloudHabits) => { if (isCloudSpaceHydrated(discovered.spaceId)) setHabits(cloudHabits); },
           onGratitudes: (cloudGratitudes) => { if (isCloudSpaceHydrated(discovered.spaceId)) setGratitudes(cloudGratitudes); },
           onSchedules: (cloudSchedules) => {
@@ -1852,14 +1858,19 @@ export default function App() {
   const handleAddGoal = (input: Omit<GoalItem, 'id' | 'createdAt' | 'completed' | 'dateKey'>) => {
     const newGoal: GoalItem = {
       ...input,
-      id: `g-${Date.now()}`,
+      id: `g-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       completed: false,
       dateKey: getTodayKey(),
       createdAt: Date.now(),
     };
     setGoals((prev) => [newGoal, ...prev]);
     if (spaceInfo && isCloudSpaceHydrated(spaceInfo.spaceId)) {
-      pushGoalToCloud(spaceInfo.spaceId, newGoal).catch(() => {});
+      pendingLocalGoalsRef.current.set(newGoal.id, newGoal);
+      pushGoalToCloud(spaceInfo.spaceId, newGoal).then(() => {
+        pendingLocalGoalsRef.current.delete(newGoal.id);
+      }).catch(() => {
+        // Keep the newly created reminder locally if cloud sync is temporarily unavailable.
+      });
     }
   };
 
@@ -1867,6 +1878,9 @@ export default function App() {
     setGoals((prev) => {
       const next = prev.map((g) => (g.id === id ? {...g, completed: !g.completed} : g));
       const target = next.find((g) => g.id === id);
+      if (target && pendingLocalGoalsRef.current.has(id)) {
+        pendingLocalGoalsRef.current.set(id, target);
+      }
       if (target && spaceInfo && isCloudSpaceHydrated(spaceInfo.spaceId)) {
         pushGoalToCloud(spaceInfo.spaceId, target).catch(() => {});
       }
@@ -1875,6 +1889,7 @@ export default function App() {
   };
 
   const handleDeleteGoal = (id: string) => {
+    pendingLocalGoalsRef.current.delete(id);
     setGoals((prev) => prev.filter((g) => g.id !== id));
     if (spaceInfo && isCloudSpaceHydrated(spaceInfo.spaceId)) {
       deleteGoalFromCloud(spaceInfo.spaceId, id).catch(() => {});
