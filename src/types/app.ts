@@ -267,6 +267,8 @@ export interface SponsorAdItem {
   durationDays?: number;
   expiresAt?: number;
   brandLabel?: string;
+  bannerWidth?: number;
+  bannerHeight?: number;
   impressions: number;
   clicks: number;
   createdByUid: string;
