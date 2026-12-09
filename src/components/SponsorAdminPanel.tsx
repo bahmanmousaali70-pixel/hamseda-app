@@ -467,6 +467,16 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
               <label className="flex items-center gap-3 rounded-xl border border-[var(--luxury-border)] bg-[var(--luxury-surface)] p-3 cursor-pointer"><input type="checkbox" checked={placements.today} onChange={(e) => setPlacements((v) => ({...v, today: e.target.checked}))} className="w-4 h-4 accent-emerald-700" /><span className="text-xs font-bold text-slate-800 dark:text-slate-100">بنر صفحه امروز</span></label>
               <label className="flex items-center gap-3 rounded-xl border border-[var(--luxury-border)] bg-[var(--luxury-surface)] p-3 cursor-pointer"><input type="checkbox" checked={placements.footer} onChange={(e) => setPlacements((v) => ({...v, footer: e.target.checked}))} className="w-4 h-4 accent-emerald-700" /><span className="text-xs font-bold text-slate-800 dark:text-slate-100">حامی در پایین برنامه (فوتر)</span></label>
             </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <label className="block rounded-xl border border-[var(--luxury-border)] bg-[var(--luxury-surface)] p-3 text-xs font-bold text-slate-700 dark:text-slate-200">
+                عرض بنر: {toPersianDigits(placements.bannerWidth)}٪
+                <input type="range" min={65} max={100} step={1} value={placements.bannerWidth} onChange={(e) => setPlacements((v) => ({...v, bannerWidth: Number(e.target.value)}))} className="mt-2 w-full accent-emerald-700"/>
+              </label>
+              <label className="block rounded-xl border border-[var(--luxury-border)] bg-[var(--luxury-surface)] p-3 text-xs font-bold text-slate-700 dark:text-slate-200">
+                ارتفاع بنر: {toPersianDigits(placements.bannerHeight)} پیکسل
+                <input type="range" min={80} max={260} step={4} value={placements.bannerHeight} onChange={(e) => setPlacements((v) => ({...v, bannerHeight: Number(e.target.value)}))} className="mt-2 w-full accent-emerald-700"/>
+              </label>
+            </div>
             <button type="button" onClick={handleSavePlacements} disabled={placementsSaving} className="min-h-[42px] w-full sm:w-auto px-5 rounded-xl bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-600 text-white text-xs font-bold disabled:opacity-60">{placementsSaving ? 'در حال ذخیره…' : 'ذخیره جایگاه‌های تبلیغات'}</button>
           </section>
 
