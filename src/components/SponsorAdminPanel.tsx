@@ -413,14 +413,10 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
               </div>
               <div className="space-y-1">
                 <div className="text-sm font-bold text-slate-900 dark:text-white">
-                  دسترسی صرفاً برای مالک اصلی رفیقو
+                  ورود امن به پنل مدیریت تبلیغات
                 </div>
                 <p className="text-xs leading-6 text-slate-600 dark:text-slate-300">
-                  بدون رمز ثابت در کد؛ امنیت نوشتن و ویرایش تبلیغات مستقیماً روی سرور فایربیس فقط برای ایمیل تاییدشده{' '}
-                  <span className="font-mono-num font-bold" dir="ltr">
-                    مدیر سامانه
-                  </span>{' '}
-                  قفل شده است.
+                  ورود با نام کاربری و رمز عبوری که فقط روی سرور پارس‌پک تنظیم شده است انجام می‌شود؛ رمز در برنامه ذخیره نمی‌شود.
                 </p>
               </div>
             </div>
