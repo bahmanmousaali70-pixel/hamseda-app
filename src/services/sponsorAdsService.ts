@@ -325,7 +325,16 @@ export function formatSponsorErrorFa(err: unknown, fallback = 'خطا در عم�
   }
   const lower = extracted.toLowerCase();
   if (lower.includes('permission-denied') || lower.includes('insufficient permissions')) {
-    return 'دسترسی فایربیس تایید نشد؛ روی «خروج ادمین» بزنید و دوباره با حساب گوگل مدیر (mehdi.secret7@gmail.com) وارد شوید.';
+    const user = auth.currentUser;
+    const isExpectedOwner = Boolean(
+      user && !user.isAnonymous &&
+      user.email?.toLowerCase() === 'mehdi.secret7@gmail.com' &&
+      user.emailVerified
+    );
+    if (isExpectedOwner) {
+      return 'ورود مدیر تأیید شده است، اما قوانین Firestore روی پایگاه‌داده برنامه با نسخه جدید هماهنگ نیستند. باید فایل firestore.rules برای پایگاه‌داده اختصاصی رفیقو منتشر شود؛ خروج و ورود دوباره لازم نیست.';
+    }
+    return 'نشست مدیر معتبر نیست؛ با حساب تأییدشده mehdi.secret7@gmail.com وارد شوید.';
   }
   if (lower.includes('unavailable') || lower.includes('offline') || lower.includes('network')) {
     return 'ارتباط با سرور فایربیس برقرار نشد؛ اتصال اینترنت یا فیلترشکن را بررسی کنید.';
