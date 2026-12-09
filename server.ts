@@ -3608,27 +3608,39 @@ app.post('/api/radio-stations', async (req, res) => {
         tracks = CURATED_IRAN_STATIONS.slice(0, 8);
       }
     } else if (category === 'persian_music') {
-      const [persianTag, iranianTag, persianName, irStations] = await Promise.all([
-        queryRadioBrowser('tag=persian&limit=20&hidebroken=true&order=votes&reverse=true'),
-        queryRadioBrowser('tag=iranian&limit=15&hidebroken=true&order=votes&reverse=true'),
-        queryRadioBrowser('name=persian&limit=15&hidebroken=true&order=votes&reverse=true'),
-        queryRadioBrowser('countrycode=IR&limit=15&hidebroken=true&order=votes&reverse=true'),
-      ]);
-      const mapped = mapRadioStationsToTracks([...persianTag, ...iranianTag, ...persianName, ...irStations], 26);
+      // One Persian-language catalog across countries. Search both language labels and
+      // music-oriented tags so stations outside Iran are not missed by country-only queries.
+      const persianQueries = [
+        'tag=persian&limit=60&hidebroken=true&order=votes&reverse=true',
+        'tag=iranian&limit=40&hidebroken=true&order=votes&reverse=true',
+        'language=persian&limit=60&hidebroken=true&order=votes&reverse=true',
+        'language=farsi&limit=35&hidebroken=true&order=votes&reverse=true',
+        'name=persian&limit=30&hidebroken=true&order=votes&reverse=true',
+        'language=persian&tag=pop&limit=25&hidebroken=true&order=votes&reverse=true',
+        'language=persian&tag=music&limit=25&hidebroken=true&order=votes&reverse=true',
+        'language=persian&tag=dance&limit=20&hidebroken=true&order=votes&reverse=true',
+        'language=persian&tag=traditional&limit=20&hidebroken=true&order=votes&reverse=true',
+        'language=persian&tag=chillout&limit=15&hidebroken=true&order=votes&reverse=true',
+        'countrycode=IR&limit=35&hidebroken=true&order=votes&reverse=true',
+      ];
+      const directoryResults = await Promise.all(persianQueries.map((query) => queryRadioBrowser(query)));
+      const mapped = mapRadioStationsToTracks(directoryResults.flat(), 60);
       const musicCurated = CURATED_IRAN_STATIONS.filter((c) => !c.tags?.includes('news'));
       const seen = new Set(musicCurated.map((c) => c.streamUrl));
-      tracks = [...musicCurated, ...mapped.filter((m) => !seen.has(m.streamUrl))].slice(0, 26);
+      tracks = [...musicCurated, ...mapped.filter((m) => !seen.has(m.streamUrl))].slice(0, 48);
     } else if (category === 'iran') {
-      const [irStations, persianTag, persianLang, persianName] = await Promise.all([
-        queryRadioBrowser('countrycode=IR&limit=25&hidebroken=true&order=votes&reverse=true'),
-        queryRadioBrowser('tag=persian&limit=20&hidebroken=true&order=votes&reverse=true'),
-        queryRadioBrowser('language=persian&limit=15&hidebroken=true&order=votes&reverse=true'),
-        queryRadioBrowser('name=persian&limit=15&hidebroken=true&order=votes&reverse=true'),
-      ]);
-      const combined = [...irStations, ...persianTag, ...persianLang, ...persianName];
-      const mapped = mapRadioStationsToTracks(combined, 24);
+      // Keep the Iran category useful while also including Persian stations hosted abroad.
+      const iranQueries = [
+        'countrycode=IR&limit=40&hidebroken=true&order=votes&reverse=true',
+        'tag=persian&limit=35&hidebroken=true&order=votes&reverse=true',
+        'language=persian&limit=35&hidebroken=true&order=votes&reverse=true',
+        'language=farsi&limit=25&hidebroken=true&order=votes&reverse=true',
+        'name=persian&limit=25&hidebroken=true&order=votes&reverse=true',
+      ];
+      const directoryResults = await Promise.all(iranQueries.map((query) => queryRadioBrowser(query)));
+      const mapped = mapRadioStationsToTracks(directoryResults.flat(), 50);
       const seen = new Set(CURATED_IRAN_STATIONS.map((c) => c.streamUrl));
-      tracks = [...CURATED_IRAN_STATIONS, ...mapped.filter((m) => !seen.has(m.streamUrl))].slice(0, 28);
+      tracks = [...CURATED_IRAN_STATIONS, ...mapped.filter((m) => !seen.has(m.streamUrl))].slice(0, 42);
     } else if (category === 'chill') {
       const [ambient, lounge, piano] = await Promise.all([
         queryRadioBrowser('tag=chillout&limit=14&hidebroken=true&order=votes&reverse=true'),
