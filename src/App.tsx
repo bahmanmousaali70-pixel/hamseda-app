@@ -3335,10 +3335,10 @@ export default function App() {
               href={exclusiveFooterSponsor ? exclusiveFooterSponsor.url : 'https://tapnfc.ir'}
               target="_blank"
               rel="noopener noreferrer"
-              className="font-bold text-emerald-800 dark:text-amber-300 underline underline-offset-4 hover:text-emerald-600"
+              className="font-bold text-emerald-800 dark:text-amber-300 underline underline-offset-4 hover:text-emerald-600 inline-flex flex-col items-center"
               dir="auto"
             >
-              {exclusiveFooterSponsor ? exclusiveFooterSponsor.label : 'tapnfc.ir'}
+              {exclusiveFooterSponsor?.imageUrl ? <img src={exclusiveFooterSponsor.imageUrl} alt={exclusiveFooterSponsor.label} loading="lazy" className="block max-w-full rounded-lg object-cover" style={{width: `${exclusiveFooterSponsor.bannerWidth}%`, height: `${exclusiveFooterSponsor.bannerHeight}px`}} /> : (exclusiveFooterSponsor ? exclusiveFooterSponsor.label : 'tapnfc.ir')}
             </a>
           </span>}
           <span aria-hidden="true">·</span>
