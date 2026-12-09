@@ -3659,7 +3659,7 @@ app.post('/api/radio-stations', async (req, res) => {
     tracks = tracks
       .filter(
         (station) =>
-          (Boolean(rawQuery) || !normalizeRadioFilterText(`${station.title} ${station.artist} ${station.id}`).includes('parsa')) &&
+          (Boolean(rawQuery) || !normalizeRadioFilterText(`${station.title} ${station.artist} ${station.id} ${station.tags || ''} ${station.externalUrl || ''}`).includes('parsa')) &&
           !isBlockedRadioStation(station) &&
           (category !== 'world' || isMusicOnlyWorldStation(station))
       )
