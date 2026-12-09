@@ -45,7 +45,7 @@ export const PersistentMiniPlayer: React.FC<PersistentMiniPlayerProps> = ({
   React.useEffect(() => { setDismissed(false); }, [activeItem?.id]);
   React.useEffect(() => { if (isPlaying) setDismissed(false); }, [isPlaying]);
 
-  const beginDrag = (event: React.PointerEvent<HTMLDivElement>) => {
+  const beginDrag = (event: React.PointerEvent<HTMLElement>) => {
     const panel = event.currentTarget.parentElement;
     if (!panel) return;
     const rect = panel.getBoundingClientRect();
