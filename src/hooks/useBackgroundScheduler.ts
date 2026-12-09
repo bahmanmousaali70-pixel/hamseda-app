@@ -193,6 +193,7 @@ export function useBackgroundScheduler(params: {
 
         for (const item of schedules) {
           if (!item.enabled) continue;
+          if (item.completedDateKey === (item.dateKey || todayKey)) continue;
           if (item.lastTriggeredDate === todayKey) continue;
           if (item.dateKey && item.dateKey !== todayKey) continue;
           if (!item.dateKey && !matchesDayFilter(item.days, now)) continue;
