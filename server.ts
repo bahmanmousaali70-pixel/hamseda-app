@@ -2945,8 +2945,8 @@ const BLOCKED_RADIO_TERMS = [
   'صدای آمریکا', 'voice of america', 'voa persian', 'voa farsi',
   'politics', 'political', 'politics talk', 'political talk', 'political commentary', 'political discussion',
   'political news', 'current affairs', 'election', 'government', 'opposition', 'activist', 'activism',
-  'protest', 'regime change', 'religion', 'religious', 'sermon', 'preaching',
-  'اخبار سیاسی', 'گفتگوی سیاسی', 'گفت‌وگوی سیاسی', 'بحث سیاسی', 'فعال سیاسی', 'انتخابات', 'حکومت', 'اپوزیسیون', 'اعتراض', 'سیاسی', 'مذهبی', 'دینی', 'منبر', 'مداحی', 'نوحه', 'قرآن', 'قرائت',
+  'protest', 'regime change',
+  'اخبار سیاسی', 'گفتگوی سیاسی', 'گفت‌وگوی سیاسی', 'بحث سیاسی', 'فعال سیاسی', 'انتخابات', 'حکومت', 'اپوزیسیون', 'اعتراض', 'سیاسی',
   // Explicit/adult sexual-content stations and search terms (token-boundary matching).
   'sex', 'sexual', 'sex radio', 'adult', 'xxx', 'porn', 'pornography', 'erotic', 'nude', 'nudity',
   'سکس', 'پورن', 'پورنوگرافی', 'جنسی', 'محتوای جنسی', 'محتوای بزرگسال', 'بزرگسال', '۱۸+',
