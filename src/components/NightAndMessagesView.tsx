@@ -44,6 +44,7 @@ import type {
 import {getPartnerNameForDevice, getSelfName} from '../utils/deviceIdentity';
 import {openBluetoothSettingsNative} from '../services/nativeAndroidBridge';
 import {GTA6StreamsView} from './GTA6StreamsView';
+import {SectionHelp} from './SectionHelp';
 import {PodcastLibraryView} from './PodcastLibraryView';
 import {SearchArtworkGrid, type SearchArtworkItem} from './SearchArtworkGrid';
 
@@ -816,8 +817,9 @@ export const NightAndMessagesView: React.FC<NightAndMessagesViewProps> = ({
                       : 'پخش مستقیم آنلاین آهنگ‌های کامل با تایمر خواب'}
                   </span>
                 </div>
-                <h2 className="mt-1.5 text-lg font-bold text-slate-900 dark:text-white">
+                <h2 className="mt-1.5 flex items-center gap-2 text-lg font-bold text-slate-900 dark:text-white">
                   {mediaTab === 'radio' ? 'رادیوهای ایران و جهان (پخش زنده)' : 'پلی‌لیست موسیقی و آهنگ‌های واقعی'}
+                  <SectionHelp title={mediaTab === 'radio' ? 'رادیو' : 'موسیقی'} description={mediaTab === 'radio' ? 'ایستگاه‌ها را انتخاب کن تا پخش زنده آغاز شود. دکمه توقف فقط پخش را متوقف می‌کند؛ دکمه بعدی از لینک خراب عبور می‌کند.' : 'قطعه دلخواه را پخش کن؛ با کنترل‌های قبلی، بعدی و تایمر خواب، پخش را مدیریت کن.'} />
                 </h2>
               </div>
 
