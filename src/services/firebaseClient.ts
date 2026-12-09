@@ -333,6 +333,10 @@ export async function signInAdminWithGoogle(): Promise<User> {
     await signInAnonymously(auth).catch(() => {});
     throw new Error('این حساب گوگل به‌عنوان مالک اصلی رفیقو تایید نشده است.');
   }
+
+  // Force-refresh the Firebase ID token so Firestore receives the latest
+  // verified-email claim immediately after the Android Google OAuth handoff.
+  await signedUser.getIdToken(true);
   return signedUser;
 }
 
