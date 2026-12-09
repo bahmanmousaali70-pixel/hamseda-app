@@ -479,8 +479,489 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
             </div>
           )}
 
-          <section className="rounded-2xl luxury-surface-subtle border border-amber-400/35 p-4 sm:p-5 space-y-3">
-            <div><h3 className="text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-2">تنظیمات جایگاه نمایش تبلیغات <SectionHelp title="جایگاه و اندازه بنر" description="محل نمایش تبلیغ و اندازه تصویر بنر را تعیین کن. پس از ذخیره، تنظیمات برای نمایش بنر اعمال می‌شود." /></h3><p className="text-[11px] leading-5 text-slate-500 dark:text-slate-400">مشخص کن تبلیغات فعال در کدام بخش‌های برنامه اجازه نمایش داشته باشند. تغییرات پس از ذخیره برای همه کاربران اعمال می‌شود.</p></div>
+          import React, {useEffect, useState} from 'react';
+import {SectionHelp} from './SectionHelp';
+import {
+  CalendarClock,
+  CheckCircle2,
+  Crown,
+  Edit3,
+  Eye,
+  ExternalLink,
+  Loader2,
+  Lock,
+  LogOut,
+  MousePointerClick,
+  Pause,
+  Play,
+  Plus,
+  RotateCcw,
+  ShieldCheck,
+  Sparkles,
+  Trash2,
+} from 'lucide-react';
+import {toPersianDigits} from '../data/persianLibrary';
+import {
+  ADMIN_EMAIL,
+  auth,
+  isVerifiedAdminUser,
+  onAuthStateChanged,
+  signInAdminWithGoogle,
+  signOutAdminToAnonymous,
+  type User,
+} from '../services/firebaseClient';
+import {
+  createSponsorAd,
+  DEFAULT_AD_DURATION_SECONDS,
+  deleteSponsorAd,
+  formatSponsorErrorFa,
+  isSponsorAdLive,
+  normalizeSponsorUrlInput,
+  sanitizeHttpUrl,
+  SPONSOR_PACKAGE_PRESETS,
+  subscribeAllSponsorAdsAdmin,
+  updateSponsorAd,
+  DEFAULT_SPONSOR_PRICING,
+  formatSponsorPriceLabel,
+  saveSponsorPricing,
+  subscribeSponsorPricing,
+  DEFAULT_SPONSOR_PLACEMENTS,
+  saveSponsorPlacementSettings,
+  subscribeSponsorPlacementSettings,
+} from '../services/sponsorAdsService';
+import type {SponsorPlacementSettings} from '../services/sponsorAdsService';
+import type {SponsorAdItem, SponsorPackageTier, SponsorAdPlacement} from '../types/app';
+import type {SponsorPricing} from '../services/sponsorAdsService';
+
+interface SponsorAdminPanelProps {
+  onStatusToast: (msg: string) => void;
+  onPreviewAd?: (ad: SponsorAdItem) => void;
+}
+
+const PACKAGE_TIER_ORDER: SponsorPackageTier[] = ['starter', 'standard', 'featured', 'exclusive'];
+
+function getDaysRemainingLabel(ad: SponsorAdItem): {text: string; expired: boolean} {
+  if (!ad.expiresAt || ad.expiresAt <= 0) {
+    return {text: 'بدون تاریخ انقضا', expired: false};
+  }
+  const diffMs = ad.expiresAt - Date.now();
+  if (diffMs <= 0) {
+    return {text: 'منقضی شده', expired: true};
+  }
+  const days = Math.ceil(diffMs / (24 * 60 * 60 * 1000));
+  return {text: `${toPersianDigits(days)} روز مانده`, expired: false};
+}
+
+export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToast, onPreviewAd}) => {
+  const [currentUser, setCurrentUser] = useState<User | null>(auth.currentUser);
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [ads, setAds] = useState<SponsorAdItem[]>([]);
+  const [loadingAds, setLoadingAds] = useState(false);
+  const [sponsorPricing, setSponsorPricing] = useState<SponsorPricing>(DEFAULT_SPONSOR_PRICING);
+  const [pricingSaving, setPricingSaving] = useState(false);
+  const [placements, setPlacements] = useState<SponsorPlacementSettings>(DEFAULT_SPONSOR_PLACEMENTS);
+  const [placementsSaving, setPlacementsSaving] = useState(false);
+
+  // Ad Form State
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [imageUrl, setImageUrl] = useState('');
+  const [linkUrl, setLinkUrl] = useState('https://');
+  const [packageTier, setPackageTier] = useState<SponsorPackageTier>('standard');
+  const [placement, setPlacement] = useState<SponsorAdPlacement>('today');
+  const [priority, setPriority] = useState<number>(SPONSOR_PACKAGE_PRESETS.standard.priority);
+  const [durationDays, setDurationDays] = useState<number>(7);
+  const [bannerWidth, setBannerWidth] = useState<number>(100);
+  const [bannerHeight, setBannerHeight] = useState<number>(160);
+  const [brandLabel, setBrandLabel] = useState('');
+  const [recalculateExpiryOnSave, setRecalculateExpiryOnSave] = useState(true);
+  const [active, setActive] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [formFeedback, setFormFeedback] = useState<{type: 'error' | 'success'; text: string} | null>(null);
+  const [previewImgStatus, setPreviewImgStatus] = useState<'idle' | 'ok' | 'broken'>('idle');
+
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, (u) => {
+      setCurrentUser(u);
+    });
+    return () => unsub();
+  }, []);
+
+  const isAdmin = isVerifiedAdminUser(currentUser);
+
+  useEffect(() => {
+    if (!isAdmin) {
+      setAds([]);
+      return;
+    }
+    setLoadingAds(true);
+    const unsub = subscribeAllSponsorAdsAdmin(
+      (list) => {
+        setAds(list);
+        setLoadingAds(false);
+      },
+      (msg) => {
+        setLoadingAds(false);
+        onStatusToast(msg);
+      }
+    );
+    return () => unsub();
+  }, [isAdmin, onStatusToast]);
+
+  useEffect(() => {
+    if (!isAdmin) return;
+    const unsubPricing = subscribeSponsorPricing(setSponsorPricing, onStatusToast);
+    const unsubPlacements = subscribeSponsorPlacementSettings(setPlacements, onStatusToast);
+    return () => { unsubPricing(); unsubPlacements(); };
+  }, [isAdmin, onStatusToast]);
+
+  const handleSavePlacements = async () => {
+    setPlacementsSaving(true);
+    try {
+      const syncedForEveryone = await saveSponsorPlacementSettings(placements);
+      onStatusToast(syncedForEveryone
+        ? 'جایگاه و اندازه بنر برای همه کاربران ذخیره شد.'
+        : 'جایگاه تبلیغ برای همه ذخیره شد؛ اندازه بنر فعلاً روی همین گوشی ذخیره شده است. برای همگام‌سازی اندازه در همه گوشی‌ها، قوانین فایربیس باید به‌روزرسانی شوند.');
+    } catch (error) {
+      onStatusToast(formatSponsorErrorFa(error, 'ذخیره تنظیمات تبلیغات ناموفق بود.'));
+    } finally {
+      setPlacementsSaving(false);
+    }
+  };
+
+  const resetForm = () => {
+    setEditingId(null);
+    setTitle('');
+    setDescription('');
+    setImageUrl('');
+    setLinkUrl('https://');
+    setPackageTier('standard');
+    setPlacement('today');
+    setPriority(SPONSOR_PACKAGE_PRESETS.standard.priority);
+    setDurationDays(7);
+    setBannerWidth(100);
+    setBannerHeight(160);
+    setBrandLabel('');
+    setRecalculateExpiryOnSave(true);
+    setActive(true);
+    setPreviewImgStatus('idle');
+  };
+
+  const applyPackagePreset = (tier: SponsorPackageTier) => {
+    const preset = SPONSOR_PACKAGE_PRESETS[tier];
+    setPackageTier(tier);
+    setDurationDays(sponsorPricing[tier]?.durationDays ?? preset.durationDays);
+    setPriority(preset.priority);
+    setRecalculateExpiryOnSave(true);
+  };
+
+  const handleSaveSponsorPricing = async () => {
+    const values = Object.values(sponsorPricing);
+    if (values.some((value) =>
+      !Number.isFinite(value.price) || value.price < 1000 || value.price > 1000000000 ||
+      !Number.isFinite(value.durationDays) || value.durationDays < 0 || value.durationDays > 365 ||
+      !value.displayTitle.trim() || value.displayTitle.length > 60
+    )) {
+      onStatusToast('قیمت هر تعرفه باید بین ۱٬۰۰۰ تا ۱٬۰۰۰٬۰۰۰٬۰۰۰ تومان و مدت آن بین صفر تا ۳۶۵ روز باشد.');
+      return;
+    }
+    setPricingSaving(true);
+    try {
+      await saveSponsorPricing(sponsorPricing);
+      onStatusToast('قیمت و مدت تعرفه‌ها روی این دستگاه ذخیره شد. برای تغییر مبلغ پرداخت واقعی، قیمت محصول متناظر را هم در پنل مایکت تغییر بده.');
+    } catch (error) {
+      onStatusToast(formatSponsorErrorFa(error, 'ذخیره تعرفه‌ها ناموفق بود.'));
+    } finally {
+      setPricingSaving(false);
+    }
+  };
+
+  const handleGoogleAdminLogin = async () => {
+    setAuthBusy(true);
+    setAuthError(null);
+    try {
+      await signInAdminWithGoogle();
+      onStatusToast('ورود مدیر با حساب گوگل تایید شد. پنل مدیریت اسپانسر فعال گردید.');
+    } catch (err) {
+      const code = (err as {code?: string})?.code;
+      let msg = err instanceof Error ? err.message : 'ورود ادمین تایید نشد.';
+      if (code === 'auth/popup-closed-by-user') {
+        msg = 'پنجره ورود گوگل بسته شد.';
+      } else if (code === 'auth/popup-blocked') {
+        msg = 'مرورگر پنجره ورود گوگل را مسدود کرد؛ لطفاً اجازه پاپ‌آپ بدهید یا صفحه را در مرورگر کروم باز کنید.';
+      } else if (code === 'auth/unauthorized-domain') {
+        const origin = typeof window !== 'undefined' ? window.location.origin : '';
+        msg = `دامنه فعلی (${origin}) در فهرست Authorized Domains فایربیس ثبت نشده است.`;
+      }
+      setAuthError(msg);
+      onStatusToast(msg);
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleAdminSignOut = async () => {
+    setAuthBusy(true);
+    try {
+      await signOutAdminToAnonymous();
+      resetForm();
+      setFormFeedback(null);
+      onStatusToast('خروج از حالت مدیریت انجام شد؛ دستگاه به حالت عادی برگشت.');
+    } catch {
+      onStatusToast('خطا در خروج از پنل مدیریت.');
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleSaveAd = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFormFeedback(null);
+    const cleanTitle = title.trim();
+    const cleanDesc = description.trim();
+    if (cleanTitle.length < 2 || cleanDesc.length < 2) {
+      const msg = 'لطفاً عنوان برند و متن معرفی (حداقل ۲ حرف) را وارد کنید.';
+      setFormFeedback({type: 'error', text: msg});
+      onStatusToast(msg);
+      return;
+    }
+
+    const normalizedLink = normalizeSponsorUrlInput(linkUrl);
+    const safeLink = sanitizeHttpUrl(normalizedLink);
+    if (!safeLink) {
+      const msg = 'لینک مقصد معتبر نیست؛ مثلاً بنویسید: https://tapnfc.ir';
+      setFormFeedback({type: 'error', text: msg});
+      onStatusToast(msg);
+      return;
+    }
+
+    const normalizedImg = normalizeSponsorUrlInput(imageUrl);
+    const safeImg = normalizedImg ? sanitizeHttpUrl(normalizedImg) : '';
+    if (normalizedImg && !safeImg) {
+      const msg = 'لینک تصویر بنر نامعتبر است؛ اگر تصویر ندارید این فیلد را خالی بگذارید یا آدرس https://... بگذارید.';
+      setFormFeedback({type: 'error', text: msg});
+      onStatusToast(msg);
+      return;
+    }
+
+    const cleanDays = Math.max(0, Math.min(365, Math.round(durationDays || 0)));
+    const nextExpiresAt = cleanDays > 0 ? Date.now() + cleanDays * 24 * 60 * 60 * 1000 : 0;
+
+    setSaving(true);
+    try {
+      if (editingId) {
+        await updateSponsorAd(editingId, {
+          title: cleanTitle,
+          description: cleanDesc,
+          imageUrl: safeImg || '',
+          linkUrl: safeLink,
+          durationSeconds: DEFAULT_AD_DURATION_SECONDS,
+          rewardCoins: 0,
+          packageTier,
+          placement,
+          priority,
+          durationDays: cleanDays,
+          ...(recalculateExpiryOnSave ? {expiresAt: nextExpiresAt} : {}),
+          brandLabel: brandLabel.trim(),
+          bannerWidth,
+          bannerHeight,
+          active,
+        });
+        const msg = `تغییرات بنر «${cleanTitle}» ذخیره شد و فوراً برای کاربران فعال است.`;
+        setFormFeedback({type: 'success', text: msg});
+        onStatusToast(msg);
+      } else {
+        await createSponsorAd({
+          title: cleanTitle,
+          description: cleanDesc,
+          imageUrl: safeImg || '',
+          linkUrl: safeLink,
+          durationSeconds: DEFAULT_AD_DURATION_SECONDS,
+          rewardCoins: 0,
+          packageTier,
+          placement,
+          priority,
+          durationDays: cleanDays,
+          expiresAt: nextExpiresAt,
+          brandLabel: brandLabel.trim(),
+          bannerWidth,
+          bannerHeight,
+          active,
+        });
+        const msg = `بنر «${cleanTitle}» (${SPONSOR_PACKAGE_PRESETS[packageTier].shortLabel}) ثبت و منتشر شد!`;
+        setFormFeedback({type: 'success', text: msg});
+        onStatusToast(msg);
+      }
+      resetForm();
+    } catch (err) {
+      const readable = formatSponsorErrorFa(err, 'خطا در ذخیره آگهی اسپانسر.');
+      setFormFeedback({type: 'error', text: readable});
+      onStatusToast(readable);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const startEditing = (ad: SponsorAdItem) => {
+    setEditingId(ad.id);
+    setTitle(ad.title);
+    setDescription(ad.description);
+    setImageUrl(ad.imageUrl);
+    setLinkUrl(ad.linkUrl);
+    setPackageTier(ad.packageTier ?? 'standard');
+    setPlacement(ad.placement ?? 'today');
+    setPriority(ad.priority ?? SPONSOR_PACKAGE_PRESETS[ad.packageTier ?? 'standard'].priority);
+    setDurationDays(ad.durationDays ?? 0);
+    setBannerWidth(ad.bannerWidth ?? 100);
+    setBannerHeight(ad.bannerHeight ?? 160);
+    setBrandLabel(ad.brandLabel ?? '');
+    setRecalculateExpiryOnSave(false);
+    setActive(ad.active);
+    setFormFeedback(null);
+  };
+
+  const handleToggleActive = async (ad: SponsorAdItem) => {
+    try {
+      await updateSponsorAd(ad.id, {active: !ad.active});
+      onStatusToast(ad.active ? 'آگهی متوقف شد.' : 'آگهی فعال شد.');
+    } catch (err) {
+      onStatusToast(formatSponsorErrorFa(err, 'خطا در تغییر وضعیت آگهی.'));
+    }
+  };
+
+  const handleExtendDays = async (ad: SponsorAdItem, extraDays = 30) => {
+    try {
+      const baseMs = ad.expiresAt && ad.expiresAt > Date.now() ? ad.expiresAt : Date.now();
+      const nextExp = baseMs + extraDays * 24 * 60 * 60 * 1000;
+      const nextDurationDays = Math.min(365, (ad.durationDays || 0) + extraDays);
+      await updateSponsorAd(ad.id, {
+        expiresAt: nextExp,
+        durationDays: nextDurationDays,
+        active: true,
+      });
+      onStatusToast(`مدت نمایش «${ad.title}» به میزان ${toPersianDigits(extraDays)} روز تمدید شد.`);
+    } catch (err) {
+      onStatusToast(formatSponsorErrorFa(err, 'خطا در تمدید قرارداد آگهی.'));
+    }
+  };
+
+  const handleResetStats = async (ad: SponsorAdItem) => {
+    try {
+      await updateSponsorAd(ad.id, {impressions: 0, clicks: 0});
+      onStatusToast(`آمار بازدید و کلیک «${ad.title}» صفر شد.`);
+    } catch (err) {
+      onStatusToast(formatSponsorErrorFa(err, 'خطا در صفر کردن آمار آگهی.'));
+    }
+  };
+
+  const handleDelete = async (ad: SponsorAdItem) => {
+    try {
+      await deleteSponsorAd(ad.id);
+      if (editingId === ad.id) resetForm();
+      onStatusToast('آگهی حذف شد.');
+    } catch (err) {
+      onStatusToast(formatSponsorErrorFa(err, 'خطا در حذف آگهی.'));
+    }
+  };
+
+  const liveExclusiveAd = ads.find((a) => isSponsorAdLive(a) && a.packageTier === 'exclusive');
+
+  return (
+    <section className="luxury-card p-6 sm:p-7 space-y-5 border border-amber-400/35">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <div className="flex items-center gap-2 text-xs font-bold text-amber-700 dark:text-amber-300">
+            <ShieldCheck className="w-4 h-4" />
+            <span>مدیریت امن تبلیغات اسپانسری (محافظت‌شده در قوانین ابری Firebase)</span>
+          </div>
+          <h2 className="mt-1 text-lg sm:text-xl font-extrabold text-slate-900 dark:text-white">
+            پنل اختصاصی ثبت، زمان‌بندی، اولویت و اسپانسر انحصاری
+          </h2>
+        </div>
+
+        {isAdmin && (
+          <button
+            type="button"
+            onClick={handleAdminSignOut}
+            disabled={authBusy}
+            className="min-h-[42px] px-4 rounded-xl border border-[var(--luxury-border)] bg-[var(--luxury-subtle)] text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-2 cursor-pointer self-start"
+          >
+            <LogOut className="w-4 h-4" />
+            <span>خروج ادمین</span>
+          </button>
+        )}
+      </div>
+
+      {!isAdmin ? (
+        <div className="space-y-3">
+          <div className="rounded-2xl luxury-surface-subtle p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-amber-500/15 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">
+                <Lock className="w-5 h-5" />
+              </div>
+              <div className="space-y-1">
+                <div className="text-sm font-bold text-slate-900 dark:text-white">
+                  دسترسی صرفاً برای مالک اصلی رفیقو
+                </div>
+                <p className="text-xs leading-6 text-slate-600 dark:text-slate-300">
+                  بدون رمز ثابت در کد؛ امنیت نوشتن و ویرایش تبلیغات مستقیماً روی سرور فایربیس فقط برای ایمیل تاییدشده{' '}
+                  <span className="font-mono-num font-bold" dir="ltr">
+                    {ADMIN_EMAIL}
+                  </span>{' '}
+                  قفل شده است.
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleGoogleAdminLogin}
+              disabled={authBusy}
+              className="min-h-[46px] px-5 rounded-xl bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-600 text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 shrink-0 cursor-pointer disabled:opacity-60"
+            >
+              {authBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
+              <span>ورود ادمین با گوگل</span>
+            </button>
+          </div>
+
+          {authError && (
+            <div className="rounded-xl border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 px-4 py-3 text-xs leading-6 text-rose-800 dark:text-rose-200">
+              {authError}
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className="space-y-6">
+          <div className="rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/70 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+            <span className="flex items-center gap-2 font-bold text-emerald-900 dark:text-emerald-200">
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <span>نشست ادمین تایید شد ({currentUser?.email})</span>
+            </span>
+            <span className="text-emerald-700 dark:text-emerald-300 font-bold">
+              {toPersianDigits(ads.filter((a) => isSponsorAdLive(a)).length)} آگهی در حال نمایش
+            </span>
+          </div>
+
+          <section className="rounded-2xl luxury-surface-subtle p-4 sm:p-5 space-y-2">
+            <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">روند دریافت سفارش‌های تبلیغاتی</h3>
+            <p className="text-xs leading-6 text-slate-600 dark:text-slate-300">پس از پرداخت مایکت، خریدار پیش‌نویس ایمیل را به نشانی زیر ارسال می‌کند. پیش از شروع تبلیغ، شماره سفارش و پرداخت را در پنل مایکت بررسی کن؛ سپس از همین پنل آگهی را بساز، زمان‌بندی کن، فعال یا متوقف کن و آمارش را مدیریت کن.</p>
+            <a href="mailto:bahman.mousaali70@gmail.com" className="inline-flex text-sm font-bold text-amber-700 dark:text-amber-300" dir="ltr">bahman.mousaali70@gmail.com</a>
+          </section>
+
+          {liveExclusiveAd && (
+            <div className="rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700/70 px-4 py-3 flex items-start gap-2.5 text-xs leading-6 text-amber-900 dark:text-amber-200">
+              <Crown className="w-4 h-4 shrink-0 mt-1 text-amber-600 dark:text-amber-300" />
+              <div>
+                <strong>حالت اسپانسر انحصاری فعال است:</strong> برند{' '}
+                <strong>{liveExclusiveAd.brandLabel?.trim() || liveExclusiveAd.title}</strong> هم‌اکنون در فوتر تمام کاربران نمایش داده می‌شود و سایر آگهی‌های رقیب تا پایان این قرارداد پنهان شده‌اند.
+              </div>
+            </div>
+          )}
+
+          <details className="rounded-2xl luxury-surface-subtle border border-amber-400/35 p-4 sm:p-5 space-y-3">
+            <summary className="cursor-pointer list-none"><div><h3 className="text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-2">تنظیمات جایگاه نمایش تبلیغات <SectionHelp title="جایگاه و اندازه بنر" description="محل نمایش تبلیغ و اندازه تصویر بنر را تعیین کن. پس از ذخیره، تنظیمات برای نمایش بنر اعمال می‌شود." /></h3><p className="text-[11px] leading-5 text-slate-500 dark:text-slate-400">مشخص کن تبلیغات فعال در کدام بخش‌های برنامه اجازه نمایش داشته باشند. تغییرات پس از ذخیره برای همه کاربران اعمال می‌شود.</p></div><span className="text-[10px] font-bold text-amber-700 dark:text-amber-300">نمایش تنظیمات</span></summary>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <label className="flex items-center gap-3 rounded-xl border border-[var(--luxury-border)] bg-[var(--luxury-surface)] p-3 cursor-pointer"><input type="checkbox" checked={placements.today} onChange={(e) => setPlacements((v) => ({...v, today: e.target.checked}))} className="w-4 h-4 accent-emerald-700" /><span className="text-xs font-bold text-slate-800 dark:text-slate-100">بنر صفحه امروز</span></label>
               <label className="flex items-center gap-3 rounded-xl border border-[var(--luxury-border)] bg-[var(--luxury-surface)] p-3 cursor-pointer"><input type="checkbox" checked={placements.footer} onChange={(e) => setPlacements((v) => ({...v, footer: e.target.checked}))} className="w-4 h-4 accent-emerald-700" /><span className="text-xs font-bold text-slate-800 dark:text-slate-100">حامی در پایین برنامه (فوتر)</span></label>
@@ -496,13 +977,13 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
               </label>
             </div>
             <button type="button" onClick={handleSavePlacements} disabled={placementsSaving} className="min-h-[42px] w-full sm:w-auto px-5 rounded-xl bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-600 text-white text-xs font-bold disabled:opacity-60">{placementsSaving ? 'در حال ذخیره…' : 'ذخیره جایگاه‌های تبلیغات'}</button>
-          </section>
+          </details>
 
-          <div className="rounded-2xl luxury-surface-subtle border border-[var(--luxury-border)] p-4 sm:p-5 space-y-3">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <details className="rounded-2xl luxury-surface-subtle border border-[var(--luxury-border)] p-4 sm:p-5 space-y-3">
+            <summary className="cursor-pointer list-none"><div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
                 <h3 className="text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-2">مدیریت تعرفه‌ها و قیمت‌گذاری <SectionHelp title="کارت‌های تعرفه" description="عنوان نمایشی هر کارت، مدت و قیمت مرجع را ویرایش کن. قیمت واقعی پرداخت همچنان از محصول فروشگاه مایکت خوانده می‌شود." /></h3>
-                <p className="text-[11px] leading-5 text-slate-500 dark:text-slate-400">برای هر پکیج، مدت نمایش و قیمت مرجع را جداگانه تنظیم کن. این مقادیر روی همین دستگاه ذخیره می‌شوند.</p>
+                <p className="text-[11px] leading-5 text-slate-500 dark:text-slate-400">برای هر پکیج، مدت نمایش و قیمت مرجع را جداگانه تنظیم کن. این مقادیر روی همین دستگاه ذخیره می‌شوند.</p></div><span className="text-[10px] font-bold text-amber-700 dark:text-amber-300">نمایش تعرفه‌ها</span></summary>
               </div>
               <button type="button" onClick={() => setSponsorPricing({...DEFAULT_SPONSOR_PRICING})} className="text-[11px] font-bold text-amber-700 dark:text-amber-300">بازگشت به تعرفه‌های اولیه</button>
             </div>
@@ -559,7 +1040,7 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
               {pricingSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
               ذخیره تعرفه‌های مرجع
             </button>
-          </div>
+          </details>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             {/* Create/Edit Form */}
