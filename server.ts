@@ -3664,6 +3664,16 @@ app.post('/api/radio-stations', async (req, res) => {
       const mapped = mapRadioStationsToTracks(directoryResults.flat(), 50);
       const seen = new Set(CURATED_IRAN_STATIONS.map((c) => c.streamUrl));
       tracks = [...CURATED_IRAN_STATIONS, ...mapped.filter((m) => !seen.has(m.streamUrl))].slice(0, 42);
+    } else if (category === 'persian_fun') {
+      // Persian non-political entertainment: comedy, sports, stories and cultural programs.
+      const funTags = ['comedy', 'entertainment', 'sports', 'story', 'drama', 'culture', 'children', 'music'];
+      const funResults = await Promise.all(funTags.map((tag) =>
+        queryRadioBrowser(`language=persian&tag=${encodeURIComponent(tag)}&limit=25&hidebroken=true&order=votes&reverse=true`)
+      ));
+      const farsiResults = await Promise.all(['farsi', 'persian'].map((language) =>
+        queryRadioBrowser(`language=${language}&limit=35&hidebroken=true&order=votes&reverse=true`)
+      ));
+      tracks = mapRadioStationsToTracks([...funResults.flat(), ...farsiResults.flat()], 50);
     } else if (category === 'chill') {
       const [ambient, lounge, piano] = await Promise.all([
         queryRadioBrowser('tag=chillout&limit=14&hidebroken=true&order=votes&reverse=true'),
