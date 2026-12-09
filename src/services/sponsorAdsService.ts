@@ -323,7 +323,13 @@ export function formatSponsorErrorFa(err: unknown, fallback = 'خطا در عم�
     authInfo?: {email?: string | null; emailVerified?: boolean | null; isAnonymous?: boolean | null};
   } | null = null;
   try {
-    const parsed = JSON.parse(raw) as typeof diagnostic;
+    const parsed = JSON.parse(raw) as {
+      error?: string;
+      errorCode?: string;
+      operationType?: string;
+      path?: string | null;
+      authInfo?: {email?: string | null; emailVerified?: boolean | null; isAnonymous?: boolean | null};
+    };
     if (parsed && typeof parsed === 'object') {
       diagnostic = parsed;
       if (typeof parsed.error === 'string') extracted = parsed.error;
