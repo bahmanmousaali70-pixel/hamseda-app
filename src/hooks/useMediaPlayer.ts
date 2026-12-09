@@ -570,6 +570,7 @@ export function useMediaPlayer(opts: {
     // Stop/Pause increments this token so an awaited failure cannot launch another station.
     const navigationToken = radioNavigationIdRef.current + 1;
     radioNavigationIdRef.current = navigationToken;
+    userStoppedRadioRef.current = false;
     for (let offset = 1; offset <= radioStations.length; offset += 1) {
       if (navigationToken !== radioNavigationIdRef.current || userStoppedRadioRef.current) return;
       const nextIndex = (Math.max(currentRadioIndex, -1) + offset) % radioStations.length;
