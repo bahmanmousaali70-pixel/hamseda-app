@@ -3,7 +3,7 @@ import {toPersianDigits} from '../data/persianLibrary';
 import {apiUrl, safeReadJsonResponse} from '../services/apiConfig';
 import type {MusicTrack} from '../types/app';
 
-export type RadioCategory = 'iran' | 'world' | 'chill' | 'persian_music' | 'persian_fun' | 'custom';
+export type RadioCategory = 'iran' | 'world' | 'chill' | 'persian_music' | 'persian_fun' | 'iran_traditional' | 'world_traditional' | 'iran_sports' | 'world_sports' | 'iran_pop' | 'world_pop' | 'iran_classical' | 'world_classical' | 'iran_jazz' | 'world_jazz' | 'iran_rock' | 'world_rock' | 'iran_comedy' | 'world_comedy' | 'iran_culture' | 'world_culture' | 'iran_story' | 'world_story' | 'iran_children' | 'world_children' | 'custom';
 
 const RADIO_STORAGE_KEY = 'rmz_radio_stations_v1';
 
