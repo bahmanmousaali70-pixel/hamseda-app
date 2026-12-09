@@ -1554,7 +1554,7 @@ export default function App() {
 
   const handleAddSchedule = useCallback(
     (item: Omit<ScheduledAnnouncement, 'id'>) => {
-      const created: ScheduledAnnouncement = {...item, id: `sch-${Date.now()}`};
+      const created: ScheduledAnnouncement = {...item, id: `sch-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`};
       setSchedules((prev) => [created, ...prev]);
       if (spaceInfo && isCloudSpaceHydrated(spaceInfo.spaceId)) {
         pushScheduleToCloud(spaceInfo.spaceId, created).catch(() => {});
@@ -1568,6 +1568,28 @@ export default function App() {
       setSchedules((prev) => {
         const next = prev.map((s) => (s.id === id ? {...s, enabled: !s.enabled} : s));
         const target = next.find((s) => s.id === id);
+        if (target && spaceInfo && isCloudSpaceHydrated(spaceInfo.spaceId)) {
+          pushScheduleToCloud(spaceInfo.spaceId, target).catch(() => {});
+        }
+        return next;
+      });
+    },
+    [spaceInfo]
+  );
+
+  const handleToggleScheduleDone = useCallback(
+    (id: string) => {
+      const todayKey = getTodayKey();
+      setSchedules((prev) => {
+        const next = prev.map((schedule) => {
+          if (schedule.id !== id) return schedule;
+          const completionKey = schedule.dateKey || todayKey;
+          return {
+            ...schedule,
+            completedDateKey: schedule.completedDateKey === completionKey ? undefined : completionKey,
+          };
+        });
+        const target = next.find((schedule) => schedule.id === id);
         if (target && spaceInfo && isCloudSpaceHydrated(spaceInfo.spaceId)) {
           pushScheduleToCloud(spaceInfo.spaceId, target).catch(() => {});
         }
@@ -2945,6 +2967,7 @@ export default function App() {
             onToggleKeepAlive={handleToggleKeepAlive}
             onAddSchedule={handleAddSchedule}
             onToggleSchedule={handleToggleSchedule}
+            onToggleScheduleDone={handleToggleScheduleDone}
             onUpdateSchedule={handleUpdateSchedule}
             onDeleteSchedule={handleDeleteSchedule}
             onTestSchedule={(item) => handleTriggerSchedule(item, true)}
