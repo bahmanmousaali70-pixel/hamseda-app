@@ -3527,7 +3527,51 @@ app.post('/api/radio-stations', async (req, res) => {
     let tracks: ServerMusicTrack[] = [];
     let notice = '';
 
-    if (category === 'custom' && rawQuery) {
+    const themedCategory = category.match(/^(iran|world)_(traditional|sports|pop|classical|jazz|rock|comedy|culture|story|children)$/);
+    if (themedCategory) {
+      const [, region, genre] = themedCategory;
+      const genreTags: Record<string, string[]> = {
+        traditional: ['traditional', 'folk', 'classical iranian', 'persian music'],
+        sports: ['sports', 'sport'],
+        pop: ['pop', 'top40', 'hits'],
+        classical: ['classical', 'classical music'],
+        jazz: ['jazz', 'smooth jazz'],
+        rock: ['rock', 'classic rock', 'alternative rock'],
+        comedy: ['comedy', 'humor', 'entertainment'],
+        culture: ['culture', 'cultural', 'arts'],
+        story: ['story', 'stories', 'radio drama', 'drama'],
+        children: ['children', 'kids', 'childrens'],
+      };
+      const tags = genreTags[genre] || [genre];
+      const queries = tags.map((tag) => {
+        const params = new URLSearchParams({
+          tag,
+          limit: '35',
+          hidebroken: 'true',
+          order: 'votes',
+          reverse: 'true',
+        });
+        return queryRadioBrowser(params.toString());
+      });
+      if (region === 'iran') {
+        queries.push(
+          queryRadioBrowser('countrycode=IR&limit=40&hidebroken=true&order=votes&reverse=true'),
+          queryRadioBrowser('language=persian&limit=35&hidebroken=true&order=votes&reverse=true'),
+          queryRadioBrowser('language=farsi&limit=25&hidebroken=true&order=votes&reverse=true')
+        );
+      }
+      const results = await Promise.all(queries);
+      tracks = mapRadioStationsToTracks(results.flat(), 100);
+      if (region === 'iran') {
+        const persianOnly = tracks.filter((station) => {
+          const meta = normalizeRadioFilterText(`${station.title} ${station.artist} ${station.tags || ''}`);
+          return /persian|farsi|iran|iranian|فارسی|ایران/.test(meta) ||
+            results.flat().some((raw) => String(raw.url_resolved || raw.url || '') === station.streamUrl &&
+              /iran|persian|farsi/i.test(`${raw.country || ''} ${raw.language || ''} ${raw.tags || ''}`));
+        });
+        tracks = persianOnly.length ? persianOnly : tracks;
+      }
+    } else if (category === 'custom' && rawQuery) {
       let enQuery = rawQuery;
       const persianDict: Record<string, string> = {
         'ایران': 'iran',
