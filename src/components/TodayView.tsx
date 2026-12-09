@@ -154,6 +154,7 @@ interface TodayViewProps {
   onToggleKeepAlive: (enabled: boolean) => void;
   onAddSchedule: (schedule: Omit<ScheduledAnnouncement, 'id'>) => void;
   onToggleSchedule: (id: string) => void;
+  onToggleScheduleDone: (id: string) => void;
   onUpdateSchedule: (id: string, patch: Partial<ScheduledAnnouncement>) => void;
   onDeleteSchedule: (id: string) => void;
   onTestSchedule: (schedule: ScheduledAnnouncement) => void;
@@ -522,6 +523,8 @@ export const TodayView: React.FC<TodayViewProps> = ({
           goals={goals}
           schedules={schedules}
           onAddSchedule={onAddSchedule}
+          onToggleScheduleDone={onToggleScheduleDone}
+          onToggleGoal={onToggleGoal}
           isSpacePaired={isSpacePaired}
           partnerName={otherName}
           autoAlertOnAdd={autoAlertShoppingOnAdd}
