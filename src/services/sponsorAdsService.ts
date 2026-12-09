@@ -84,21 +84,38 @@ export const DAILY_BONUS_COINS = 0;
 export const DEFAULT_AD_REWARD_COINS = 0;
 export const DEFAULT_AD_DURATION_SECONDS = 10;
 
-export interface SponsorPlacementSettings { today: boolean; footer: boolean; }
-export const DEFAULT_SPONSOR_PLACEMENTS: SponsorPlacementSettings = {today: true, footer: true};
+export interface SponsorPlacementSettings {
+  today: boolean;
+  footer: boolean;
+  bannerWidth: number;
+  bannerHeight: number;
+}
+export const DEFAULT_SPONSOR_PLACEMENTS: SponsorPlacementSettings = {today: true, footer: true, bannerWidth: 100, bannerHeight: 176};
 const sponsorPlacementSettingsRef = () => doc(db, 'sponsorSettings', 'placements');
 
 export function subscribeSponsorPlacementSettings(onUpdate: (settings: SponsorPlacementSettings) => void, onError?: (message: string) => void): () => void {
   if (!auth.currentUser) { onUpdate(DEFAULT_SPONSOR_PLACEMENTS); return () => {}; }
   return onSnapshot(sponsorPlacementSettingsRef(), (snapshot) => {
     const data = snapshot.data();
-    onUpdate({today: typeof data?.today === 'boolean' ? data.today : true, footer: typeof data?.footer === 'boolean' ? data.footer : true});
+    onUpdate({
+      today: typeof data?.today === 'boolean' ? data.today : true,
+      footer: typeof data?.footer === 'boolean' ? data.footer : true,
+      bannerWidth: typeof data?.bannerWidth === 'number' ? Math.max(65, Math.min(100, Math.round(data.bannerWidth))) : DEFAULT_SPONSOR_PLACEMENTS.bannerWidth,
+      bannerHeight: typeof data?.bannerHeight === 'number' ? Math.max(80, Math.min(260, Math.round(data.bannerHeight))) : DEFAULT_SPONSOR_PLACEMENTS.bannerHeight,
+    });
   }, (error) => { console.warn('Sponsor placement settings listener:', error); onError?.('خواندن تنظیمات جایگاه تبلیغات ناموفق بود.'); });
 }
 
 export async function saveSponsorPlacementSettings(settings: SponsorPlacementSettings): Promise<void> {
   if (!auth.currentUser || auth.currentUser.isAnonymous) throw new Error('برای ذخیره تنظیمات باید با حساب مدیر وارد شوید.');
-  await setDoc(sponsorPlacementSettingsRef(), {today: Boolean(settings.today), footer: Boolean(settings.footer), updatedByUid: auth.currentUser.uid, updatedAt: serverTimestamp()}, {merge: true});
+  await setDoc(sponsorPlacementSettingsRef(), {
+    today: Boolean(settings.today),
+    footer: Boolean(settings.footer),
+    bannerWidth: Math.max(65, Math.min(100, Math.round(settings.bannerWidth || DEFAULT_SPONSOR_PLACEMENTS.bannerWidth))),
+    bannerHeight: Math.max(80, Math.min(260, Math.round(settings.bannerHeight || DEFAULT_SPONSOR_PLACEMENTS.bannerHeight))),
+    updatedByUid: auth.currentUser.uid,
+    updatedAt: serverTimestamp(),
+  }, {merge: true});
 }
 
 const WALLET_STORAGE_KEY = 'hamseda_coin_wallet_v1';
