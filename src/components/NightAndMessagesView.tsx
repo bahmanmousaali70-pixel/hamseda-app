@@ -151,6 +151,7 @@ const RADIO_CATEGORY_PRESETS: {id: Exclude<RadioCategory, 'custom'>; label: stri
   {id: 'world', label: 'برترین رادیوهای جهان'},
   {id: 'chill', label: 'آرامش، پیانو و لایت'},
   {id: 'persian_music', label: 'موسیقی ایرانی و سنتی'},
+  {id: 'persian_fun', label: 'طنز، سرگرمی و ورزش فارسی'},
 ];
 
 function formatTrackClock(seconds: number): string {
