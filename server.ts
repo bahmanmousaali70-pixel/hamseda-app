@@ -2743,6 +2743,7 @@ interface ServerMusicTrack {
   album?: string;
   artworkUrl?: string;
   streamUrl: string;
+  fallbackStreamUrls?: string[];
   durationSec?: number;
   isLiveStream?: boolean;
   country?: string;
