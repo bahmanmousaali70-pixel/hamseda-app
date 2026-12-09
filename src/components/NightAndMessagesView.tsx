@@ -147,31 +147,16 @@ const MUSIC_MOOD_PRESETS = [
 ];
 
 const RADIO_CATEGORY_PRESETS: {id: Exclude<RadioCategory, 'custom'>; label: string}[] = [
-  {id: 'iran', label: 'همه رادیوهای ایران و فارسی'},
-  {id: 'world', label: 'موسیقی جهان'},
-  {id: 'iran_traditional', label: 'ایران · سنتی و محلی'},
-  {id: 'world_traditional', label: 'جهان · سنتی و فولکلور'},
-  {id: 'iran_sports', label: 'ایران · ورزش'},
-  {id: 'world_sports', label: 'جهان · ورزش'},
-  {id: 'iran_pop', label: 'ایران · پاپ'},
-  {id: 'world_pop', label: 'جهان · پاپ'},
-  {id: 'iran_classical', label: 'ایران · کلاسیک'},
-  {id: 'world_classical', label: 'جهان · کلاسیک'},
-  {id: 'iran_jazz', label: 'ایران · جاز'},
-  {id: 'world_jazz', label: 'جهان · جاز'},
-  {id: 'iran_rock', label: 'ایران · راک'},
-  {id: 'world_rock', label: 'جهان · راک'},
-  {id: 'iran_comedy', label: 'ایران · طنز و سرگرمی'},
-  {id: 'world_comedy', label: 'جهان · طنز و سرگرمی'},
-  {id: 'iran_culture', label: 'ایران · فرهنگ و هنر'},
-  {id: 'world_culture', label: 'جهان · فرهنگ و هنر'},
-  {id: 'iran_story', label: 'ایران · داستان و نمایش'},
-  {id: 'world_story', label: 'جهان · داستان و نمایش'},
-  {id: 'iran_children', label: 'ایران · کودک'},
-  {id: 'world_children', label: 'جهان · کودک'},
-  {id: 'chill', label: 'آرامش، پیانو و لایت'},
-  {id: 'persian_music', label: 'موسیقی فارسی'},
-  {id: 'persian_fun', label: 'سرگرمی و ورزش فارسی'},
+  {id: 'iran', label: 'رادیوهای داخل ایران'},
+  {id: 'persian_music', label: 'موسیقی فارسی در جهان'},
+  {id: 'iran_pop', label: 'پاپ و جوان'},
+  {id: 'iran_traditional', label: 'سنتی و محلی ایران'},
+  {id: 'iran_rap', label: 'رپ فارسی'},
+  {id: 'iran_sports', label: 'ورزش ایران'},
+  {id: 'iran_culture', label: 'فرهنگ و هنر'},
+  {id: 'world', label: 'موسیقی بین‌المللی'},
+  {id: 'world_rap', label: 'رپ و هیپ‌هاپ جهان'},
+  {id: 'chill', label: 'آرامش و بی‌کلام'},
 ];
 
 function formatTrackClock(seconds: number): string {
@@ -188,17 +173,6 @@ function sourceLabel(track: MusicTrack): string {
   if (track.source === 'archive') return 'پخش مستقیم از منبع';
   return 'پخش کامل';
 }
-
-type MediaDiagnosticItem = {
-  id: string; title: string; kind: 'radio' | 'music' | 'podcast'; outcome: string;
-  status?: number; elapsedMs: number; contentType?: string; bytesRead?: number;
-  finalHost?: string; reason: string;
-};
-const MEDIA_DIAGNOSTIC_LABELS: Record<string, string> = {
-  playable: 'قابل پخش', restricted: 'محدودیت دسترسی', not_found: 'آدرس خراب',
-  upstream_error: 'خطای سرور منبع', not_audio: 'محتوای غیرصوتی', empty_stream: 'جریان خالی',
-  timeout: 'پاسخ نداد', connection_error: 'خطای اتصال', invalid_url: 'آدرس نامعتبر',
-};
 
 export const NightAndMessagesView: React.FC<NightAndMessagesViewProps> = ({
   settings,
@@ -263,8 +237,6 @@ export const NightAndMessagesView: React.FC<NightAndMessagesViewProps> = ({
   const [musicBusy, setMusicBusy] = useState(false);
   const [radioQuery, setRadioQuery] = useState('');
   const [failedArtIds, setFailedArtIds] = useState<Record<string, boolean>>({});
-  const [mediaDiagnostics, setMediaDiagnostics] = useState<MediaDiagnosticItem[]>([]);
-  const [mediaDiagnosticsBusy, setMediaDiagnosticsBusy] = useState(false);
 
   // Movies Discovery state
   const [movieMediaType, setMovieMediaType] = useState<'both' | 'movie' | 'series'>('both');
@@ -307,58 +279,6 @@ export const NightAndMessagesView: React.FC<NightAndMessagesViewProps> = ({
 
   const handleSeek = (e: React.ChangeEvent<HTMLInputElement>) => {
     handleSeekMusic(Number(e.target.value));
-  };
-
-  const runMediaDiagnostics = async () => {
-    const list = mediaTab === 'radio' ? radioStations : tracks;
-    const sources = list.filter((item) => Boolean(item.streamUrl)).slice(0, 12).map((item) => ({
-      id: item.id,
-      title: item.title,
-      kind: mediaTab === 'radio' ? 'radio' as const : 'music' as const,
-      urls: [item.streamUrl, ...(item.fallbackStreamUrls || []), ...(item.alternateStreamUrls || [])]
-        .filter((url) => /^https?:\/\//i.test(url)),
-    }));
-    if (!sources.length) { onStatusToast('منبع مستقیمی برای آزمایش پیدا نشد.'); return; }
-    setMediaDiagnosticsBusy(true);
-    setMediaDiagnostics([]);
-    const results: MediaDiagnosticItem[] = [];
-    for (const source of sources) {
-      let outcome = 'connection_error';
-      let elapsedMs = 0;
-      for (const url of Array.from(new Set(source.urls))) {
-        const startedAt = Date.now();
-        const probe = new Audio();
-        probe.preload = 'metadata';
-        const result = await new Promise<'playable' | 'timeout' | 'connection_error'>((resolve) => {
-          let settled = false;
-          const finish = (value: 'playable' | 'timeout' | 'connection_error') => {
-            if (settled) return;
-            settled = true;
-            window.clearTimeout(timer);
-            probe.oncanplay = null; probe.onloadedmetadata = null; probe.onerror = null;
-            probe.pause(); probe.removeAttribute('src'); probe.load();
-            resolve(value);
-          };
-          const timer = window.setTimeout(() => finish('timeout'), 9000);
-          probe.oncanplay = () => finish('playable');
-          probe.onloadedmetadata = () => finish('playable');
-          probe.onerror = () => finish('connection_error');
-          probe.src = url;
-          probe.load();
-        });
-        elapsedMs += Date.now() - startedAt;
-        if (result === 'playable') { outcome = 'playable'; break; }
-        if (result === 'timeout') outcome = 'timeout';
-      }
-      results.push({
-        id: source.id, title: source.title, kind: source.kind, outcome, elapsedMs,
-        reason: outcome === 'playable' ? 'دسترسی مستقیم از همین گوشی تأیید شد' : outcome === 'timeout' ? 'منبع در مهلت آزمایش پاسخ نداد' : 'اتصال مستقیم به منبع برقرار نشد',
-      });
-    }
-    setMediaDiagnostics(results);
-    const playable = results.filter((item) => item.outcome === 'playable').length;
-    onStatusToast(`آزمایش روی گوشی تمام شد؛ ${toPersianDigits(playable)} منبع مستقیم قابل دسترسی از ${toPersianDigits(results.length)} منبع.`);
-    setMediaDiagnosticsBusy(false);
   };
 
   const handleGenerateSpecialMessage = async () => {
@@ -947,10 +867,15 @@ export const NightAndMessagesView: React.FC<NightAndMessagesViewProps> = ({
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
-                  if (!radioQuery.trim()) {
+                  const query = radioQuery.trim();
+                  if (!query) {
                     handleFetchRadio(radioCategory);
+                  } else if (/^(iran|ایران|ایرانی)$/i.test(query)) {
+                    handleFetchRadio('iran');
+                  } else if (/^(world|جهان|بین.?المللی)$/i.test(query)) {
+                    handleFetchRadio('world');
                   } else {
-                    handleFetchRadio('custom', radioQuery.trim());
+                    handleFetchRadio('custom', query);
                   }
                 }}
                 className="flex gap-2"
@@ -959,7 +884,7 @@ export const NightAndMessagesView: React.FC<NightAndMessagesViewProps> = ({
                   type="text"
                   value={radioQuery}
                   onChange={(e) => setRadioQuery(e.target.value)}
-                  placeholder="نام ایستگاه، کشور یا سبک (مثلاً ایران، تهران، Jazz، ترکیه)..."
+                  placeholder="نام دقیق رادیو یا سبک؛ مثل رادیو آوا، فرهنگ، ورزش، رادیو جوان، رپ فارسی..."
                   className="flex-1 min-h-[44px] px-3.5 rounded-xl border border-slate-200 dark:border-emerald-900 bg-slate-50/70 dark:bg-[#0B1312] text-xs sm:text-sm text-slate-900 dark:text-white"
                 />
                 <button
@@ -972,23 +897,18 @@ export const NightAndMessagesView: React.FC<NightAndMessagesViewProps> = ({
                 </button>
               </form>
 
-              {/* Radio Category Chips */}
-              <div className="flex flex-wrap gap-1.5">
-                {RADIO_CATEGORY_PRESETS.map((cat) => (
-                  <button
-                    key={cat.id}
-                    type="button"
-                    disabled={radioBusy}
-                    onClick={() => handleFetchRadio(cat.id, '')}
-                    className={`min-h-[34px] px-3 rounded-lg border text-[11px] font-medium cursor-pointer transition-colors ${
-                      radioCategory === cat.id
-                        ? 'bg-emerald-700 border-emerald-700 text-white'
-                        : 'bg-slate-100 dark:bg-[#0B1312] hover:bg-emerald-50 dark:hover:bg-emerald-950/60 border-slate-200/70 dark:border-emerald-900/60 text-slate-700 dark:text-slate-200'
-                    }`}
-                  >
-                    {cat.label}
-                  </button>
-                ))}
+              <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_auto] gap-2 items-center">
+                <label className="sr-only" htmlFor="radio-category-select">دسته‌بندی رادیو</label>
+                <select
+                  id="radio-category-select"
+                  value={radioCategory}
+                  disabled={radioBusy}
+                  onChange={(e) => handleFetchRadio(e.target.value as RadioCategory)}
+                  className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 dark:border-emerald-900 bg-slate-50/70 dark:bg-[#0B1312] text-sm font-semibold text-slate-800 dark:text-white"
+                >
+                  {RADIO_CATEGORY_PRESETS.map((cat) => <option key={cat.id} value={cat.id}>{cat.label}</option>)}
+                </select>
+                <span className="text-[11px] text-slate-500 dark:text-slate-400">۱۰ دسته‌بندی منتخب و بدون تکرار</span>
               </div>
               {radioNotice && (
                 <div className="rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 px-3 py-2 text-xs text-amber-900 dark:text-amber-100">
@@ -1161,11 +1081,6 @@ export const NightAndMessagesView: React.FC<NightAndMessagesViewProps> = ({
                   {toPersianDigits((mediaTab === 'radio' ? radioStations : tracks).length)}{' '}
                   {mediaTab === 'radio' ? 'ایستگاه آماده پخش' : 'قطعه پیدا شد'}
                 </span>
-                <button type="button" onClick={() => void runMediaDiagnostics()} disabled={mediaDiagnosticsBusy}
-                  className="mr-auto inline-flex items-center gap-1.5 rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-2.5 py-1.5 text-[11px] font-bold text-cyan-800 dark:text-cyan-200 disabled:opacity-50">
-                  {mediaDiagnosticsBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
-                  {mediaDiagnosticsBusy ? 'در حال آزمایش...' : 'تست سلامت منابع'}
-                </button>
                 <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-[#0B1312]">
                   <button
                     type="button"
@@ -1193,29 +1108,6 @@ export const NightAndMessagesView: React.FC<NightAndMessagesViewProps> = ({
                   </button>
                 </div>
               </div>
-              {mediaDiagnostics.length > 0 && (
-                <div className="rounded-xl border border-cyan-500/20 bg-cyan-500/5 p-3 space-y-2">
-                  <div className="flex items-center justify-between text-xs font-bold text-slate-700 dark:text-slate-200">
-                    <span>گزارش تست منابع از سرور رفیقو</span>
-                    <button type="button" onClick={() => setMediaDiagnostics([])} className="text-slate-400 hover:text-slate-700">بستن</button>
-                  </div>
-                  <div className="max-h-56 space-y-1.5 overflow-y-auto">
-                    {mediaDiagnostics.map((item) => (
-                      <div key={item.id} className="flex items-start justify-between gap-3 rounded-lg bg-white/70 dark:bg-black/15 px-2.5 py-2 text-[11px]">
-                        <div className="min-w-0">
-                          <div className="truncate font-semibold text-slate-800 dark:text-slate-100">{item.title}</div>
-                          <div className="mt-0.5 text-slate-500 dark:text-slate-400">{item.reason}</div>
-                          <div className="text-[10px] text-slate-400" dir="ltr">{item.status ? `HTTP ${item.status} · ` : ''}{item.contentType || 'MIME نامشخص'} · {item.elapsedMs}ms</div>
-                        </div>
-                        <span className={item.outcome === 'playable' ? 'shrink-0 text-emerald-600 dark:text-emerald-300 font-bold' : 'shrink-0 text-rose-600 dark:text-rose-300 font-bold'}>
-                          {MEDIA_DIAGNOSTIC_LABELS[item.outcome] || item.outcome}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
               {mediaViewMode === 'grid' ? (
                 <div className="max-h-[460px] overflow-y-auto pr-0.5">
                   <SearchArtworkGrid
