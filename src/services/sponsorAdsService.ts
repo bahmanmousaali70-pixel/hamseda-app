@@ -315,15 +315,23 @@ export function formatSponsorErrorFa(err: unknown, fallback = 'خطا در عم�
   const raw = err instanceof Error ? err.message : String(err || '');
   if (!raw) return fallback;
   let extracted = raw;
+  let diagnostic: {
+    error?: string;
+    errorCode?: string;
+    operationType?: string;
+    path?: string | null;
+    authInfo?: {email?: string | null; emailVerified?: boolean | null; isAnonymous?: boolean | null};
+  } | null = null;
   try {
-    const parsed = JSON.parse(raw) as {error?: string};
-    if (parsed && typeof parsed.error === 'string') {
-      extracted = parsed.error;
+    const parsed = JSON.parse(raw) as typeof diagnostic;
+    if (parsed && typeof parsed === 'object') {
+      diagnostic = parsed;
+      if (typeof parsed.error === 'string') extracted = parsed.error;
     }
   } catch {
-    // not JSON
+    // Firebase may return a plain Error instead of the structured diagnostic.
   }
-  const lower = extracted.toLowerCase();
+  const lower = `${diagnostic?.errorCode || ''} ${extracted}`.toLowerCase();
   if (lower.includes('permission-denied') || lower.includes('insufficient permissions')) {
     const user = auth.currentUser;
     const isExpectedOwner = Boolean(
@@ -331,10 +339,15 @@ export function formatSponsorErrorFa(err: unknown, fallback = 'خطا در عم�
       user.email?.toLowerCase() === 'mehdi.secret7@gmail.com' &&
       user.emailVerified
     );
-    if (isExpectedOwner) {
-      return 'ورود مدیر تأیید شده است، اما قوانین Firestore روی پایگاه‌داده برنامه با نسخه جدید هماهنگ نیستند. باید فایل firestore.rules برای پایگاه‌داده اختصاصی رفیقو منتشر شود؛ خروج و ورود دوباره لازم نیست.';
+    if (!isExpectedOwner) {
+      return 'نشست مدیر معتبر نیست؛ با حساب تأییدشده mehdi.secret7@gmail.com وارد شوید.';
     }
-    return 'نشست مدیر معتبر نیست؛ با حساب تأییدشده mehdi.secret7@gmail.com وارد شوید.';
+    const operation = diagnostic?.operationType === 'update' ? 'ذخیره تغییرات' :
+      diagnostic?.operationType === 'create' ? 'ثبت اطلاعات' :
+      diagnostic?.operationType === 'delete' ? 'حذف اطلاعات' : 'این عملیات';
+    const path = diagnostic?.path ? ` مسیر: ${diagnostic.path}.` : '';
+    const code = diagnostic?.errorCode || 'permission-denied';
+    return `فایربیس اجازه ${operation} را نداد؛ این خطا به‌تنهایی به معنی ناهماهنگی نسخه قوانین نیست.${path} کد خطا: ${code}. توکن مدیر پیش از ذخیره تازه‌سازی شده است؛ اگر ادامه داشت، همین جزئیات مسیر و عملیات برای بررسی قوانین لازم است.`;
   }
   if (lower.includes('unavailable') || lower.includes('offline') || lower.includes('network')) {
     return 'ارتباط با سرور فایربیس برقرار نشد؛ اتصال اینترنت یا فیلترشکن را بررسی کنید.';
@@ -985,6 +998,12 @@ export async function updateSponsorAd(
   }
 
   try {
+    // Refresh the verified owner's Firebase ID token so Firestore rules receive
+    // the current email_verified claim without forcing the admin to sign out.
+    const currentUser = auth.currentUser;
+    if (currentUser && !currentUser.isAnonymous) {
+      await currentUser.getIdToken(true);
+    }
     await updateDoc(doc(db, 'sponsorAds', adId), fields);
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, path);
