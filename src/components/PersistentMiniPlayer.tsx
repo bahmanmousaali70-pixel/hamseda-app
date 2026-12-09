@@ -127,7 +127,8 @@ export const PersistentMiniPlayer: React.FC<PersistentMiniPlayerProps> = ({
 
   return (
     <section
-      style={floatingStyle}\n      className="fixed w-[calc(100vw-24px)] max-w-[430px] z-[60] overflow-hidden rounded-[26px] border border-cyan-200/20 bg-[#071B22]/95 text-white shadow-[0_18px_55px_rgba(2,12,20,0.48)] backdrop-blur-2xl"
+      style={floatingStyle}
+      className="fixed w-[calc(100vw-24px)] max-w-[430px] z-[60] overflow-hidden rounded-[26px] border border-cyan-200/20 bg-[#071B22]/95 text-white shadow-[0_18px_55px_rgba(2,12,20,0.48)] backdrop-blur-2xl"
       role="region"
       aria-label="پخش‌کننده پیوسته رفیقو"
       dir="rtl"
