@@ -984,6 +984,7 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
               <div>
                 <h3 className="text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-2">مدیریت تعرفه‌ها و قیمت‌گذاری <SectionHelp title="کارت‌های تعرفه" description="عنوان نمایشی هر کارت، مدت و قیمت مرجع را ویرایش کن. قیمت واقعی پرداخت همچنان از محصول فروشگاه مایکت خوانده می‌شود." /></h3>
                 <p className="text-[11px] leading-5 text-slate-500 dark:text-slate-400">برای هر پکیج، مدت نمایش و قیمت مرجع را جداگانه تنظیم کن. این مقادیر روی همین دستگاه ذخیره می‌شوند.</p></div><span className="text-[10px] font-bold text-amber-700 dark:text-amber-300">نمایش تعرفه‌ها</span></div></summary>
+            <div className="flex justify-end">
               <button type="button" onClick={() => setSponsorPricing({...DEFAULT_SPONSOR_PRICING})} className="text-[11px] font-bold text-amber-700 dark:text-amber-300">بازگشت به تعرفه‌های اولیه</button>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
