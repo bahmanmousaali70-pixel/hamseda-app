@@ -7,6 +7,55 @@ export type RadioCategory = 'iran' | 'world' | 'music' | 'sports' | 'pop' | 'tra
 
 const RADIO_STORAGE_KEY = 'rmz_radio_stations_v1';
 
+type HlsInstance = {
+  attachMedia: (media: HTMLMediaElement) => void;
+  loadSource: (url: string) => void;
+  destroy: () => void;
+  on: (event: string, callback: (...args: unknown[]) => void) => void;
+};
+type HlsStatic = {
+  new (config?: Record<string, unknown>): HlsInstance;
+  isSupported: () => boolean;
+  Events: {MANIFEST_PARSED: string; ERROR: string};
+};
+declare global {
+  interface Window { Hls?: HlsStatic }
+}
+let hlsLoaderPromise: Promise<HlsStatic | null> | null = null;
+
+function loadHlsEngine(): Promise<HlsStatic | null> {
+  if (typeof window === 'undefined') return Promise.resolve(null);
+  if (window.Hls) return Promise.resolve(window.Hls);
+  if (!hlsLoaderPromise) {
+    hlsLoaderPromise = new Promise((resolve) => {
+      const existing = document.querySelector<HTMLScriptElement>('script[data-refigho-hls]');
+      const script = existing || document.createElement('script');
+      const finish = () => resolve(window.Hls || null);
+      script.addEventListener('load', finish, {once: true});
+      script.addEventListener('error', () => resolve(null), {once: true});
+      if (!existing) {
+        script.src = 'https://cdn.jsdelivr.net/npm/hls.js@1.6.15/dist/hls.min.js';
+        script.async = true;
+        script.dataset.refighoHls = 'true';
+        document.head.appendChild(script);
+      }
+    });
+  }
+  return hlsLoaderPromise;
+}
+
+function isHlsStreamUrl(value: string): boolean {
+  try {
+    const parsed = new URL(value, 'https://refigho.invalid');
+    const target = parsed.pathname.toLowerCase().endsWith('.m3u8')
+      ? parsed.pathname
+      : parsed.searchParams.get('url') || '';
+    return /\\.m3u8(?:$|[?#])/i.test(target);
+  } catch {
+    return /\\.m3u8(?:$|[?#])/i.test(value);
+  }
+}
+
 function directMediaCandidates(item: MusicTrack): string[] {
   const values = [item.streamUrl, ...(item.fallbackStreamUrls || []), ...(item.alternateStreamUrls || [])];
   return Array.from(new Set(values.map((value) => String(value || '').trim()).filter((value) => {
@@ -179,6 +228,7 @@ export function useMediaPlayer(opts: {
   const [isRadioPlaying, setIsRadioPlaying] = useState(false);
   const [isRadioLoading, setIsRadioLoading] = useState(false);
   const radioAudioRef = useRef<HTMLAudioElement | null>(null);
+  const hlsPlayerRef = useRef<HlsInstance | null>(null);
   const radioSourceCandidatesRef = useRef<string[]>([]);
   const radioSourceIndexRef = useRef<number>(0);
   const radioPlayAttemptIdRef = useRef<number>(0);
@@ -300,6 +350,8 @@ export function useMediaPlayer(opts: {
     clearRadioTimers();
     radioReconnectAttemptsRef.current = 0;
     const el = radioAudioRef.current;
+    hlsPlayerRef.current?.destroy();
+    hlsPlayerRef.current = null;
     if (el) {
       el.pause();
       el.removeAttribute('src');
@@ -397,6 +449,8 @@ export function useMediaPlayer(opts: {
       userStoppedRadioRef.current = false;
       clearRadioTimers();
       radioReconnectAttemptsRef.current = 0;
+      hlsPlayerRef.current?.destroy();
+      hlsPlayerRef.current = null;
       pauseMusicOnly();
       radioSourceCandidatesRef.current = candidates;
       radioSourceIndexRef.current = 0;
@@ -410,16 +464,57 @@ export function useMediaPlayer(opts: {
         const attemptId = ++radioPlayAttemptIdRef.current;
         radioSourceIndexRef.current = candidateIndex;
         el.pause();
-        el.src = resolveDirectMediaUrl(candidates[candidateIndex]);
+        const mediaUrl = resolveDirectMediaUrl(candidates[candidateIndex]);
+        el.removeAttribute('src');
         el.load();
-        let timeoutId: number | null = null;
-        const playResult = await Promise.race([
-          el.play().then(() => true).catch(() => false),
-          new Promise<boolean>((resolve) => {
-            timeoutId = window.setTimeout(() => resolve(false), 8000);
-          }),
-        ]);
-        if (timeoutId !== null) window.clearTimeout(timeoutId);
+        let playResult = false;
+        if (isHlsStreamUrl(candidates[candidateIndex])) {
+          const Hls = await loadHlsEngine();
+          if (attemptId !== radioPlayAttemptIdRef.current) return false;
+          if (Hls?.isSupported()) {
+            const hls = new Hls({enableWorker: true, lowLatencyMode: false, backBufferLength: 30});
+            hlsPlayerRef.current = hls;
+            el.removeAttribute('src');
+            hls.attachMedia(el);
+            hls.loadSource(mediaUrl);
+            playResult = await new Promise<boolean>((resolve) => {
+              let settled = false;
+              const finish = (value: boolean) => {
+                if (settled) return;
+                settled = true;
+                window.clearTimeout(timeoutId);
+                resolve(value);
+              };
+              const timeoutId = window.setTimeout(() => finish(false), 14000);
+              hls.on(Hls.Events.MANIFEST_PARSED, () => {
+                void el.play().then(() => finish(true)).catch(() => finish(false));
+              });
+              hls.on(Hls.Events.ERROR, (_event, data) => {
+                const detail = data && typeof data === 'object' ? data as {fatal?: boolean} : {};
+                if (detail.fatal) finish(false);
+              });
+            });
+            if (!playResult) {
+              hls.destroy();
+              if (hlsPlayerRef.current === hls) hlsPlayerRef.current = null;
+            }
+          } else if (el.canPlayType('application/vnd.apple.mpegurl')) {
+            el.src = mediaUrl;
+            el.load();
+            playResult = await el.play().then(() => true).catch(() => false);
+          }
+        } else {
+          el.src = mediaUrl;
+          el.load();
+          let timeoutId: number | null = null;
+          playResult = await Promise.race([
+            el.play().then(() => true).catch(() => false),
+            new Promise<boolean>((resolve) => {
+              timeoutId = window.setTimeout(() => resolve(false), 8000);
+            }),
+          ]);
+          if (timeoutId !== null) window.clearTimeout(timeoutId);
+        }
         if (attemptId !== radioPlayAttemptIdRef.current || actionId !== radioNavigationIdRef.current || userStoppedRadioRef.current) return false;
         if (playResult) {
           setIsRadioPlaying(true);
