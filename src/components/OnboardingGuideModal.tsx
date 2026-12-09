@@ -104,26 +104,26 @@ export const OnboardingGuideModal: React.FC<OnboardingGuideModalProps> = ({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[90] box-border flex min-h-[100dvh] min-w-0 items-center justify-center overflow-y-auto bg-black/70 backdrop-blur-sm p-3 sm:p-4"
+      className="fixed inset-0 z-[90] box-border flex min-h-[100dvh] min-w-0 items-center justify-center overflow-y-auto overscroll-contain bg-black/70 backdrop-blur-sm p-2 min-[380px]:p-3 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label="راهنمای تنظیمات رفیقو"
     >
-      <div className="w-full min-w-0 max-w-full sm:max-w-2xl max-h-[calc(100dvh-1.5rem)] flex flex-col rounded-3xl luxury-card overflow-hidden shadow-2xl border border-emerald-500/30">
-        <div className="px-5 py-4 flex items-center justify-between gap-3 border-b border-[var(--luxury-border)] bg-gradient-to-l from-emerald-900/15 via-emerald-500/10 to-transparent shrink-0">
+      <div className="flex max-h-[calc(100dvh-1rem)] w-full min-w-0 max-w-[calc(100vw-1rem)] flex-col overflow-hidden rounded-2xl border border-emerald-500/30 luxury-card shadow-2xl min-[380px]:rounded-3xl sm:max-w-2xl sm:max-h-[calc(100dvh-2rem)]">
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b px-3 py-3 min-[380px]:gap-3 sm:px-5 sm:py-4 border-[var(--luxury-border)] bg-gradient-to-l from-emerald-900/15 via-emerald-500/10 to-transparent shrink-0">
           <div className="flex items-center gap-3 min-w-0">
-            <img src="/refigho-icon.png" alt="لوگوی رفیقو" className="w-11 h-11 rounded-2xl object-cover shadow-sm shrink-0" />
+            <img src="/refigho-icon.png" alt="لوگوی رفیقو" className="h-9 w-9 shrink-0 rounded-xl object-cover shadow-sm min-[380px]:h-10 min-[380px]:w-10 sm:h-11 sm:w-11" />
             <div className="min-w-0">
               <div className="text-[11px] font-extrabold text-emerald-700 dark:text-emerald-300">راهنمای راه‌اندازی</div>
-              <h2 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white">تنظیمات ضروری رفیقو</h2>
+              <h2 className="break-words text-sm font-extrabold text-slate-900 dark:text-white min-[380px]:text-base sm:text-lg">تنظیمات ضروری رفیقو</h2>
             </div>
           </div>
-          <button type="button" onClick={() => onComplete({})} aria-label="بستن راهنما" className="min-w-[40px] min-h-[40px] rounded-xl border border-[var(--luxury-border)] text-slate-600 dark:text-slate-300 flex items-center justify-center cursor-pointer">
+          <button type="button" onClick={() => onComplete({})} aria-label="بستن راهنما" className="min-h-10 min-w-10 shrink-0 rounded-xl border border-[var(--luxury-border)] text-slate-600 dark:text-slate-300 flex items-center justify-center cursor-pointer">
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <div className="p-4 sm:p-5 overflow-y-auto space-y-3">
+        <div className="min-h-0 space-y-3 overflow-y-auto overscroll-contain p-3 min-[380px]:p-4 sm:p-5">
           <p className="text-xs sm:text-sm leading-6 text-slate-600 dark:text-slate-300">
             این شش مرحله را به‌ترتیب انجام دهید. ابتدا رفیقو را دستیار پیش‌فرض کنید؛ سپس مجوزها را مرحله‌به‌مرحله صادر کنید. ممکن است برای تکمیل مجوزهای اصلی لازم باشد دکمه مرحله دوم را بیش از یک بار بزنید. پس از انجام هر مرحله، آن را ثبت کنید.
           </p>
@@ -142,22 +142,22 @@ export const OnboardingGuideModal: React.FC<OnboardingGuideModalProps> = ({
             const Icon = step.icon;
             const isDone = completed.includes(step.id);
             return (
-              <section key={step.id} className={`rounded-2xl border p-3.5 sm:p-4 space-y-3 ${isDone ? 'border-emerald-300 bg-emerald-50/60 dark:border-emerald-800 dark:bg-emerald-950/20' : 'border-[var(--luxury-border)] bg-[var(--luxury-subtle)]'}`}>
+              <section key={step.id} className={`min-w-0 rounded-2xl border p-3 min-[380px]:p-3.5 sm:p-4 space-y-3 ${isDone ? 'border-emerald-300 bg-emerald-50/60 dark:border-emerald-800 dark:bg-emerald-950/20' : 'border-[var(--luxury-border)] bg-[var(--luxury-subtle)]'}`}>
                 <div className="flex items-start gap-3">
                   <div className="w-9 h-9 rounded-xl bg-emerald-700/10 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
                     <Icon className="w-4 h-4" />
                   </div>
                   <div className="flex-1 min-w-0">
-                    <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">{step.id}. {step.title}</h3>
-                    <p className="mt-1 text-xs leading-6 text-slate-600 dark:text-slate-300">{step.description}</p>
+                    <h3 className="break-words text-sm font-extrabold text-slate-900 dark:text-white">{step.id}. {step.title}</h3>
+                    <p className="mt-1 break-words text-xs leading-6 text-slate-600 dark:text-slate-300">{step.description}</p>
                   </div>
                   {isDone ? <Check className="w-5 h-5 text-emerald-600 shrink-0" /> : <Circle className="w-5 h-5 text-slate-300 dark:text-slate-600 shrink-0" />}
                 </div>
-                <div className="flex flex-wrap gap-2">
-                  <button type="button" onClick={() => void onOpenStep(step.id)} className="flex-1 min-h-[42px] px-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold flex items-center justify-center gap-2 cursor-pointer">
+                <div className="flex min-w-0 flex-col gap-2 min-[380px]:flex-row">
+                  <button type="button" onClick={() => void onOpenStep(step.id)} className="min-h-[42px] w-full min-w-0 flex-1 whitespace-normal break-words px-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold flex items-center justify-center gap-2 cursor-pointer">
                     {step.action}<ChevronLeft className="w-4 h-4" />
                   </button>
-                  <button type="button" onClick={() => toggleCompleted(step.id)} className={`min-h-[42px] px-3 rounded-xl border text-xs font-bold cursor-pointer ${isDone ? 'border-emerald-500 text-emerald-800 dark:text-emerald-200 bg-white/70 dark:bg-emerald-950/40' : 'border-[var(--luxury-border)] text-slate-700 dark:text-slate-200'}`}>
+                  <button type="button" onClick={() => toggleCompleted(step.id)} className={`min-h-[42px] w-full min-[380px]:w-auto min-w-0 shrink-0 whitespace-normal break-words px-3 rounded-xl border text-xs font-bold cursor-pointer ${isDone ? 'border-emerald-500 text-emerald-800 dark:text-emerald-200 bg-white/70 dark:bg-emerald-950/40' : 'border-[var(--luxury-border)] text-slate-700 dark:text-slate-200'}`}>
                     {isDone ? 'لغو ثبت' : 'ثبت انجام شد'}
                   </button>
                 </div>
@@ -166,11 +166,11 @@ export const OnboardingGuideModal: React.FC<OnboardingGuideModalProps> = ({
           })}
         </div>
 
-        <div className="px-5 py-4 border-t border-[var(--luxury-border)] bg-[var(--luxury-subtle)] flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 shrink-0">
+        <div className="shrink-0 border-t px-3 py-3 min-[380px]:px-4 sm:px-5 sm:py-4 border-[var(--luxury-border)] bg-[var(--luxury-subtle)] flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 shrink-0">
           <button type="button" onClick={() => onComplete({})} className="flex-1 min-h-[44px] rounded-xl bg-emerald-700 hover:bg-emerald-800 px-4 py-3 text-center text-white text-xs sm:text-sm font-extrabold cursor-pointer" aria-live="polite">
             ذخیره پیشرفت و بستن · {progressLabel}
           </button>
-          <button type="button" onClick={() => onComplete({})} className="min-h-[44px] px-5 rounded-xl border border-[var(--luxury-border)] text-slate-700 dark:text-slate-200 text-xs font-bold cursor-pointer">
+          <button type="button" onClick={() => onComplete({})} className="min-h-[44px] w-full sm:w-auto shrink-0 px-4 sm:px-5 rounded-xl border border-[var(--luxury-border)] text-slate-700 dark:text-slate-200 text-xs font-bold cursor-pointer">
             بستن
           </button>
         </div>
