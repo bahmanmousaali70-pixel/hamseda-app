@@ -1,3 +1,4 @@
+import {fetchPublicSponsorAds, recordPublicSponsorMetric} from './parspackSponsorApi';
 import {
   collection,
   deleteDoc,
@@ -763,23 +764,11 @@ export function getExclusiveFooterSponsor(
 }
 
 export async function fetchActiveSponsorAds(): Promise<SponsorAdItem[]> {
-  if (!auth.currentUser) return [];
-  const path = 'sponsorAds';
   try {
-    const q = query(collection(db, path), where('active', '==', true));
-    const snap = await getDocs(q);
-    const itemsWithTs: {item: SponsorAdItem; ts: number}[] = [];
-    snap.forEach((docSnap) => {
-      const data = docSnap.data() as Record<string, unknown>;
-      itemsWithTs.push({
-        item: mapDocToSponsorAd(docSnap.id, data),
-        ts: getTimestampMillis(data.updatedAt) || getTimestampMillis(data.createdAt),
-      });
-    });
-    itemsWithTs.sort((a, b) => b.ts - a.ts);
-    return itemsWithTs.map((entry) => entry.item);
+    const ads = await fetchPublicSponsorAds();
+    return ads.filter((ad) => isSponsorAdLive(ad));
   } catch (err) {
-    console.warn('Could not load sponsor ads from Firestore, using fallback:', err);
+    console.warn('Could not load sponsor ads from Parspack:', err);
     return [];
   }
 }
@@ -787,30 +776,18 @@ export async function fetchActiveSponsorAds(): Promise<SponsorAdItem[]> {
 export function subscribeActiveSponsorAds(
   onUpdate: (ads: SponsorAdItem[]) => void
 ): () => void {
-  if (!auth.currentUser) {
-    onUpdate([]);
-    return () => {};
-  }
-  const path = 'sponsorAds';
-  const q = query(collection(db, path), where('active', '==', true));
-  return onSnapshot(
-    q,
-    (snap) => {
-      const itemsWithTs: {item: SponsorAdItem; ts: number}[] = [];
-      snap.forEach((docSnap) => {
-        const data = docSnap.data() as Record<string, unknown>;
-        itemsWithTs.push({
-          item: mapDocToSponsorAd(docSnap.id, data),
-          ts: getTimestampMillis(data.updatedAt) || getTimestampMillis(data.createdAt),
-        });
-      });
-      itemsWithTs.sort((a, b) => b.ts - a.ts);
-      onUpdate(itemsWithTs.map((entry) => entry.item));
-    },
-    (err) => {
-      console.warn('Active sponsor ads listener notice:', err instanceof Error ? err.message : err);
+  let stopped = false;
+  const load = async () => {
+    try {
+      const ads = await fetchPublicSponsorAds();
+      if (!stopped) onUpdate(ads.filter((ad) => isSponsorAdLive(ad)));
+    } catch (err) {
+      console.warn('Active sponsor ads polling notice:', err instanceof Error ? err.message : err);
     }
-  );
+  };
+  void load();
+  const timer = window.setInterval(load, 30000);
+  return () => { stopped = true; window.clearInterval(timer); };
 }
 
 export function pickSponsorAdForUser(ads: SponsorAdItem[], indexHint = 0): SponsorAdItem {
@@ -1086,51 +1063,11 @@ export async function updateMyketCampaignOrderStatus(
 }
 
 export async function recordSponsorAdImpression(adId: string): Promise<void> {
-  const uid = auth.currentUser?.uid;
-  if (!adId || adId === HOUSE_SPONSOR_AD.id || !uid) return;
-  const cooldownKey = `imp:${adId}:${uid}`;
-  const now = Date.now();
-  if ((lastMetricCooldownByKey.get(cooldownKey) ?? 0) + 11000 > now) return;
-  lastMetricCooldownByKey.set(cooldownKey, now);
-
-  try {
-    const batch = writeBatch(db);
-    batch.set(
-      doc(db, 'sponsorAds', adId, 'userMetrics', uid),
-      {uid, lastImpressionAt: serverTimestamp()},
-      {merge: true}
-    );
-    batch.update(doc(db, 'sponsorAds', adId), {
-      impressions: increment(1),
-      updatedAt: serverTimestamp(),
-    });
-    await batch.commit();
-  } catch {
-    // non-fatal analytics failure (e.g. within 10s server cooldown)
-  }
+  try { await recordPublicSponsorMetric(adId, 'impression'); }
+  catch (error) { console.warn('Sponsor impression metric failed:', error); }
 }
 
 export async function recordSponsorAdClick(adId: string): Promise<void> {
-  const uid = auth.currentUser?.uid;
-  if (!adId || adId === HOUSE_SPONSOR_AD.id || !uid) return;
-  const cooldownKey = `clk:${adId}:${uid}`;
-  const now = Date.now();
-  if ((lastMetricCooldownByKey.get(cooldownKey) ?? 0) + 11000 > now) return;
-  lastMetricCooldownByKey.set(cooldownKey, now);
-
-  try {
-    const batch = writeBatch(db);
-    batch.set(
-      doc(db, 'sponsorAds', adId, 'userMetrics', uid),
-      {uid, lastClickAt: serverTimestamp()},
-      {merge: true}
-    );
-    batch.update(doc(db, 'sponsorAds', adId), {
-      clicks: increment(1),
-      updatedAt: serverTimestamp(),
-    });
-    await batch.commit();
-  } catch {
-    // non-fatal analytics failure (e.g. within 10s server cooldown)
-  }
+  try { await recordPublicSponsorMetric(adId, 'click'); }
+  catch (error) { console.warn('Sponsor click metric failed:', error); }
 }
