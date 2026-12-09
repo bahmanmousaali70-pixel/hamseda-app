@@ -33,7 +33,7 @@ async function main() {
     format: 'refigho-sponsor-firestore-export-v1',
     exportedAt: new Date().toISOString(),
     sourceProjectId: admin.app().options.projectId || process.env.GCLOUD_PROJECT || '',
-    sponsorAds: adsSnap.docs.map((doc) => ({id: doc.id, ...normalize(doc.data())})),
+    sponsorAds: adsSnap.docs.map((doc) => ({...normalize(doc.data()), id: doc.id})),
     sponsorSettings: {placements: placementsSnap.exists ? normalize(placementsSnap.data()) : null},
     myketCampaignOrders: ordersSnap.docs.map((doc) => ({id: doc.id, ...normalize(doc.data())})),
     sponsorPricing: null,
