@@ -3691,19 +3691,25 @@ app.post('/api/radio-stations', async (req, res) => {
     } else {
       // 'world'
       // International directory: request music genres only; never use the unfiltered global top list.
+      // Global non-political music directory. Discover across many genres and countries,
+      // then deduplicate and keep only stations whose metadata indicates music.
       const worldGenreQueries = [
-        'pop', 'jazz', 'rock', 'classical', 'electronic', 'dance', 'blues',
-        'reggae', 'indie', 'soul', 'funk', 'ambient', 'chillout', 'lounge',
-        'instrumental', 'house', 'techno', 'disco',
+        'pop', 'top40', 'hits', 'jazz', 'smooth jazz', 'rock', 'classic rock',
+        'alternative', 'indie', 'classical', 'electronic', 'dance', 'edm',
+        'house', 'deep house', 'techno', 'trance', 'disco', 'funk', 'soul',
+        'rnb', 'blues', 'country', 'folk', 'reggae', 'latin', 'salsa',
+        'bachata', 'afrobeats', 'kpop', 'jpop', 'soundtrack', 'instrumental',
+        'ambient', 'chillout', 'lounge', 'easy listening', 'oldies', 'metal',
+        'punk', 'world music', 'bollywood', 'arabic music',
       ];
       const worldResults = await Promise.all(
         worldGenreQueries.map((genre) =>
-          queryRadioBrowser(`tag=${encodeURIComponent(genre)}&limit=8&hidebroken=true&order=votes&reverse=true`)
+          queryRadioBrowser(`tag=${encodeURIComponent(genre)}&limit=18&hidebroken=true&order=votes&reverse=true`)
         )
       );
-      const mapped = mapRadioStationsToTracks(worldResults.flat(), 36);
+      const mapped = mapRadioStationsToTracks(worldResults.flat(), 180);
       const musicOnly = mapped.filter(isMusicOnlyWorldStation);
-      tracks = musicOnly.length > 0 ? musicOnly.slice(0, 26) : CURATED_WORLD_CHILL_STATIONS;
+      tracks = musicOnly.length > 0 ? musicOnly.slice(0, 60) : CURATED_WORLD_CHILL_STATIONS;
     }
 
     tracks = tracks
