@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   deploy-rules:
-    if: (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/refigho-1385-myket-no-cloudrun') && inputs.confirm_deploy == true
+    if: github.ref == 'refs/heads/feature/refigho-admin-firestore-fix-1534' && inputs.confirm_deploy == true
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
