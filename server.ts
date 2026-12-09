@@ -2944,8 +2944,9 @@ const BLOCKED_RADIO_TERMS = [
   'رادیو بی‌بی‌سی', 'bbc persian', 'bbc farsi', 'رادیو زمانه', 'radio zamaneh',
   'صدای آمریکا', 'voice of america', 'voa persian', 'voa farsi',
   'politics', 'political', 'politics talk', 'political talk', 'political commentary', 'political discussion',
-  'political news', 'current affairs', 'election', 'government', 'opposition', 'activist', 'activism',
+  'political news', 'news', 'news radio', 'radio news', 'bulletin', 'headline', 'current affairs', 'election', 'government', 'opposition', 'activist', 'activism',
   'protest', 'regime change',
+  'اخبار', 'خبر', 'خبرگزاری', 'رادیو خبر', 'اخبار فارسی',
   'اخبار سیاسی', 'گفتگوی سیاسی', 'گفت‌وگوی سیاسی', 'بحث سیاسی', 'فعال سیاسی', 'انتخابات', 'حکومت', 'اپوزیسیون', 'اعتراض', 'سیاسی',
   // Explicit/adult sexual-content stations and search terms (token-boundary matching).
   'sex', 'sexual', 'sex radio', 'adult', 'xxx', 'porn', 'pornography', 'erotic', 'nude', 'nudity',
