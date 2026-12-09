@@ -364,7 +364,7 @@ service cloud.firestore {
         && data.description is string && data.description.size() >= 2 && data.description.size() <= 300
         && data.imageUrl is string && data.imageUrl.size() <= 1000 && (data.imageUrl == '' || data.imageUrl.matches('^https?://.+'))
         && data.linkUrl is string && data.linkUrl.size() >= 8 && data.linkUrl.size() <= 1000 && data.linkUrl.matches('^https?://.+')
-        && data.rewardCoins is number && data.rewardCoins >= 5 && data.rewardCoins <= 500
+        && data.rewardCoins is number && data.rewardCoins >= 0 && data.rewardCoins <= 500
         && data.durationSeconds is number && data.durationSeconds >= 5 && data.durationSeconds <= 60
         && data.active is bool
         && (!('packageTier' in data) || (data.packageTier is string && data.packageTier in ['starter', 'standard', 'featured', 'exclusive']))
