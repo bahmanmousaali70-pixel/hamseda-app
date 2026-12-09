@@ -3675,10 +3675,12 @@ app.post('/api/radio-stations', async (req, res) => {
         queryTuneInStations(enQuery, 12),
       ]);
       const browserTracks = mapRadioStationsToTracks([...byName, ...byTag], 40);
-      const normalizedTerms = normalizeRadioFilterText(`${rawQuery} ${enQuery}`).split(' ').filter((term) => term.length > 1);
+      const meaningfulTerms = (value: string) => normalizeRadioFilterText(value).split(' ').filter((term) => term.length > 1 && !['radio', 'رادیو', 'station', 'ایستگاه'].includes(term));
+      const rawTerms = meaningfulTerms(rawQuery);
+      const translatedTerms = meaningfulTerms(enQuery);
       const exactRelevant = (station: ServerMusicTrack) => {
         const haystack = normalizeRadioFilterText(`${station.title} ${station.artist} ${station.tags || ''} ${station.externalUrl || ''}`);
-        return normalizedTerms.some((term) => haystack.includes(term));
+        return [rawTerms, translatedTerms].some((terms) => terms.length > 0 && terms.every((term) => haystack.includes(term)));
       };
       const seen = new Set<string>();
       for (const item of [...curatedMatches, ...tuneInMatches, ...browserTracks].filter(exactRelevant)) {
@@ -3716,7 +3718,7 @@ app.post('/api/radio-stations', async (req, res) => {
       // Keep the Iran category useful while also including Persian stations hosted abroad.
       const directoryResults = await queryRadioBrowser('countrycode=IR&limit=100&hidebroken=true&order=votes&reverse=true');
       const mapped = mapRadioStationsToTracks(directoryResults, 80);
-      const iranCurated = CURATED_IRAN_STATIONS.filter((station) => /ایران|iran/i.test(station.country || ''));
+      const iranCurated = CURATED_IRAN_STATIONS.filter((station) => normalizeRadioFilterText(station.country || '') === 'ایران');
       const seen = new Set(iranCurated.map((station) => station.streamUrl));
       tracks = [...iranCurated, ...mapped.filter((station) => !seen.has(station.streamUrl))].slice(0, 80);
     } else if (category === 'persian_fun') {
@@ -3797,7 +3799,7 @@ app.post('/api/radio-stations', async (req, res) => {
     console.error('Radio stations lookup error:', err);
     res.json({
       category,
-      stations: (category === 'iran' || category === 'persian_music' ? CURATED_IRAN_STATIONS : CURATED_WORLD_CHILL_STATIONS).filter((station) => !isBlockedRadioStation(station) && (Boolean(rawQuery) || !normalizeRadioFilterText(`${station.title} ${station.artist} ${station.id}`).includes('parsa'))),
+      stations: (category === 'iran' ? CURATED_IRAN_STATIONS.filter((station) => normalizeRadioFilterText(station.country || '') === 'ایران') : category === 'persian_music' ? CURATED_IRAN_STATIONS : CURATED_WORLD_CHILL_STATIONS).filter((station) => !isBlockedRadioStation(station) && (Boolean(rawQuery) || !normalizeRadioFilterText(`${station.title} ${station.artist} ${station.id}`).includes('parsa'))),
     });
   }
 });
