@@ -44,7 +44,6 @@ export const ReminderCenter: React.FC<ReminderCenterProps> = ({
   const [title, setTitle] = useState('');
   const [topic, setTopic] = useState<ScheduleTopic>('morning');
   const [time, setTime] = useState('08:00');
-  const [days, setDays] = useState<ScheduledAnnouncement['days']>('daily');
   const [scheduleMode, setScheduleMode] = useState<'once' | ScheduledAnnouncement['days']>('daily');
   const [dateKey, setDateKey] = useState(() => { const d = new Date(); return [d.getFullYear(), String(d.getMonth()+1).padStart(2,'0'), String(d.getDate()).padStart(2,'0')].join('-'); });
   const [voice, setVoice] = useState<VoiceName>(settings.defaultVoice);
@@ -169,7 +168,7 @@ export const ReminderCenter: React.FC<ReminderCenterProps> = ({
             <option value="morning">پیام صبحگاهی</option><option value="goals">اهداف امروز</option><option value="energy">انرژی و انگیزه</option><option value="gratitude">شکرگذاری</option><option value="night_movies">پیشنهاد شبانه</option><option value="custom">متن دلخواه</option>
           </select>
           <input type="time" value={time} onChange={(e) => setTime(e.target.value)} className="min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-emerald-900 bg-white dark:bg-[#0B1312] text-xs font-mono-num text-slate-900 dark:text-white"/>
-          <select value={scheduleMode} onChange={(e) => { const value=e.target.value as typeof scheduleMode; setScheduleMode(value); if(value!=='once') setDays(value); }} className="min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-emerald-900 bg-white dark:bg-[#0B1312] text-xs text-slate-900 dark:text-white">
+          <select value={scheduleMode} onChange={(e) => { const value=e.target.value as typeof scheduleMode; setScheduleMode(value); }} className="min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-emerald-900 bg-white dark:bg-[#0B1312] text-xs text-slate-900 dark:text-white">
             <option value="once">فقط یک‌بار</option><option value="daily">هر روز</option><option value="weekdays">روزهای کاری</option><option value="weekends">آخر هفته</option>
           </select>
           {scheduleMode === 'once' && <label className="text-[11px] text-slate-500 dark:text-slate-400">تاریخ یادآوری<span className="relative block mt-1"><CalendarDays className="w-3.5 h-3.5 absolute right-3 top-3 text-slate-400"/><input type="date" required value={dateKey} onChange={e=>setDateKey(e.target.value)} className="w-full min-h-[44px] pr-8 pl-2 rounded-xl border border-slate-200 dark:border-emerald-900 bg-white dark:bg-[#0B1312] text-xs text-slate-900 dark:text-white"/></span></label>}
