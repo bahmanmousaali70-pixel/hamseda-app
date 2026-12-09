@@ -576,7 +576,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
             } else if (item.kind === 'expense') {
               onAddExpense({title:item.title,amount:item.amount,category:item.subtype as import('../types/app').ExpenseCategory,payer:'both'});
             } else if (item.kind === 'med') {
-              onAddMed({name:item.title,dosage:item.detail,time:'08:00',owner:'both',kind:item.subtype as import('../types/app').MedicationKind,voiceRemind:true,enabled:true});
+              onAddMed({name:item.title,dosage:item.detail,time:item.reminderTime||'08:00',owner:'both',kind:item.subtype as import('../types/app').MedicationKind,voiceRemind:!item.reminderTime,enabled:true});
             } else if (item.kind === 'note') {
               onAddVaultNote({title:item.title,value:item.detail,category:item.subtype as import('../types/app').VaultCategory,owner:'both'});
             } else if (item.kind === 'travel') {
