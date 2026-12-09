@@ -1,5 +1,5 @@
 import React, {useState} from 'react';
-import {Bell, BellOff, Clock, FileAudio, Plus, Play, Radio, Trash2} from 'lucide-react';
+import {Bell, BellOff, CalendarDays, Clock, FileAudio, Plus, Play, Radio, Trash2} from 'lucide-react';
 import {toPersianDigits, VOICE_PERSONAS} from '../data/persianLibrary';
 import type {AppSettings, ScheduleTopic, ScheduledAnnouncement, VoiceName} from '../types/app';
 
@@ -27,6 +27,7 @@ interface ReminderCenterProps {
   onToggleKeepAlive: (enabled: boolean) => void;
   onAddSchedule: (schedule: Omit<ScheduledAnnouncement, 'id'>) => void;
   onToggleSchedule: (id: string) => void;
+  onToggleScheduleDone: (id: string) => void;
   onUpdateSchedule: (id: string, patch: Partial<ScheduledAnnouncement>) => void;
   onDeleteSchedule: (id: string) => void;
   onTestSchedule: (schedule: ScheduledAnnouncement) => void;
@@ -37,13 +38,15 @@ interface ReminderCenterProps {
 export const ReminderCenter: React.FC<ReminderCenterProps> = ({
   settings, schedules, notifPermission, keepAliveActive, onUpdateSettings,
   onRequestNotificationPermission, onToggleKeepAlive, onAddSchedule,
-  onToggleSchedule, onUpdateSchedule, onDeleteSchedule, onTestSchedule,
+  onToggleSchedule, onToggleScheduleDone, onUpdateSchedule, onDeleteSchedule, onTestSchedule,
   onDownloadScheduleAlarm, onStatusToast,
 }) => {
   const [title, setTitle] = useState('');
   const [topic, setTopic] = useState<ScheduleTopic>('morning');
   const [time, setTime] = useState('08:00');
   const [days, setDays] = useState<ScheduledAnnouncement['days']>('daily');
+  const [scheduleMode, setScheduleMode] = useState<'once' | ScheduledAnnouncement['days']>('daily');
+  const [dateKey, setDateKey] = useState(() => { const d = new Date(); return [d.getFullYear(), String(d.getMonth()+1).padStart(2,'0'), String(d.getDate()).padStart(2,'0')].join('-'); });
   const [voice, setVoice] = useState<VoiceName>(settings.defaultVoice);
   const [customText, setCustomText] = useState('');
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
@@ -56,7 +59,8 @@ export const ReminderCenter: React.FC<ReminderCenterProps> = ({
       return;
     }
     onAddSchedule({
-      title: cleanTitle, topic, time, enabled: true, voiceName: voice, days,
+      title: cleanTitle, topic, time, enabled: true, voiceName: voice, days: scheduleMode === 'once' ? 'daily' : scheduleMode,
+      dateKey: scheduleMode === 'once' ? dateKey : undefined,
       customText: topic === 'custom' ? customText.trim() : undefined,
     });
     setTitle('');
@@ -101,7 +105,12 @@ export const ReminderCenter: React.FC<ReminderCenterProps> = ({
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-        {schedules.map((item) => (
+        {schedules.map((item) => {
+          const d = new Date();
+          const todayKey = [d.getFullYear(), String(d.getMonth()+1).padStart(2,'0'), String(d.getDate()).padStart(2,'0')].join('-');
+          const completionKey = item.dateKey || todayKey;
+          const isDone = item.completedDateKey === completionKey;
+          return (
           <article key={item.id} className={`rounded-2xl border p-4 space-y-3 ${item.enabled ? 'bg-white dark:bg-[#121E1C] border-slate-200 dark:border-emerald-900/80' : 'bg-slate-50 dark:bg-[#0B1312] border-slate-200 dark:border-emerald-950 opacity-75'}`}>
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
@@ -109,14 +118,16 @@ export const ReminderCenter: React.FC<ReminderCenterProps> = ({
                   <span className="px-2 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300">{TOPIC_LABELS[item.topic]}</span>
                   <span className="text-slate-500 dark:text-slate-400">{DAYS_LABELS[item.days]}</span>
                 </div>
-                <h3 className="mt-1.5 text-sm font-bold text-slate-900 dark:text-white">{item.title}</h3>
-                {item.customText && <p className="mt-1 text-xs text-slate-500 dark:text-slate-300 line-clamp-2">{item.customText}</p>}
+                <h3 className={`mt-1.5 text-sm font-bold text-slate-900 dark:text-white ${isDone ? 'line-through opacity-60' : ''}`}>{item.title}</h3>
+                {item.dateKey && <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">تاریخ: {new Intl.DateTimeFormat('fa-IR-u-ca-persian',{year:'numeric',month:'short',day:'numeric'}).format(new Date(item.dateKey+'T12:00:00'))}</p>}
+                {item.customText && <p className={`mt-1 text-xs text-slate-500 dark:text-slate-300 line-clamp-2 ${isDone ? 'line-through opacity-60' : ''}`}>{item.customText}</p>}
               </div>
               <button type="button" onClick={() => onToggleSchedule(item.id)}
                 className={`min-h-[40px] min-w-[64px] px-3 rounded-xl text-xs font-semibold ${item.enabled ? 'bg-emerald-700 text-white' : 'bg-slate-200 dark:bg-emerald-950 text-slate-700 dark:text-slate-300'}`}>
                 {item.enabled ? 'فعال' : 'خاموش'}
               </button>
             </div>
+            <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300"><input type="checkbox" checked={isDone} onChange={() => onToggleScheduleDone(item.id)} className="h-4 w-4 accent-emerald-700"/> انجام شد؛ خط‌خورده نمایش بده</label>
             <div className="grid grid-cols-2 gap-2">
               <label className="text-[11px] text-slate-500 dark:text-slate-400">ساعت اعلام
                 <span className="relative block mt-1"><Clock className="w-3.5 h-3.5 absolute right-3 top-3 text-slate-400"/>
@@ -145,7 +156,8 @@ export const ReminderCenter: React.FC<ReminderCenterProps> = ({
               </button>
             </div>
           </article>
-        ))}
+          );
+        })}
         {schedules.length === 0 && <div className="md:col-span-2 rounded-2xl border border-dashed border-slate-300 dark:border-emerald-900 p-6 text-center text-sm text-slate-500">هنوز یادآوری ثبت نشده است؛ از فرم زیر اولین یادآورت را بساز.</div>}
       </div>
 
@@ -157,9 +169,10 @@ export const ReminderCenter: React.FC<ReminderCenterProps> = ({
             <option value="morning">پیام صبحگاهی</option><option value="goals">اهداف امروز</option><option value="energy">انرژی و انگیزه</option><option value="gratitude">شکرگذاری</option><option value="night_movies">پیشنهاد شبانه</option><option value="custom">متن دلخواه</option>
           </select>
           <input type="time" value={time} onChange={(e) => setTime(e.target.value)} className="min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-emerald-900 bg-white dark:bg-[#0B1312] text-xs font-mono-num text-slate-900 dark:text-white"/>
-          <select value={days} onChange={(e) => setDays(e.target.value as ScheduledAnnouncement['days'])} className="min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-emerald-900 bg-white dark:bg-[#0B1312] text-xs text-slate-900 dark:text-white">
-            <option value="daily">هر روز</option><option value="weekdays">روزهای کاری</option><option value="weekends">آخر هفته</option>
+          <select value={scheduleMode} onChange={(e) => { const value=e.target.value as typeof scheduleMode; setScheduleMode(value); if(value!=='once') setDays(value); }} className="min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-emerald-900 bg-white dark:bg-[#0B1312] text-xs text-slate-900 dark:text-white">
+            <option value="once">فقط یک‌بار</option><option value="daily">هر روز</option><option value="weekdays">روزهای کاری</option><option value="weekends">آخر هفته</option>
           </select>
+          {scheduleMode === 'once' && <label className="text-[11px] text-slate-500 dark:text-slate-400">تاریخ یادآوری<span className="relative block mt-1"><CalendarDays className="w-3.5 h-3.5 absolute right-3 top-3 text-slate-400"/><input type="date" required value={dateKey} onChange={e=>setDateKey(e.target.value)} className="w-full min-h-[44px] pr-8 pl-2 rounded-xl border border-slate-200 dark:border-emerald-900 bg-white dark:bg-[#0B1312] text-xs text-slate-900 dark:text-white"/></span></label>}
           <select value={voice} onChange={(e) => setVoice(e.target.value as VoiceName)} className="min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-emerald-900 bg-white dark:bg-[#0B1312] text-xs text-slate-900 dark:text-white">
             {VOICE_PERSONAS.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}
           </select>
