@@ -56,6 +56,8 @@
 5. پس از بررسی تعداد رکوردها و پشتیبان‌گیری، واردکردن واقعی:
    `php import-firestore.php /مسیر/امن/sponsor-export.json --apply`
    عملیات در تراکنش MySQL انجام می‌شود؛ شناسه‌های همسان به‌روزرسانی و رکوردهای نامرتبط حفظ می‌شوند.
-6. تعرفه‌ها در نسخه قدیمی در localStorage دستگاه مدیر بودند، نه Firestore. اگر JSON تعرفه را جداگانه در کلید `sponsorPricing` فایل خروجی قرار دهید، Importer آن را نیز وارد می‌کند. کلیدهای قدیمی `refigho_sponsor_pricing_v2` یا `refigho_sponsor_pricing_v1` را فقط از دستگاه مدیر استخراج کنید.
+6. تعرفه‌ها در نسخه قدیمی در localStorage دستگاه مدیر بودند، نه Firestore. در مرورگر همان دستگاه مدیر، در Console این دستور را اجرا و خروجی را در فایل export زیر کلید `sponsorPricing` قرار دهید:
+   `copy(JSON.stringify(JSON.parse(localStorage.getItem('refigho_sponsor_pricing_v2') || localStorage.getItem('refigho_sponsor_pricing_v1') || '{}')))`
+   کلیدهای قدیمی `refigho_sponsor_pricing_v2` یا `refigho_sponsor_pricing_v1` را فقط از دستگاه مدیر استخراج کنید.
 
 فایل Service Account، خروجی JSON حاوی اطلاعات تماس سفارش‌ها، رمزها و فایل `config.php` را در Git یا چت بارگذاری نکنید. فایل خروجی پس از انتقال امن را از دستگاه‌های موقت پاک کنید.
