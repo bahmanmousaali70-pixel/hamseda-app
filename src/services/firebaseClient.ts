@@ -1,5 +1,6 @@
 import {Capacitor, registerPlugin} from '@capacitor/core';
 import {initializeApp} from 'firebase/app';
+import {getCloudApiBaseUrl} from './apiConfig';
 import {
   getAuth,
   GoogleAuthProvider,
@@ -156,7 +157,29 @@ interface NativeAuthDiagnosticsPlugin {
 const NativeAuthDiagnostics = registerPlugin<NativeAuthDiagnosticsPlugin>('NativeAuthDiagnostics');
 
 interface NativeGoogleAuthPlugin {
-  signIn(options: {serverClientId: string}): Promise<{idToken: string}>;
+  signIn(options?: {apiBaseUrl?: string}): Promise<{idToken: string}>;
+  consumePendingResult?(): Promise<{idToken?: string}>;
+}
+
+const DEFAULT_AUTH_API_BASE_URL = 'https://refigho.ai.studio';
+
+function resolveAuthApiBaseUrl(): string {
+  try {
+    const candidate = getCloudApiBaseUrl();
+    if (candidate) {
+      const parsed = new URL(candidate);
+      const host = parsed.hostname.toLowerCase();
+      if (
+        parsed.protocol === 'https:' &&
+        (host === 'refigho.ai.studio' || host.endsWith('.refigho.ai.studio') || host.endsWith('.run.app'))
+      ) {
+        return parsed.origin;
+      }
+    }
+  } catch {
+    // Fallback to production origin below.
+  }
+  return DEFAULT_AUTH_API_BASE_URL;
 }
 
 const NativeGoogleAuth = registerPlugin<NativeGoogleAuthPlugin>('NativeGoogleAuth');
@@ -223,6 +246,7 @@ export async function diagnoseFirebaseAuthNetwork(): Promise<FirebaseAuthNetwork
 }
 
 let anonymousIdentityPromise: Promise<User> | null = null;
+let androidAuthRecoveryPromise: Promise<User | null> | null = null;
 
 export const ADMIN_EMAIL = 'mehdi.secret7@gmail.com';
 
@@ -231,11 +255,48 @@ export function isVerifiedAdminUser(user: User | null): boolean {
   return Boolean(user.email && user.email.toLowerCase() === ADMIN_EMAIL && user.emailVerified);
 }
 
+async function signInFirebaseWithGoogleIdToken(idToken: string): Promise<User> {
+  const firebaseCredential = GoogleAuthProvider.credential(idToken);
+  const res = await signInWithCredential(auth, firebaseCredential);
+  return res.user;
+}
+
+/** Recovers a pending Chrome Custom Tabs Google sign-in if Android restarted MainActivity during OAuth. */
+export async function consumeRecoveredAndroidGoogleSignIn(): Promise<User | null> {
+  if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== 'android') {
+    return null;
+  }
+  if (!androidAuthRecoveryPromise) {
+    androidAuthRecoveryPromise = (async () => {
+      try {
+        const pending = await NativeGoogleAuth.consumePendingResult?.();
+        const idToken = pending?.idToken?.trim();
+        if (!idToken) return null;
+        const signedUser = await signInFirebaseWithGoogleIdToken(idToken);
+        if (!isVerifiedAdminUser(signedUser)) {
+          await signOut(auth).catch(() => {});
+          return null;
+        }
+        return signedUser;
+      } catch (error) {
+        console.warn('Android pending Google sign-in recovery skipped:', error);
+        return null;
+      }
+    })();
+  }
+  return androidAuthRecoveryPromise;
+}
+
+if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android') {
+  void consumeRecoveredAndroidGoogleSignIn();
+}
+
 /** Ensures this installation has an authenticated Firebase user (defaults to anonymous if signed out). */
 export async function ensureAnonymousDeviceIdentity(): Promise<User> {
-  if (auth.currentUser) return auth.currentUser;
   if (!anonymousIdentityPromise) {
     anonymousIdentityPromise = (async () => {
+      const recoveredAdmin = await consumeRecoveredAndroidGoogleSignIn();
+      if (recoveredAdmin) return recoveredAdmin;
       if (auth.currentUser) return auth.currentUser;
       const result = await signInAnonymously(auth);
       return result.user;
@@ -252,14 +313,12 @@ export async function signInAdminWithGoogle(): Promise<User> {
 
   if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android') {
     const credential = await NativeGoogleAuth.signIn({
-      serverClientId: firebaseConfig.oAuthClientId,
+      apiBaseUrl: resolveAuthApiBaseUrl(),
     });
     if (!credential?.idToken) {
       throw new Error('گوگل توکن ورود را برنگرداند؛ دوباره تلاش کنید.');
     }
-    const firebaseCredential = GoogleAuthProvider.credential(credential.idToken);
-    const res = await signInWithCredential(auth, firebaseCredential);
-    signedUser = res.user;
+    signedUser = await signInFirebaseWithGoogleIdToken(credential.idToken);
   } else {
     // Browser-only fallback. Never launch a popup from the Android APK.
     await setPersistence(auth, browserLocalPersistence);

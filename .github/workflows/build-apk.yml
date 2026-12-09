@@ -151,7 +151,9 @@ jobs:
               raw = subprocess.check_output(["gh","api",f"repos/{repo}/releases?per_page=30"], text=True)
               releases = json.loads(raw)
               ref_name = os.environ.get("GITHUB_REF", "")
-              if ref_name.endswith("feature/refigho-advertising-rebuild"):
+              if ref_name.endswith("feature/refigho-android-google-auth"):
+                  baseline_tag = "dev-v1.0.1474"
+              elif ref_name.endswith("feature/refigho-advertising-rebuild"):
                   baseline_tag = "dev-v1.0.1463"
               elif ref_name.endswith("feature/refigho-1385-myket-no-cloudrun"):
                   baseline_tag = "dev-v1.0.1385"
@@ -277,7 +279,10 @@ jobs:
           if ! command -v bsdiff >/dev/null 2>&1; then sudo apt-get install -y bsdiff; fi
           APK="android/app/build/outputs/apk/release/app-release.apk"
           mkdir -p /tmp/refigho-apk-delta
-          if [ "$GITHUB_REF" = "refs/heads/feature/refigho-advertising-rebuild" ]; then
+          if [ "$GITHUB_REF" = "refs/heads/feature/refigho-android-google-auth" ]; then
+            # User-confirmed installed APK baseline: 1.0.1474.
+            BASE_TAG="dev-v1.0.1474"
+          elif [ "$GITHUB_REF" = "refs/heads/feature/refigho-advertising-rebuild" ]; then
             # User-confirmed installed APK baseline: 1.0.1463.
             BASE_TAG="dev-v1.0.1463"
           elif [ "$GITHUB_REF" = "refs/heads/feature/refigho-1385-myket-no-cloudrun" ]; then

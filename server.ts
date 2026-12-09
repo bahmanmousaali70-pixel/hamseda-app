@@ -10,11 +10,21 @@ import {fileURLToPath} from 'url';
 import {Readable} from 'stream';
 import {GoogleGenAI, ThinkingLevel, Type} from '@google/genai';
 import {MsEdgeTTS, OUTPUT_FORMAT} from 'msedge-tts';
+import {createAndroidGoogleAuthHandlers} from './src/server/androidGoogleAuth.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
+const androidGoogleAuth = createAndroidGoogleAuthHandlers({
+  getFirebaseConfig: () => firebaseAppletConfig,
+  getFirestoreAdminAccessToken,
+});
+
+// Intercept Android Chrome Custom Tabs OAuth callbacks (identified via sealed HttpOnly cookie)
+// while passing standard Web Firebase popup/redirect requests through unchanged.
+app.use('/__/auth', androidGoogleAuth.authCallbackMiddleware);
+
 // Firebase Auth same-origin helper proxy. The web app uses refigho.ai.studio
 // as authDomain so OAuth state/iframe storage stays first-party in Chrome.
 app.use('/__/auth', async (req, res, next) => {
@@ -78,6 +88,9 @@ app.use('/api', (req, res, next) => {
   }
   next();
 });
+
+app.get('/api/auth/google/launch', androidGoogleAuth.launchHandler);
+app.post('/api/auth/google/exchange', androidGoogleAuth.exchangeHandler);
 
 function getAiClient(): GoogleGenAI | null {
   const apiKey = process.env.GEMINI_API_KEY;
