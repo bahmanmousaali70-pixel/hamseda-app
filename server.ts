@@ -2810,6 +2810,17 @@ interface RadioBrowserStation {
 
 const CURATED_IRAN_STATIONS: ServerMusicTrack[] = [
   {
+    id: 'curated_irib_ava',
+    title: 'رادیو آوا · IRIB Radio Ava',
+    artist: 'صداوسیمای ایران · موسیقی پاپ، محلی و سنتی',
+    streamUrl: 'https://s2.cdn1.iranseda.ir:1935/liveedge/radio-avaa/playlist.m3u8',
+    isLiveStream: true,
+    country: 'ایران',
+    tags: 'iran, persian, pop, folk, traditional, music',
+    source: 'radio',
+    externalUrl: 'https://radioava.ir/',
+  },
+  {
     id: 'curated_navahang',
     title: 'رادیو نواهنگ (موزیک پاپ و آرام ایرانی)',
     artist: 'Radio Navahang · پخش زنده شبانه‌روزی',
@@ -3528,7 +3539,7 @@ app.post('/api/radio-stations', async (req, res) => {
     let tracks: ServerMusicTrack[] = [];
     let notice = '';
 
-    const themedCategory = category.match(/^(iran|world)_(traditional|sports|pop|classical|jazz|rock|comedy|culture|story|children)$/);
+    const themedCategory = category.match(/^(iran|world)_(traditional|sports|pop|classical|jazz|rock|comedy|culture|story|children|rap)$/);
     if (themedCategory) {
       const [, region, genre] = themedCategory;
       const genreTags: Record<string, string[]> = {
@@ -3542,33 +3553,27 @@ app.post('/api/radio-stations', async (req, res) => {
         culture: ['culture', 'cultural', 'arts'],
         story: ['story', 'stories', 'radio drama', 'drama'],
         children: ['children', 'kids', 'childrens'],
+        rap: ['rap', 'hip hop', 'hip-hop'],
       };
       const tags = genreTags[genre] || [genre];
       const queries = tags.map((tag) => {
         const params = new URLSearchParams({
           tag,
-          limit: '35',
+          limit: '70',
           hidebroken: 'true',
           order: 'votes',
           reverse: 'true',
         });
+        if (region === 'iran') params.set('countrycode', 'IR');
         return queryRadioBrowser(params.toString());
       });
-      if (region === 'iran') {
-        queries.push(
-          queryRadioBrowser('countrycode=IR&limit=40&hidebroken=true&order=votes&reverse=true'),
-          queryRadioBrowser('language=persian&limit=35&hidebroken=true&order=votes&reverse=true'),
-          queryRadioBrowser('language=farsi&limit=25&hidebroken=true&order=votes&reverse=true')
-        );
-      }
       const results = await Promise.all(queries);
       const rawStations = results.flat();
-      const scopedStations = region === 'iran'
-        ? rawStations.filter((station) =>
-            String(station.countrycode || '').toUpperCase() === 'IR' ||
-            /persian|farsi|فارسی/i.test(`${station.language || ''} ${station.tags || ''} ${station.name || ''}`)
-          )
-        : rawStations;
+      const scopedStations = rawStations.filter((station) =>
+        region === 'iran'
+          ? String(station.countrycode || '').toUpperCase() === 'IR'
+          : String(station.countrycode || '').toUpperCase() !== 'IR'
+      );
       tracks = mapRadioStationsToTracks(scopedStations, 100);
     } else if (category === 'custom' && rawQuery) {
       let enQuery = rawQuery;
@@ -3595,8 +3600,15 @@ app.post('/api/radio-stations', async (req, res) => {
         'رادیو خورشید': 'radio khorshid',
         'رادیو همراه': 'radio hamrah',
         'رادیو نواهنگ': 'radio navahang',
-        'رادیو آوا': 'irib radio ava',
-        'رادیو پیام': 'irib radio payam',
+        'رادیو آوا': 'radio ava',
+        'آوا': 'radio ava',
+        'رادیو فرهنگ': 'radio farhang',
+        'فرهنگ': 'radio farhang',
+        'رادیو ورزش': 'radio varzesh',
+        'ورزش': 'radio varzesh',
+        'رادیو جوان': 'radio javan',
+        'جوان': 'radio javan',
+        'رادیو پیام': 'radio payam',
         'رادیو صبا': 'irib radio saba',
         'رادیو نمایش': 'irib radio namayesh',
         'رادیو ورزش': 'irib radio varzesh',
@@ -3656,27 +3668,28 @@ app.post('/api/radio-stations', async (req, res) => {
         return hay.includes(enQuery.toLowerCase()) || hay.includes(rawQuery.toLowerCase());
       });
 
-      const [byName, byTag, byCountry, tuneInMatches] = await Promise.all([
-        queryRadioBrowser(`name=${encodeURIComponent(enQuery)}&limit=15&hidebroken=true&order=votes&reverse=true`),
-        queryRadioBrowser(`tag=${encodeURIComponent(enQuery.toLowerCase())}&limit=15&hidebroken=true&order=votes&reverse=true`),
-        queryRadioBrowser(`country=${encodeURIComponent(enQuery)}&limit=12&hidebroken=true&order=votes&reverse=true`),
-        queryTuneInStations(enQuery, 6),
+      const isNamedStationSearch = /(radio|رادیو|ava|آوا|farhang|فرهنگ|varzesh|ورزش|javan|جوان|payam|پیام|saba|صبا|namayesh|نمایش)/i.test(rawQuery);
+      const [byName, byTag, tuneInMatches] = await Promise.all([
+        queryRadioBrowser(`name=${encodeURIComponent(enQuery)}&limit=30&hidebroken=true&order=votes&reverse=true`),
+        isNamedStationSearch ? Promise.resolve([]) : queryRadioBrowser(`tag=${encodeURIComponent(enQuery.toLowerCase())}&limit=25&hidebroken=true&order=votes&reverse=true`),
+        queryTuneInStations(enQuery, 12),
       ]);
-      const browserTracks = mapRadioStationsToTracks([...byName, ...byTag, ...byCountry], 24);
+      const browserTracks = mapRadioStationsToTracks([...byName, ...byTag], 40);
+      const normalizedTerms = normalizeRadioFilterText(`${rawQuery} ${enQuery}`).split(' ').filter((term) => term.length > 1);
+      const exactRelevant = (station: ServerMusicTrack) => {
+        const haystack = normalizeRadioFilterText(`${station.title} ${station.artist} ${station.tags || ''} ${station.externalUrl || ''}`);
+        return normalizedTerms.some((term) => haystack.includes(term));
+      };
       const seen = new Set<string>();
-      for (const item of [...curatedMatches, ...tuneInMatches, ...browserTracks]) {
-        if (seen.has(item.streamUrl)) continue;
-        seen.add(item.streamUrl);
+      for (const item of [...curatedMatches, ...tuneInMatches, ...browserTracks].filter(exactRelevant)) {
+        const key = item.streamUrl || item.id;
+        if (seen.has(key)) continue;
+        seen.add(key);
         tracks.push(item);
       }
 
-      const lowRaw = `${rawQuery} ${enQuery}`.toLowerCase();
       if (tracks.length === 0) {
-        const isClosedPersianBroadcaster = /(javan|جوان|khorshid|خورشید)/.test(lowRaw);
-        notice = isClosedPersianBroadcaster
-          ? `ایستگاه «${rawQuery}» استریم عمومی باز در دایرکتوری‌های رادیویی ندارد؛ رادیوهای زنده موسیقی فارسی جایگزین برای پخش فوری آورده شدند.`
-          : `ایستگاه مستقیمی با عبارت «${rawQuery}» در دایرکتوری‌های آزاد پیدا نشد؛ رادیوهای زنده فارسی زیر آماده پخش هستند.`;
-        tracks = CURATED_IRAN_STATIONS.slice(0, 8);
+        notice = `برای «${rawQuery}» ایستگاه منطبق پیدا نشد. نام رسمی، املای انگلیسی یا نام شهر را هم امتحان کنید.`;
       }
     } else if (category === 'persian_music') {
       // One Persian-language catalog across countries. Search both language labels and
@@ -3701,17 +3714,11 @@ app.post('/api/radio-stations', async (req, res) => {
       tracks = [...musicCurated, ...mapped.filter((m) => !seen.has(m.streamUrl))].slice(0, 48);
     } else if (category === 'iran') {
       // Keep the Iran category useful while also including Persian stations hosted abroad.
-      const iranQueries = [
-        'countrycode=IR&limit=40&hidebroken=true&order=votes&reverse=true',
-        'tag=persian&limit=35&hidebroken=true&order=votes&reverse=true',
-        'language=persian&limit=35&hidebroken=true&order=votes&reverse=true',
-        'language=farsi&limit=25&hidebroken=true&order=votes&reverse=true',
-        'name=persian&limit=25&hidebroken=true&order=votes&reverse=true',
-      ];
-      const directoryResults = await Promise.all(iranQueries.map((query) => queryRadioBrowser(query)));
-      const mapped = mapRadioStationsToTracks(directoryResults.flat(), 50);
-      const seen = new Set(CURATED_IRAN_STATIONS.map((c) => c.streamUrl));
-      tracks = [...CURATED_IRAN_STATIONS, ...mapped.filter((m) => !seen.has(m.streamUrl))].slice(0, 42);
+      const directoryResults = await queryRadioBrowser('countrycode=IR&limit=100&hidebroken=true&order=votes&reverse=true');
+      const mapped = mapRadioStationsToTracks(directoryResults, 80);
+      const iranCurated = CURATED_IRAN_STATIONS.filter((station) => /ایران|iran/i.test(station.country || ''));
+      const seen = new Set(iranCurated.map((station) => station.streamUrl));
+      tracks = [...iranCurated, ...mapped.filter((station) => !seen.has(station.streamUrl))].slice(0, 80);
     } else if (category === 'persian_fun') {
       // Persian non-political entertainment: comedy, sports, stories and cultural programs.
       const funTags = ['comedy', 'entertainment', 'sports', 'story', 'drama', 'culture', 'children', 'music'];
