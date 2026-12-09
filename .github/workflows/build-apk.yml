@@ -38,7 +38,7 @@ jobs:
         run: VITE_APP_VERSION=1.0.0 npm run build
 
   build-apk:
-    if: true # User explicitly confirmed the installed 1.0.1596 baseline for this delta build.
+    if: true # User explicitly confirmed the installed 1.0.1601 baseline for this delta build.
     runs-on: ubuntu-latest
     env:
       APP_VERSION: 1.0.${{ github.run_number }}
@@ -177,7 +177,7 @@ jobs:
               if ref_name.endswith("feature/refigho-android-google-auth"):
                   baseline_tag = "dev-v1.0.1474"
               elif ref_name.endswith("feature/refigho-admin-firestore-fix-1534"):
-                  baseline_tag = "dev-v1.0.1600"
+                  baseline_tag = "dev-v1.0.1601"
               elif ref_name.endswith("feature/refigho-core-feed-radio-1502"):
                   baseline_tag = "dev-v1.0.1502"
               elif ref_name.endswith("feature/refigho-radio-ads-placement-1475"):
@@ -312,8 +312,8 @@ jobs:
             # User-confirmed installed APK baseline: 1.0.1474.
             BASE_TAG="dev-v1.0.1474"
           elif [ "$GITHUB_REF" = "refs/heads/feature/refigho-admin-firestore-fix-1534" ]; then
-            # User-confirmed installed APK baseline for the next Firestore admin fix: 1.0.1600.
-            BASE_TAG="dev-v1.0.1600"
+            # User-confirmed installed APK baseline for the next Firestore admin fix: 1.0.1601.
+            BASE_TAG="dev-v1.0.1601"
           elif [ "$GITHUB_REF" = "refs/heads/feature/refigho-core-feed-radio-1502" ]; then
             # User-confirmed installed APK baseline: 1.0.1502.
             BASE_TAG="dev-v1.0.1502"
