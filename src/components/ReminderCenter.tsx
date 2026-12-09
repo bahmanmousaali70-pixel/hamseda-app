@@ -115,7 +115,7 @@ export const ReminderCenter: React.FC<ReminderCenterProps> = ({
               <div className="min-w-0">
                 <div className="flex flex-wrap gap-2 text-[11px]">
                   <span className="px-2 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300">{TOPIC_LABELS[item.topic]}</span>
-                  <span className="text-slate-500 dark:text-slate-400">{DAYS_LABELS[item.days]}</span>
+                  <span className="text-slate-500 dark:text-slate-400">{item.dateKey ? 'فقط یک‌بار' : DAYS_LABELS[item.days]}</span>
                 </div>
                 <h3 className={`mt-1.5 text-sm font-bold text-slate-900 dark:text-white ${isDone ? 'line-through opacity-60' : ''}`}>{item.title}</h3>
                 {item.dateKey && <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">تاریخ: {new Intl.DateTimeFormat('fa-IR-u-ca-persian',{year:'numeric',month:'short',day:'numeric'}).format(new Date(item.dateKey+'T12:00:00'))}</p>}
