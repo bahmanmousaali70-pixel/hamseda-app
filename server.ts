@@ -2802,6 +2802,7 @@ interface RadioBrowserStation {
   tags?: string;
   country?: string;
   countrycode?: string;
+  language?: string;
   codec?: string;
   bitrate?: number;
   votes?: number;
@@ -3561,16 +3562,14 @@ app.post('/api/radio-stations', async (req, res) => {
         );
       }
       const results = await Promise.all(queries);
-      tracks = mapRadioStationsToTracks(results.flat(), 100);
-      if (region === 'iran') {
-        const persianOnly = tracks.filter((station) => {
-          const meta = normalizeRadioFilterText(`${station.title} ${station.artist} ${station.tags || ''}`);
-          return /persian|farsi|iran|iranian|فارسی|ایران/.test(meta) ||
-            results.flat().some((raw) => String(raw.url_resolved || raw.url || '') === station.streamUrl &&
-              /iran|persian|farsi/i.test(`${raw.country || ''} ${raw.language || ''} ${raw.tags || ''}`));
-        });
-        tracks = persianOnly.length ? persianOnly : tracks;
-      }
+      const rawStations = results.flat();
+      const scopedStations = region === 'iran'
+        ? rawStations.filter((station) =>
+            String(station.countrycode || '').toUpperCase() === 'IR' ||
+            /persian|farsi|فارسی/i.test(`${station.language || ''} ${station.tags || ''} ${station.name || ''}`)
+          )
+        : rawStations;
+      tracks = mapRadioStationsToTracks(scopedStations, 100);
     } else if (category === 'custom' && rawQuery) {
       let enQuery = rawQuery;
       const persianDict: Record<string, string> = {
