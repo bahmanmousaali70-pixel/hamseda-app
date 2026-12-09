@@ -507,7 +507,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
         </button>
         <button type="button" onClick={() => onChangeSubSection('reminders')}
           className={`min-h-[48px] px-3 rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition-all ${activeSubSection !== 'planner' ? 'bg-emerald-800 text-white' : 'text-slate-600 dark:text-slate-300'}`}>
-          <ShoppingBag className="w-4 h-4"/> فید یکپارچه من
+          <ShoppingBag className="w-4 h-4"/> مرکز برنامه‌ریزی
         </button>
       </div>
       {activeSubSection !== 'planner' && (
@@ -553,7 +553,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
             else if (kind === 'note') onDeleteVaultNote(id);
             else if (kind === 'goal') onDeleteGoal(id);
             else if (kind === 'schedule') onDeleteSchedule(id);
-            else if (kind === 'meal') return;
+            else if (kind === 'meal') { const meal = meals.find((item) => item.id === id); if (meal) onSaveMealDay({...meal, lunch: '', dinner: '', ingredients: ''}); }
           }}
           onEditEntry={(entryId, patch) => {
             const [kind,id] = entryId.split(':');
