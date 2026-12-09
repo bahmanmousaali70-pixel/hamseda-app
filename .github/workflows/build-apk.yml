@@ -312,7 +312,7 @@ jobs:
             # User-confirmed installed APK baseline: 1.0.1474.
             BASE_TAG="dev-v1.0.1474"
           elif [ "$GITHUB_REF" = "refs/heads/feature/refigho-admin-firestore-fix-1534" ]; then
-            # User-confirmed installed APK baseline for the sponsor admin fix: 1.0.1578.
+            # User-confirmed installed APK baseline for this radio/search + HLS update: 1.0.1578.
             BASE_TAG="dev-v1.0.1578"
           elif [ "$GITHUB_REF" = "refs/heads/feature/refigho-core-feed-radio-1502" ]; then
             # User-confirmed installed APK baseline: 1.0.1502.
