@@ -4022,6 +4022,41 @@ app.get('/api/audio-proxy', async (req, res) => {
     }
     res.status(upstream.status);
     const contentType = upstream.headers.get('content-type') || 'audio/mpeg';
+    const isHlsPlaylist = /mpegurl|vnd\\.apple\\.mpegurl/i.test(contentType) || /\\.m3u8(?:$|[?#])/i.test(parsedUrl.href);
+    if (isHlsPlaylist) {
+      // HLS playlists contain relative segment/key/variant URLs. Rewrite every URI
+      // through this same-origin gateway so nested playlists and media segments work
+      // inside the Android WebView without direct cross-origin requests.
+      const playlist = await upstream.text();
+      const upstreamBase = upstream.url || parsedUrl.href;
+      const toProxy = (raw: string) => {
+        const value = raw.trim().replace(/^["']|["']$/g, '');
+        if (!value || /^(?:data:|skd:)/i.test(value)) return raw;
+        try {
+          const absolute = new URL(value, upstreamBase);
+          if (!/^https?:$/.test(absolute.protocol) || !isSafePublicAudioUrl(absolute.href)) return raw;
+          return '/api/audio-proxy?url=' + encodeURIComponent(absolute.href);
+        } catch {
+          return raw;
+        }
+      };
+      const rewritten = playlist
+        .split(/\\r?\\n/)
+        .map((line) => {
+          const trimmed = line.trim();
+          if (!trimmed) return line;
+          if (trimmed.startsWith('#')) {
+            return line.replace(/URI=(["'])(.*?)\\1/g, (_match, quote: string, uri: string) => 'URI=' + quote + toProxy(uri) + quote);
+          }
+          return toProxy(trimmed);
+        })
+        .join('\\n');
+      res.setHeader('Content-Type', 'application/vnd.apple.mpegurl; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      res.send(rewritten);
+      return;
+    }
     res.setHeader('Content-Type', contentType);
     const contentLength = upstream.headers.get('content-length');
     if (contentLength) res.setHeader('Content-Length', contentLength);
