@@ -524,8 +524,15 @@ export const TodayView: React.FC<TodayViewProps> = ({
           goals={goals}
           schedules={schedules}
           onAddSchedule={onAddSchedule}
-          onToggleScheduleDone={onToggleScheduleDone}
-          onToggleGoal={onToggleGoal}
+          onToggleEntry={(entryId) => {
+            const [kind,id] = entryId.split(':');
+            if (kind === 'schedule') onToggleScheduleDone(id);
+            else if (kind === 'goal') onToggleGoal(id);
+            else if (kind === 'shop') onToggleShoppingItem(id);
+            else if (kind === 'pack') onTogglePackingItem(id);
+            else if (kind === 'bill') onToggleBillPaid(id, false);
+            else if (kind === 'med') onToggleMedTakenToday(id);
+          }}
           isSpacePaired={isSpacePaired}
           partnerName={otherName}
           autoAlertOnAdd={autoAlertShoppingOnAdd}
