@@ -101,7 +101,7 @@ Required cutover configuration:
 - Set `TAPNFC_WALLET_API_ENABLED=true` on Cloud Run only after the SQL migrations and PHP endpoints have been deployed and tested.
 - Do not delete Firestore legacy wallet documents until every active installation has been reconciled.
 
-Current limitation: ad/social reward sessions still need durable SQL-backed start/progress/claim handling, and the prize-wheel API is not yet implemented. Do not enable the cutover flag or release until those paths and historical wallet/order imports pass their tests.
+Current limitations: the PHP routes and client flows are implemented but not deployed or integration-tested against the live MariaDB database; the full admin order history depends on all relevant legacy installations being migrated. Do not enable the cutover flag or release until live SQL, receipt, reward, admin-session, and rollback tests pass.
 
 
 ## Reward persistence implementation
@@ -115,14 +115,14 @@ The PHP API now provides durable SQL operations for:
 
 Cloud Run now uses the signed TapNFC operations for ad sessions, social missions, and wheel spins when `TAPNFC_WALLET_API_ENABLED=true`. The React reward modal can play the returned video URL and reports monotonic playback progress; the server rejects progress ahead of elapsed server time and only enables claim after the video ends and the server acknowledges the final progress.
 
-The wheel API client helper is present; the app's visible wheel entry/screen and its status/next-available display still need final integration. Also, historical Firestore campaign orders and wallet balances still need a controlled export/import and reconciliation before the flag can be enabled.
+The reward center is now integrated into the app's Today screen, including the daily wheel prize list, spin button, and next-available display. Also, historical Firestore campaign orders and wallet balances still need a controlled export/import and reconciliation before the flag can be enabled.
 
 
 ## Legacy Myket receipt safety
 
 Before a device's legacy Firestore wallet is imported into MariaDB, Cloud Run now queries that installation's `myketPurchases` records and imports the purchase-token hashes into `myket_coin_purchases` without crediting coins again. Only after the receipt hashes are present does it create the MariaDB wallet. This protects old restore requests from being credited twice.
 
-Historical campaign-order documents are still a separate global migration task. The new order writer stores all new verified campaign orders in SQL, but the old Firestore campaign-order collection must be exported/imported and reconciled before the admin panel can be considered historically complete.
+During each installation's first wallet migration, Cloud Run now also queries that installation's historical Firestore campaign orders and imports them idempotently into the same SQL table. The new order writer stores all new verified campaign orders in SQL. The admin panel's full historical view is complete only after all relevant installations have completed this migration (or a global export/import has been run).
 
 
 ## Sponsor media storage
