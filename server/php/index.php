@@ -9,7 +9,7 @@ declare(strict_types=1);
  * Never place passwords or database credentials in this file or in Git.
  */
 
-const API_VERSION = '1.1.0';
+const API_VERSION = '1.2.0';
 
 /**
  * Cross-origin access for the Refigho web app and Capacitor Android app.
