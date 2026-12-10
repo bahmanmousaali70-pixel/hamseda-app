@@ -870,9 +870,8 @@ export async function updateSponsorAd(adId: string, patch: {
   if (typeof patch.brandLabel === 'string') fields.brandLabel = patch.brandLabel.trim().slice(0, 60);
   if (typeof patch.bannerWidth === 'number') fields.bannerWidth = Math.max(65, Math.min(100, Math.round(patch.bannerWidth)));
   if (typeof patch.bannerHeight === 'number') fields.bannerHeight = Math.max(80, Math.min(260, Math.round(patch.bannerHeight)));
-  if (typeof patch.impressions === 'number' || typeof patch.clicks === 'number') {
-    throw new Error('ویرایش مستقیم آمار بازدید و کلیک مجاز نیست.');
-  }
+  if (typeof patch.impressions === 'number') fields.impressions = Math.max(0, Math.round(patch.impressions));
+  if (typeof patch.clicks === 'number') fields.clicks = Math.max(0, Math.round(patch.clicks));
   if (!Object.keys(fields).length) return;
   await sponsorAdminSend<{ok: boolean}>(`/admin/ads/${encodeURIComponent(adId)}`, 'PATCH', fields);
 }
