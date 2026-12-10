@@ -24,6 +24,7 @@ import {
   HOUSE_SPONSOR_AD,
   recordSponsorAdClick,
   recordSponsorAdImpression,
+  reportSponsorAdProgress,
   sanitizeHttpUrl,
   SOCIAL_SPONSOR_MISSIONS,
   type SocialSponsorMissionId,
@@ -93,6 +94,11 @@ export const SponsorRewardModal: React.FC<SponsorRewardModalProps> = ({
   const [secondsLeft, setSecondsLeft] = useState(fallbackTotalSeconds);
   const [isPausedByBlur, setIsPausedByBlur] = useState(false);
   const [imageBroken, setImageBroken] = useState(false);
+  const [mediaType, setMediaType] = useState<'image' | 'video'>(activeAd.mediaType === 'video' ? 'video' : 'image');
+  const [mediaUrl, setMediaUrl] = useState(activeAd.mediaUrl || activeAd.imageUrl || '');
+  const [videoProgressSeconds, setVideoProgressSeconds] = useState(0);
+  const [videoEnded, setVideoEnded] = useState(false);
+  const lastReportedVideoProgressRef = useRef(0);
   const [sessionToken, setSessionToken] = useState<string | null>(null);
   const [sessionStarting, setSessionStarting] = useState(false);
   const [claiming, setClaiming] = useState(false);
@@ -127,6 +133,11 @@ export const SponsorRewardModal: React.FC<SponsorRewardModalProps> = ({
     setRewardCoins(fallbackRewardCoins);
     setSecondsLeft(fallbackTotalSeconds);
     setImageBroken(false);
+    setMediaType(activeAd.mediaType === 'video' ? 'video' : 'image');
+    setMediaUrl(activeAd.mediaUrl || activeAd.imageUrl || '');
+    setVideoProgressSeconds(0);
+    setVideoEnded(false);
+    lastReportedVideoProgressRef.current = 0;
     setSessionToken(null);
     setSessionError(null);
     setCooldownQuota(null);
@@ -149,6 +160,8 @@ export const SponsorRewardModal: React.FC<SponsorRewardModalProps> = ({
         setTotalSeconds(res.durationSeconds);
         setSecondsLeft(res.durationSeconds);
         setRewardCoins(res.rewardCoins);
+        setMediaType(res.mediaType === 'video' ? 'video' : 'image');
+        setMediaUrl(res.mediaUrl || activeAd.mediaUrl || activeAd.imageUrl || '');
         if (res.adQuota) {
           setActiveQuota(res.adQuota);
         }
@@ -223,24 +236,47 @@ export const SponsorRewardModal: React.FC<SponsorRewardModalProps> = ({
   }, [open]);
 
   useEffect(() => {
-    if (!open || !sessionToken || sessionError || cooldownQuota || secondsLeft <= 0 || isPausedByBlur) return;
+    if (!open || !sessionToken || sessionError || cooldownQuota || secondsLeft <= 0 || isPausedByBlur || mediaType === 'video') return;
     const timer = window.setTimeout(() => {
       setSecondsLeft((prev) => Math.max(0, prev - 1));
     }, 1000);
     return () => window.clearTimeout(timer);
-  }, [open, sessionToken, sessionError, cooldownQuota, secondsLeft, isPausedByBlur]);
+  }, [open, sessionToken, sessionError, cooldownQuota, secondsLeft, isPausedByBlur, mediaType]);
 
   if (!open) return null;
 
   const safeHref = sanitizeHttpUrl(activeAd.linkUrl) ?? 'https://tapnfc.ir';
-  const safeImg = activeAd.imageUrl ? sanitizeHttpUrl(activeAd.imageUrl) : null;
+  const safeImg = sanitizeHttpUrl(mediaUrl || activeAd.imageUrl || '') || null;
   const progressPct = sessionToken
-    ? Math.min(100, Math.round(((totalSeconds - secondsLeft) / totalSeconds) * 100))
+    ? Math.min(100, Math.round(((mediaType === 'video' ? videoProgressSeconds : totalSeconds - secondsLeft) / totalSeconds) * 100))
     : 0;
-  const finished = Boolean(sessionToken) && !sessionError && !cooldownQuota && secondsLeft <= 0;
+  const finished = Boolean(sessionToken) && !sessionError && !cooldownQuota && (mediaType === 'video' ? videoEnded : secondsLeft <= 0);
   const currentAttemptNumber = activeQuota
     ? Math.min(activeQuota.maxPerWindow, activeQuota.usedInWindow + 1)
     : 1;
+
+  const handleVideoProgress = (event: React.SyntheticEvent<HTMLVideoElement>) => {
+    const elapsed = Math.min(totalSeconds, Math.floor(event.currentTarget.currentTime));
+    setVideoProgressSeconds(elapsed);
+    if (sessionToken && elapsed > lastReportedVideoProgressRef.current) {
+      lastReportedVideoProgressRef.current = elapsed;
+      void reportSponsorAdProgress(sessionToken, elapsed).catch((error) => {
+        setSessionError(error instanceof Error ? error.message : 'ثبت پیشرفت ویدئو ناموفق بود.');
+      });
+    }
+  };
+
+  const handleVideoEnded = () => {
+    setVideoEnded(true);
+    setVideoProgressSeconds(totalSeconds);
+    if (sessionToken && lastReportedVideoProgressRef.current < totalSeconds) {
+      lastReportedVideoProgressRef.current = totalSeconds;
+      void reportSponsorAdProgress(sessionToken, totalSeconds).catch((error) => {
+        setVideoEnded(false);
+        setSessionError(error instanceof Error ? error.message : 'تأیید پایان ویدئو ناموفق بود.');
+      });
+    }
+  };
 
   const handleClaim = async () => {
     if (previewOnly) {
@@ -455,7 +491,20 @@ export const SponsorRewardModal: React.FC<SponsorRewardModalProps> = ({
                 )}
               </div>
 
-              {safeImg && !imageBroken ? (
+              {mediaType === 'video' && safeImg ? (
+                <div className="rounded-2xl overflow-hidden border border-[var(--luxury-border)] bg-black aspect-video">
+                  <video
+                    src={safeImg}
+                    controls
+                    playsInline
+                    preload="metadata"
+                    onTimeUpdate={handleVideoProgress}
+                    onEnded={handleVideoEnded}
+                    onError={() => setSessionError('فایل ویدئو قابل پخش نیست؛ لطفاً به پشتیبانی اطلاع دهید.')}
+                    className="w-full h-full object-contain"
+                  />
+                </div>
+              ) : safeImg && !imageBroken ? (
                 <div className="rounded-2xl overflow-hidden border border-[var(--luxury-border)] bg-slate-950/10 aspect-[16/9]">
                   <img
                     src={safeImg}
