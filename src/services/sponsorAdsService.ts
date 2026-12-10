@@ -719,7 +719,7 @@ export function getExclusiveFooterSponsor(
 
 
 export async function fetchActiveSponsorAds(): Promise<SponsorAdItem[]> {
-  const result = await sponsorPublicGet<{ads?: Record<string, unknown>[]}>('/ads');
+  const result = await sponsorPublicGet<{ads?: Record<string, unknown>[]}>('/ads/placements');
   return (Array.isArray(result.ads) ? result.ads : []).map((item) => mapDocToSponsorAd(String(item.id || ''), item));
 }
 
