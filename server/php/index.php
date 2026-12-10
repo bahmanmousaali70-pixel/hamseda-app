@@ -683,6 +683,58 @@ try {
         }
     }
 
+    if ($path==='/internal/myket/import-campaign-orders' && $method==='POST') {
+        require_server_signature();
+        $in=body_json();
+        $uid=clean_text($in['uid']??'',128,'شناسه دستگاه',true);
+        $items=$in['orders']??[];
+        if (!is_array($items) || count($items)>250) json_out(['error'=>'فهرست سفارش‌های قدیمی معتبر نیست.'],422);
+        $pdo=db(); $pdo->beginTransaction(); $imported=0; $already=0;
+        try {
+            foreach($items as $item) {
+                if (!is_array($item)) continue;
+                $tokenHash=strtolower((string)($item['purchaseTokenHash']??''));
+                $receiptHash=strtolower((string)($item['receiptSha256']??''));
+                if (!preg_match('/^[a-f0-9]{64}$/',$tokenHash) || !preg_match('/^[a-f0-9]{64}$/',$receiptHash)) continue;
+                $orderUid=clean_text($item['uid']??$uid,128,'شناسه دستگاه',true);
+                if (!hash_equals($uid,$orderUid)) { $pdo->rollBack(); json_out(['error'=>'سفارش قدیمی متعلق به نصب دیگری است.'],409); }
+                $id=clean_text($item['orderId']??'',128,'شناسه سفارش',true);
+                $sku=clean_text($item['sku']??'',160,'شناسه محصول',true);
+                $campaignId=clean_text($item['campaignId']??'',80,'شناسه کمپین',true);
+                $title=clean_text($item['title']??'',160,'عنوان سفارش',true);
+                $priceLabel=clean_text($item['priceLabel']??'',80,'قیمت');
+                $durationDays=int_range($item['durationDays']??0,0,365,0);
+                $packageTier=tier($item['packageTier']??'standard');
+                $brandName=clean_text($item['brandName']??'',100,'نام برند');
+                $adTitle=clean_text($item['adTitle']??'',120,'عنوان تبلیغ');
+                $description=clean_text($item['description']??'',1500,'توضیحات');
+                $targetUrl=http_url($item['targetUrl']??'','مقصد');
+                $imageUrl=http_url($item['imageUrl']??'','تصویر');
+                $contactName=clean_text($item['contactName']??'',100,'نام تماس');
+                $contactPhone=clean_text($item['contactPhone']??'',40,'تلفن تماس');
+                $status=$item['status']??'awaiting_admin_review';
+                if (!in_array($status,['awaiting_admin_review','in_progress','completed','rejected'],true)) $status='awaiting_admin_review';
+                $createdAt=isset($item['createdAt']) ? date('Y-m-d H:i:s',max(0,(int)($item['createdAt']/1000))) : date('Y-m-d H:i:s');
+                $q=$pdo->prepare('SELECT uid FROM myket_campaign_orders WHERE purchase_token_hash=? FOR UPDATE');
+                $q->execute([$tokenHash]); $existingUid=$q->fetchColumn();
+                if ($existingUid!==false) {
+                    if (!hash_equals((string)$existingUid,$uid)) { $pdo->rollBack(); json_out(['error'=>'یکی از سفارش‌های قدیمی به نصب دیگری متصل است.'],409); }
+                    $already++; continue;
+                }
+                $pdo->prepare('INSERT INTO myket_campaign_orders
+                    (id,orderId,uid,sku,campaignId,title,priceLabel,durationDays,packageTier,brandName,adTitle,description,targetUrl,imageUrl,contactName,contactPhone,status,purchase_token_hash,receipt_sha256,created_at,updated_at)
+                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NOW())')
+                    ->execute([$id,$id,$uid,$sku,$campaignId,$title,$priceLabel,$durationDays,$packageTier,$brandName,$adTitle,$description,$targetUrl,$imageUrl,$contactName,$contactPhone,$status,$tokenHash,$receiptHash,$createdAt]);
+                $imported++;
+            }
+            $pdo->commit();
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            throw $e;
+        }
+        json_out(['ok'=>true,'imported'=>$imported,'alreadyPresent'=>$already]);
+    }
+
     if ($path==='/internal/wallet/import-purchases' && $method==='POST') {
         require_server_signature();
         $in=body_json();
