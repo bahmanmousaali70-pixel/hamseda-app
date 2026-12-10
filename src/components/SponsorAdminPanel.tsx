@@ -249,13 +249,34 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
     if (!file) return;
     setMediaUploading(true);
     try {
+      if (file.type.startsWith('video/')) {
+        const duration = await new Promise<number>((resolve, reject) => {
+          const objectUrl = URL.createObjectURL(file);
+          const video = document.createElement('video');
+          video.preload = 'metadata';
+          video.onloadedmetadata = () => {
+            const value = video.duration;
+            URL.revokeObjectURL(objectUrl);
+            resolve(value);
+          };
+          video.onerror = () => {
+            URL.revokeObjectURL(objectUrl);
+            reject(new Error('اطلاعات مدت ویدئو قابل خواندن نیست.'));
+          };
+          video.src = objectUrl;
+          video.load();
+        });
+        if (!Number.isFinite(duration) || duration < 10 || duration > 20) {
+          throw new Error('مدت خود فایل ویدئو باید بین ۱۰ تا ۲۰ ثانیه باشد.');
+        }
+        setDurationSeconds(Math.ceil(duration));
+      }
       const uploaded = await sponsorAdminUpload(file);
       if (uploaded.mediaType === 'video') {
         setMediaType('video');
         setRewarded(true);
         setMediaUrl(uploaded.mediaUrl);
         setImageUrl('');
-        setDurationSeconds(10);
       } else {
         setMediaType('image');
         setImageUrl(uploaded.mediaUrl);
