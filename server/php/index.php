@@ -352,10 +352,14 @@ try {
                 $pdo->prepare('UPDATE refigho_wallets SET coins=?,last_daily_date=?,ads_watched=?,last_rewarded_at=?,recent_ad_claims=?,claimed_social_missions=?,nonce=?,version=version+1,updated_at=NOW() WHERE uid=?')
                     ->execute([$coins,$lastDailyDate,$adsWatched,$claims ? date('Y-m-d H:i:s',(int)(end($claims)/1000)) : null,json_encode($claims),json_encode($social),$nonce,$uid]);
             }
-            if ($delta !== 0) {
-                $pdo->prepare('INSERT INTO refigho_wallet_ledger(uid,source_type,source_id,delta_coins,balance_after,metadata,created_at) VALUES(?,?,?,?,?,?,NOW())')
-                    ->execute([$uid,$sourceType,$sourceId,$delta,$coins,json_encode(['expectedVersion'=>$expectedVersion])]);
-            }
+            // Record every committed state mutation, including zero-coin changes.
+            // This makes retries idempotent even when the HTTP response is lost.
+            $pdo->prepare('INSERT INTO refigho_wallet_ledger(uid,source_type,source_id,delta_coins,balance_after,metadata,created_at) VALUES(?,?,?,?,?,?,NOW())')
+                ->execute([$uid,$sourceType,$sourceId,$delta,$coins,json_encode([
+                    'expectedVersion'=>$expectedVersion,
+                    'previousBalance'=>$oldCoins,
+                    'newBalance'=>$coins
+                ])]);
             $pdo->commit();
             $read=$pdo->prepare("SELECT uid,coins,DATE_FORMAT(last_daily_date,'%Y-%m-%d') AS lastDailyDate,ads_watched,nonce,recent_ad_claims,claimed_social_missions,version FROM refigho_wallets WHERE uid=?");
             $read->execute([$uid]); $r=$read->fetch();
