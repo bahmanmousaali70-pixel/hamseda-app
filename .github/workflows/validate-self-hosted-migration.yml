@@ -48,20 +48,19 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: '8.2'
+          extensions: mysqli
       - name: PHP syntax check
-        run: php -l server/php/index.php
-      - name: Install MariaDB client
-        run: sudo apt-get update && sudo apt-get install -y mariadb-client
+        run: |
+          php -l server/php/index.php
+          php -l scripts/apply-mariadb-migrations.php
       - name: Apply all TapNFC migrations to MariaDB 10.6
         env:
+          DB_HOST: 127.0.0.1
+          DB_PORT: 3306
+          DB_USER: root
           DB_PASSWORD: tapnfc-ci-root
-        run: |
-          mariadb --no-defaults --skip-ssl --protocol=tcp -h 127.0.0.1 -P 3306 -uroot -p"$DB_PASSWORD" -e "CREATE DATABASE refigho_test CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
-          for migration in database/migrations/001_sponsor_base_schema.sql database/migrations/002_reward_system.sql database/migrations/003_self_hosted_wallet_myket.sql; do
-            echo "Applying $migration"
-            mysql -h 127.0.0.1 -P 3306 -uroot -p"$DB_PASSWORD" refigho_test < "$migration"
-          done
-          mysql -h 127.0.0.1 -P 3306 -uroot -p"$DB_PASSWORD" refigho_test -e "SHOW TABLES; SELECT COUNT(*) AS pricing_tiers FROM sponsor_pricing; SELECT COUNT(*) AS social_missions FROM social_sponsor_missions;"
+          DB_NAME: refigho_test
+        run: php scripts/apply-mariadb-migrations.php
       - name: Check migration API contract coverage
         run: |
           grep -q "/internal/wallet/read" server/php/index.php
