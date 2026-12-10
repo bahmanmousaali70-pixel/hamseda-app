@@ -190,7 +190,7 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
     setPricingSaving(true);
     try {
       await saveSponsorPricing(sponsorPricing);
-      onStatusToast('قیمت و مدت تعرفه‌ها روی این دستگاه ذخیره شد. برای تغییر مبلغ پرداخت واقعی، قیمت محصول متناظر را هم در پنل مایکت تغییر بده.');
+      onStatusToast('تعرفه‌ها روی سرور ذخیره و برای همه کاربران همگام شد. مبلغ پرداخت واقعی همچنان از محصول متناظر مایکت دریافت می‌شود.');
     } catch (error) {
       onStatusToast(formatSponsorErrorFa(error, 'ذخیره تعرفه‌ها ناموفق بود.'));
     } finally {
@@ -390,7 +390,7 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
         <div>
           <div className="flex items-center gap-2 text-xs font-bold text-amber-700 dark:text-amber-300">
             <ShieldCheck className="w-4 h-4" />
-            <span>مدیریت امن تبلیغات اسپانسری (محافظت‌شده در قوانین ابری Firebase)</span>
+            <span>مدیریت امن تبلیغات اسپانسری (محافظت‌شده در سرور اختصاصی)</span>
           </div>
           <h2 className="mt-1 text-lg sm:text-xl font-extrabold text-slate-900 dark:text-white">
             پنل اختصاصی ثبت، زمان‌بندی، اولویت و اسپانسر انحصاری
