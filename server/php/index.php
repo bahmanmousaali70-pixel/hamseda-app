@@ -188,6 +188,7 @@ function ad_input(array $in, bool $create=false): array {
     $tier = tier($in['packageTier'] ?? 'standard');
     $mediaType = (($in['mediaType'] ?? 'image') === 'video') ? 'video' : 'image';
     $rewarded = !empty($in['rewarded']);
+    if ($mediaType === 'video' && !$rewarded) json_out(['error'=>'تبلیغ ویدئویی باید از نوع پاداشی باشد.'],422);
     $mediaUrl = http_url($in['mediaUrl'] ?? '', 'رسانه');
     $imageUrl = http_url($in['imageUrl'] ?? '', 'تصویر');
     $linkUrl = http_url($in['linkUrl'] ?? '', 'مقصد', !$rewarded);
@@ -257,6 +258,9 @@ function update_ad(string $id, array $in): void {
             case 'impressions': case 'clicks': $vals[$k]=max(0,(int)$v); break;
         }
     }
+    $finalMediaType=$vals['mediaType']??($old['mediaType']??'image');
+    $finalRewarded=$vals['rewarded']??($old['rewarded']??0);
+    if ($finalMediaType==='video' && !(bool)$finalRewarded) json_out(['error'=>'تبلیغ ویدئویی باید از نوع پاداشی باشد.'],422);
     $cols=array_keys($vals); $set=implode(',',array_map(fn($k)=>"`$k`=?", $cols));
     $stmt=db()->prepare("UPDATE sponsor_ads SET {$set}, updated_at=NOW() WHERE id=?");
     $stmt->execute([...array_values($vals),$id]);
