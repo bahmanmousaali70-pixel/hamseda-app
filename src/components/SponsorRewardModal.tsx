@@ -267,14 +267,14 @@ export const SponsorRewardModal: React.FC<SponsorRewardModalProps> = ({
   };
 
   const handleVideoEnded = () => {
-    setVideoEnded(true);
     setVideoProgressSeconds(totalSeconds);
     if (sessionToken && lastReportedVideoProgressRef.current < totalSeconds) {
       lastReportedVideoProgressRef.current = totalSeconds;
-      void reportSponsorAdProgress(sessionToken, totalSeconds).catch((error) => {
-        setVideoEnded(false);
-        setSessionError(error instanceof Error ? error.message : 'تأیید پایان ویدئو ناموفق بود.');
-      });
+      void reportSponsorAdProgress(sessionToken, totalSeconds)
+        .then(() => setVideoEnded(true))
+        .catch((error) => setSessionError(error instanceof Error ? error.message : 'تأیید پایان ویدئو ناموفق بود.'));
+    } else {
+      setVideoEnded(true);
     }
   };
 
