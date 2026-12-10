@@ -1546,6 +1546,43 @@ app.post('/api/ads/session/start', async (req, res) => {
   res.json({sessionToken, rewardCoins, durationSeconds, adQuota});
 });
 
+app.post('/api/ads/session/progress', async (req, res) => {
+  const caller = await verifyFirebaseCaller(req);
+  if (!caller) {
+    res.status(401).json({error: 'احراز هویت دستگاه تایید نشد.'});
+    return;
+  }
+  const parsed = verifyHmacPayload<{sid?: string; uid?: string; adId?: string; exp?: number}>(req.body?.sessionToken);
+  if (!parsed || typeof parsed.sid !== 'string' || parsed.uid !== caller.uid || Date.now() > Number(parsed.exp || 0)) {
+    res.status(403).json({error: 'توکن نشست تبلیغ معتبر نیست.'});
+    return;
+  }
+  if (!tapNfcWalletEnabled() || parsed.adId === 'house-tapnfc') {
+    res.status(503).json({error: 'ثبت پیشرفت ویدئو روی سرور داخلی هنوز فعال نشده است.'});
+    return;
+  }
+  const elapsedSeconds = Number(req.body?.elapsedSeconds);
+  if (!Number.isInteger(elapsedSeconds) || elapsedSeconds < 0 || elapsedSeconds > 20) {
+    res.status(400).json({error: 'میزان پیشرفت ویدئو معتبر نیست.'});
+    return;
+  }
+  try {
+    const result = await tapNfcInternalRequest<{ok?: boolean; acceptedSeconds?: number}>('/internal/rewards/ads/progress', {
+      uid: caller.uid,
+      sessionId: parsed.sid,
+      tokenHash: crypto.createHash('sha256').update(String(req.body?.sessionToken || '')).digest('hex'),
+      elapsedSeconds,
+    });
+    res.json(result);
+  } catch (error) {
+    if (error instanceof TapNfcInternalError) {
+      res.status(error.status).json({error: error.message, code: error.code});
+      return;
+    }
+    throw error;
+  }
+});
+
 app.post('/api/ads/session/claim', async (req, res) => {
   const caller = await verifyFirebaseCaller(req);
   if (!caller) {
