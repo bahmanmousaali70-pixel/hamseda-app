@@ -286,7 +286,7 @@ try {
         require_server_signature();
         $in=body_json();
         $uid=clean_text($in['uid']??'',128,'شناسه دستگاه',true);
-        $q=db()->prepare("SELECT uid,coins,DATE_FORMAT(last_daily_date,'%Y-%m-%d') AS lastDailyDate,ads_watched,nonce,recent_ad_claims,claimed_social_missions,version FROM refigho_wallets WHERE uid=?");
+        $q=db()->prepare("SELECT w.uid,w.coins,DATE_FORMAT(w.last_daily_date,'%Y-%m-%d') AS lastDailyDate,w.ads_watched,w.nonce,w.recent_ad_claims,w.claimed_social_missions,w.version,d.legacy_myket_imported_at FROM refigho_wallets w LEFT JOIN refigho_devices d ON d.uid=w.uid WHERE w.uid=?");
         $q->execute([$uid]); $row=$q->fetch();
         if (!$row) json_out(['found'=>false]);
         json_out(['found'=>true,'wallet'=>[
@@ -294,7 +294,8 @@ try {
             'adsWatched'=>(int)$row['ads_watched'],'nonce'=>$row['nonce'],
             'recentAdClaims'=>json_decode($row['recent_ad_claims'],true) ?: [],
             'claimedSocialMissions'=>json_decode($row['claimed_social_missions'],true) ?: [],
-            'version'=>(int)$row['version']
+            'version'=>(int)$row['version'],
+            'legacyMyketImported'=>!empty($row['legacy_myket_imported_at'])
         ]]);
     }
     if ($path==='/internal/wallet/commit' && $method==='POST') {
@@ -689,6 +690,8 @@ try {
         $uid=clean_text($in['uid']??'',128,'شناسه دستگاه',true);
         $items=$in['orders']??[];
         if (!is_array($items) || count($items)>250) json_out(['error'=>'فهرست سفارش‌های قدیمی معتبر نیست.'],422);
+        $check=db()->prepare('SELECT uid FROM refigho_wallets WHERE uid=?'); $check->execute([$uid]);
+        if (!$check->fetchColumn()) json_out(['error'=>'ابتدا کیف پول دستگاه باید در دیتابیس ایجاد شود.'],409);
         $pdo=db(); $pdo->beginTransaction(); $imported=0; $already=0;
         try {
             foreach($items as $item) {
@@ -735,12 +738,23 @@ try {
         json_out(['ok'=>true,'imported'=>$imported,'alreadyPresent'=>$already]);
     }
 
+    if ($path==='/internal/wallet/mark-legacy-imported' && $method==='POST') {
+        require_server_signature();
+        $in=body_json();
+        $uid=clean_text($in['uid']??'',128,'شناسه دستگاه',true);
+        $q=db()->prepare('UPDATE refigho_devices SET legacy_myket_imported_at=NOW(),last_seen_at=NOW() WHERE uid=?');
+        $q->execute([$uid]);
+        json_out(['ok'=>true,'marked'=>$q->rowCount()>0]);
+    }
+
     if ($path==='/internal/wallet/import-purchases' && $method==='POST') {
         require_server_signature();
         $in=body_json();
         $uid=clean_text($in['uid']??'',128,'شناسه دستگاه',true);
         $items=$in['purchases']??[];
         if (!is_array($items) || count($items)>250) json_out(['error'=>'فهرست سوابق خرید معتبر نیست.'],422);
+        $check=db()->prepare('SELECT uid FROM refigho_wallets WHERE uid=?'); $check->execute([$uid]);
+        if (!$check->fetchColumn()) json_out(['error'=>'ابتدا کیف پول دستگاه باید در دیتابیس ایجاد شود.'],409);
         $pdo=db(); $pdo->beginTransaction(); $imported=0; $already=0;
         try {
             $pdo->prepare("INSERT INTO refigho_devices(uid,auth_mode,active,created_at,last_seen_at) VALUES(?,'legacy_anonymous',1,NOW(),NOW()) ON DUPLICATE KEY UPDATE last_seen_at=NOW(),active=1")->execute([$uid]);
