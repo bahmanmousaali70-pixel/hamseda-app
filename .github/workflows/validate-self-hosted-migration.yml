@@ -15,6 +15,18 @@ permissions:
 jobs:
   validate-web:
     runs-on: ubuntu-latest
+    services:
+      mariadb:
+        image: mariadb:10.6
+        env:
+          MYSQL_ROOT_PASSWORD: tapnfc-ci-root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mariadb-admin ping -h 127.0.0.1 -uroot -ptapnfc-ci-root"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -38,6 +50,18 @@ jobs:
           php-version: '8.2'
       - name: PHP syntax check
         run: php -l server/php/index.php
+      - name: Install MariaDB client
+        run: sudo apt-get update && sudo apt-get install -y mariadb-client
+      - name: Apply all TapNFC migrations to MariaDB 10.6
+        env:
+          DB_PASSWORD: tapnfc-ci-root
+        run: |
+          mysql -h 127.0.0.1 -P 3306 -uroot -p"$DB_PASSWORD" -e "CREATE DATABASE refigho_test CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+          for migration in database/migrations/001_sponsor_base_schema.sql database/migrations/002_reward_system.sql database/migrations/003_self_hosted_wallet_myket.sql; do
+            echo "Applying $migration"
+            mysql -h 127.0.0.1 -P 3306 -uroot -p"$DB_PASSWORD" refigho_test < "$migration"
+          done
+          mysql -h 127.0.0.1 -P 3306 -uroot -p"$DB_PASSWORD" refigho_test -e "SHOW TABLES; SELECT COUNT(*) AS pricing_tiers FROM sponsor_pricing; SELECT COUNT(*) AS social_missions FROM social_sponsor_missions;"
       - name: Check migration API contract coverage
         run: |
           grep -q "/internal/wallet/read" server/php/index.php
@@ -48,5 +72,6 @@ jobs:
           grep -q "/internal/rewards/social/claim" server/php/index.php
           grep -q "/internal/rewards/wheel/spin" server/php/index.php
           grep -q "TAPNFC_WALLET_API_ENABLED" server.ts
+          test -s database/migrations/001_sponsor_base_schema.sql
           test -s database/migrations/002_reward_system.sql
           test -s database/migrations/003_self_hosted_wallet_myket.sql
