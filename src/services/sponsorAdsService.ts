@@ -479,6 +479,8 @@ export async function startSponsorAdSession(adId: string): Promise<{
   sessionToken: string;
   rewardCoins: number;
   durationSeconds: number;
+  mediaType?: 'image' | 'video';
+  mediaUrl?: string;
   adQuota?: AdQuotaStatus;
 }> {
   const idToken = await getFirebaseAuthToken();
@@ -501,6 +503,8 @@ export async function startSponsorAdSession(adId: string): Promise<{
     sessionToken?: string;
     rewardCoins?: number;
     durationSeconds?: number;
+    mediaType?: 'image' | 'video';
+    mediaUrl?: string;
     error?: string;
   }>(res);
   if (parsed.data?.walletToken) writeWalletToken(parsed.data.walletToken);
@@ -518,6 +522,8 @@ export async function startSponsorAdSession(adId: string): Promise<{
     sessionToken: parsed.data.sessionToken,
     rewardCoins: parsed.data.rewardCoins ?? DEFAULT_AD_REWARD_COINS,
     durationSeconds: parsed.data.durationSeconds ?? DEFAULT_AD_DURATION_SECONDS,
+    mediaType: parsed.data.mediaType === 'video' ? 'video' : 'image',
+    mediaUrl: typeof parsed.data.mediaUrl === 'string' ? parsed.data.mediaUrl : '',
     adQuota: parsed.data.adQuota,
   };
 }
