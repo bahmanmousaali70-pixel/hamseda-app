@@ -193,6 +193,7 @@ function ad_input(array $in, bool $create=false): array {
     $imageUrl = http_url($in['imageUrl'] ?? '', 'تصویر');
     $linkUrl = http_url($in['linkUrl'] ?? '', 'مقصد', !$rewarded);
     if ($rewarded && $mediaUrl === '' && $imageUrl === '') json_out(['error'=>'برای تبلیغ پاداشی، فایل تصویر یا ویدئو الزامی است.'], 422);
+    if ($rewarded && $mediaType === 'video' && $mediaUrl === '') json_out(['error'=>'برای تبلیغ ویدئویی، فایل ویدئو الزامی است.'],422);
     if ($rewarded && $mediaType === 'image' && $imageUrl === '' && $mediaUrl !== '') $imageUrl = $mediaUrl;
     $duration = $rewarded ? ($mediaType === 'image' ? 10 : int_range($in['durationSeconds'] ?? 10,10,20,10)) : int_range($in['durationSeconds'] ?? 10,5,60,10);
     $defaults = ['starter'=>3,'standard'=>5,'featured'=>8,'exclusive'=>10];
@@ -260,7 +261,9 @@ function update_ad(string $id, array $in): void {
     }
     $finalMediaType=$vals['mediaType']??($old['mediaType']??'image');
     $finalRewarded=$vals['rewarded']??($old['rewarded']??0);
+    $finalMediaUrl=$vals['mediaUrl']??($old['mediaUrl']??'');
     if ($finalMediaType==='video' && !(bool)$finalRewarded) json_out(['error'=>'تبلیغ ویدئویی باید از نوع پاداشی باشد.'],422);
+    if ($finalMediaType==='video' && $finalMediaUrl==='') json_out(['error'=>'برای تبلیغ ویدئویی، فایل ویدئو الزامی است.'],422);
     $cols=array_keys($vals); $set=implode(',',array_map(fn($k)=>"`$k`=?", $cols));
     $stmt=db()->prepare("UPDATE sponsor_ads SET {$set}, updated_at=NOW() WHERE id=?");
     $stmt->execute([...array_values($vals),$id]);
