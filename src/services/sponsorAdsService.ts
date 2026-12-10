@@ -781,6 +781,13 @@ function mapDocToSponsorAd(id: string, data: Record<string, unknown>): SponsorAd
   };
 }
 
+export async function fetchActiveRewardedSponsorAds(): Promise<SponsorAdItem[]> {
+  const result = await sponsorPublicGet<{ads?: Record<string, unknown>[]}>('/ads');
+  return (Array.isArray(result.ads) ? result.ads : [])
+    .map((item) => mapDocToSponsorAd(String(item.id || ''), item))
+    .filter((ad) => ad.rewarded && isSponsorAdLive(ad));
+}
+
 export function isSponsorAdLive(ad: SponsorAdItem, now = Date.now()): boolean {
   if (!ad.active) return false;
   if (ad.rewarded) {
