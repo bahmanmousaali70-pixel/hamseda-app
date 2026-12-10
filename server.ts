@@ -600,6 +600,7 @@ async function readWalletFromTapNfc(uid: string): Promise<AuthoritativeWalletRec
     wallet?: {
       coins?: number; lastDailyDate?: string; adsWatched?: number; nonce?: string;
       recentAdClaims?: number[]; claimedSocialMissions?: string[]; version?: number;
+      legacyMyketImported?: boolean;
     };
   }>('/internal/wallet/read', {uid});
   if (!result.found || !result.wallet) return null;
