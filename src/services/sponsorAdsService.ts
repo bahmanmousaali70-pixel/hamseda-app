@@ -953,17 +953,13 @@ export async function recordSponsorAdImpression(adId: string): Promise<void> {
   if ((lastMetricCooldownByKey.get(cooldownKey) ?? 0) + 11000 > now) return;
   lastMetricCooldownByKey.set(cooldownKey, now);
   try {
-    await sponsorPublicGet<{ok: boolean}>(`/metrics/impression/${encodeURIComponent(adId)}`);
-  } catch {
-    try {
-      await fetch(`https://tapnfc.ir/refigho-api/metrics/impression/${encodeURIComponent(adId)}`, {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({deviceId: getSponsorVisitorId()}),
-        credentials: 'omit',
-      });
-    } catch { /* non-fatal analytics failure */ }
-  }
+    await fetch(`https://tapnfc.ir/refigho-api/metrics/impression/${encodeURIComponent(adId)}`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({deviceId: getSponsorVisitorId()}),
+      credentials: 'omit',
+    });
+  } catch { /* non-fatal analytics failure */ }
 }
 
 export async function recordSponsorAdClick(adId: string): Promise<void> {
