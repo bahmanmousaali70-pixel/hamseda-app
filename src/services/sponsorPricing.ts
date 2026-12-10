@@ -1,4 +1,5 @@
 import type {SponsorPackageTier} from '../types/app';
+import {sponsorAdminSend, sponsorPublicGet} from './sponsorApiClient';
 
 export interface SponsorTariff {
   price: number;
@@ -51,40 +52,63 @@ function normalizeSponsorPricing(value: unknown): SponsorPricing {
 
 export async function loadSponsorPricing(): Promise<SponsorPricing> {
   try {
-    const raw = localStorage.getItem(SPONSOR_PRICING_STORAGE_KEY);
-    if (raw) return normalizeSponsorPricing(JSON.parse(raw));
-    const legacyRaw = localStorage.getItem('refigho_sponsor_pricing_v1');
-    if (legacyRaw) {
-      const migrated = normalizeSponsorPricing(JSON.parse(legacyRaw));
-      localStorage.setItem(SPONSOR_PRICING_STORAGE_KEY, JSON.stringify(migrated));
-      return migrated;
+    const result = await sponsorPublicGet<{pricing?: Array<{tier?: string; price?: number | string; durationDays?: number | string; displayTitle?: string}>}>('/pricing');
+    const remote: Record<string, unknown> = {};
+    for (const item of result.pricing || []) {
+      if (item?.tier) remote[item.tier] = {
+        price: Number(item.price),
+        durationDays: Number(item.durationDays),
+        displayTitle: item.displayTitle,
+      };
     }
-    return {...DEFAULT_SPONSOR_PRICING};
+    const normalized = normalizeSponsorPricing(remote);
+    try { localStorage.setItem(SPONSOR_PRICING_STORAGE_KEY, JSON.stringify(normalized)); } catch { /* cache is optional */ }
+    return normalized;
   } catch {
+    try {
+      const raw = localStorage.getItem(SPONSOR_PRICING_STORAGE_KEY);
+      if (raw) return normalizeSponsorPricing(JSON.parse(raw));
+      const legacyRaw = localStorage.getItem('refigho_sponsor_pricing_v1');
+      if (legacyRaw) return normalizeSponsorPricing(JSON.parse(legacyRaw));
+    } catch { /* use defaults when the local cache is unavailable */ }
     return {...DEFAULT_SPONSOR_PRICING};
   }
 }
 
-/** Local-only reference tariffs. Myket checkout still uses the actual Myket product price. */
 export function subscribeSponsorPricing(
   onUpdate: (pricing: SponsorPricing) => void,
-  _onError: (message: string) => void
+  onError: (message: string) => void
 ): () => void {
-  void loadSponsorPricing().then(onUpdate);
+  let stopped = false;
+  const refresh = async () => {
+    try {
+      const pricing = await loadSponsorPricing();
+      if (!stopped) onUpdate(pricing);
+    } catch (error) {
+      if (!stopped) onError(error instanceof Error ? error.message : 'دریافت تعرفه‌ها ناموفق بود.');
+    }
+  };
   const onLocalUpdate = (event: Event) => {
     const detail = (event as CustomEvent<SponsorPricing>).detail;
     if (detail) onUpdate(normalizeSponsorPricing(detail));
   };
+  void refresh();
   window.addEventListener('refigho:sponsor-pricing', onLocalUpdate);
-  return () => window.removeEventListener('refigho:sponsor-pricing', onLocalUpdate);
+  const timer = window.setInterval(() => { void refresh(); }, 60000);
+  return () => {
+    stopped = true;
+    window.clearInterval(timer);
+    window.removeEventListener('refigho:sponsor-pricing', onLocalUpdate);
+  };
 }
 
 export async function saveSponsorPricing(prices: SponsorPricing): Promise<void> {
   const normalized = normalizeSponsorPricing(prices);
+  await sponsorAdminSend<{ok: boolean}>('/admin/pricing', 'PUT', {pricing: normalized});
   try {
     localStorage.setItem(SPONSOR_PRICING_STORAGE_KEY, JSON.stringify(normalized));
     window.dispatchEvent(new CustomEvent('refigho:sponsor-pricing', {detail: normalized}));
   } catch {
-    throw new Error('ذخیره تعرفه روی این دستگاه امکان‌پذیر نشد.');
+    // Server save has succeeded; local cache is optional.
   }
 }
