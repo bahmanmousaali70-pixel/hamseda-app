@@ -862,6 +862,35 @@ try {
 
     if (str_starts_with($path,'/admin/')) require_admin();
 
+    if ($path==='/admin/media/upload' && $method==='POST') {
+        if (!isset($_FILES['media']) || !is_array($_FILES['media'])) json_out(['error'=>'فایل رسانه انتخاب نشده است.'],422);
+        $file=$_FILES['media'];
+        if (($file['error']??UPLOAD_ERR_NO_FILE)!==UPLOAD_ERR_OK || !is_uploaded_file($file['tmp_name']??'')) {
+            json_out(['error'=>'بارگذاری فایل ناموفق بود؛ اندازه فایل و اتصال را بررسی کنید.'],422);
+        }
+        $size=(int)($file['size']??0);
+        if ($size<1 || $size>50*1024*1024) json_out(['error'=>'حداکثر اندازه فایل رسانه ۵۰ مگابایت است.'],413);
+        $finfo=new finfo(FILEINFO_MIME_TYPE);
+        $mime=$finfo->file($file['tmp_name']);
+        $extensions=[
+            'image/jpeg'=>['jpg','image'], 'image/png'=>['png','image'],
+            'image/webp'=>['webp','image'], 'image/gif'=>['gif','image'],
+            'video/mp4'=>['mp4','video'], 'video/webm'=>['webm','video']
+        ];
+        if (!isset($extensions[$mime])) json_out(['error'=>'فقط تصویر JPG/PNG/WEBP/GIF یا ویدئوی MP4/WEBM پذیرفته می‌شود.'],415);
+        [$ext,$mediaType]=$extensions[$mime];
+        if ($mediaType==='image' && $size>10*1024*1024) json_out(['error'=>'حداکثر اندازه تصویر ۱۰ مگابایت است.'],413);
+        if ($mediaType==='image' && !@getimagesize($file['tmp_name'])) json_out(['error'=>'فایل تصویر معتبر نیست.'],415);
+        $dir=__DIR__.'/uploads';
+        if (!is_dir($dir) && !mkdir($dir,0750,true) && !is_dir($dir)) json_out(['error'=>'ساخت پوشه رسانه روی سرور ناموفق بود.'],500);
+        $guard="Options -Indexes\n<FilesMatch \"\\.(php[0-9]?|phtml|phar)$\">\n  Require all denied\n</FilesMatch>\n";
+        if (!is_file($dir.'/.htaccess')) @file_put_contents($dir.'/.htaccess',$guard,LOCK_EX);
+        $filename=bin2hex(random_bytes(20)).'.'.$ext;
+        if (!move_uploaded_file($file['tmp_name'],$dir.'/'.$filename)) json_out(['error'=>'ذخیره فایل رسانه روی سرور ناموفق بود.'],500);
+        @chmod($dir.'/'.$filename,0640);
+        json_out(['ok'=>true,'mediaType'=>$mediaType,'mediaUrl'=>'https://tapnfc.ir/refigho-api/uploads/'.$filename],201);
+    }
+
     if ($path==='/admin/ads' && $method==='GET') {
         $rows=db()->query('SELECT * FROM sponsor_ads ORDER BY updated_at DESC')->fetchAll();
         json_out(['ads'=>array_map('ad_row',$rows)]);
