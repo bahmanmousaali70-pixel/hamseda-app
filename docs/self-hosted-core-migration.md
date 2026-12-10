@@ -140,3 +140,10 @@ The manager panel now runs the hidden installation-wallet migration before subsc
 ## Database CI
 
 The migration validation workflow now starts a clean MariaDB 10.6 service and applies migrations 001, 002 and 003 in order. It checks that the pricing and social mission seed records exist. This catches SQL syntax and foreign-key/table-order errors before any live database deployment.
+
+
+## Connectivity resilience: remaining release blocker
+
+The current implementation moves authoritative persistence to TapNFC MariaDB, but the Android client still reaches the wallet/reward/Myket verification gateway through the existing Cloud Run API, and the first legacy identity migration still uses the hidden Firebase anonymous installation UID. Therefore a foreign-internet outage that makes Cloud Run unreachable can still interrupt requests even while TapNFC itself is reachable on the domestic network.
+
+Before claiming full domestic-network/offline resilience, add a direct TapNFC device-token API: exchange the existing anonymous Firebase ID token once for a long-lived signed installation token, then have the app call PHP directly for wallet, rewards, wheel and Myket receipt verification. PHP must validate the initial Firebase token safely (cached Google signing certificates), persist/revoke installation tokens, and verify Myket signatures using the configured public key. Do not remove the existing Firebase identity mapping or change the app's user experience during this transition. This direct-client cutover is a mandatory release gate for the stated outage-resilience goal.
