@@ -53,6 +53,7 @@ jobs:
         run: |
           php -l server/php/index.php
           php -l scripts/apply-mariadb-migrations.php
+          php -l scripts/test-tapnfc-internal-api.php
       - name: Apply all TapNFC migrations to MariaDB 10.6
         env:
           DB_HOST: 127.0.0.1
@@ -80,6 +81,7 @@ jobs:
           curl -fsS http://127.0.0.1:8080/ads | grep -q '"ads"'
           curl -fsS http://127.0.0.1:8080/ads/placements | grep -q '"ads"'
           curl -fsS http://127.0.0.1:8080/admin/session | grep -q '"authenticated":false'
+          php scripts/test-tapnfc-internal-api.php
       - name: Check migration API contract coverage
         run: |
           grep -q "/internal/wallet/read" server/php/index.php
