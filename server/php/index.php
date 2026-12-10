@@ -275,6 +275,95 @@ $method=method(); $path=path_info();
 
 try {
     if ($path==='/health' && $method==='GET') json_out(['ok'=>true,'service'=>'refigho-sponsor-api','version'=>API_VERSION]);
+    if ($path==='/internal/wallet/read' && $method==='POST') {
+        require_server_signature();
+        $in=body_json();
+        $uid=clean_text($in['uid']??'',128,'شناسه دستگاه',true);
+        $q=db()->prepare("SELECT uid,coins,DATE_FORMAT(last_daily_date,'%Y-%m-%d') AS lastDailyDate,ads_watched,nonce,recent_ad_claims,claimed_social_missions,version FROM refigho_wallets WHERE uid=?");
+        $q->execute([$uid]); $row=$q->fetch();
+        if (!$row) json_out(['found'=>false]);
+        json_out(['found'=>true,'wallet'=>[
+            'uid'=>$row['uid'],'coins'=>(int)$row['coins'],'lastDailyDate'=>$row['lastDailyDate'],
+            'adsWatched'=>(int)$row['ads_watched'],'nonce'=>$row['nonce'],
+            'recentAdClaims'=>json_decode($row['recent_ad_claims'],true) ?: [],
+            'claimedSocialMissions'=>json_decode($row['claimed_social_missions'],true) ?: [],
+            'version'=>(int)$row['version']
+        ]]);
+    }
+    if ($path==='/internal/wallet/commit' && $method==='POST') {
+        require_server_signature();
+        $in=body_json();
+        $uid=clean_text($in['uid']??'',128,'شناسه دستگاه',true);
+        $state=$in['state']??null;
+        if (!is_array($state)) json_out(['error'=>'وضعیت کیف پول معتبر نیست.'],422);
+        $coins=int_range($state['coins']??null,0,100000000,0);
+        $lastDailyDate=clean_text($state['lastDailyDate']??'',10,'تاریخ کیف پول',true);
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/',$lastDailyDate)) json_out(['error'=>'تاریخ کیف پول معتبر نیست.'],422);
+        $adsWatched=int_range($state['adsWatched']??0,0,2147483647,0);
+        $nonce=clean_text($state['nonce']??'',24,'شناسه امنیتی',true);
+        if (!preg_match('/^[a-f0-9]{24}$/',$nonce)) json_out(['error'=>'شناسه امنیتی کیف پول معتبر نیست.'],422);
+        $claims=$state['recentAdClaims']??[]; $social=$state['claimedSocialMissions']??[];
+        if (!is_array($claims) || !is_array($social) || count($claims)>100 || count($social)>10) json_out(['error'=>'سوابق کیف پول معتبر نیست.'],422);
+        $claims=array_values(array_filter(array_map('intval',$claims),fn($v)=>$v>0));
+        $allowedSocial=['instagram_tapnfc','bale_tapnfc'];
+        $social=array_values(array_unique(array_filter($social,fn($v)=>is_string($v)&&in_array($v,$allowedSocial,true))));
+        $expectedVersion=int_range($in['expectedVersion']??0,0,PHP_INT_MAX,0);
+        $sourceType=$in['sourceType']??'admin_adjustment';
+        $allowedSources=['migration','myket_coin_purchase','rewarded_ad','social_mission','prize_wheel','feature_spend','daily_bonus','admin_adjustment'];
+        if (!is_string($sourceType)||!in_array($sourceType,$allowedSources,true)) json_out(['error'=>'نوع تراکنش کیف پول معتبر نیست.'],422);
+        $sourceId=clean_text($in['sourceId']??'',160,'شناسه تراکنش',true);
+        $pdo=db(); $pdo->beginTransaction();
+        try {
+            $pdo->prepare("INSERT INTO refigho_devices(uid,auth_mode,active,created_at,last_seen_at) VALUES(?,'legacy_anonymous',1,NOW(),NOW()) ON DUPLICATE KEY UPDATE last_seen_at=NOW(),active=1")->execute([$uid]);
+            $q=$pdo->prepare('SELECT coins,version FROM refigho_wallets WHERE uid=? FOR UPDATE');
+            $q->execute([$uid]); $current=$q->fetch();
+            if ($current && (int)$current['version'] !== $expectedVersion) {
+                $dupe=$pdo->prepare('SELECT uid FROM refigho_wallet_ledger WHERE source_type=? AND source_id=?');
+                $dupe->execute([$sourceType,$sourceId]); $prior=$dupe->fetchColumn();
+                if ($prior === $uid) {
+                    $pdo->commit();
+                    $read=$pdo->prepare("SELECT uid,coins,DATE_FORMAT(last_daily_date,'%Y-%m-%d') AS lastDailyDate,ads_watched,nonce,recent_ad_claims,claimed_social_missions,version FROM refigho_wallets WHERE uid=?");
+                    $read->execute([$uid]); $r=$read->fetch();
+                    json_out(['ok'=>true,'alreadyCommitted'=>true,'wallet'=>[
+                        'uid'=>$r['uid'],'coins'=>(int)$r['coins'],'lastDailyDate'=>$r['lastDailyDate'],
+                        'adsWatched'=>(int)$r['ads_watched'],'nonce'=>$r['nonce'],
+                        'recentAdClaims'=>json_decode($r['recent_ad_claims'],true) ?: [],
+                        'claimedSocialMissions'=>json_decode($r['claimed_social_missions'],true) ?: [],
+                        'version'=>(int)$r['version']
+                    ]]);
+                }
+                $pdo->rollBack(); json_out(['error'=>'کیف پول هم‌زمان تغییر کرده است؛ دوباره تلاش کنید.'],409);
+            }
+            $oldCoins=$current ? (int)$current['coins'] : 0;
+            if (!$current && $expectedVersion !== 0) { $pdo->rollBack(); json_out(['error'=>'نسخه کیف پول با سرور هماهنگ نیست.'],409); }
+            $delta=$coins-$oldCoins;
+            if (!$current) {
+                $pdo->prepare('INSERT INTO refigho_wallets(uid,coins,last_daily_date,ads_watched,last_rewarded_at,recent_ad_claims,claimed_social_missions,nonce,version,created_at,updated_at) VALUES(?,?,?,?,NULL,?,?,?,?,NOW(),NOW())')
+                    ->execute([$uid,$coins,$lastDailyDate,$adsWatched,json_encode($claims),json_encode($social),$nonce,1]);
+            } else {
+                $pdo->prepare('UPDATE refigho_wallets SET coins=?,last_daily_date=?,ads_watched=?,last_rewarded_at=?,recent_ad_claims=?,claimed_social_missions=?,nonce=?,version=version+1,updated_at=NOW() WHERE uid=?')
+                    ->execute([$coins,$lastDailyDate,$adsWatched,$claims ? date('Y-m-d H:i:s',(int)(end($claims)/1000)) : null,json_encode($claims),json_encode($social),$nonce,$uid]);
+            }
+            if ($delta !== 0) {
+                $pdo->prepare('INSERT INTO refigho_wallet_ledger(uid,source_type,source_id,delta_coins,balance_after,metadata,created_at) VALUES(?,?,?,?,?,?,NOW())')
+                    ->execute([$uid,$sourceType,$sourceId,$delta,$coins,json_encode(['expectedVersion'=>$expectedVersion])]);
+            }
+            $pdo->commit();
+            $read=$pdo->prepare("SELECT uid,coins,DATE_FORMAT(last_daily_date,'%Y-%m-%d') AS lastDailyDate,ads_watched,nonce,recent_ad_claims,claimed_social_missions,version FROM refigho_wallets WHERE uid=?");
+            $read->execute([$uid]); $r=$read->fetch();
+            json_out(['ok'=>true,'alreadyCommitted'=>false,'wallet'=>[
+                'uid'=>$r['uid'],'coins'=>(int)$r['coins'],'lastDailyDate'=>$r['lastDailyDate'],
+                'adsWatched'=>(int)$r['ads_watched'],'nonce'=>$r['nonce'],
+                'recentAdClaims'=>json_decode($r['recent_ad_claims'],true) ?: [],
+                'claimedSocialMissions'=>json_decode($r['claimed_social_missions'],true) ?: [],
+                'version'=>(int)$r['version']
+            ]]);
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            throw $e;
+        }
+    }
+
     if ($path==='/internal/myket/campaign-order' && $method==='POST') {
         require_server_signature();
         $in=body_json();
