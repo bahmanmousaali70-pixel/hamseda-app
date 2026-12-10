@@ -364,6 +364,122 @@ try {
         }
     }
 
+    if ($path==='/internal/rewards/ads/start' && $method==='POST') {
+        require_server_signature();
+        $in=body_json();
+        $uid=clean_text($in['uid']??'',128,'شناسه دستگاه',true);
+        $sessionId=clean_text($in['sessionId']??'',36,'شناسه نشست',true);
+        $adId=clean_text($in['adId']??'',100,'شناسه تبلیغ',true);
+        $mediaType=($in['mediaType']??'image')==='video'?'video':'image';
+        $rewardCoins=int_range($in['rewardCoins']??0,1,500,0);
+        $required=int_range($in['requiredSeconds']??10,10,20,10);
+        if ($mediaType==='image') $required=10;
+        $tokenHash=strtolower(clean_text($in['tokenHash']??'',64,'هش نشست',true));
+        if (!preg_match('/^[a-f0-9-]{32,36}$/',$sessionId) || !preg_match('/^[a-f0-9]{64}$/',$tokenHash) || $rewardCoins<1) {
+            json_out(['error'=>'اطلاعات نشست تبلیغ معتبر نیست.'],422);
+        }
+        $expiresAt=int_range($in['expiresAt']??0,1,PHP_INT_MAX,0);
+        $minCompleteAt=int_range($in['minCompleteAt']??0,1,PHP_INT_MAX,0);
+        if ($expiresAt<=$minCompleteAt || $minCompleteAt<=(int)(microtime(true)*1000)) json_out(['error'=>'زمان‌بندی نشست تبلیغ معتبر نیست.'],422);
+        db()->prepare("INSERT INTO sponsor_reward_sessions(id,uid,ad_id,media_type,reward_coins,required_seconds,token_hash,status,started_at,min_complete_at,expires_at,last_progress_seconds,last_heartbeat_at,created_at) VALUES(?,?,?,?,?,?,?,'started',NOW(),FROM_UNIXTIME(?/1000),FROM_UNIXTIME(?/1000),0,NOW(),NOW())")
+            ->execute([$sessionId,$uid,$adId,$mediaType,$rewardCoins,$required,$tokenHash,$minCompleteAt,$expiresAt]);
+        json_out(['ok'=>true,'sessionId'=>$sessionId]);
+    }
+    if ($path==='/internal/rewards/ads/progress' && $method==='POST') {
+        require_server_signature();
+        $in=body_json();
+        $uid=clean_text($in['uid']??'',128,'شناسه دستگاه',true);
+        $sessionId=clean_text($in['sessionId']??'',36,'شناسه نشست',true);
+        $tokenHash=strtolower(clean_text($in['tokenHash']??'',64,'هش نشست',true));
+        $elapsed=int_range($in['elapsedSeconds']??0,0,20,0);
+        $pdo=db(); $pdo->beginTransaction();
+        try {
+            $q=$pdo->prepare('SELECT * FROM sponsor_reward_sessions WHERE id=? FOR UPDATE');
+            $q->execute([$sessionId]); $session=$q->fetch();
+            if (!$session || $session['uid']!==$uid || !hash_equals($session['token_hash'],$tokenHash) || $session['status']!=='started' || strtotime($session['expires_at'])<time()) {
+                $pdo->rollBack(); json_out(['error'=>'نشست ویدئو معتبر یا فعال نیست.'],409);
+            }
+            if ($elapsed<(int)$session['last_progress_seconds']) { $pdo->rollBack(); json_out(['error'=>'پیشرفت ویدئو نمی‌تواند به عقب برگردد.'],409); }
+            $serverElapsed=max(0,time()-strtotime($session['started_at']));
+            if ($elapsed>$serverElapsed+2 || $elapsed>(int)$session['required_seconds']) {
+                $pdo->rollBack(); json_out(['error'=>'پیشرفت اعلام‌شده از زمان واقعی نشست جلوتر است.'],422);
+            }
+            $pdo->prepare('UPDATE sponsor_reward_sessions SET last_progress_seconds=?,last_heartbeat_at=NOW() WHERE id=?')
+                ->execute([$elapsed,$sessionId]);
+            $pdo->commit();
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            throw $e;
+        }
+        json_out(['ok'=>true,'acceptedSeconds'=>$elapsed]);
+    }
+    if ($path==='/internal/rewards/ads/complete' && $method==='POST') {
+        require_server_signature();
+        $in=body_json();
+        $uid=clean_text($in['uid']??'',128,'شناسه دستگاه',true);
+        $sessionId=clean_text($in['sessionId']??'',36,'شناسه نشست',true);
+        $tokenHash=strtolower(clean_text($in['tokenHash']??'',64,'هش نشست',true));
+        $pdo=db(); $pdo->beginTransaction();
+        try {
+            $q=$pdo->prepare('SELECT * FROM sponsor_reward_sessions WHERE id=? FOR UPDATE');
+            $q->execute([$sessionId]); $session=$q->fetch();
+            if (!$session || $session['uid']!==$uid || !hash_equals($session['token_hash'],$tokenHash)) {
+                $pdo->rollBack(); json_out(['error'=>'نشست پاداش معتبر نیست.'],403);
+            }
+            if ($session['status']==='completed') {
+                $pdo->rollBack(); json_out(['error'=>'پاداش این نشست قبلاً ثبت شده است.'],409);
+            }
+            if ($session['status']!=='started' || strtotime($session['expires_at'])<time() || strtotime($session['min_complete_at'])>time()) {
+                $pdo->rollBack(); json_out(['error'=>'زمان مشاهده تبلیغ هنوز کامل نشده یا نشست منقضی شده است.'],425);
+            }
+            if ($session['media_type']==='video' && (int)$session['last_progress_seconds']<(int)$session['required_seconds']) {
+                $pdo->rollBack(); json_out(['error'=>'ویدئو هنوز به انتها نرسیده است.'],425);
+            }
+            $q=$pdo->prepare('SELECT COUNT(*) FROM sponsor_reward_completions WHERE uid=? AND completed_at>=NOW()-INTERVAL 24 HOUR');
+            $q->execute([$uid]); $used=(int)$q->fetchColumn();
+            $q=$pdo->prepare('SELECT completed_at FROM sponsor_reward_completions WHERE uid=? ORDER BY completed_at DESC LIMIT 1');
+            $q->execute([$uid]); $last=$q->fetchColumn();
+            $remainingGap=$last ? max(0,10800-(time()-strtotime((string)$last))) : 0;
+            if ($used>=5 || $remainingGap>0) {
+                $pdo->rollBack(); json_out(['error'=>'سهمیه پاداش تکمیل است؛ حداکثر ۵ تبلیغ در ۲۴ ساعت و حداقل ۳ ساعت فاصله لازم است.','code'=>'AD_QUOTA_COOLDOWN','usedInWindow'=>$used,'remainingGapSeconds'=>$remainingGap],429);
+            }
+            $q=$pdo->prepare('SELECT coins,ads_watched,recent_ad_claims FROM refigho_wallets WHERE uid=? FOR UPDATE');
+            $q->execute([$uid]); $wallet=$q->fetch();
+            if (!$wallet) { $pdo->rollBack(); json_out(['error'=>'کیف پول دستگاه در سرور داخلی پیدا نشد.'],409); }
+            $oldCoins=(int)$wallet['coins']; $reward=(int)$session['reward_coins'];
+            $newCoins=min(100000000,$oldCoins+$reward); $delta=$newCoins-$oldCoins;
+            $nowMs=(int)(microtime(true)*1000);
+            $claims=json_decode($wallet['recent_ad_claims'],true); if (!is_array($claims)) $claims=[];
+            $claims=array_values(array_filter(array_map('intval',$claims),fn($v)=>$v>$nowMs-86400000));
+            $claims[]=$nowMs;
+            $pdo->prepare("INSERT INTO sponsor_reward_completions(uid,session_id,ad_id,media_type,coins,completed_at) VALUES(?,?,?,?,?,NOW())")
+                ->execute([$uid,$sessionId,$session['ad_id'],$session['media_type'],$reward]);
+            $pdo->prepare("INSERT INTO reward_coin_ledger(uid,source_type,source_id,coins,created_at) VALUES(?,'rewarded_ad',?, ?,NOW())")
+                ->execute([$uid,$sessionId,$reward]);
+            if ($delta>0) {
+                $pdo->prepare("INSERT INTO refigho_wallet_ledger(uid,source_type,source_id,delta_coins,balance_after,metadata,created_at) VALUES(?,'rewarded_ad',?,?,?, ?,NOW())")
+                    ->execute([$uid,$sessionId,$delta,$newCoins,json_encode(['adId'=>$session['ad_id'],'mediaType'=>$session['media_type']])]);
+            }
+            $pdo->prepare('UPDATE refigho_wallets SET coins=?,ads_watched=ads_watched+1,last_rewarded_at=NOW(),recent_ad_claims=?,nonce=?,version=version+1,updated_at=NOW() WHERE uid=?')
+                ->execute([$newCoins,json_encode($claims),bin2hex(random_bytes(12)),$uid]);
+            $pdo->prepare("UPDATE sponsor_reward_sessions SET status='completed',completed_at=NOW() WHERE id=?")
+                ->execute([$sessionId]);
+            $pdo->commit();
+            $q=$pdo->prepare("SELECT uid,coins,DATE_FORMAT(last_daily_date,'%Y-%m-%d') AS lastDailyDate,ads_watched,nonce,recent_ad_claims,claimed_social_missions,version FROM refigho_wallets WHERE uid=?");
+            $q->execute([$uid]); $r=$q->fetch();
+            json_out(['ok'=>true,'earnedCoins'=>$delta,'wallet'=>[
+                'uid'=>$r['uid'],'coins'=>(int)$r['coins'],'lastDailyDate'=>$r['lastDailyDate'],
+                'adsWatched'=>(int)$r['ads_watched'],'nonce'=>$r['nonce'],
+                'recentAdClaims'=>json_decode($r['recent_ad_claims'],true) ?: [],
+                'claimedSocialMissions'=>json_decode($r['claimed_social_missions'],true) ?: [],
+                'version'=>(int)$r['version']
+            ]]);
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            throw $e;
+        }
+    }
+
     if ($path==='/internal/wallet/myket-credit' && $method==='POST') {
         require_server_signature();
         $in=body_json();
