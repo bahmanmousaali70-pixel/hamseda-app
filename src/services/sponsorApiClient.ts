@@ -79,6 +79,32 @@ export function sponsorAdminSend<T>(path: string, method: 'GET' | 'POST' | 'PUT'
   }, true);
 }
 
+export async function sponsorAdminUpload(file: File): Promise<{mediaUrl: string; mediaType: 'image' | 'video'}> {
+  if (!adminCsrfToken) throw new Error('نشست مدیریت منقضی شده است؛ دوباره وارد شوید.');
+  const form = new FormData();
+  form.append('media', file);
+  let response: Response;
+  try {
+    response = await fetch(`${SPONSOR_API_BASE}/admin/media/upload`, {
+      method: 'POST',
+      headers: {'Accept': 'application/json', 'X-CSRF-Token': adminCsrfToken},
+      body: form,
+      credentials: 'include',
+      cache: 'no-store',
+    });
+  } catch {
+    throw new Error('ارتباط با سرور برای بارگذاری رسانه برقرار نشد.');
+  }
+  const raw = await response.text();
+  let data: {ok?: boolean; mediaUrl?: string; mediaType?: 'image' | 'video'; error?: string} | null = null;
+  try { data = raw ? JSON.parse(raw) : null; } catch { throw new Error('پاسخ بارگذاری رسانه معتبر نیست.'); }
+  if (response.status === 401) adminCsrfToken = '';
+  if (!response.ok || !data?.ok || !data.mediaUrl) {
+    throw new Error(data?.error || `بارگذاری رسانه ناموفق بود (${response.status}).`);
+  }
+  return {mediaUrl: data.mediaUrl, mediaType: data.mediaType === 'video' ? 'video' : 'image'};
+}
+
 export function clearSponsorAdminSession(): void {
   adminCsrfToken = '';
 }
