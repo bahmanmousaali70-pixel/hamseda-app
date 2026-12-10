@@ -1,15 +1,6 @@
-import {
-  collection,
-  onSnapshot,
-  orderBy,
-  query,
-  serverTimestamp,
-  updateDoc,
-} from 'firebase/firestore';
 import {apiUrl, safeReadJsonResponse} from './apiConfig';
 import {
   auth,
-  db,
   ensureAnonymousDeviceIdentity,
 } from './firebaseClient';
 import type {CoinGatedFeatureKey, SponsorAdItem, SponsorPackageTier, SponsorAdPlacement} from '../types/app';
