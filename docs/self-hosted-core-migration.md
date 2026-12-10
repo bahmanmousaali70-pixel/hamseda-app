@@ -1,0 +1,60 @@
+# Refigho self-hosted core migration
+
+## Scope
+
+Move the operational data plane for advertising and payments to the TapNFC PHP 8.2 / MariaDB service:
+
+- Admin panel login/session, ads, placements, pricing and audit.
+- Wallet balance and an append-only coin ledger.
+- Rewarded ad sessions, social mission claims and prize-wheel spins.
+- Myket coin purchase receipts and campaign orders.
+- Myket receipt verification and idempotent fulfillment.
+
+The ordinary app user has no registration or login screen. The current Firebase anonymous UID is an opaque per-installation key used by the app behind the scenes; it is not a named account and must not introduce a sign-in UI. The initial migration keeps that UID as a compatibility key. A later TapNFC device-token bridge can replace Firebase anonymous identity only after existing installations have been mapped and balances reconciled.
+
+## Non-negotiable invariants
+
+1. MariaDB on TapNFC is the only authoritative wallet and coin ledger after cutover.
+2. Every balance change is a transaction that locks the wallet row, inserts one unique ledger source, updates balance/version, and commits together.
+3. Never accept a UID, coin amount, SKU price, or reward amount as authoritative from the client.
+4. Myket receipt verification remains cryptographic: validate package name, SKU, purchase state, developer payload, purchase time, and Myket RSA signature before any fulfillment.
+5. Hash purchase tokens before storage. Never persist raw purchase tokens or expose credentials in source control.
+6. Myket campaign orders must be inserted into the existing SQL `myket_campaign_orders` table because the TapNFC admin API already reads that table. Do not leave a second Firestore order store.
+7. Existing Firestore wallet/purchase records are migration input only. Do not delete them until counts, balances, and purchase-token hashes reconcile.
+8. No Firebase Auth UI, Google sign-in, or account registration is added for ordinary users. The PHP admin session remains a separate manager-only login.
+
+## Database rollout
+
+Apply migrations in order after a database backup:
+
+1. `schema.sql` (existing sponsor catalog and Myket campaign table).
+2. `002_reward_system.sql` (reward session, reward ledger, social mission and wheel tables).
+3. `003_self_hosted_wallet_myket.sql` (wallet/device bridge, signed wallet ledger, coin receipts, campaign receipt idempotency).
+
+Migrations are additive. The new tables are not live until the PHP API implementation is deployed and verified.
+
+## Required PHP API operations
+
+- Device compatibility/bootstrap: resolve the existing anonymous installation UID and bind it to a TapNFC device record. Do not show a login or registration screen.
+- Wallet: bootstrap/read, spend, daily bonus, idempotent credit, migration/reconciliation.
+- Myket: create signed purchase intent, verify receipt, fulfill coin purchase, create campaign order, restore/reconcile purchases.
+- Rewards: start/progress/complete ad session; open/return/claim social mission; read/spin wheel.
+- Admin: keep the existing manager session and CSRF-protected admin routes; expose order status updates from SQL.
+
+## Cutover gates
+
+Do not switch the Android client or publish an APK until all of these pass:
+
+- Existing Firestore wallet records are imported and every migrated balance matches.
+- Existing Myket coin purchase token hashes and campaign orders are deduplicated.
+- Parallel spend/credit tests prove no lost update or duplicate credit.
+- Reward quota, session expiry, replay, social one-time claim and wheel 24-hour tests pass.
+- Myket test purchases and restore flow pass against the actual Myket public key.
+- Admin login cookie survives browser/app requests; CSRF blocks forged writes.
+- PHP endpoints pass health, CORS, schema, and integration tests.
+- Android release build installs over the current production app without changing package/signing identity.
+- A rollback path is documented before production cutover.
+
+## Offline expectations
+
+A TapNFC-hosted wallet can continue operating while Firebase/Firestore is unavailable, provided the app can reach TapNFC. Myket checkout still depends on Myket's own service and network availability; a local wallet server cannot authorize a payment while Myket itself is unreachable. Cache a verified purchase result locally until the TapNFC server can confirm it, but never credit coins based only on an unverified client receipt.
