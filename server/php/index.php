@@ -595,7 +595,19 @@ try {
                 $pdo->rollBack(); json_out(['error'=>'نشست پاداش معتبر نیست.'],403);
             }
             if ($session['status']==='completed') {
-                $pdo->rollBack(); json_out(['error'=>'پاداش این نشست قبلاً ثبت شده است.'],409);
+                $q=$pdo->prepare('SELECT coins FROM sponsor_reward_completions WHERE session_id=?');
+                $q->execute([$sessionId]); $completedCoins=(int)$q->fetchColumn();
+                $q=$pdo->prepare("SELECT uid,coins,DATE_FORMAT(last_daily_date,'%Y-%m-%d') AS lastDailyDate,ads_watched,nonce,recent_ad_claims,claimed_social_missions,version FROM refigho_wallets WHERE uid=?");
+                $q->execute([$uid]); $r=$q->fetch();
+                if (!$r) { $pdo->rollBack(); json_out(['error'=>'کیف پول پس از تکمیل پاداش پیدا نشد.'],409); }
+                $pdo->commit();
+                json_out(['ok'=>true,'alreadyCompleted'=>true,'earnedCoins'=>$completedCoins,'wallet'=>[
+                    'uid'=>$r['uid'],'coins'=>(int)$r['coins'],'lastDailyDate'=>$r['lastDailyDate'],
+                    'adsWatched'=>(int)$r['ads_watched'],'nonce'=>$r['nonce'],
+                    'recentAdClaims'=>json_decode($r['recent_ad_claims'],true) ?: [],
+                    'claimedSocialMissions'=>json_decode($r['claimed_social_missions'],true) ?: [],
+                    'version'=>(int)$r['version']
+                ]]);
             }
             if ($session['status']!=='started' || strtotime($session['expires_at'])<time() || strtotime($session['min_complete_at'])>time()) {
                 $pdo->rollBack(); json_out(['error'=>'زمان مشاهده تبلیغ هنوز کامل نشده یا نشست منقضی شده است.'],425);
