@@ -1007,7 +1007,7 @@ async function verifyFirebaseCaller(req: express.Request): Promise<{uid: string;
 
 async function fetchAuthoritativeAdFromCatalog(
   adId: string
-): Promise<{active: boolean; rewardCoins: number; durationSeconds: number} | null> {
+): Promise<{active: boolean; rewardCoins: number; durationSeconds: number; mediaType: 'image' | 'video'; mediaUrl: string} | null> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 5000);
   try {
@@ -1019,19 +1019,25 @@ async function fetchAuthoritativeAdFromCatalog(
     });
     if (!resp.ok) return null;
     const payload = await resp.json() as {ads?: Array<{
-      id?: string; active?: boolean; live?: boolean; rewardCoins?: number;
-      durationSeconds?: number; expiresAt?: number;
+      id?: string; active?: boolean; live?: boolean; rewarded?: boolean;
+      rewardCoins?: number; durationSeconds?: number; expiresAt?: number;
+      mediaType?: 'image' | 'video'; mediaUrl?: string; imageUrl?: string;
     }>};
     const ad = Array.isArray(payload.ads) ? payload.ads.find((item) => item.id === adId) : undefined;
-    if (!ad || ad.active !== true || ad.live === false) return null;
+    if (!ad || ad.active !== true || ad.rewarded !== true || ad.live !== true) return null;
     const expiresAt = Number(ad.expiresAt || 0);
     if (expiresAt > 0 && expiresAt < Date.now()) return null;
-    const rawReward = Number(ad.rewardCoins ?? 30);
+    const mediaType = ad.mediaType === 'video' ? 'video' : 'image';
+    const mediaUrl = String(ad.mediaUrl || ad.imageUrl || '');
+    if (!/^https?:\/\//i.test(mediaUrl)) return null;
+    const rawReward = Number(ad.rewardCoins ?? 50);
     const rawDuration = Number(ad.durationSeconds ?? 10);
     return {
       active: true,
-      rewardCoins: Math.max(5, Math.min(500, Math.round(Number.isFinite(rawReward) ? rawReward : 30))),
-      durationSeconds: Math.max(5, Math.min(60, Math.round(Number.isFinite(rawDuration) ? rawDuration : 10))),
+      rewardCoins: Math.max(1, Math.min(500, Math.round(Number.isFinite(rawReward) ? rawReward : 50))),
+      durationSeconds: mediaType === 'image' ? 10 : Math.max(10, Math.min(20, Math.round(Number.isFinite(rawDuration) ? rawDuration : 10))),
+      mediaType,
+      mediaUrl,
     };
   } catch {
     return null;
