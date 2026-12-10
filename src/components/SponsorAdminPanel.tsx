@@ -31,6 +31,9 @@ import {
   sanitizeHttpUrl,
   SPONSOR_PACKAGE_PRESETS,
   subscribeAllSponsorAdsAdmin,
+  subscribeMyketCampaignOrders,
+  syncWalletWithServer,
+  updateMyketCampaignOrderStatus,
   updateSponsorAd,
   DEFAULT_SPONSOR_PRICING,
   formatSponsorPriceLabel,
@@ -42,7 +45,7 @@ import {
 } from '../services/sponsorAdsService';
 import type {SponsorPlacementSettings} from '../services/sponsorAdsService';
 import type {SponsorAdItem, SponsorPackageTier, SponsorAdPlacement} from '../types/app';
-import type {SponsorPricing} from '../services/sponsorAdsService';
+import type {SponsorPricing, MyketCampaignOrder} from '../services/sponsorAdsService';
 
 interface SponsorAdminPanelProps {
   onStatusToast: (msg: string) => void;
@@ -70,6 +73,9 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
   const [authError, setAuthError] = useState<string | null>(null);
   const [ads, setAds] = useState<SponsorAdItem[]>([]);
   const [loadingAds, setLoadingAds] = useState(false);
+  const [myketOrders, setMyketOrders] = useState<MyketCampaignOrder[]>([]);
+  const [loadingOrders, setLoadingOrders] = useState(false);
+  const [updatingOrderId, setUpdatingOrderId] = useState<string | null>(null);
   const [sponsorPricing, setSponsorPricing] = useState<SponsorPricing>(DEFAULT_SPONSOR_PRICING);
   const [pricingSaving, setPricingSaving] = useState(false);
   const [placements, setPlacements] = useState<SponsorPlacementSettings>(DEFAULT_SPONSOR_PLACEMENTS);
@@ -119,6 +125,27 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
 
   useEffect(() => {
     if (!isAdmin) {
+      setMyketOrders([]);
+      return;
+    }
+    let alive = true;
+    let stopOrders: (() => void) | null = null;
+    setLoadingOrders(true);
+    void (async () => {
+      // The first wallet sync performs the one-time legacy receipt/order import
+      // before the SQL-backed admin order list is subscribed.
+      try { await syncWalletWithServer(); } catch { /* keep the admin list available for retry */ }
+      if (!alive) return;
+      stopOrders = subscribeMyketCampaignOrders(
+        (orders) => { setMyketOrders(orders); setLoadingOrders(false); },
+        (message) => { setLoadingOrders(false); onStatusToast(message); }
+      );
+    })();
+    return () => { alive = false; stopOrders?.(); };
+  }, [isAdmin, onStatusToast]);
+
+  useEffect(() => {
+    if (!isAdmin) {
       setAds([]);
       return;
     }
@@ -142,6 +169,20 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
     const unsubPlacements = subscribeSponsorPlacementSettings(setPlacements, onStatusToast);
     return () => { unsubPricing(); unsubPlacements(); };
   }, [isAdmin, onStatusToast]);
+
+  const handleOrderStatusChange = async (order: MyketCampaignOrder, status: MyketCampaignOrder['status']) => {
+    if (updatingOrderId) return;
+    setUpdatingOrderId(order.id);
+    try {
+      await updateMyketCampaignOrderStatus(order.id, status);
+      setMyketOrders((current) => current.map((item) => item.id === order.id ? {...item, status} : item));
+      onStatusToast('وضعیت سفارش مایکت ذخیره شد.');
+    } catch (error) {
+      onStatusToast(formatSponsorErrorFa(error, 'تغییر وضعیت سفارش ناموفق بود.'));
+    } finally {
+      setUpdatingOrderId(null);
+    }
+  };
 
   const handleSavePlacements = async () => {
     setPlacementsSaving(true);
@@ -1138,6 +1179,47 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
               )}
             </div>
           </div>
+
+          <section className="mt-6 rounded-2xl border border-[var(--luxury-border)] bg-[var(--luxury-surface)] p-4 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">سفارش‌های تبلیغاتی مایکت</h3>
+              <span className="text-[10px] text-slate-500">{toPersianDigits(myketOrders.length)} سفارش</span>
+            </div>
+            {loadingOrders ? (
+              <div className="py-5 text-center text-xs text-slate-500"><Loader2 className="inline w-4 h-4 animate-spin ml-2"/>در حال دریافت سفارش‌ها...</div>
+            ) : myketOrders.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-[var(--luxury-border)] p-5 text-center text-xs text-slate-500">هنوز سفارش تبلیغاتی ثبت نشده است.</div>
+            ) : (
+              <div className="space-y-3 max-h-[520px] overflow-y-auto">
+                {myketOrders.map((order) => (
+                  <article key={order.id} className="rounded-xl border border-[var(--luxury-border)] p-3 space-y-2">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="text-xs font-extrabold text-slate-900 dark:text-white">{order.title}</div>
+                        <div className="mt-1 text-[10px] text-slate-500">{order.brandName || 'بدون نام برند'} · {order.priceLabel} · {toPersianDigits(order.durationDays)} روز</div>
+                      </div>
+                      <span className="text-[10px] text-slate-500">{order.createdAt ? new Date(order.createdAt).toLocaleDateString('fa-IR') : '—'}</span>
+                    </div>
+                    <p className="text-[11px] leading-5 text-slate-600 dark:text-slate-300">{order.description}</p>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="text-[10px] text-slate-500">{order.contactName} {order.contactPhone}</div>
+                      <select
+                        value={order.status}
+                        disabled={updatingOrderId === order.id}
+                        onChange={(event) => void handleOrderStatusChange(order, event.target.value as MyketCampaignOrder['status'])}
+                        className="min-h-[36px] rounded-lg border border-[var(--luxury-border)] bg-[var(--luxury-subtle)] px-2 text-[11px] text-slate-800 dark:text-slate-100"
+                      >
+                        <option value="awaiting_admin_review">در انتظار بررسی</option>
+                        <option value="in_progress">در حال انجام</option>
+                        <option value="completed">تکمیل شده</option>
+                        <option value="rejected">رد شده</option>
+                      </select>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
         </div>
       )}
     </section>
