@@ -444,7 +444,7 @@ try {
             }
             if ($claim['status']!=='returned') { $pdo->rollBack(); json_out(['error'=>'ابتدا لینک ماموریت را باز کنید و به رفیقو برگردید.'],425); }
             $reward=(int)$mission['reward_coins']; $old=(int)$wallet['coins']; $new=min(100000000,$old+$reward); $delta=$new-$old;
-            $sourceId='social:'.$uid.':'.$missionId;
+            $sourceId='social:'.hash('sha256',$uid.':'.$missionId);
             $social=json_decode($wallet['claimed_social_missions'],true); if (!is_array($social)) $social=[];
             $social=array_values(array_unique(array_merge($social,[$missionId])));
             $pdo->prepare("INSERT INTO reward_coin_ledger(uid,source_type,source_id,coins,created_at) VALUES(?,'social_mission',?,?,NOW())")
@@ -479,10 +479,10 @@ try {
         if (!preg_match('/^[a-f0-9-]{32,36}$/',$requestKey)) json_out(['error'=>'شناسه چرخش معتبر نیست.'],422);
         $pdo=db(); $pdo->beginTransaction();
         try {
-            $q=$pdo->prepare('SELECT id,prize_coins,spun_at FROM prize_wheel_spins WHERE request_key=? FOR UPDATE');
+            $q=$pdo->prepare('SELECT id,uid,prize_coins,spun_at FROM prize_wheel_spins WHERE request_key=? FOR UPDATE');
             $q->execute([$requestKey]); $existing=$q->fetch();
             if ($existing) {
-                if (!hash_equals((string)$existing['id'],(string)$existing['id'])) { $pdo->rollBack(); json_out(['error'=>'درخواست چرخش معتبر نیست.'],409); }
+                if (!hash_equals((string)$existing['uid'],$uid)) { $pdo->rollBack(); json_out(['error'=>'این درخواست چرخش متعلق به دستگاه دیگری است.'],409); }
                 $q=$pdo->prepare("SELECT uid,coins,DATE_FORMAT(last_daily_date,'%Y-%m-%d') AS lastDailyDate,ads_watched,nonce,recent_ad_claims,claimed_social_missions,version FROM refigho_wallets WHERE uid=?");
                 $q->execute([$uid]); $r=$q->fetch();
                 if (!$r) { $pdo->rollBack(); json_out(['error'=>'کیف پول پیدا نشد.'],409); }
