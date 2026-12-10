@@ -1054,6 +1054,83 @@ async function importLegacyMyketPurchases(uid: string): Promise<void> {
   }
 }
 
+async function importLegacyMyketCampaignOrders(uid: string): Promise<void> {
+  const projectId = firebaseAppletConfig.projectId;
+  if (!projectId) throw new Error('پروژه فایربیس برای بازیابی سفارش‌های قدیمی تنظیم نشده است.');
+  const accessToken = await getFirestoreAdminAccessToken();
+  const databaseId = firebaseAppletConfig.firestoreDatabaseId || '(default)';
+  const response = await fetch(
+    'https://firestore.googleapis.com/v1/projects/' + encodeURIComponent(projectId) +
+    '/databases/' + encodeURIComponent(databaseId) + '/documents:runQuery',
+    {
+      method: 'POST',
+      headers: {Authorization: 'Bearer ' + accessToken, 'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        structuredQuery: {
+          from: [{collectionId: 'myketCampaignOrders'}],
+          where: {
+            fieldFilter: {
+              field: {fieldPath: 'uid'},
+              op: 'EQUAL',
+              value: {stringValue: uid},
+            },
+          },
+        },
+      }),
+      signal: AbortSignal.timeout(12000),
+    }
+  );
+  if (!response.ok) throw new Error('بازیابی سفارش‌های قدیمی مایکت ناموفق بود (' + response.status + ').');
+  const rows = await response.json() as Array<{document?: {name?: string; fields?: Record<string, any>}}>;
+  const orders = (Array.isArray(rows) ? rows : []).flatMap((row) => {
+    const fields = row.document?.fields || {};
+    const tokenHash = fields.purchaseTokenHash?.stringValue;
+    const orderId = typeof fields.orderId?.stringValue === 'string'
+      ? fields.orderId.stringValue
+      : (typeof tokenHash === 'string' ? 'sponsor_' + tokenHash.slice(0, 20) : '');
+    const orderUid = fields.uid?.stringValue;
+    const sku = fields.sku?.stringValue;
+    const campaignId = fields.campaignId?.stringValue;
+    const title = fields.title?.stringValue;
+    if (typeof tokenHash !== 'string' || !/^[a-f0-9]{64}$/i.test(tokenHash) ||
+      typeof orderId !== 'string' || !orderId || orderUid !== uid ||
+      typeof sku !== 'string' || typeof campaignId !== 'string' || typeof title !== 'string') return [];
+    const str = (key: string) => typeof fields[key]?.stringValue === 'string' ? fields[key].stringValue : '';
+    const num = (key: string) => Number(fields[key]?.integerValue ?? fields[key]?.doubleValue ?? 0);
+    const createdAtRaw = fields.createdAt?.timestampValue;
+    const createdAt = typeof createdAtRaw === 'string' ? Date.parse(createdAtRaw) || 0 : 0;
+    const normalized = {
+      uid,
+      orderId,
+      sku,
+      campaignId,
+      title,
+      priceLabel: str('priceLabel'),
+      durationDays: Math.max(0, Math.min(365, Math.round(num('durationDays')))),
+      packageTier: str('packageTier') || 'standard',
+      brandName: str('brandName'),
+      adTitle: str('adTitle'),
+      description: str('description'),
+      targetUrl: str('targetUrl'),
+      imageUrl: str('imageUrl'),
+      contactName: str('contactName'),
+      contactPhone: str('contactPhone'),
+      status: str('status') || 'awaiting_admin_review',
+      purchaseTokenHash: tokenHash.toLowerCase(),
+      createdAt,
+    };
+    const receiptSha256 = crypto.createHash('sha256').update(JSON.stringify(normalized)).digest('hex');
+    return [{...normalized, receiptSha256}];
+  });
+  for (let offset = 0; offset < orders.length || offset === 0; offset += 250) {
+    await tapNfcInternalRequest<{ok?: boolean}>('/internal/myket/import-campaign-orders', {
+      uid,
+      orders: orders.slice(offset, offset + 250),
+    });
+    if (orders.length === 0) break;
+  }
+}
+
 async function resolveOrInitWallet(uid: string, rawWalletToken?: unknown): Promise<AuthoritativeWalletRecord> {
   const today = getServerTodayDateKey();
   const now = Date.now();
@@ -1103,6 +1180,7 @@ async function resolveOrInitWallet(uid: string, rawWalletToken?: unknown): Promi
       // Import historical receipt hashes before enabling restore/credit on SQL,
       // otherwise an old Myket receipt could be credited a second time.
       await importLegacyMyketPurchases(uid);
+      await importLegacyMyketCampaignOrders(uid);
       await persistWalletToTapNfc(uid, state, 'migration', 'legacy-import:' + uid);
     }
   } else {
