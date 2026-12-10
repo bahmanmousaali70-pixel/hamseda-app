@@ -123,3 +123,8 @@ The wheel API client helper is present; the app's visible wheel entry/screen and
 Before a device's legacy Firestore wallet is imported into MariaDB, Cloud Run now queries that installation's `myketPurchases` records and imports the purchase-token hashes into `myket_coin_purchases` without crediting coins again. Only after the receipt hashes are present does it create the MariaDB wallet. This protects old restore requests from being credited twice.
 
 Historical campaign-order documents are still a separate global migration task. The new order writer stores all new verified campaign orders in SQL, but the old Firestore campaign-order collection must be exported/imported and reconciled before the admin panel can be considered historically complete.
+
+
+## Sponsor media storage
+
+The admin panel now uploads images and videos directly to TapNFC through the manager's CSRF-protected session. PHP validates MIME type and size, generates random filenames, stores files under the API's `uploads` directory, and writes an Apache rule that blocks PHP execution and directory listing there. Accepted formats: JPG/PNG/WEBP/GIF up to 10 MB, MP4/WEBM up to 50 MB. Video ads are restricted to the rewarded playback flow.
