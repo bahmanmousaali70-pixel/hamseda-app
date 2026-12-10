@@ -552,6 +552,17 @@ function walletFromFirestore(doc: FirestoreRestDocument): AuthoritativeWalletRec
   };
 }
 
+class TapNfcInternalError extends Error {
+  status: number;
+  code?: string;
+  constructor(message: string, status: number, code?: string) {
+    super(message);
+    this.name = 'TapNfcInternalError';
+    this.status = status;
+    this.code = code;
+  }
+}
+
 async function tapNfcInternalRequest<T>(
   path: string,
   payload: Record<string, unknown>
@@ -571,9 +582,9 @@ async function tapNfcInternalRequest<T>(
     body,
     signal: AbortSignal.timeout(10000),
   });
-  const data = await response.json().catch(() => ({})) as T & {error?: string};
+  const data = await response.json().catch(() => ({})) as T & {error?: string; code?: string};
   if (!response.ok) {
-    throw new Error(data.error || 'ارتباط امن با سرور TapNFC ناموفق بود (' + response.status + ').');
+    throw new TapNfcInternalError(data.error || 'ارتباط امن با سرور TapNFC ناموفق بود (' + response.status + ').', response.status, data.code);
   }
   return data;
 }
@@ -1466,6 +1477,8 @@ app.post('/api/ads/session/start', async (req, res) => {
 
   let rewardCoins = 30;
   let durationSeconds = 10;
+  let mediaType: 'image' | 'video' = 'image';
+  let mediaUrl = '';
   if (adId !== 'house-tapnfc') {
     const adMeta = await fetchAuthoritativeAdFromCatalog(adId);
     if (!adMeta) {
@@ -1474,6 +1487,34 @@ app.post('/api/ads/session/start', async (req, res) => {
     }
     rewardCoins = adMeta.rewardCoins;
     durationSeconds = adMeta.durationSeconds;
+    mediaType = adMeta.mediaType;
+    mediaUrl = adMeta.mediaUrl;
+  }
+
+  if (tapNfcWalletEnabled() && adId !== 'house-tapnfc') {
+    const sessionId = crypto.randomUUID();
+    const startedAt = Date.now();
+    const expiresAt = startedAt + 15 * 60 * 1000;
+    const minCompleteAt = startedAt + durationSeconds * 1000;
+    const sessionToken = signHmacPayload({
+      sid: sessionId,
+      uid: caller.uid,
+      adId,
+      exp: expiresAt,
+    });
+    await tapNfcInternalRequest<{ok?: boolean}>('/internal/rewards/ads/start', {
+      uid: caller.uid,
+      sessionId,
+      adId,
+      mediaType,
+      rewardCoins,
+      requiredSeconds: durationSeconds,
+      tokenHash: crypto.createHash('sha256').update(sessionToken).digest('hex'),
+      minCompleteAt,
+      expiresAt,
+    });
+    res.json({sessionToken, rewardCoins, durationSeconds, adQuota, mediaType, mediaUrl});
+    return;
   }
 
   if (adSessionsMap.size > 2000) {
@@ -1517,6 +1558,46 @@ app.post('/api/ads/session/claim', async (req, res) => {
     return;
   }
   const session = adSessionsMap.get(parsed.sid);
+  if (tapNfcWalletEnabled() && !session && parsed.adId !== 'house-tapnfc') {
+    try {
+      const result = await tapNfcInternalRequest<{
+        ok?: boolean; earnedCoins?: number;
+        wallet?: {coins?: number; lastDailyDate?: string; adsWatched?: number; nonce?: string; recentAdClaims?: number[]; claimedSocialMissions?: string[]; version?: number};
+      }>('/internal/rewards/ads/complete', {
+        uid: caller.uid,
+        sessionId: parsed.sid,
+        tokenHash: crypto.createHash('sha256').update(String(req.body?.sessionToken || '')).digest('hex'),
+      });
+      if (!result.ok || !result.wallet) throw new Error('ثبت پاداش در دیتابیس داخلی تأیید نشد.');
+      const w = result.wallet;
+      const claims = Array.isArray(w.recentAdClaims) ? w.recentAdClaims.map(Number).filter(Number.isFinite) : [];
+      const state: AuthoritativeWalletRecord = {
+        coins: Math.max(0, Math.min(SERVER_MAX_WALLET_COINS, Math.round(Number(w.coins || 0)))),
+        lastDailyDate: typeof w.lastDailyDate === 'string' ? w.lastDailyDate : getServerTodayDateKey(),
+        adsWatched: Math.max(0, Math.round(Number(w.adsWatched || 0))),
+        nonce: typeof w.nonce === 'string' ? w.nonce : crypto.randomBytes(12).toString('hex'),
+        lastClaimAt: claims.length ? claims[claims.length - 1] : 0,
+        recentAdClaims: claims,
+        claimedSocialMissions: normalizeSocialClaims(w.claimedSocialMissions),
+        dbVersion: Math.max(1, Math.round(Number(w.version || 1))),
+      };
+      serverWalletsByUid.set(caller.uid, state);
+      res.json({...buildWalletResponse(caller.uid, state), earnedCoins: result.earnedCoins ?? 0});
+      return;
+    } catch (error) {
+      if (error instanceof TapNfcInternalError) {
+        const state = await resolveOrInitWallet(caller.uid, req.body?.walletToken);
+        res.status(error.status).json({
+          error: error.message,
+          code: error.code || (error.status === 429 ? 'AD_QUOTA_COOLDOWN' : undefined),
+          adQuota: getAdQuotaInfo(state),
+          ...buildWalletResponse(caller.uid, state),
+        });
+        return;
+      }
+      throw error;
+    }
+  }
   const now = Date.now();
   if (!session || session.uid !== caller.uid || now > session.expiresAt) {
     res.status(404).json({error: 'نشست مشاهده تبلیغ منقضی شده است؛ لطفاً دوباره باز کنید.'});
