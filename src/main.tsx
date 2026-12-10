@@ -5,19 +5,6 @@ import App from './App.tsx';
 import './index.css';
 
 try {
-  if ('caches' in window) {
-    caches
-      .keys()
-      .then((keys) =>
-        Promise.all(
-          keys
-            .filter((k) => k.startsWith('workbox-') || k.includes('precache'))
-            .map((k) => caches.delete(k).catch(() => false))
-        )
-      )
-      .catch(() => {});
-  }
-
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       try {
@@ -38,6 +25,10 @@ try {
     };
 
     checkAllRegistrations();
+    // Re-check periodically so an installed PWA discovers newly published releases
+    // even when it remains open for a long session. Workbox handles safe precache swaps.
+    const updateCheckTimer = window.setInterval(checkAllRegistrations, 60 * 60 * 1000);
+    window.addEventListener('pagehide', () => window.clearInterval(updateCheckTimer), {once: true});
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') {
         checkAllRegistrations();
