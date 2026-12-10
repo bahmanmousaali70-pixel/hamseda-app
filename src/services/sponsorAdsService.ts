@@ -664,6 +664,39 @@ export async function claimSocialMissionSession(missionToken: string): Promise<{
   };
 }
 
+export async function spinPrizeWheel(requestKey = crypto.randomUUID()): Promise<{
+  wallet: WalletSnapshot;
+  prizeCoins: number;
+  alreadySpun: boolean;
+}> {
+  const idToken = await getFirebaseAuthToken();
+  const res = await fetch(apiUrl('/api/rewards/wheel/spin'), {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${idToken}`,
+    },
+    body: JSON.stringify({requestKey, walletToken: readWalletToken()}),
+  });
+  const parsed = await safeReadJsonResponse<{
+    wallet?: WalletSnapshot;
+    walletToken?: string;
+    prizeCoins?: number;
+    alreadySpun?: boolean;
+    error?: string;
+  }>(res);
+  if (parsed.data?.walletToken) writeWalletToken(parsed.data.walletToken);
+  if (parsed.data?.wallet) writeWalletSnapshot(parsed.data.wallet);
+  if (parsed.isHtml || !res.ok || !parsed.data?.wallet || typeof parsed.data.prizeCoins !== 'number') {
+    throw new Error(parsed.data?.error || 'چرخاندن گردونه شانس ناموفق بود.');
+  }
+  return {
+    wallet: parsed.data.wallet,
+    prizeCoins: parsed.data.prizeCoins,
+    alreadySpun: Boolean(parsed.data.alreadySpun),
+  };
+}
+
 export const HOUSE_SPONSOR_AD: SponsorAdItem = {
   id: 'house-tapnfc',
   title: 'حمایت ویژه رفیقو · TapNFC.ir',
