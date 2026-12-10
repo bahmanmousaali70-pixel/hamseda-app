@@ -258,6 +258,7 @@ interface AuthoritativeWalletRecord {
   coins: number;
   firestoreUpdateTime?: string;
   dbVersion?: number;
+  legacyMyketImported?: boolean;
   lastDailyDate: string;
   adsWatched: number;
   nonce: string;
@@ -613,6 +614,7 @@ async function readWalletFromTapNfc(uid: string): Promise<AuthoritativeWalletRec
     recentAdClaims: claims,
     claimedSocialMissions: normalizeSocialClaims(w.claimedSocialMissions),
     dbVersion: Math.max(1, Math.round(Number(w.version || 1))),
+    legacyMyketImported: Boolean(w.legacyMyketImported),
   };
 }
 
@@ -1177,11 +1179,17 @@ async function resolveOrInitWallet(uid: string, rawWalletToken?: unknown): Promi
         recentAdClaims: [],
         claimedSocialMissions: [],
       };
-      // Import historical receipt hashes before enabling restore/credit on SQL,
-      // otherwise an old Myket receipt could be credited a second time.
+      // Create the SQL wallet first because the imported receipt/order rows
+      // are foreign-keyed to this installation's persistent wallet record.
+      await persistWalletToTapNfc(uid, state, 'migration', 'legacy-import:' + uid);
+    }
+    if (!state.legacyMyketImported) {
+      // Import historical receipts before allowing restore/credit on SQL, so an
+      // old Myket receipt can never be credited twice after cutover.
       await importLegacyMyketPurchases(uid);
       await importLegacyMyketCampaignOrders(uid);
-      await persistWalletToTapNfc(uid, state, 'migration', 'legacy-import:' + uid);
+      await tapNfcInternalRequest<{ok?: boolean}>('/internal/wallet/mark-legacy-imported', {uid});
+      state.legacyMyketImported = true;
     }
   } else {
     state = serverWalletsByUid.get(uid);
