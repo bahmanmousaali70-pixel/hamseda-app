@@ -1,7 +1,7 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 
 // Final feature build uses the installed 1.0.1022 APK as the native delta baseline; Android widget package matches com.refigho.app. Superseded builds are cancelled.
-import {BellRing, Volume2, WifiOff, X} from 'lucide-react';
+import {BellRing, Gift, Volume2, WifiOff, X} from 'lucide-react';
 import {AssistantView} from './components/AssistantView';
 import {CallerAnnouncerView} from './components/CallerAnnouncerView';
 import {DriveModeModal} from './components/DriveModeModal';
@@ -12,6 +12,7 @@ import {NightAndMessagesView} from './components/NightAndMessagesView';
 import {OnboardingGuideModal} from './components/OnboardingGuideModal';
 import {PersistentMiniPlayer} from './components/PersistentMiniPlayer';
 import {SponsorTariffView} from './components/SponsorTariffView';
+import {SponsorRewardModal} from './components/SponsorRewardModal';
 import {SyncSettingsView} from './components/SyncSettingsView';
 import {TodayView} from './components/TodayView';
 import {TopBar} from './components/TopBar';
@@ -83,12 +84,16 @@ import {registerRefighoPushToken} from './services/pushNotificationService';
 import {
   getCoinProtectedHeaders,
   getExclusiveFooterSponsor,
+  fetchActiveRewardedSponsorAds,
+  HOUSE_SPONSOR_AD,
+  syncWalletWithServer,
   recordSponsorAdClick,
   recordSponsorAdImpression,
   subscribeActiveSponsorAds,
   subscribeSponsorPlacementSettings,
   DEFAULT_SPONSOR_PLACEMENTS,
   type SponsorPlacementSettings,
+  type WalletSnapshot,
 } from './services/sponsorAdsService';
 import {buildDailyBriefingText, fetchQuickWeatherBrief} from './services/dailyBriefing';
 import {
@@ -570,6 +575,30 @@ export default function App() {
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
+  }, []);
+
+  const [rewardModalOpen, setRewardModalOpen] = useState(false);
+  const [rewardAd, setRewardAd] = useState<SponsorAdItem>(HOUSE_SPONSOR_AD);
+  const [rewardWallet, setRewardWallet] = useState<WalletSnapshot>({
+    coins: 0,
+    lastDailyBonusDate: '',
+    totalAdsWatched: 0,
+  });
+
+  const handleOpenRewardCenter = useCallback(async () => {
+    const [walletResult, adsResult] = await Promise.allSettled([
+      syncWalletWithServer(),
+      fetchActiveRewardedSponsorAds(),
+    ]);
+    if (walletResult.status === 'fulfilled' && walletResult.value) {
+      setRewardWallet(walletResult.value);
+    }
+    if (adsResult.status === 'fulfilled' && adsResult.value.length > 0) {
+      setRewardAd(adsResult.value[0]);
+    } else {
+      setRewardAd(HOUSE_SPONSOR_AD);
+    }
+    setRewardModalOpen(true);
   }, []);
 
   // Sponsor ads are display-only; advertising purchases are handled separately through Myket.
@@ -3300,6 +3329,28 @@ export default function App() {
         )}
       </main>
 
+      <SponsorRewardModal
+        open={rewardModalOpen}
+        ad={rewardAd}
+        reasonLabel="برای دریافت سکه هدیه، تبلیغ را کامل ببینید."
+        currentCoins={rewardWallet.coins}
+        adQuota={rewardWallet.adQuota}
+        claimedSocialMissions={rewardWallet.claimedSocialMissions || []}
+        onClose={() => setRewardModalOpen(false)}
+        onOpenTariffs={() => {
+          setRewardModalOpen(false);
+          setActiveTab('tariffs');
+        }}
+        onClaimReward={(result) => {
+          setRewardWallet(result.wallet);
+          showToast(`${toPersianDigits(result.earnedCoins)} سکه به کیف پولت اضافه شد.`);
+        }}
+        onSocialRewardClaimed={(result) => {
+          setRewardWallet(result.wallet);
+          showToast(`${toPersianDigits(result.earnedCoins)} سکه پاداش ماموریت ثبت شد.`);
+        }}
+      />
+
       <DriveModeModal
         open={driveModeOpen}
         onClose={() => setDriveModeOpen(false)}
@@ -3321,6 +3372,17 @@ export default function App() {
         onOpenAssistant={() => setActiveTab('assistant')}
         onStatusToast={showToast}
       />
+
+      {activeTab === 'today' && (
+        <button
+          type="button"
+          onClick={() => void handleOpenRewardCenter()}
+          className="fixed bottom-[calc(82px+env(safe-area-inset-bottom))] right-4 z-40 inline-flex items-center gap-2 rounded-full border border-amber-400/50 bg-slate-950 px-4 py-3 text-xs font-extrabold text-amber-300 shadow-xl hover:bg-slate-900"
+        >
+          <Gift className="h-4 w-4" />
+          دریافت سکه هدیه
+        </button>
+      )}
 
       <footer className="border-t border-[var(--luxury-border)] py-4 pb-[calc(68px+env(safe-area-inset-bottom)+8px)] lg:pb-4 px-4 text-center text-xs text-slate-500 dark:text-slate-400 space-y-1.5">
         <div>
