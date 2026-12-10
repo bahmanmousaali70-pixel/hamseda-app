@@ -176,6 +176,8 @@ jobs:
               ref_name = os.environ.get("GITHUB_REF", "")
               if ref_name.endswith("feature/refigho-android-google-auth"):
                   baseline_tag = "dev-v1.0.1474"
+              elif ref_name.endswith("migration/self-hosted-1604"):
+                  baseline_tag = "dev-v1.0.1604"
               elif ref_name.endswith("feature/refigho-admin-firestore-fix-1534"):
                   baseline_tag = "dev-v1.0.1601"
               elif ref_name.endswith("feature/refigho-core-feed-radio-1502"):
@@ -311,6 +313,9 @@ jobs:
           if [ "$GITHUB_REF" = "refs/heads/feature/refigho-android-google-auth" ]; then
             # User-confirmed installed APK baseline: 1.0.1474.
             BASE_TAG="dev-v1.0.1474"
+          elif [ "$GITHUB_REF" = "refs/heads/migration/self-hosted-1604" ]; then
+            # User-confirmed installed APK baseline: 1.0.1604.
+            BASE_TAG="dev-v1.0.1604"
           elif [ "$GITHUB_REF" = "refs/heads/feature/refigho-admin-firestore-fix-1534" ]; then
             # User-confirmed installed APK baseline for the next Firestore admin fix: 1.0.1601.
             BASE_TAG="dev-v1.0.1601"
