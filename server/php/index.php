@@ -132,8 +132,8 @@ function require_admin(): void {
 }
 function require_server_signature(): void {
     $secret = envv('REF_ADS_SERVER_SECRET');
-    $timestamp = $_SERVER['HTTP_X_REFIGHTO_TIMESTAMP'] ?? '';
-    $signature = $_SERVER['HTTP_X_REFIGHTO_SIGNATURE'] ?? '';
+    $timestamp = $_SERVER['HTTP_X_REFIGHO_TIMESTAMP'] ?? '';
+    $signature = $_SERVER['HTTP_X_REFIGHO_SIGNATURE'] ?? '';
     if (!$secret || !preg_match('/^\d{10}$/', (string)$timestamp) || abs(time() - (int)$timestamp) > 300
         || !preg_match('/^[a-f0-9]{64}$/', (string)$signature)) {
         json_out(['error'=>'امضای سرویس داخلی معتبر نیست.'], 401);
