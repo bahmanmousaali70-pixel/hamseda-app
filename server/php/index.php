@@ -364,6 +364,174 @@ try {
         }
     }
 
+    if ($path==='/internal/rewards/social/open' && $method==='POST') {
+        require_server_signature();
+        $in=body_json();
+        $uid=clean_text($in['uid']??'',128,'شناسه دستگاه',true);
+        $missionId=$in['missionId']??'';
+        if (!in_array($missionId,['bale_tapnfc','instagram_tapnfc'],true)) json_out(['error'=>'ماموریت معتبر نیست.'],422);
+        $tokenHash=strtolower(clean_text($in['tokenHash']??'',64,'هش ماموریت',true));
+        if (!preg_match('/^[a-f0-9]{64}$/',$tokenHash)) json_out(['error'=>'توکن ماموریت معتبر نیست.'],422);
+        $pdo=db(); $pdo->beginTransaction();
+        try {
+            $q=$pdo->prepare('SELECT target_url,reward_coins FROM social_sponsor_missions WHERE mission_id=? AND active=1');
+            $q->execute([$missionId]); $mission=$q->fetch();
+            if (!$mission) { $pdo->rollBack(); json_out(['error'=>'ماموریت فعالی پیدا نشد.'],404); }
+            $q=$pdo->prepare('SELECT id,status,opened_at,attempt_token_hash FROM social_sponsor_claims WHERE uid=? AND mission_id=? FOR UPDATE');
+            $q->execute([$uid,$missionId]); $claim=$q->fetch();
+            if ($claim && $claim['status']==='claimed') { $pdo->rollBack(); json_out(['error'=>'پاداش این ماموریت قبلاً دریافت شده است.'],409); }
+            if ($claim && $claim['status']==='opened' && strtotime($claim['opened_at'])>time()-1200) {
+                $pdo->rollBack(); json_out(['error'=>'این ماموریت قبلاً باز شده؛ به برنامه برگردید و پاداش را دریافت کنید.'],409);
+            }
+            if ($claim) {
+                $pdo->prepare("UPDATE social_sponsor_claims SET attempt_token_hash=?,opened_at=NOW(),returned_at=NULL,status='opened' WHERE id=?")
+                    ->execute([$tokenHash,$claim['id']]);
+            } else {
+                $pdo->prepare("INSERT INTO social_sponsor_claims(uid,mission_id,attempt_token_hash,opened_at,status) VALUES(?,?,?,NOW(),'opened')")
+                    ->execute([$uid,$missionId,$tokenHash]);
+            }
+            $pdo->commit();
+            json_out(['ok'=>true,'targetUrl'=>$mission['target_url'],'rewardCoins'=>(int)$mission['reward_coins'],'minAwaySeconds'=>0]);
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            throw $e;
+        }
+    }
+    if ($path==='/internal/rewards/social/return' && $method==='POST') {
+        require_server_signature();
+        $in=body_json();
+        $uid=clean_text($in['uid']??'',128,'شناسه دستگاه',true);
+        $missionId=$in['missionId']??'';
+        $tokenHash=strtolower(clean_text($in['tokenHash']??'',64,'هش ماموریت',true));
+        if (!in_array($missionId,['bale_tapnfc','instagram_tapnfc'],true) || !preg_match('/^[a-f0-9]{64}$/',$tokenHash)) json_out(['error'=>'اطلاعات بازگشت معتبر نیست.'],422);
+        $q=db()->prepare('SELECT id,status,attempt_token_hash FROM social_sponsor_claims WHERE uid=? AND mission_id=?');
+        $q->execute([$uid,$missionId]); $claim=$q->fetch();
+        if (!$claim || !hash_equals($claim['attempt_token_hash'],$tokenHash)) json_out(['error'=>'نشست بازگشت ماموریت پیدا نشد.'],404);
+        if ($claim['status']==='claimed') json_out(['ok'=>true,'alreadyClaimed'=>true]);
+        if ($claim['status']!=='returned') {
+            $q=db()->prepare("UPDATE social_sponsor_claims SET returned_at=NOW(),status='returned' WHERE id=? AND status='opened'");
+            $q->execute([$claim['id']]);
+        }
+        json_out(['ok'=>true,'returned'=>true]);
+    }
+    if ($path==='/internal/rewards/social/claim' && $method==='POST') {
+        require_server_signature();
+        $in=body_json();
+        $uid=clean_text($in['uid']??'',128,'شناسه دستگاه',true);
+        $missionId=$in['missionId']??'';
+        $tokenHash=strtolower(clean_text($in['tokenHash']??'',64,'هش ماموریت',true));
+        if (!in_array($missionId,['bale_tapnfc','instagram_tapnfc'],true) || !preg_match('/^[a-f0-9]{64}$/',$tokenHash)) json_out(['error'=>'اطلاعات پاداش معتبر نیست.'],422);
+        $pdo=db(); $pdo->beginTransaction();
+        try {
+            $q=$pdo->prepare('SELECT id,status,attempt_token_hash FROM social_sponsor_claims WHERE uid=? AND mission_id=? FOR UPDATE');
+            $q->execute([$uid,$missionId]); $claim=$q->fetch();
+            if (!$claim || !hash_equals($claim['attempt_token_hash'],$tokenHash)) { $pdo->rollBack(); json_out(['error'=>'نشست ماموریت معتبر نیست.'],404); }
+            $q=$pdo->prepare("SELECT reward_coins FROM social_sponsor_missions WHERE mission_id=? AND active=1");
+            $q->execute([$missionId]); $mission=$q->fetch();
+            if (!$mission) { $pdo->rollBack(); json_out(['error'=>'ماموریت غیرفعال شده است.'],409); }
+            $q=$pdo->prepare("SELECT uid,coins,DATE_FORMAT(last_daily_date,'%Y-%m-%d') AS lastDailyDate,ads_watched,nonce,recent_ad_claims,claimed_social_missions,version FROM refigho_wallets WHERE uid=? FOR UPDATE");
+            $q->execute([$uid]); $wallet=$q->fetch();
+            if (!$wallet) { $pdo->rollBack(); json_out(['error'=>'کیف پول دستگاه پیدا نشد.'],409); }
+            if ($claim['status']==='claimed') {
+                $pdo->commit();
+                json_out(['ok'=>true,'alreadyClaimed'=>true,'earnedCoins'=>0,'wallet'=>[
+                    'uid'=>$wallet['uid'],'coins'=>(int)$wallet['coins'],'lastDailyDate'=>$wallet['lastDailyDate'],
+                    'adsWatched'=>(int)$wallet['ads_watched'],'nonce'=>$wallet['nonce'],
+                    'recentAdClaims'=>json_decode($wallet['recent_ad_claims'],true) ?: [],
+                    'claimedSocialMissions'=>json_decode($wallet['claimed_social_missions'],true) ?: [],
+                    'version'=>(int)$wallet['version']
+                ]]);
+            }
+            if ($claim['status']!=='returned') { $pdo->rollBack(); json_out(['error'=>'ابتدا لینک ماموریت را باز کنید و به رفیقو برگردید.'],425); }
+            $reward=(int)$mission['reward_coins']; $old=(int)$wallet['coins']; $new=min(100000000,$old+$reward); $delta=$new-$old;
+            $sourceId='social:'.$uid.':'.$missionId;
+            $social=json_decode($wallet['claimed_social_missions'],true); if (!is_array($social)) $social=[];
+            $social=array_values(array_unique(array_merge($social,[$missionId])));
+            $pdo->prepare("INSERT INTO reward_coin_ledger(uid,source_type,source_id,coins,created_at) VALUES(?,'social_mission',?,?,NOW())")
+                ->execute([$uid,$sourceId,$reward]);
+            if ($delta>0) {
+                $pdo->prepare("INSERT INTO refigho_wallet_ledger(uid,source_type,source_id,delta_coins,balance_after,metadata,created_at) VALUES(?,'social_mission',?,?,?, ?,NOW())")
+                    ->execute([$uid,$sourceId,$delta,$new,json_encode(['missionId'=>$missionId])]);
+            }
+            $pdo->prepare('UPDATE refigho_wallets SET coins=?,claimed_social_missions=?,nonce=?,version=version+1,updated_at=NOW() WHERE uid=?')
+                ->execute([$new,json_encode($social),bin2hex(random_bytes(12)),$uid]);
+            $pdo->prepare("UPDATE social_sponsor_claims SET status='claimed',claimed_at=NOW() WHERE id=?")->execute([$claim['id']]);
+            $pdo->commit();
+            $q=$pdo->prepare("SELECT uid,coins,DATE_FORMAT(last_daily_date,'%Y-%m-%d') AS lastDailyDate,ads_watched,nonce,recent_ad_claims,claimed_social_missions,version FROM refigho_wallets WHERE uid=?");
+            $q->execute([$uid]); $r=$q->fetch();
+            json_out(['ok'=>true,'alreadyClaimed'=>false,'earnedCoins'=>$delta,'wallet'=>[
+                'uid'=>$r['uid'],'coins'=>(int)$r['coins'],'lastDailyDate'=>$r['lastDailyDate'],
+                'adsWatched'=>(int)$r['ads_watched'],'nonce'=>$r['nonce'],
+                'recentAdClaims'=>json_decode($r['recent_ad_claims'],true) ?: [],
+                'claimedSocialMissions'=>json_decode($r['claimed_social_missions'],true) ?: [],
+                'version'=>(int)$r['version']
+            ]]);
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            throw $e;
+        }
+    }
+    if ($path==='/internal/rewards/wheel/spin' && $method==='POST') {
+        require_server_signature();
+        $in=body_json();
+        $uid=clean_text($in['uid']??'',128,'شناسه دستگاه',true);
+        $requestKey=clean_text($in['requestKey']??'',36,'شناسه چرخش',true);
+        if (!preg_match('/^[a-f0-9-]{32,36}$/',$requestKey)) json_out(['error'=>'شناسه چرخش معتبر نیست.'],422);
+        $pdo=db(); $pdo->beginTransaction();
+        try {
+            $q=$pdo->prepare('SELECT id,prize_coins,spun_at FROM prize_wheel_spins WHERE request_key=? FOR UPDATE');
+            $q->execute([$requestKey]); $existing=$q->fetch();
+            if ($existing) {
+                if (!hash_equals((string)$existing['id'],(string)$existing['id'])) { $pdo->rollBack(); json_out(['error'=>'درخواست چرخش معتبر نیست.'],409); }
+                $q=$pdo->prepare("SELECT uid,coins,DATE_FORMAT(last_daily_date,'%Y-%m-%d') AS lastDailyDate,ads_watched,nonce,recent_ad_claims,claimed_social_missions,version FROM refigho_wallets WHERE uid=?");
+                $q->execute([$uid]); $r=$q->fetch();
+                if (!$r) { $pdo->rollBack(); json_out(['error'=>'کیف پول پیدا نشد.'],409); }
+                $pdo->commit();
+                json_out(['ok'=>true,'alreadySpun'=>true,'prizeCoins'=>(int)$existing['prize_coins'],'wallet'=>[
+                    'uid'=>$r['uid'],'coins'=>(int)$r['coins'],'lastDailyDate'=>$r['lastDailyDate'],
+                    'adsWatched'=>(int)$r['ads_watched'],'nonce'=>$r['nonce'],
+                    'recentAdClaims'=>json_decode($r['recent_ad_claims'],true) ?: [],
+                    'claimedSocialMissions'=>json_decode($r['claimed_social_missions'],true) ?: [],
+                    'version'=>(int)$r['version']
+                ]]);
+            }
+            $q=$pdo->prepare('SELECT id FROM prize_wheel_spins WHERE uid=? AND spun_at>=NOW()-INTERVAL 24 HOUR LIMIT 1 FOR UPDATE');
+            $q->execute([$uid]);
+            if ($q->fetch()) { $pdo->rollBack(); json_out(['error'=>'شما در ۲۴ ساعت گذشته گردونه را چرخانده‌اید.'],429); }
+            $q=$pdo->prepare('SELECT prizes_json,enabled FROM prize_wheel_config WHERE config_id=1');
+            $q->execute(); $config=$q->fetch();
+            if (!$config || !(bool)$config['enabled']) { $pdo->rollBack(); json_out(['error'=>'گردونه شانس فعلاً غیرفعال است.'],503); }
+            $prizes=json_decode($config['prizes_json'],true);
+            if (!is_array($prizes) || count($prizes)<1) { $pdo->rollBack(); json_out(['error'=>'تنظیمات جوایز گردونه معتبر نیست.'],500); }
+            $sum=array_sum(array_map(fn($v)=>(int)($v['probability']??0),$prizes));
+            if ($sum!==100) { $pdo->rollBack(); json_out(['error'=>'مجموع احتمال جوایز باید دقیقاً ۱۰۰ باشد.'],500); }
+            $roll=random_int(1,100); $cursor=0; $prize=0;
+            foreach($prizes as $item){$cursor+=(int)$item['probability'];if($roll<=$cursor){$prize=(int)$item['coins'];break;}}
+            if ($prize<1 || $prize>1000) { $pdo->rollBack(); json_out(['error'=>'مقدار جایزه گردونه معتبر نیست.'],500); }
+            $q=$pdo->prepare('SELECT uid,coins,DATE_FORMAT(last_daily_date,"%Y-%m-%d") AS lastDailyDate,ads_watched,nonce,recent_ad_claims,claimed_social_missions,version FROM refigho_wallets WHERE uid=? FOR UPDATE');
+            $q->execute([$uid]); $wallet=$q->fetch();
+            if (!$wallet) { $pdo->rollBack(); json_out(['error'=>'کیف پول دستگاه پیدا نشد.'],409); }
+            $new=min(100000000,(int)$wallet['coins']+$prize); $delta=$new-(int)$wallet['coins'];
+            $pdo->prepare('INSERT INTO prize_wheel_spins(uid,request_key,prize_coins,spun_at) VALUES(?,?,?,NOW())')->execute([$uid,$requestKey,$prize]);
+            $pdo->prepare("INSERT INTO reward_coin_ledger(uid,source_type,source_id,coins,created_at) VALUES(?,'prize_wheel',?,?,NOW())")->execute([$uid,$requestKey,$prize]);
+            if($delta>0){$pdo->prepare("INSERT INTO refigho_wallet_ledger(uid,source_type,source_id,delta_coins,balance_after,metadata,created_at) VALUES(?,'prize_wheel',?,?,?, ?,NOW())")->execute([$uid,$requestKey,$delta,$new,json_encode(['requestKey'=>$requestKey])]);}
+            $pdo->prepare('UPDATE refigho_wallets SET coins=?,nonce=?,version=version+1,updated_at=NOW() WHERE uid=?')->execute([$new,bin2hex(random_bytes(12)),$uid]);
+            $pdo->commit();
+            $q=$pdo->prepare("SELECT uid,coins,DATE_FORMAT(last_daily_date,'%Y-%m-%d') AS lastDailyDate,ads_watched,nonce,recent_ad_claims,claimed_social_missions,version FROM refigho_wallets WHERE uid=?");
+            $q->execute([$uid]); $r=$q->fetch();
+            json_out(['ok'=>true,'alreadySpun'=>false,'prizeCoins'=>$prize,'wallet'=>[
+                'uid'=>$r['uid'],'coins'=>(int)$r['coins'],'lastDailyDate'=>$r['lastDailyDate'],
+                'adsWatched'=>(int)$r['ads_watched'],'nonce'=>$r['nonce'],
+                'recentAdClaims'=>json_decode($r['recent_ad_claims'],true) ?: [],
+                'claimedSocialMissions'=>json_decode($r['claimed_social_missions'],true) ?: [],
+                'version'=>(int)$r['version']
+            ]]);
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            throw $e;
+        }
+    }
+
     if ($path==='/internal/rewards/ads/start' && $method==='POST') {
         require_server_signature();
         $in=body_json();
