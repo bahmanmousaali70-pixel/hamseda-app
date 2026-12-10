@@ -1004,6 +1004,56 @@ async function creditVerifiedMyketPurchase(
   throw new Error('تراکنش هم‌زمان بود؛ لطفاً چند لحظه بعد بازیابی خرید را دوباره انجام دهید.');
 }
 
+async function importLegacyMyketPurchases(uid: string): Promise<void> {
+  const projectId = firebaseAppletConfig.projectId;
+  if (!projectId) throw new Error('پروژه فایربیس برای بازیابی سوابق خرید قدیمی تنظیم نشده است.');
+  const accessToken = await getFirestoreAdminAccessToken();
+  const databaseId = firebaseAppletConfig.firestoreDatabaseId || '(default)';
+  const response = await fetch(
+    'https://firestore.googleapis.com/v1/projects/' + encodeURIComponent(projectId) +
+    '/databases/' + encodeURIComponent(databaseId) + '/documents:runQuery',
+    {
+      method: 'POST',
+      headers: {Authorization: 'Bearer ' + accessToken, 'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        structuredQuery: {
+          from: [{collectionId: 'myketPurchases'}],
+          where: {
+            fieldFilter: {
+              field: {fieldPath: 'uid'},
+              op: 'EQUAL',
+              value: {stringValue: uid},
+            },
+          },
+        },
+      }),
+      signal: AbortSignal.timeout(12000),
+    }
+  );
+  if (!response.ok) throw new Error('بازیابی رسیدهای قدیمی مایکت از فایراستور ناموفق بود (' + response.status + ').');
+  const rows = await response.json() as Array<{document?: {fields?: Record<string, any>}}>;
+  const purchases = (Array.isArray(rows) ? rows : []).flatMap((row) => {
+    const fields = row.document?.fields || {};
+    const tokenHash = fields.tokenHash?.stringValue;
+    const sku = fields.sku?.stringValue;
+    const coins = Number(fields.coins?.integerValue ?? fields.coins?.doubleValue);
+    if (typeof tokenHash !== 'string' || !/^[a-f0-9]{64}$/i.test(tokenHash) ||
+      typeof sku !== 'string' || !Number.isInteger(coins) || coins < 1 || coins > 50000) return [];
+    const orderId = typeof fields.orderId?.stringValue === 'string' ? fields.orderId.stringValue : '';
+    const creditedAt = typeof fields.creditedAt?.timestampValue === 'string' ? fields.creditedAt.timestampValue : '';
+    const purchaseTime = creditedAt ? Date.parse(creditedAt) || 0 : 0;
+    const receiptSha256 = crypto.createHash('sha256').update(JSON.stringify({uid, tokenHash, sku, coins, orderId, creditedAt})).digest('hex');
+    return [{purchaseTokenHash: tokenHash.toLowerCase(), sku, coins, myketOrderId: orderId, purchaseTime, receiptSha256}];
+  });
+  for (let offset = 0; offset < purchases.length || offset === 0; offset += 250) {
+    await tapNfcInternalRequest<{ok?: boolean}>('/internal/wallet/import-purchases', {
+      uid,
+      purchases: purchases.slice(offset, offset + 250),
+    });
+    if (purchases.length === 0) break;
+  }
+}
+
 async function resolveOrInitWallet(uid: string, rawWalletToken?: unknown): Promise<AuthoritativeWalletRecord> {
   const today = getServerTodayDateKey();
   const now = Date.now();
@@ -1050,6 +1100,9 @@ async function resolveOrInitWallet(uid: string, rawWalletToken?: unknown): Promi
         recentAdClaims: [],
         claimedSocialMissions: [],
       };
+      // Import historical receipt hashes before enabling restore/credit on SQL,
+      // otherwise an old Myket receipt could be credited a second time.
+      await importLegacyMyketPurchases(uid);
       await persistWalletToTapNfc(uid, state, 'migration', 'legacy-import:' + uid);
     }
   } else {
