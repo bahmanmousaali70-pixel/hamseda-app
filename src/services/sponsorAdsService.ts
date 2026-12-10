@@ -13,7 +13,7 @@ import {
   ensureAnonymousDeviceIdentity,
 } from './firebaseClient';
 import type {CoinGatedFeatureKey, SponsorAdItem, SponsorPackageTier, SponsorAdPlacement} from '../types/app';
-import {sponsorAdminSend, sponsorPublicGet} from './sponsorApiClient';
+import {sponsorAdminGet, sponsorAdminSend, sponsorPublicGet} from './sponsorApiClient';
 
 export const SPONSOR_CONTACT_PROFILE_URL = 'https://tapnfc.ir/bahman-mousaali';
 
@@ -673,7 +673,10 @@ function mapDocToSponsorAd(id: string, data: Record<string, unknown>): SponsorAd
     title: String(data.title || 'آگهی حامی رفیقو'),
     description: String(data.description || ''),
     imageUrl: typeof data.imageUrl === 'string' ? data.imageUrl : '',
-    linkUrl: String(data.linkUrl || 'https://tapnfc.ir'),
+    mediaType: data.mediaType === 'video' ? 'video' : 'image',
+    mediaUrl: typeof data.mediaUrl === 'string' ? data.mediaUrl : '',
+    rewarded: Boolean(data.rewarded),
+    linkUrl: typeof data.linkUrl === 'string' ? data.linkUrl : '',
     rewardCoins: typeof data.rewardCoins === 'number' ? data.rewardCoins : DEFAULT_AD_REWARD_COINS,
     durationSeconds: typeof data.durationSeconds === 'number' ? data.durationSeconds : DEFAULT_AD_DURATION_SECONDS,
     active: Boolean(data.active),
@@ -692,7 +695,10 @@ function mapDocToSponsorAd(id: string, data: Record<string, unknown>): SponsorAd
 }
 
 export function isSponsorAdLive(ad: SponsorAdItem, now = Date.now()): boolean {
-  if (!ad.active || !sanitizeHttpUrl(ad.linkUrl)) return false;
+  if (!ad.active) return false;
+  if (ad.rewarded) {
+    if (!sanitizeHttpUrl(ad.mediaUrl || ad.imageUrl)) return false;
+  } else if (!sanitizeHttpUrl(ad.linkUrl)) return false;
   if (typeof ad.expiresAt === 'number' && ad.expiresAt > 0 && ad.expiresAt < now) return false;
   return true;
 }
@@ -786,6 +792,9 @@ export async function createSponsorAd(input: {
   title: string;
   description: string;
   imageUrl: string;
+  mediaType?: 'image' | 'video';
+  mediaUrl?: string;
+  rewarded?: boolean;
   linkUrl: string;
   rewardCoins: number;
   durationSeconds: number;
@@ -799,9 +808,14 @@ export async function createSponsorAd(input: {
   bannerWidth?: number;
   bannerHeight?: number;
 }): Promise<string> {
-  const safeLink = sanitizeHttpUrl(input.linkUrl);
-  if (!safeLink) throw new Error('لینک مقصد باید با https:// یا http:// شروع شود.');
+  const safeLink = input.linkUrl.trim() ? sanitizeHttpUrl(input.linkUrl) : '';
+  if (!input.rewarded && !safeLink) throw new Error('لینک مقصد باید با https:// یا http:// شروع شود.');
   const safeImage = input.imageUrl.trim() ? sanitizeHttpUrl(input.imageUrl) : '';
+  const safeMedia = input.mediaUrl?.trim() ? sanitizeHttpUrl(input.mediaUrl) : '';
+  if (input.mediaUrl?.trim() && !safeMedia) throw new Error('نشانی فایل ویدئو معتبر نیست.');
+  if (input.rewarded && !safeMedia && !safeImage) throw new Error('برای تبلیغ پاداشی، تصویر یا ویدئو لازم است.');
+  const mediaType = input.mediaType === 'video' ? 'video' : 'image';
+  const durationSeconds = input.rewarded ? (mediaType === 'image' ? 10 : Math.max(10, Math.min(20, Math.round(input.durationSeconds || 10)))) : Math.max(5, Math.min(60, Math.round(input.durationSeconds || DEFAULT_AD_DURATION_SECONDS)));
   if (input.imageUrl.trim() && !safeImage) throw new Error('نشانی تصویر بنر باید با https:// یا http:// شروع شود.');
   const packageTier = input.packageTier ?? 'standard';
   const durationDays = Math.max(0, Math.min(365, Math.round(input.durationDays ?? 0)));
@@ -809,9 +823,12 @@ export async function createSponsorAd(input: {
     title: input.title.trim().slice(0, 120),
     description: input.description.trim().slice(0, 300),
     imageUrl: safeImage || '',
+    mediaType,
+    mediaUrl: safeMedia || '',
+    rewarded: Boolean(input.rewarded),
     linkUrl: safeLink.slice(0, 1000),
     rewardCoins: Math.max(0, Math.min(500, Math.round(input.rewardCoins ?? 0))),
-    durationSeconds: Math.max(5, Math.min(60, Math.round(input.durationSeconds || DEFAULT_AD_DURATION_SECONDS))),
+    durationSeconds,
     active: Boolean(input.active),
     packageTier,
     placement: input.placement ?? 'today',
@@ -830,6 +847,9 @@ export async function updateSponsorAd(adId: string, patch: {
   title?: string;
   description?: string;
   imageUrl?: string;
+  mediaType?: 'image' | 'video';
+  mediaUrl?: string;
+  rewarded?: boolean;
   linkUrl?: string;
   rewardCoins?: number;
   durationSeconds?: number;
@@ -854,13 +874,20 @@ export async function updateSponsorAd(adId: string, patch: {
     if (patch.imageUrl.trim() && !safe) throw new Error('نشانی تصویر نامعتبر است.');
     fields.imageUrl = safe || '';
   }
+  if (typeof patch.mediaType === 'string') fields.mediaType = patch.mediaType === 'video' ? 'video' : 'image';
+  if (typeof patch.mediaUrl === 'string') {
+    const safe = patch.mediaUrl.trim() ? sanitizeHttpUrl(patch.mediaUrl) : '';
+    if (patch.mediaUrl.trim() && !safe) throw new Error('نشانی رسانه نامعتبر است.');
+    fields.mediaUrl = safe || '';
+  }
+  if (typeof patch.rewarded === 'boolean') fields.rewarded = patch.rewarded;
   if (typeof patch.linkUrl === 'string') {
-    const safe = sanitizeHttpUrl(patch.linkUrl);
-    if (!safe) throw new Error('لینک مقصد باید معتبر و با https:// یا http:// باشد.');
+    const safe = patch.linkUrl.trim() ? sanitizeHttpUrl(patch.linkUrl) : '';
+    if (!safe && !patch.rewarded) throw new Error('لینک مقصد باید معتبر باشد.');
     fields.linkUrl = safe;
   }
   if (typeof patch.rewardCoins === 'number') fields.rewardCoins = Math.max(0, Math.min(500, Math.round(patch.rewardCoins)));
-  if (typeof patch.durationSeconds === 'number') fields.durationSeconds = Math.max(5, Math.min(60, Math.round(patch.durationSeconds)));
+  if (typeof patch.durationSeconds === 'number') fields.durationSeconds = patch.mediaType === 'video' ? Math.max(10, Math.min(20, Math.round(patch.durationSeconds))) : patch.rewarded ? 10 : Math.max(5, Math.min(60, Math.round(patch.durationSeconds)));
   if (typeof patch.active === 'boolean') fields.active = patch.active;
   if (patch.packageTier) fields.packageTier = patch.packageTier;
   if (patch.placement === 'today' || patch.placement === 'footer' || patch.placement === 'both') fields.placement = patch.placement;
@@ -885,36 +912,44 @@ export function subscribeMyketCampaignOrders(
   onUpdate: (orders: MyketCampaignOrder[]) => void,
   onError: (message: string) => void
 ): () => void {
-  const q = query(collection(db, 'myketCampaignOrders'), orderBy('createdAt', 'desc'));
-  return onSnapshot(q, (snapshot) => {
-    const orders = snapshot.docs.map((item) => {
-      const data = item.data() as Record<string, unknown>;
-      const createdAt = data.createdAt && typeof data.createdAt === 'object' && 'toMillis' in data.createdAt
-        ? Number((data.createdAt as {toMillis: () => number}).toMillis())
-        : 0;
-      return {
-        id: item.id,
-        orderId: typeof data.orderId === 'string' ? data.orderId : item.id,
-        uid: typeof data.uid === 'string' ? data.uid : '',
-        sku: typeof data.sku === 'string' ? data.sku : '',
-        campaignId: typeof data.campaignId === 'string' ? data.campaignId : '',
-        title: typeof data.title === 'string' ? data.title : 'کمپین تبلیغاتی',
-        priceLabel: typeof data.priceLabel === 'string' ? data.priceLabel : '',
-        durationDays: typeof data.durationDays === 'number' ? data.durationDays : 0,
-        packageTier: (typeof data.packageTier === 'string' ? data.packageTier : 'standard') as SponsorPackageTier,
-        brandName: typeof data.brandName === 'string' ? data.brandName : '',
-        adTitle: typeof data.adTitle === 'string' ? data.adTitle : '',
-        description: typeof data.description === 'string' ? data.description : '',
-        targetUrl: typeof data.targetUrl === 'string' ? data.targetUrl : '',
-        imageUrl: typeof data.imageUrl === 'string' ? data.imageUrl : '',
-        contactName: typeof data.contactName === 'string' ? data.contactName : '',
-        contactPhone: typeof data.contactPhone === 'string' ? data.contactPhone : '',
-        status: (typeof data.status === 'string' ? data.status : 'awaiting_admin_review') as MyketCampaignOrder['status'],
-        createdAt,
-      };
-    });
-    onUpdate(orders);
-  }, (error) => onError(formatSponsorErrorFa(error, 'دریافت سفارش‌های تبلیغاتی ناموفق بود.')));
+  let stopped = false;
+  const refresh = async () => {
+    try {
+      const result = await sponsorAdminGet<{orders?: Record<string, unknown>[]}>('/admin/orders');
+      if (stopped) return;
+      const orders = (Array.isArray(result.orders) ? result.orders : []).map((data) => {
+        const id = String(data.id || '');
+        const createdRaw = data.created_at ?? data.createdAt;
+        const createdAt = typeof createdRaw === 'number' ? createdRaw : (typeof createdRaw === 'string' ? (Date.parse(createdRaw.replace(' ', 'T') + (createdRaw.includes('Z') ? '' : 'Z')) || 0) : 0);
+        return {
+          id,
+          orderId: typeof data.orderId === 'string' ? data.orderId : id,
+          uid: typeof data.uid === 'string' ? data.uid : '',
+          sku: typeof data.sku === 'string' ? data.sku : '',
+          campaignId: typeof data.campaignId === 'string' ? data.campaignId : '',
+          title: typeof data.title === 'string' ? data.title : 'کمپین تبلیغاتی',
+          priceLabel: typeof data.priceLabel === 'string' ? data.priceLabel : '',
+          durationDays: Number(data.durationDays || 0),
+          packageTier: (typeof data.packageTier === 'string' ? data.packageTier : 'standard') as SponsorPackageTier,
+          brandName: typeof data.brandName === 'string' ? data.brandName : '',
+          adTitle: typeof data.adTitle === 'string' ? data.adTitle : '',
+          description: typeof data.description === 'string' ? data.description : '',
+          targetUrl: typeof data.targetUrl === 'string' ? data.targetUrl : '',
+          imageUrl: typeof data.imageUrl === 'string' ? data.imageUrl : '',
+          contactName: typeof data.contactName === 'string' ? data.contactName : '',
+          contactPhone: typeof data.contactPhone === 'string' ? data.contactPhone : '',
+          status: (typeof data.status === 'string' ? data.status : 'awaiting_admin_review') as MyketCampaignOrder['status'],
+          createdAt,
+        };
+      });
+      onUpdate(orders);
+    } catch (error) {
+      if (!stopped) onError(formatSponsorErrorFa(error, 'دریافت سفارش‌های تبلیغاتی ناموفق بود.'));
+    }
+  };
+  void refresh();
+  const timer = window.setInterval(() => { void refresh(); }, 15000);
+  return () => { stopped = true; window.clearInterval(timer); };
 }
 
 export async function updateMyketCampaignOrderStatus(
@@ -922,10 +957,7 @@ export async function updateMyketCampaignOrderStatus(
   status: MyketCampaignOrder['status']
 ): Promise<void> {
   if (!orderId || !/^[a-zA-Z0-9_-]{1,128}$/.test(orderId)) throw new Error('شناسه سفارش معتبر نیست.');
-  await updateDoc(doc(db, 'myketCampaignOrders', orderId), {
-    status,
-    updatedAt: serverTimestamp(),
-  });
+  await sponsorAdminSend<{ok: boolean}>(`/admin/orders/${encodeURIComponent(orderId)}`, 'PATCH', {status});
 }
 
 
