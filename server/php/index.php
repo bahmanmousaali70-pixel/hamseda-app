@@ -471,6 +471,22 @@ try {
             throw $e;
         }
     }
+    if ($path==='/internal/rewards/wheel/status' && $method==='POST') {
+        require_server_signature();
+        $in=body_json();
+        $uid=clean_text($in['uid']??'',128,'شناسه دستگاه',true);
+        $q=db()->prepare('SELECT prizes_json,enabled FROM prize_wheel_config WHERE config_id=1');
+        $q->execute(); $config=$q->fetch();
+        $q=db()->prepare('SELECT spun_at FROM prize_wheel_spins WHERE uid=? ORDER BY spun_at DESC LIMIT 1');
+        $q->execute([$uid]); $last=$q->fetchColumn();
+        $next=$last ? (strtotime((string)$last)+86400)*1000 : 0;
+        json_out([
+            'enabled'=>$config ? (bool)$config['enabled'] : false,
+            'prizes'=>$config ? (json_decode($config['prizes_json'],true) ?: []) : [],
+            'nextAvailableAt'=>$next,
+            'canSpin'=>(!$config || !(bool)$config['enabled']) ? false : (!$next || $next<=((int)(microtime(true)*1000)))
+        ]);
+    }
     if ($path==='/internal/rewards/wheel/spin' && $method==='POST') {
         require_server_signature();
         $in=body_json();
