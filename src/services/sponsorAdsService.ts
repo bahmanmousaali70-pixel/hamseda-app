@@ -808,7 +808,7 @@ export async function createSponsorAd(input: {
   bannerWidth?: number;
   bannerHeight?: number;
 }): Promise<string> {
-  const safeLink = (input.linkUrl.trim() ? sanitizeHttpUrl(input.linkUrl) : '') || '';
+  const safeLink: string = input.linkUrl.trim() ? (sanitizeHttpUrl(input.linkUrl) ?? '') : '';
   if (!input.rewarded && !safeLink) throw new Error('لینک مقصد باید با https:// یا http:// شروع شود.');
   const safeImage = input.imageUrl.trim() ? sanitizeHttpUrl(input.imageUrl) : '';
   const safeMedia = input.mediaUrl?.trim() ? sanitizeHttpUrl(input.mediaUrl) : '';
