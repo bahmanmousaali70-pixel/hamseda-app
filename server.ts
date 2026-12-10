@@ -1491,7 +1491,7 @@ app.post('/api/ads/session/start', async (req, res) => {
     mediaUrl = adMeta.mediaUrl;
   }
 
-  if (tapNfcWalletEnabled() && adId !== 'house-tapnfc') {
+  if (tapNfcWalletEnabled()) {
     const sessionId = crypto.randomUUID();
     const startedAt = Date.now();
     const expiresAt = startedAt + 15 * 60 * 1000;
@@ -1595,7 +1595,7 @@ app.post('/api/ads/session/claim', async (req, res) => {
     return;
   }
   const session = adSessionsMap.get(parsed.sid);
-  if (tapNfcWalletEnabled() && !session && parsed.adId !== 'house-tapnfc') {
+  if (tapNfcWalletEnabled() && !session) {
     try {
       const result = await tapNfcInternalRequest<{
         ok?: boolean; earnedCoins?: number;
