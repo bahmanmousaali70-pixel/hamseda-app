@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS refigho_devices (
   created_at DATETIME NOT NULL,
   last_seen_at DATETIME NULL,
   revoked_at DATETIME NULL,
+  legacy_myket_imported_at DATETIME NULL,
   UNIQUE KEY uq_refigho_device_key (device_key_hash),
   KEY idx_refigho_device_seen (last_seen_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
