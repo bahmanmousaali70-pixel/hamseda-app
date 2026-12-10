@@ -676,6 +676,44 @@ try {
         }
     }
 
+    if ($path==='/internal/wallet/import-purchases' && $method==='POST') {
+        require_server_signature();
+        $in=body_json();
+        $uid=clean_text($in['uid']??'',128,'شناسه دستگاه',true);
+        $items=$in['purchases']??[];
+        if (!is_array($items) || count($items)>250) json_out(['error'=>'فهرست سوابق خرید معتبر نیست.'],422);
+        $pdo=db(); $pdo->beginTransaction(); $imported=0; $already=0;
+        try {
+            $pdo->prepare("INSERT INTO refigho_devices(uid,auth_mode,active,created_at,last_seen_at) VALUES(?,'legacy_anonymous',1,NOW(),NOW()) ON DUPLICATE KEY UPDATE last_seen_at=NOW(),active=1")->execute([$uid]);
+            foreach($items as $item) {
+                if (!is_array($item)) continue;
+                $tokenHash=strtolower((string)($item['purchaseTokenHash']??''));
+                $receiptHash=strtolower((string)($item['receiptSha256']??''));
+                if (!preg_match('/^[a-f0-9]{64}$/',$tokenHash) || !preg_match('/^[a-f0-9]{64}$/',$receiptHash)) continue;
+                $sku=clean_text($item['sku']??'',160,'شناسه محصول',true);
+                $coins=int_range($item['coins']??0,1,50000,0);
+                if ($coins<1) continue;
+                $q=$pdo->prepare('SELECT uid FROM myket_coin_purchases WHERE purchase_token_hash=? FOR UPDATE');
+                $q->execute([$tokenHash]); $existingUid=$q->fetchColumn();
+                if ($existingUid!==false) {
+                    if (!hash_equals((string)$existingUid,$uid)) { $pdo->rollBack(); json_out(['error'=>'یکی از رسیدهای قدیمی به نصب دیگری متصل است.'],409); }
+                    $already++; continue;
+                }
+                $orderId=clean_text($item['myketOrderId']??'',128,'شماره سفارش');
+                $purchaseTime=int_range($item['purchaseTime']??0,0,PHP_INT_MAX,0);
+                $id=bin2hex(random_bytes(16));
+                $pdo->prepare('INSERT INTO myket_coin_purchases(id,uid,sku,purchase_token_hash,myket_order_id,coins,purchase_time,receipt_sha256,credited_at,created_at) VALUES(?,?,?,?,?,?,?,?,NOW(),NOW())')
+                    ->execute([$id,$uid,$sku,$tokenHash,$orderId,$coins,$purchaseTime,$receiptHash]);
+                $imported++;
+            }
+            $pdo->commit();
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            throw $e;
+        }
+        json_out(['ok'=>true,'imported'=>$imported,'alreadyPresent'=>$already]);
+    }
+
     if ($path==='/internal/wallet/myket-credit' && $method==='POST') {
         require_server_signature();
         $in=body_json();
