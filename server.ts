@@ -687,56 +687,45 @@ async function createVerifiedMyketCampaignOrder(
   if (!purchaseToken || purchaseToken.length > 4096) throw new Error('توکن خرید کمپین مایکت معتبر نیست.');
   const tokenHash = crypto.createHash('sha256').update(purchaseToken).digest('hex');
   const orderId = 'sponsor_' + tokenHash.slice(0, 20);
-  const orderPath = 'myketCampaignOrders/' + tokenHash;
-  const existing = await readFirestoreDocument(orderPath);
-  if (existing) {
-    if (existing.fields?.uid?.stringValue !== uid) throw new Error('این رسید کمپین قبلاً به حساب دیگری متصل شده است.');
-    return {orderId, alreadySubmitted: true};
-  }
-  const token = await getFirestoreAdminAccessToken();
-  const fields = {
-    uid: {stringValue: uid},
-    orderId: {stringValue: orderId},
-    sku: {stringValue: campaign.sku},
-    campaignId: {stringValue: campaign.campaignId},
-    title: {stringValue: campaign.title},
-    priceLabel: {stringValue: campaign.priceLabel},
-    durationDays: {integerValue: String(campaign.durationDays)},
-    packageTier: {stringValue: campaign.packageTier},
-    priority: {integerValue: String(campaign.priority)},
-    rewardCoins: {integerValue: String(campaign.rewardCoins)},
-    brandName: {stringValue: details.brandName},
-    adTitle: {stringValue: details.adTitle},
-    description: {stringValue: details.description},
-    targetUrl: {stringValue: details.targetUrl},
-    imageUrl: {stringValue: details.imageUrl},
-    contactName: {stringValue: details.contactName},
-    contactPhone: {stringValue: details.contactPhone},
-    status: {stringValue: 'awaiting_admin_review'},
-    purchaseTokenHash: {stringValue: tokenHash},
-    myketOrderId: {stringValue: typeof purchase.orderId === 'string' ? purchase.orderId : ''},
-    createdAt: {timestampValue: new Date().toISOString()},
+  const secret = process.env.WALLET_SIGNING_SECRET?.trim();
+  if (!secret || secret.length < 32) throw new Error('کلید ارتباط امن با سرور TapNFC تنظیم نشده است.');
+  const payload = {
+    uid,
+    orderId,
+    sku: campaign.sku,
+    campaignId: campaign.campaignId,
+    title: campaign.title,
+    priceLabel: campaign.priceLabel,
+    durationDays: campaign.durationDays,
+    packageTier: campaign.packageTier,
+    brandName: details.brandName,
+    adTitle: details.adTitle,
+    description: details.description,
+    targetUrl: details.targetUrl,
+    imageUrl: details.imageUrl,
+    contactName: details.contactName,
+    contactPhone: details.contactPhone,
+    purchaseTokenHash: tokenHash,
+    receiptSha256: crypto.createHash('sha256').update(JSON.stringify(purchase)).digest('hex'),
   };
-  const commit = await fetch(
-    'https://firestore.googleapis.com/v1/projects/' + encodeURIComponent(firebaseAppletConfig.projectId!) +
-    '/databases/' + encodeURIComponent(firebaseAppletConfig.firestoreDatabaseId || '(default)') + '/documents:commit',
-    {
-      method: 'POST',
-      headers: {Authorization: 'Bearer ' + token, 'Content-Type': 'application/json'},
-      body: JSON.stringify({writes: [{
-        update: {name: firestoreDocumentName(orderPath), fields},
-        currentDocument: {exists: false},
-      }]}),
-      signal: AbortSignal.timeout(10000),
-    }
-  );
-  if (commit.ok) return {orderId, alreadySubmitted: false};
-  if ([409, 412].includes(commit.status)) {
-    const saved = await readFirestoreDocument(orderPath);
-    if (saved?.fields?.uid?.stringValue === uid) return {orderId, alreadySubmitted: true};
+  const body = JSON.stringify(payload);
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const signature = crypto.createHmac('sha256', secret).update(timestamp + '.' + body).digest('hex');
+  const response = await fetch('https://tapnfc.ir/refigho-api/internal/myket/campaign-order', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Refigho-Timestamp': timestamp,
+      'X-Refigho-Signature': signature,
+    },
+    body,
+    signal: AbortSignal.timeout(10000),
+  });
+  const result = await response.json().catch(() => ({})) as {ok?: boolean; orderId?: string; alreadySubmitted?: boolean; error?: string};
+  if (!response.ok || result.ok !== true || !result.orderId) {
+    throw new Error(result.error || 'ثبت سفارش تبلیغاتی روی سرور داخلی ناموفق بود (' + response.status + ').');
   }
-  const detail = await commit.text().catch(() => '');
-  throw new Error('ثبت سفارش تبلیغاتی پس از پرداخت ناموفق بود (' + commit.status + '): ' + detail.slice(0, 160));
+  return {orderId: result.orderId, alreadySubmitted: Boolean(result.alreadySubmitted)};
 }
 
 function getMyketCoinPacks(): Array<{sku: string; coins: number; title: string}> {
