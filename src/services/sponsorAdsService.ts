@@ -664,6 +664,36 @@ export async function claimSocialMissionSession(missionToken: string): Promise<{
   };
 }
 
+export async function getPrizeWheelStatus(): Promise<{
+  enabled: boolean;
+  prizes: Array<{coins: number; probability: number}>;
+  nextAvailableAt: number;
+  canSpin: boolean;
+}> {
+  const idToken = await getFirebaseAuthToken();
+  const res = await fetch(apiUrl('/api/rewards/wheel/status'), {
+    method: 'GET',
+    headers: {Authorization: `Bearer ${idToken}`},
+    cache: 'no-store',
+  });
+  const parsed = await safeReadJsonResponse<{
+    enabled?: boolean;
+    prizes?: Array<{coins: number; probability: number}>;
+    nextAvailableAt?: number;
+    canSpin?: boolean;
+    error?: string;
+  }>(res);
+  if (parsed.isHtml || !res.ok || !parsed.data) {
+    throw new Error(parsed.data?.error || 'دریافت وضعیت گردونه شانس ناموفق بود.');
+  }
+  return {
+    enabled: Boolean(parsed.data.enabled),
+    prizes: Array.isArray(parsed.data.prizes) ? parsed.data.prizes : [],
+    nextAvailableAt: Number(parsed.data.nextAvailableAt || 0),
+    canSpin: Boolean(parsed.data.canSpin),
+  };
+}
+
 export async function spinPrizeWheel(requestKey = crypto.randomUUID()): Promise<{
   wallet: WalletSnapshot;
   prizeCoins: number;
