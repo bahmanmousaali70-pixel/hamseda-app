@@ -310,7 +310,7 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
         if (!Number.isFinite(duration) || duration < 10 || duration > 20) {
           throw new Error('مدت خود فایل ویدئو باید بین ۱۰ تا ۲۰ ثانیه باشد.');
         }
-        setDurationSeconds(Math.ceil(duration));
+        setDurationSeconds(Math.max(10, Math.floor(duration)));
       }
       const uploaded = await sponsorAdminUpload(file);
       if (uploaded.mediaType === 'video') {
