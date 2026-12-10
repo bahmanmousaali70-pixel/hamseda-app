@@ -27,7 +27,7 @@ The ordinary app user has no registration or login screen. The current Firebase 
 
 Apply migrations in order after a database backup:
 
-1. `schema.sql` (existing sponsor catalog and Myket campaign table).
+1. `001_sponsor_base_schema.sql` (existing sponsor catalog, settings, pricing and Myket campaign table).
 2. `002_reward_system.sql` (reward session, reward ledger, social mission and wheel tables).
 3. `003_self_hosted_wallet_myket.sql` (wallet/device bridge, signed wallet ledger, coin receipts, campaign receipt idempotency).
 
@@ -135,3 +135,8 @@ The admin panel now uploads images and videos directly to TapNFC through the man
 ## Admin order history
 
 The manager panel now runs the hidden installation-wallet migration before subscribing to the SQL-backed Myket campaign order list. It displays imported/new orders and allows status changes (awaiting review, in progress, completed, rejected) through the PHP admin session. The one-time migration marker is stored per installation so a failed legacy import can retry safely without recreating the wallet or duplicating records.
+
+
+## Database CI
+
+The migration validation workflow now starts a clean MariaDB 10.6 service and applies migrations 001, 002 and 003 in order. It checks that the pricing and social mission seed records exist. This catches SQL syntax and foreign-key/table-order errors before any live database deployment.
