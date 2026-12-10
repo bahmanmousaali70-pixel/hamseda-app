@@ -24,6 +24,7 @@ CREATE TABLE IF NOT EXISTS refigho_wallets (
   last_rewarded_at DATETIME NULL,
   recent_ad_claims JSON NOT NULL,
   claimed_social_missions JSON NOT NULL,
+  nonce CHAR(24) NOT NULL,
   version BIGINT UNSIGNED NOT NULL DEFAULT 1,
   created_at DATETIME NOT NULL,
   updated_at DATETIME NOT NULL,
