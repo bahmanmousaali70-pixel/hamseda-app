@@ -300,7 +300,7 @@ export const SponsorRewardModal: React.FC<SponsorRewardModalProps> = ({
         [mission.id]: {
           ...prev[mission.id],
           starting: false,
-          error: err instanceof Error ? err.message : 'امکان شروع بررسی عضویت وجود نداشت.',
+          error: err instanceof Error ? err.message : 'امکان شروع مأموریت وجود نداشت.',
         },
       }));
     }
@@ -337,7 +337,7 @@ export const SponsorRewardModal: React.FC<SponsorRewardModalProps> = ({
         [mission.id]: {
           ...prev[mission.id],
           claiming: false,
-          error: err instanceof Error ? err.message : 'ثبت سکه عضویت انجام نشد.',
+          error: err instanceof Error ? err.message : 'ثبت پاداش انجام نشد.',
         },
       }));
     }
@@ -360,7 +360,7 @@ export const SponsorRewardModal: React.FC<SponsorRewardModalProps> = ({
             <div className="min-w-0">
               <div className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white truncate">
                 {cooldownQuota
-                  ? 'افزایش سکه · عضویت شبکه‌های اسپانسر (+۳۰۰ سکه)'
+                  ? 'افزایش سکه · بازدید شبکه‌های اسپانسر (+۳۰۰ سکه)'
                   : `افزایش سکه و دریافت ${toPersianDigits(rewardCoins)} سکه هدیه`}
               </div>
               <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
@@ -588,7 +588,7 @@ export const SponsorRewardModal: React.FC<SponsorRewardModalProps> = ({
                 <div className="flex items-center gap-2">
                   <ShieldCheck className="w-4 h-4 text-emerald-700 dark:text-amber-300 shrink-0" />
                   <h4 className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white">
-                    پاداش ویژه عضویت در شبکه‌های اسپانسر (tapnfc.ir)
+                    پاداش بازدید از شبکه‌های اسپانسر (TapNFC)
                   </h4>
                 </div>
                 <span className="px-2 py-0.5 rounded-lg bg-amber-500/15 text-amber-800 dark:text-amber-200 text-[11px] font-extrabold shrink-0">
@@ -596,7 +596,7 @@ export const SponsorRewardModal: React.FC<SponsorRewardModalProps> = ({
                 </span>
               </div>
               <p className="text-[11px] leading-5 text-slate-500 dark:text-slate-400">
-                هر ماموریت فقط <strong>یک‌بار</strong> برای هر کاربر فعال است؛ وارد پیج یا کانال شوید، عضو شوید و پس از بازگشت سکه هدیه را دریافت کنید.
+                هر مأموریت فقط <strong>یک‌بار</strong> برای هر کاربر فعال است؛ صفحه یا کانال را باز کنید و به رفیقو برگردید. امکان تأیید فالو یا عضویت واقعی وجود ندارد.
               </p>
 
               <div className="space-y-3">
@@ -667,7 +667,7 @@ export const SponsorRewardModal: React.FC<SponsorRewardModalProps> = ({
                             }`}
                           >
                             <span>
-                              ۱. ورود به {mission.platform === 'instagram' ? 'پیج اینستاگرام @tapnfc.ir' : 'کانال رسمی بله'} و عضویت
+                              ۱. باز کردن {mission.platform === 'instagram' ? 'صفحه اینستاگرام @tapnfc.ir' : 'کانال رسمی بله'}
                             </span>
                             <ExternalLink className="w-4 h-4 shrink-0" />
                           </a>
@@ -683,7 +683,7 @@ export const SponsorRewardModal: React.FC<SponsorRewardModalProps> = ({
                             <div className="space-y-2 pt-1 border-t border-[var(--luxury-border)]">
                               {!state.leftAppObserved && (
                                 <div className="text-[11px] font-bold text-amber-700 dark:text-amber-300">
-                                  لطفاً پس از باز شدن {mission.platform === 'instagram' ? 'اینستاگرام' : 'بله'} و عضویت به برنامه برگردید.
+                                  لطفاً پس از باز شدن {mission.platform === 'instagram' ? 'اینستاگرام' : 'بله'} به برنامه برگردید.
                                 </div>
                               )}
 
@@ -713,8 +713,8 @@ export const SponsorRewardModal: React.FC<SponsorRewardModalProps> = ({
                                   {state.claiming
                                     ? 'در حال واریز سکه...'
                                     : state.leftAppObserved
-                                      ? `۲. عضو شدم · دریافت +${toPersianDigits(mission.rewardCoins)} سکه`
-                                      : 'ابتدا وارد صفحه/کانال شوید و برگردید'}
+                                      ? `۲. برگشتم · دریافت +${toPersianDigits(mission.rewardCoins)} سکه`
+                                      : 'ابتدا صفحه/کانال را باز کنید و برگردید'}
                                 </span>
                               </button>
                             </div>
