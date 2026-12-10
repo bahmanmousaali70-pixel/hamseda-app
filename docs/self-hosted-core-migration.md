@@ -102,3 +102,17 @@ Required cutover configuration:
 - Do not delete Firestore legacy wallet documents until every active installation has been reconciled.
 
 Current limitation: ad/social reward sessions still need durable SQL-backed start/progress/claim handling, and the prize-wheel API is not yet implemented. Do not enable the cutover flag or release until those paths and historical wallet/order imports pass their tests.
+
+
+## Reward persistence implementation
+
+The PHP API now provides durable SQL operations for:
+
+- rewarded ad session creation, monotonic video progress, and atomic completion;
+- rolling limit of 5 completed rewarded ads per 24 hours and at least 3 hours between completions;
+- social sponsor link-open/return/claim, once per installation per platform;
+- daily prize-wheel spin with server-side cryptographic random draw, 24-hour limit, request-key idempotency, and wallet credit.
+
+Cloud Run now uses the signed TapNFC operations for ad sessions, social missions, and wheel spins when `TAPNFC_WALLET_API_ENABLED=true`. The React reward modal can play the returned video URL and reports monotonic playback progress; the server rejects progress ahead of elapsed server time and only enables claim after the video ends and the server acknowledges the final progress.
+
+The wheel API client helper is present; the app's visible wheel entry/screen and its status/next-available display still need final integration. Also, historical Firestore campaign orders and wallet balances still need a controlled export/import and reconciliation before the flag can be enabled.
