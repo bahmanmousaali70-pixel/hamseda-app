@@ -84,3 +84,21 @@ The deployable PHP file intentionally reads secrets from hosting environment var
 - `REF_ADS_SERVER_SECRET` (must match the existing Cloud Run `WALLET_SIGNING_SECRET` exactly)
 
 Do not deploy this sanitized PHP file until these variables are set on TapNFC. This avoids embedding database credentials or admin hashes in the repository.
+
+
+## Wallet and Myket coin cutover implementation
+
+The PHP API now also includes signed internal operations:
+
+- `POST /internal/wallet/read`: read a MariaDB wallet by opaque installation UID.
+- `POST /internal/wallet/commit`: optimistic-version, row-locked wallet state commit with a unique coin ledger source.
+- `POST /internal/wallet/myket-credit`: atomically deduplicate a verified Myket coin purchase, record its token hash, credit the wallet, and append the ledger entry.
+
+Cloud Run keeps the current hidden anonymous Firebase installation identity for compatibility (no registration or sign-in UI is added). When `TAPNFC_WALLET_API_ENABLED=true` is set on Cloud Run, the server reads and writes wallet balances through TapNFC. Existing Firestore wallet data is read only when a MariaDB wallet does not yet exist, then imported once. The old Firestore path remains available while the feature flag is false, allowing a controlled rollout.
+
+Required cutover configuration:
+- Set `REF_ADS_SERVER_SECRET` on TapNFC to the exact same secret value as Cloud Run `WALLET_SIGNING_SECRET`.
+- Set `TAPNFC_WALLET_API_ENABLED=true` on Cloud Run only after the SQL migrations and PHP endpoints have been deployed and tested.
+- Do not delete Firestore legacy wallet documents until every active installation has been reconciled.
+
+Current limitation: ad/social reward sessions still need durable SQL-backed start/progress/claim handling, and the prize-wheel API is not yet implemented. Do not enable the cutover flag or release until those paths and historical wallet/order imports pass their tests.
