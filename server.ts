@@ -257,6 +257,7 @@ const SERVER_COIN_COSTS: Record<string, {cost: number; label: string}> = {
 interface AuthoritativeWalletRecord {
   coins: number;
   firestoreUpdateTime?: string;
+  dbVersion?: number;
   lastDailyDate: string;
   adsWatched: number;
   nonce: string;
@@ -551,6 +552,86 @@ function walletFromFirestore(doc: FirestoreRestDocument): AuthoritativeWalletRec
   };
 }
 
+async function tapNfcInternalRequest<T>(
+  path: string,
+  payload: Record<string, unknown>
+): Promise<T> {
+  const secret = process.env.WALLET_SIGNING_SECRET?.trim();
+  if (!secret || secret.length < 32) throw new Error('کلید ارتباط امن با سرور TapNFC تنظیم نشده است.');
+  const body = JSON.stringify(payload);
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const signature = crypto.createHmac('sha256', secret).update(timestamp + '.' + body).digest('hex');
+  const response = await fetch('https://tapnfc.ir/refigho-api' + path, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Refigho-Timestamp': timestamp,
+      'X-Refigho-Signature': signature,
+    },
+    body,
+    signal: AbortSignal.timeout(10000),
+  });
+  const data = await response.json().catch(() => ({})) as T & {error?: string};
+  if (!response.ok) {
+    throw new Error(data.error || 'ارتباط امن با سرور TapNFC ناموفق بود (' + response.status + ').');
+  }
+  return data;
+}
+
+function tapNfcWalletEnabled(): boolean {
+  return process.env.TAPNFC_WALLET_API_ENABLED?.trim().toLowerCase() === 'true';
+}
+
+async function readWalletFromTapNfc(uid: string): Promise<AuthoritativeWalletRecord | null> {
+  const result = await tapNfcInternalRequest<{
+    found?: boolean;
+    wallet?: {
+      coins?: number; lastDailyDate?: string; adsWatched?: number; nonce?: string;
+      recentAdClaims?: number[]; claimedSocialMissions?: string[]; version?: number;
+    };
+  }>('/internal/wallet/read', {uid});
+  if (!result.found || !result.wallet) return null;
+  const w = result.wallet;
+  const claims = Array.isArray(w.recentAdClaims) ? w.recentAdClaims.map(Number).filter(Number.isFinite) : [];
+  return {
+    coins: Math.max(0, Math.min(SERVER_MAX_WALLET_COINS, Math.round(Number(w.coins || 0)))),
+    lastDailyDate: typeof w.lastDailyDate === 'string' ? w.lastDailyDate : getServerTodayDateKey(),
+    adsWatched: Math.max(0, Math.round(Number(w.adsWatched || 0))),
+    nonce: typeof w.nonce === 'string' ? w.nonce : crypto.randomBytes(12).toString('hex'),
+    lastClaimAt: claims.length ? claims[claims.length - 1] : 0,
+    recentAdClaims: claims,
+    claimedSocialMissions: normalizeSocialClaims(w.claimedSocialMissions),
+    dbVersion: Math.max(1, Math.round(Number(w.version || 1))),
+  };
+}
+
+async function persistWalletToTapNfc(
+  uid: string,
+  state: AuthoritativeWalletRecord,
+  sourceType: string = 'admin_adjustment',
+  sourceId: string = crypto.randomUUID()
+): Promise<void> {
+  const result = await tapNfcInternalRequest<{
+    ok?: boolean;
+    wallet?: {version?: number; coins?: number};
+  }>('/internal/wallet/commit', {
+    uid,
+    expectedVersion: state.dbVersion ?? 0,
+    sourceType,
+    sourceId,
+    state: {
+      coins: state.coins,
+      lastDailyDate: state.lastDailyDate,
+      adsWatched: state.adsWatched,
+      nonce: state.nonce,
+      recentAdClaims: state.recentAdClaims,
+      claimedSocialMissions: state.claimedSocialMissions,
+    },
+  });
+  if (!result.ok || !result.wallet) throw new Error('ذخیره کیف پول روی سرور داخلی تأیید نشد.');
+  state.dbVersion = Math.max(1, Number(result.wallet.version || state.dbVersion || 1));
+}
+
 async function persistWalletToFirestore(uid: string, state: AuthoritativeWalletRecord): Promise<void> {
   const token = await getFirestoreAdminAccessToken();
   const documentPath = 'refighoWallets/' + encodeURIComponent(uid);
@@ -581,6 +662,19 @@ async function persistWalletToFirestore(uid: string, state: AuthoritativeWalletR
     const saved = await readFirestoreDocument(documentPath);
     state.firestoreUpdateTime = saved?.updateTime;
   }
+}
+
+async function persistAuthoritativeWallet(
+  uid: string,
+  state: AuthoritativeWalletRecord,
+  sourceType: string = 'admin_adjustment',
+  sourceId?: string
+): Promise<void> {
+  if (tapNfcWalletEnabled()) {
+    await persistWalletToTapNfc(uid, state, sourceType, sourceId || crypto.randomUUID());
+    return;
+  }
+  await persistWalletToFirestore(uid, state);
 }
 
 const DEFAULT_MYKET_COIN_PACKS = [
@@ -868,42 +962,41 @@ async function creditVerifiedMyketPurchase(
 async function resolveOrInitWallet(uid: string, rawWalletToken?: unknown): Promise<AuthoritativeWalletRecord> {
   const today = getServerTodayDateKey();
   const now = Date.now();
-  let state = serverWalletsByUid.get(uid);
+  let state: AuthoritativeWalletRecord | undefined;
 
-  // Refresh from Firestore on every wallet request so Cloud Run instances do
-  // not continue spending against stale in-memory balances.
-  try {
-    const stored = await readFirestoreDocument('refighoWallets/' + encodeURIComponent(uid));
-    if (stored) {
-      state = walletFromFirestore(stored);
-    } else if (state) {
-      state.firestoreUpdateTime = undefined;
-    }
-  } catch (error) {
-    console.warn('Persistent wallet read unavailable; using cached recovery state:', error instanceof Error ? error.message : error);
-  }
-
-  if (!state) {
+  const stateFromSignedToken = (): AuthoritativeWalletRecord | undefined => {
     const parsed = verifyHmacPayload<SignedWalletTokenPayload>(rawWalletToken);
-    if (
-      parsed && parsed.v === 1 && parsed.uid === uid &&
-      typeof parsed.coins === 'number' && Number.isFinite(parsed.coins) &&
-      typeof parsed.lastDailyDate === 'string' &&
-      typeof parsed.adsWatched === 'number' && Number.isFinite(parsed.adsWatched) &&
-      typeof parsed.nonce === 'string'
-    ) {
-      const restoredClaims = pruneAdClaims(parsed.claims, now);
-      state = {
-        coins: Math.max(0, Math.min(SERVER_MAX_WALLET_COINS, Math.round(parsed.coins))),
-        lastDailyDate: parsed.lastDailyDate.slice(0, 20),
-        adsWatched: Math.max(0, Math.round(parsed.adsWatched)),
-        nonce: parsed.nonce,
-        lastClaimAt: restoredClaims.length > 0 ? restoredClaims[restoredClaims.length - 1] : 0,
-        recentAdClaims: restoredClaims,
-        claimedSocialMissions: normalizeSocialClaims(parsed.socialClaims),
-      };
-    } else {
-      state = {
+    if (!parsed || parsed.v !== 1 || parsed.uid !== uid ||
+      typeof parsed.coins !== 'number' || !Number.isFinite(parsed.coins) ||
+      typeof parsed.lastDailyDate !== 'string' ||
+      typeof parsed.adsWatched !== 'number' || !Number.isFinite(parsed.adsWatched) ||
+      typeof parsed.nonce !== 'string') return undefined;
+    const restoredClaims = pruneAdClaims(parsed.claims, now);
+    return {
+      coins: Math.max(0, Math.min(SERVER_MAX_WALLET_COINS, Math.round(parsed.coins))),
+      lastDailyDate: parsed.lastDailyDate.slice(0, 20),
+      adsWatched: Math.max(0, Math.round(parsed.adsWatched)),
+      nonce: parsed.nonce,
+      lastClaimAt: restoredClaims.length ? restoredClaims[restoredClaims.length - 1] : 0,
+      recentAdClaims: restoredClaims,
+      claimedSocialMissions: normalizeSocialClaims(parsed.socialClaims),
+    };
+  };
+
+  if (tapNfcWalletEnabled()) {
+    // TapNFC is authoritative after cutover. Firestore is read only once for
+    // legacy import when no MariaDB wallet exists for this installation.
+    state = (await readWalletFromTapNfc(uid)) || undefined;
+    if (!state) {
+      let legacy: AuthoritativeWalletRecord | undefined;
+      try {
+        const legacyDoc = await readFirestoreDocument('refighoWallets/' + encodeURIComponent(uid));
+        if (legacyDoc) legacy = walletFromFirestore(legacyDoc);
+      } catch (error) {
+        legacy = stateFromSignedToken();
+        if (!legacy) throw new Error('برای انتقال امن موجودی قبلی، کیف پول قدیمی در دسترس نیست؛ لطفاً اتصال را دوباره برقرار کنید.');
+      }
+      state = legacy || stateFromSignedToken() || {
         coins: SERVER_STARTER_COINS,
         lastDailyDate: today,
         adsWatched: 0,
@@ -912,21 +1005,41 @@ async function resolveOrInitWallet(uid: string, rawWalletToken?: unknown): Promi
         recentAdClaims: [],
         claimedSocialMissions: [],
       };
+      await persistWalletToTapNfc(uid, state, 'migration', 'legacy-import:' + uid);
     }
-    if (serverWalletsByUid.size > 5000) {
-      const oldestKey = serverWalletsByUid.keys().next().value;
-      if (oldestKey) serverWalletsByUid.delete(oldestKey);
+  } else {
+    state = serverWalletsByUid.get(uid);
+    try {
+      const stored = await readFirestoreDocument('refighoWallets/' + encodeURIComponent(uid));
+      if (stored) state = walletFromFirestore(stored);
+      else if (state) state.firestoreUpdateTime = undefined;
+    } catch (error) {
+      console.warn('Persistent wallet read unavailable; using cached recovery state:', error instanceof Error ? error.message : error);
+    }
+    if (!state) {
+      state = stateFromSignedToken() || {
+        coins: SERVER_STARTER_COINS,
+        lastDailyDate: today,
+        adsWatched: 0,
+        nonce: crypto.randomBytes(12).toString('hex'),
+        lastClaimAt: 0,
+        recentAdClaims: [],
+        claimedSocialMissions: [],
+      };
+      if (serverWalletsByUid.size > 5000) {
+        const oldestKey = serverWalletsByUid.keys().next().value;
+        if (oldestKey) serverWalletsByUid.delete(oldestKey);
+      }
+    }
+    if (!state.firestoreUpdateTime) {
+      try { await persistWalletToFirestore(uid, state); }
+      catch (error) {
+        console.warn('Persistent wallet initialization deferred:', error instanceof Error ? error.message : error);
+      }
     }
   }
 
   serverWalletsByUid.set(uid, state);
-  if (!state.firestoreUpdateTime) {
-    try { await persistWalletToFirestore(uid, state); }
-    catch (error) {
-      console.warn('Persistent wallet initialization deferred:', error instanceof Error ? error.message : error);
-    }
-  }
-
   state.recentAdClaims = pruneAdClaims(state.recentAdClaims, now);
   state.claimedSocialMissions = normalizeSocialClaims(state.claimedSocialMissions);
 
@@ -935,12 +1048,14 @@ async function resolveOrInitWallet(uid: string, rawWalletToken?: unknown): Promi
     state.coins = Math.min(SERVER_MAX_WALLET_COINS, state.coins + SERVER_DAILY_BONUS_COINS);
     state.lastDailyDate = today;
     state.nonce = crypto.randomBytes(12).toString('hex');
-    try { await persistWalletToFirestore(uid, state); }
-    catch (error) {
+    try {
+      await persistAuthoritativeWallet(uid, state, 'daily_bonus', 'daily:' + uid + ':' + today);
+    } catch (error) {
       state.coins = previous.coins;
       state.lastDailyDate = previous.lastDailyDate;
       state.nonce = previous.nonce;
       console.warn('Daily wallet bonus persistence deferred:', error instanceof Error ? error.message : error);
+      throw error;
     }
   }
 
@@ -1261,7 +1376,7 @@ app.post('/api/wallet/spend', async (req, res) => {
   const previousSpendState = {coins: state.coins, nonce: state.nonce};
   state.coins -= meta.cost;
   state.nonce = crypto.randomBytes(12).toString('hex');
-  try { await persistWalletToFirestore(caller.uid, state); } catch (error) {
+  try { await persistAuthoritativeWallet(caller.uid, state); } catch (error) {
     state.coins = previousSpendState.coins;
     state.nonce = previousSpendState.nonce;
     res.status(503).json({error: 'ذخیره امن کیف پول در دسترس نیست؛ سکه‌ای کسر نشد.'});
