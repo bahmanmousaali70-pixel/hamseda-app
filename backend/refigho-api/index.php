@@ -274,11 +274,6 @@ function upload_sponsor_media(): never {
     if ($allowed[$mime][1] === 'image' && @getimagesize($tmp) === false) json_out(['error'=>'محتوای تصویر معتبر نیست.'],415);
     $dir = __DIR__ . '/uploads';
     if (!is_dir($dir) && !mkdir($dir,0755,true) && !is_dir($dir)) json_out(['error'=>'ساخت پوشه رسانه روی سرور ممکن نشد.'],500);
-    $guard = $dir . '/.htaccess';
-    if (!file_exists($guard)) {
-        $guardText = "Options -Indexes\n<FilesMatch \\\"\\\\.(php|phtml|phar)$\\\">\nRequire all denied\n</FilesMatch>\n";
-        @file_put_contents($guard, $guardText);
-    }
     $name = 'sponsor-' . bin2hex(random_bytes(16)) . '.' . $allowed[$mime][0];
     if (!move_uploaded_file($tmp, $dir . '/' . $name)) json_out(['error'=>'ذخیره فایل روی سرور ناموفق بود.'],500);
     $base = rtrim((string)envv('REF_ADS_PUBLIC_BASE_URL','https://tapnfc.ir/refigho-api'),'/');
