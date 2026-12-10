@@ -116,3 +116,10 @@ The PHP API now provides durable SQL operations for:
 Cloud Run now uses the signed TapNFC operations for ad sessions, social missions, and wheel spins when `TAPNFC_WALLET_API_ENABLED=true`. The React reward modal can play the returned video URL and reports monotonic playback progress; the server rejects progress ahead of elapsed server time and only enables claim after the video ends and the server acknowledges the final progress.
 
 The wheel API client helper is present; the app's visible wheel entry/screen and its status/next-available display still need final integration. Also, historical Firestore campaign orders and wallet balances still need a controlled export/import and reconciliation before the flag can be enabled.
+
+
+## Legacy Myket receipt safety
+
+Before a device's legacy Firestore wallet is imported into MariaDB, Cloud Run now queries that installation's `myketPurchases` records and imports the purchase-token hashes into `myket_coin_purchases` without crediting coins again. Only after the receipt hashes are present does it create the MariaDB wallet. This protects old restore requests from being credited twice.
+
+Historical campaign-order documents are still a separate global migration task. The new order writer stores all new verified campaign orders in SQL, but the old Firestore campaign-order collection must be exported/imported and reconciled before the admin panel can be considered historically complete.
