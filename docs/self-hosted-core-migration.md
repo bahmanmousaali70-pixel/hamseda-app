@@ -128,3 +128,8 @@ During each installation's first wallet migration, Cloud Run now also queries th
 ## Sponsor media storage
 
 The admin panel now uploads images and videos directly to TapNFC through the manager's CSRF-protected session. PHP validates MIME type and size, generates random filenames, stores files under the API's `uploads` directory, and writes an Apache rule that blocks PHP execution and directory listing there. Accepted formats: JPG/PNG/WEBP/GIF up to 10 MB, MP4/WEBM up to 50 MB. Video ads are restricted to the rewarded playback flow.
+
+
+## Admin order history
+
+The manager panel now runs the hidden installation-wallet migration before subscribing to the SQL-backed Myket campaign order list. It displays imported/new orders and allows status changes (awaiting review, in progress, completed, rejected) through the PHP admin session. The one-time migration marker is stored per installation so a failed legacy import can retry safely without recreating the wallet or duplicating records.
