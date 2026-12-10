@@ -253,6 +253,12 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
       onStatusToast(msg);
       return;
     }
+    if (mediaType === 'video' && !rewarded) {
+      const msg = 'ویدئو فقط می‌تواند به‌صورت تبلیغ پاداشی نمایش داده شود.';
+      setFormFeedback({type: 'error', text: msg});
+      onStatusToast(msg);
+      return;
+    }
 
     const normalizedLink = normalizeSponsorUrlInput(linkUrl);
     const safeLink = (normalizedLink ? sanitizeHttpUrl(normalizedLink) : '') || '';
