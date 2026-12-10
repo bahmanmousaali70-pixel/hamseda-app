@@ -60,8 +60,13 @@ function json_out(array $data, int $status = 200): never {
     echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     exit;
 }
+function raw_body(): string {
+    static $raw = null;
+    if ($raw === null) $raw = file_get_contents('php://input') ?: '';
+    return $raw;
+}
 function body_json(): array {
-    $raw = file_get_contents('php://input') ?: '';
+    $raw = raw_body();
     if (strlen($raw) > 256_000) json_out(['error'=>'درخواست بیش از حد بزرگ است.'], 413);
     $data = json_decode($raw, true);
     if (!is_array($data)) json_out(['error'=>'بدنه درخواست JSON معتبر نیست.'], 400);
@@ -124,6 +129,17 @@ function require_admin(): void {
     if (!is_string($token) || empty($_SESSION['csrf']) || !hash_equals($_SESSION['csrf'], $token)) {
         json_out(['error'=>'اعتبارسنجی امنیتی درخواست ناموفق بود.'], 403);
     }
+}
+function require_server_signature(): void {
+    $secret = envv('REF_ADS_SERVER_SECRET');
+    $timestamp = $_SERVER['HTTP_X_REFIGHTO_TIMESTAMP'] ?? '';
+    $signature = $_SERVER['HTTP_X_REFIGHTO_SIGNATURE'] ?? '';
+    if (!$secret || !preg_match('/^\d{10}$/', (string)$timestamp) || abs(time() - (int)$timestamp) > 300
+        || !preg_match('/^[a-f0-9]{64}$/', (string)$signature)) {
+        json_out(['error'=>'امضای سرویس داخلی معتبر نیست.'], 401);
+    }
+    $expected = hash_hmac('sha256', $timestamp . '.' . raw_body(), $secret);
+    if (!hash_equals($expected, $signature)) json_out(['error'=>'امضای سرویس داخلی معتبر نیست.'], 401);
 }
 function clean_text(mixed $v, int $max, string $field, bool $required=false): string {
     if (!is_string($v)) $v = '';
@@ -259,6 +275,55 @@ $method=method(); $path=path_info();
 
 try {
     if ($path==='/health' && $method==='GET') json_out(['ok'=>true,'service'=>'refigho-sponsor-api','version'=>API_VERSION]);
+    if ($path==='/internal/myket/campaign-order' && $method==='POST') {
+        require_server_signature();
+        $in=body_json();
+        $uid=clean_text($in['uid']??'',128,'شناسه دستگاه',true);
+        $tokenHash=strtolower(clean_text($in['purchaseTokenHash']??'',64,'هش رسید',true));
+        $receiptHash=strtolower(clean_text($in['receiptSha256']??'',64,'هش رسید مایکت',true));
+        if (!preg_match('/^[a-f0-9]{64}$/',$tokenHash) || !preg_match('/^[a-f0-9]{64}$/',$receiptHash)) {
+            json_out(['error'=>'هش رسید مایکت معتبر نیست.'],422);
+        }
+        $id=clean_text($in['orderId']??'',128,'شناسه سفارش',true);
+        $sku=clean_text($in['sku']??'',160,'شناسه محصول',true);
+        $campaignId=clean_text($in['campaignId']??'',80,'شناسه کمپین',true);
+        $title=clean_text($in['title']??'',160,'عنوان سفارش',true);
+        $packageTier=tier($in['packageTier']??'standard');
+        $durationDays=int_range($in['durationDays']??0,0,365,0);
+        $priceLabel=clean_text($in['priceLabel']??'',80,'قیمت');
+        $brandName=clean_text($in['brandName']??'',100,'نام برند');
+        $adTitle=clean_text($in['adTitle']??'',120,'عنوان تبلیغ');
+        $description=clean_text($in['description']??'',1500,'توضیحات');
+        $targetUrl=http_url($in['targetUrl']??'','مقصد');
+        $imageUrl=http_url($in['imageUrl']??'','تصویر');
+        $contactName=clean_text($in['contactName']??'',100,'نام تماس');
+        $contactPhone=clean_text($in['contactPhone']??'',40,'تلفن تماس');
+        $pdo=db();
+        $pdo->beginTransaction();
+        try {
+            $q=$pdo->prepare('SELECT id,uid FROM myket_campaign_orders WHERE purchase_token_hash=? FOR UPDATE');
+            $q->execute([$tokenHash]); $existing=$q->fetch();
+            if ($existing) {
+                if (!hash_equals((string)$existing['uid'],$uid)) {
+                    $pdo->rollBack(); json_out(['error'=>'این رسید قبلاً به نصب دیگری متصل شده است.'],409);
+                }
+                $pdo->commit(); json_out(['ok'=>true,'orderId'=>$existing['id'],'alreadySubmitted'=>true]);
+            }
+            $sql='INSERT INTO myket_campaign_orders
+                (id,orderId,uid,sku,campaignId,title,priceLabel,durationDays,packageTier,brandName,adTitle,description,targetUrl,imageUrl,contactName,contactPhone,status,purchase_token_hash,receipt_sha256,created_at,updated_at)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NOW())';
+            $pdo->prepare($sql)->execute([
+                $id,$id,$uid,$sku,$campaignId,$title,$priceLabel,$durationDays,$packageTier,$brandName,$adTitle,
+                $description,$targetUrl,$imageUrl,$contactName,$contactPhone,'awaiting_admin_review',$tokenHash,$receiptHash,date('Y-m-d H:i:s')
+            ]);
+            $pdo->commit();
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            throw $e;
+        }
+        json_out(['ok'=>true,'orderId'=>$id,'alreadySubmitted'=>false],201);
+    }
+
     if ($path==='/admin/login' && $method==='POST') {
         secure_session();
         $in=body_json(); $hash = envv('REF_ADS_ADMIN_PASSWORD_HASH');
