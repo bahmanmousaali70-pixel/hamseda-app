@@ -80,6 +80,11 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [imageUrl, setImageUrl] = useState('');
+  const [mediaType, setMediaType] = useState<'image' | 'video'>('image');
+  const [mediaUrl, setMediaUrl] = useState('');
+  const [rewarded, setRewarded] = useState(false);
+  const [rewardCoins, setRewardCoins] = useState(50);
+  const [durationSeconds, setDurationSeconds] = useState(10);
   const [linkUrl, setLinkUrl] = useState('https://');
   const [packageTier, setPackageTier] = useState<SponsorPackageTier>('standard');
   const [placement, setPlacement] = useState<SponsorAdPlacement>('today');
@@ -156,6 +161,11 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
     setTitle('');
     setDescription('');
     setImageUrl('');
+    setMediaType('image');
+    setMediaUrl('');
+    setRewarded(false);
+    setRewardCoins(50);
+    setDurationSeconds(10);
     setLinkUrl('https://');
     setPackageTier('standard');
     setPlacement('today');
@@ -245,9 +255,9 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
     }
 
     const normalizedLink = normalizeSponsorUrlInput(linkUrl);
-    const safeLink = sanitizeHttpUrl(normalizedLink);
-    if (!safeLink) {
-      const msg = 'لینک مقصد معتبر نیست؛ مثلاً بنویسید: https://tapnfc.ir';
+    const safeLink = normalizedLink ? sanitizeHttpUrl(normalizedLink) : '';
+    if (!rewarded && !safeLink) {
+      const msg = 'برای بنر معمولی، لینک مقصد معتبر الزامی است؛ مثلاً https://tapnfc.ir';
       setFormFeedback({type: 'error', text: msg});
       onStatusToast(msg);
       return;
@@ -255,6 +265,26 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
 
     const normalizedImg = normalizeSponsorUrlInput(imageUrl);
     const safeImg = normalizedImg ? sanitizeHttpUrl(normalizedImg) : '';
+    const normalizedMedia = normalizeSponsorUrlInput(mediaUrl);
+    const safeMedia = normalizedMedia ? sanitizeHttpUrl(normalizedMedia) : '';
+    if (normalizedMedia && !safeMedia) {
+      const msg = 'نشانی فایل ویدئو معتبر نیست.';
+      setFormFeedback({type: 'error', text: msg});
+      onStatusToast(msg);
+      return;
+    }
+    if (rewarded && !safeImg && !safeMedia) {
+      const msg = 'برای تبلیغ پاداشی، فایل تصویر یا ویدئو لازم است.';
+      setFormFeedback({type: 'error', text: msg});
+      onStatusToast(msg);
+      return;
+    }
+    if (rewarded && mediaType === 'video' && !safeMedia) {
+      const msg = 'برای تبلیغ ویدئویی، نشانی مستقیم فایل ویدئو الزامی است.';
+      setFormFeedback({type: 'error', text: msg});
+      onStatusToast(msg);
+      return;
+    }
     if (normalizedImg && !safeImg) {
       const msg = 'لینک تصویر بنر نامعتبر است؛ اگر تصویر ندارید این فیلد را خالی بگذارید یا آدرس https://... بگذارید.';
       setFormFeedback({type: 'error', text: msg});
@@ -272,9 +302,12 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
           title: cleanTitle,
           description: cleanDesc,
           imageUrl: safeImg || '',
+          mediaType,
+          mediaUrl: safeMedia || '',
+          rewarded,
           linkUrl: safeLink,
-          durationSeconds: DEFAULT_AD_DURATION_SECONDS,
-          rewardCoins: 0,
+          durationSeconds: rewarded ? (mediaType === 'image' ? 10 : Math.max(10, Math.min(20, durationSeconds))) : DEFAULT_AD_DURATION_SECONDS,
+          rewardCoins: rewarded ? Math.max(1, Math.min(500, rewardCoins)) : 0,
           packageTier,
           placement,
           priority,
@@ -293,9 +326,12 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
           title: cleanTitle,
           description: cleanDesc,
           imageUrl: safeImg || '',
+          mediaType,
+          mediaUrl: safeMedia || '',
+          rewarded,
           linkUrl: safeLink,
-          durationSeconds: DEFAULT_AD_DURATION_SECONDS,
-          rewardCoins: 0,
+          durationSeconds: rewarded ? (mediaType === 'image' ? 10 : Math.max(10, Math.min(20, durationSeconds))) : DEFAULT_AD_DURATION_SECONDS,
+          rewardCoins: rewarded ? Math.max(1, Math.min(500, rewardCoins)) : 0,
           packageTier,
           placement,
           priority,
@@ -325,7 +361,12 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
     setTitle(ad.title);
     setDescription(ad.description);
     setImageUrl(ad.imageUrl);
-    setLinkUrl(ad.linkUrl);
+    setMediaType(ad.mediaType === 'video' ? 'video' : 'image');
+    setMediaUrl(ad.mediaUrl || '');
+    setRewarded(Boolean(ad.rewarded));
+    setRewardCoins(ad.rewardCoins || 50);
+    setDurationSeconds(ad.durationSeconds || 10);
+    setLinkUrl(ad.linkUrl || '');
     setPackageTier(ad.packageTier ?? 'standard');
     setPlacement(ad.placement ?? 'today');
     setPriority(ad.priority ?? SPONSOR_PACKAGE_PRESETS[ad.packageTier ?? 'standard'].priority);
@@ -643,6 +684,38 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
+                  نوع رسانه
+                  <select value={mediaType} onChange={(e) => setMediaType(e.target.value === 'video' ? 'video' : 'image')} className="mt-1 w-full min-h-[44px] rounded-xl border border-[var(--luxury-border)] bg-[var(--luxury-surface)] px-3 text-xs text-slate-900 dark:text-white">
+                    <option value="image">تصویر</option>
+                    <option value="video">ویدئو</option>
+                  </select>
+                </label>
+                <label className="flex items-center gap-2 rounded-xl border border-[var(--luxury-border)] bg-[var(--luxury-surface)] p-3 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer">
+                  <input type="checkbox" checked={rewarded} onChange={(e) => setRewarded(e.target.checked)} className="w-4 h-4 accent-amber-600"/>
+                  تبلیغ پاداشی (اعطای سکه پس از مشاهده کامل)
+                </label>
+              </div>
+              {mediaType === 'video' && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
+                    نشانی مستقیم فایل ویدئو
+                    <input type="url" dir="ltr" value={mediaUrl} onChange={(e) => setMediaUrl(e.target.value)} placeholder="https://.../video.mp4" className="mt-1 w-full min-h-[44px] rounded-xl border border-[var(--luxury-border)] bg-[var(--luxury-surface)] px-3 text-xs font-mono-num text-slate-900 dark:text-white"/>
+                  </label>
+                  <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
+                    مدت مشاهده ویدئو (۱۰ تا ۲۰ ثانیه)
+                    <input type="number" min={10} max={20} value={durationSeconds} onChange={(e) => setDurationSeconds(Math.max(10, Math.min(20, Number(e.target.value) || 10)))} className="mt-1 w-full min-h-[44px] rounded-xl border border-[var(--luxury-border)] bg-[var(--luxury-surface)] px-3 text-xs text-slate-900 dark:text-white"/>
+                  </label>
+                </div>
+              )}
+              {rewarded && (
+                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
+                  پاداش تکمیل تبلیغ (سکه)
+                  <input type="number" min={1} max={500} value={rewardCoins} onChange={(e) => setRewardCoins(Math.max(1, Math.min(500, Number(e.target.value) || 1)))} className="mt-1 w-full min-h-[44px] rounded-xl border border-[var(--luxury-border)] bg-[var(--luxury-surface)] px-3 text-xs text-slate-900 dark:text-white"/>
+                  {mediaType === 'image' ? <span className="mt-1 block text-[10px] text-slate-500">برای تصویر، مدت مشاهده سمت سرور دقیقاً ۱۰ ثانیه است.</span> : <span className="mt-1 block text-[10px] text-slate-500">پاداش فقط پس از تکمیل بازه و تأیید نشست سمت سرور ثبت می‌شود.</span>}
+                </label>
+              )}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
                     لینک مستقیم عکس بنر (jpg/png — اختیاری)
@@ -662,7 +735,7 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                    لینک مقصد کلیک (الزامی)
+                    لینک مقصد کلیک (برای تبلیغ پاداشی اختیاری)
                   </label>
                   <input
                     type="text"
