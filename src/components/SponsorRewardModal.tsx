@@ -99,6 +99,7 @@ export const SponsorRewardModal: React.FC<SponsorRewardModalProps> = ({
   const [videoProgressSeconds, setVideoProgressSeconds] = useState(0);
   const [videoEnded, setVideoEnded] = useState(false);
   const lastReportedVideoProgressRef = useRef(0);
+  const videoProgressQueueRef = useRef<Promise<void>>(Promise.resolve());
   const [sessionToken, setSessionToken] = useState<string | null>(null);
   const [sessionStarting, setSessionStarting] = useState(false);
   const [claiming, setClaiming] = useState(false);
@@ -138,6 +139,7 @@ export const SponsorRewardModal: React.FC<SponsorRewardModalProps> = ({
     setVideoProgressSeconds(0);
     setVideoEnded(false);
     lastReportedVideoProgressRef.current = 0;
+    videoProgressQueueRef.current = Promise.resolve();
     setSessionToken(null);
     setSessionError(null);
     setCooldownQuota(null);
@@ -260,22 +262,28 @@ export const SponsorRewardModal: React.FC<SponsorRewardModalProps> = ({
     setVideoProgressSeconds(elapsed);
     if (sessionToken && elapsed > lastReportedVideoProgressRef.current) {
       lastReportedVideoProgressRef.current = elapsed;
-      void reportSponsorAdProgress(sessionToken, elapsed).catch((error) => {
-        setSessionError(error instanceof Error ? error.message : 'ثبت پیشرفت ویدئو ناموفق بود.');
-      });
+      videoProgressQueueRef.current = videoProgressQueueRef.current
+        .then(() => reportSponsorAdProgress(sessionToken, elapsed))
+        .catch((error) => {
+          setSessionError(error instanceof Error ? error.message : 'ثبت پیشرفت ویدئو ناموفق بود.');
+        });
     }
   };
 
   const handleVideoEnded = () => {
     setVideoProgressSeconds(totalSeconds);
-    if (sessionToken && lastReportedVideoProgressRef.current < totalSeconds) {
-      lastReportedVideoProgressRef.current = totalSeconds;
-      void reportSponsorAdProgress(sessionToken, totalSeconds)
-        .then(() => setVideoEnded(true))
-        .catch((error) => setSessionError(error instanceof Error ? error.message : 'تأیید پایان ویدئو ناموفق بود.'));
-    } else {
+    if (!sessionToken) {
       setVideoEnded(true);
+      return;
     }
+    if (lastReportedVideoProgressRef.current < totalSeconds) {
+      lastReportedVideoProgressRef.current = totalSeconds;
+      videoProgressQueueRef.current = videoProgressQueueRef.current
+        .then(() => reportSponsorAdProgress(sessionToken, totalSeconds));
+    }
+    void videoProgressQueueRef.current
+      .then(() => setVideoEnded(true))
+      .catch((error) => setSessionError(error instanceof Error ? error.message : 'تأیید پایان ویدئو ناموفق بود.'));
   };
 
   const handleClaim = async () => {
