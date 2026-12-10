@@ -1,0 +1,416 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * Refigho Sponsor Ads API
+ * PHP 8.1+ / PDO MySQL
+ *
+ * Configure all REF... environment variables in the hosting panel.
+ * Never place passwords or database credentials in this file or in Git.
+ */
+
+const API_VERSION = '1.0.1';
+
+/**
+ * Cross-origin access for the Refigho web app and Capacitor Android app.
+ * Origins are matched exactly; credentials are never allowed with wildcard origins.
+ */
+function apply_cors(): void {
+    $allowedOrigins = [
+'https://refigho.ai.studio',
+'capacitor://localhost',
+'https://localhost',
+'http://localhost',
+'http://localhost:3000',
+    ];
+    $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
+    header('Vary: Origin');
+    header('X-Content-Type-Options: nosniff');
+    header('Referrer-Policy: no-referrer');
+    header('Cache-Control: no-store');
+
+    if ($origin !== '') {
+        if (!in_array($origin, $allowedOrigins, true)) {
+            http_response_code(403);
+            header('Content-Type: application/json; charset=utf-8');
+            header('Cache-Control: no-store');
+            echo json_encode(['error' => 'مبدأ درخواست مجاز نیست.'], JSON_UNESCAPED_UNICODE);
+            exit;
+        }
+        header('Access-Control-Allow-Origin: ' . $origin);
+        header('Access-Control-Allow-Credentials: true');
+        header('Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS');
+        header('Access-Control-Allow-Headers: Content-Type, X-CSRF-Token, Accept');
+        header('Access-Control-Max-Age: 86400');
+    }
+
+    if (strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'OPTIONS') {
+        http_response_code(204);
+        exit;
+    }
+}
+
+apply_cors();
+
+function envv(string $key, ?string $default = null): ?string {
+    $v = getenv($key);
+    return ($v === false || $v === '') ? $default : $v;
+}
+function json_out(array $data, int $status = 200): never {
+    http_response_code($status);
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store');
+    echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    exit;
+}
+function body_json(): array {
+    $raw = file_get_contents('php://input') ?: '';
+    if (strlen($raw) > 256_000) json_out(['error'=>'درخواست بیش از حد بزرگ است.'], 413);
+    $data = json_decode($raw, true);
+    if (!is_array($data)) json_out(['error'=>'بدنه درخواست JSON معتبر نیست.'], 400);
+    return $data;
+}
+function db(): PDO {
+    static $pdo = null;
+    if ($pdo instanceof PDO) return $pdo;
+
+$host = envv('REF_ADS_DB_HOST');
+$name = envv('REF_ADS_DB_NAME');
+$user = envv('REF_ADS_DB_USER');
+$pass = envv('REF_ADS_DB_PASS');
+
+    if (!$host || !$name || !$user || !$pass) json_out(['error'=>'تنظیمات دیتابیس روی سرور کامل نیست.'], 500);
+    $pdo = new PDO(
+        "mysql:host={$host};dbname={$name};charset=utf8mb4",
+        $user,
+        $pass ?? '',
+        [
+            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+            PDO::ATTR_EMULATE_PREPARES => false,
+        ]
+    );
+    return $pdo;
+}
+function method(): string { return strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET'); }
+
+function path_info(): string {
+    $path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
+    $script = str_replace('\\', '/', $_SERVER['SCRIPT_NAME'] ?? '');
+
+    if ($script !== '') {
+        $base = rtrim(dirname($script), '/');
+
+        if ($path === $script) {
+            $path = '/';
+        } elseif ($base !== '' && $base !== '/' && str_starts_with($path, $base . '/')) {
+            $path = substr($path, strlen($base));
+        }
+    }
+
+    return '/' . trim($path, '/');
+}
+
+function secure_session(): void {
+    if (session_status() === PHP_SESSION_ACTIVE) return;
+    ini_set('session.use_strict_mode', '1');
+    ini_set('session.use_only_cookies', '1');
+    session_name('refigho_ads_admin');
+    session_set_cookie_params([
+        // Required for credentialed requests from refigho.ai.studio to tapnfc.ir.
+        'lifetime'=>0, 'path'=>'/', 'secure'=>true, 'httponly'=>true, 'samesite'=>'None'
+    ]);
+    session_start();
+}
+function require_admin(): void {
+    secure_session();
+    if (empty($_SESSION['refigho_admin'])) json_out(['error'=>'ابتدا وارد پنل مدیریت شوید.'], 401);
+    $token = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '';
+    if (!is_string($token) || empty($_SESSION['csrf']) || !hash_equals($_SESSION['csrf'], $token)) {
+        json_out(['error'=>'اعتبارسنجی امنیتی درخواست ناموفق بود.'], 403);
+    }
+}
+function clean_text(mixed $v, int $max, string $field, bool $required=false): string {
+    if (!is_string($v)) $v = '';
+    $v = trim($v);
+    if ($required && mb_strlen($v) < 2) json_out(['error'=>"فیلد {$field} الزامی است."], 422);
+    if (mb_strlen($v) > $max) json_out(['error'=>"فیلد {$field} بیش از حد طولانی است."], 422);
+    return $v;
+}
+function http_url(mixed $v, string $field, bool $required=false): string {
+    $v = is_string($v) ? trim($v) : '';
+    if ($v === '' && !$required) return '';
+    if (!filter_var($v, FILTER_VALIDATE_URL)) json_out(['error'=>"آدرس {$field} معتبر نیست."], 422);
+    $scheme = strtolower((string)parse_url($v, PHP_URL_SCHEME));
+    if (!in_array($scheme, ['http','https'], true) || parse_url($v, PHP_URL_USER) !== null) {
+        json_out(['error'=>"آدرس {$field} فقط می‌تواند HTTP یا HTTPS باشد."], 422);
+    }
+    return $v;
+}
+function tier(mixed $v): string {
+    $v = is_string($v) ? $v : 'standard';
+    if (!in_array($v, ['starter','standard','featured','exclusive'], true)) json_out(['error'=>'تعرفه نامعتبر است.'], 422);
+    return $v;
+}
+function placement(mixed $v): string {
+    $v = is_string($v) ? $v : 'today';
+    if (!in_array($v, ['today','footer','both'], true)) json_out(['error'=>'جایگاه تبلیغ نامعتبر است.'], 422);
+    return $v;
+}
+function int_range(mixed $v, int $min, int $max, int $default): int {
+    if (!is_numeric($v)) return $default;
+    return max($min, min($max, (int)round((float)$v)));
+}
+function ad_row(array $r): array {
+    foreach (['active'] as $k) $r[$k] = (bool)$r[$k];
+    foreach (['rewardCoins','durationSeconds','priority','durationDays','expiresAt','bannerWidth','bannerHeight','impressions','clicks'] as $k) $r[$k] = (int)$r[$k];
+    $r['rewarded'] = (bool)($r['rewarded'] ?? false);
+    $hasAsset = $r['rewarded'] ? (($r['mediaUrl'] ?? '') !== '' || ($r['imageUrl'] ?? '') !== '') : (($r['linkUrl'] ?? '') !== '');
+    $r['live'] = $r['active'] && (!$r['expiresAt'] || $r['expiresAt'] >= (int)(microtime(true)*1000)) && $hasAsset;
+    return $r;
+}
+function ad_input(array $in, bool $create=false): array {
+    $tier = tier($in['packageTier'] ?? 'standard');
+    $defaults = ['starter'=>3,'standard'=>5,'featured'=>8,'exclusive'=>10];
+    $days = int_range($in['durationDays'] ?? 7, 0, 365, 7);
+    $expires = array_key_exists('expiresAt',$in) ? max(0,(int)$in['expiresAt']) : ($days ? (int)(microtime(true)*1000)+$days*86400000 : 0);
+    $rewarded = !empty($in['rewarded']);
+    $mediaType = (($in['mediaType'] ?? 'image') === 'video') ? 'video' : 'image';
+    $imageUrl = http_url($in['imageUrl'] ?? '', 'تصویر');
+    $mediaUrl = http_url($in['mediaUrl'] ?? '', 'رسانه');
+    $linkUrl = http_url($in['linkUrl'] ?? '', 'مقصد', !$rewarded);
+    if ($rewarded && $mediaType === 'image' && $imageUrl === '') json_out(['error'=>'برای تبلیغ پاداشی تصویری لازم است.'],422);
+    if ($rewarded && $mediaType === 'video' && $mediaUrl === '') json_out(['error'=>'برای تبلیغ ویدئویی پاداشی فایل ویدئو لازم است.'],422);
+    $duration = int_range($in['durationSeconds'] ?? 10,5,60,10);
+    if ($rewarded) $duration = $mediaType === 'image' ? 10 : int_range($duration,10,20,10);
+    return [
+        'title'=>clean_text($in['title'] ?? '',120,'عنوان',true),
+        'description'=>clean_text($in['description'] ?? '',300,'توضیحات',true),
+        'imageUrl'=>$imageUrl,
+        'mediaType'=>$mediaType,
+        'mediaUrl'=>$mediaUrl,
+        'rewarded'=>$rewarded ? 1 : 0,
+        'linkUrl'=>$linkUrl,
+        'rewardCoins'=>$rewarded ? int_range($in['rewardCoins'] ?? 0,1,500,1) : 0,
+        'durationSeconds'=>$duration,
+        'active'=>!empty($in['active']) ? 1 : 0,
+        'packageTier'=>$tier,
+        'placement'=>placement($in['placement'] ?? 'today'),
+        'priority'=>int_range($in['priority'] ?? $defaults[$tier],1,10,$defaults[$tier]),
+        'durationDays'=>$days,
+        'expiresAt'=>$expires,
+        'brandLabel'=>clean_text($in['brandLabel'] ?? '',60,'نام برند'),
+        'bannerWidth'=>int_range($in['bannerWidth'] ?? 100,65,100,100),
+        'bannerHeight'=>int_range($in['bannerHeight'] ?? 160,80,260,160),
+    ];
+}
+function admin_audit(string $action, ?string $id=null): void {
+    $q=db()->prepare('INSERT INTO sponsor_audit_log(action_name, ad_id, ip_address, created_at) VALUES(?,?,?,NOW())');
+    $q->execute([$action,$id,substr($_SERVER['REMOTE_ADDR'] ?? '',0,45)]);
+}
+function get_ad(string $id): array {
+    $q=db()->prepare('SELECT * FROM sponsor_ads WHERE id=?');
+    $q->execute([$id]); $r=$q->fetch();
+    if (!$r) json_out(['error'=>'تبلیغ پیدا نشد.'],404);
+    return $r;
+}
+function update_ad(string $id, array $in): void {
+    $old=get_ad($id);
+    $allowed=['title','description','imageUrl','mediaType','mediaUrl','rewarded','linkUrl','rewardCoins','durationSeconds','active','packageTier','placement','priority','durationDays','expiresAt','brandLabel','bannerWidth','bannerHeight','impressions','clicks'];
+    $patch=array_intersect_key($in,array_flip($allowed));
+    if (!$patch) json_out(['error'=>'هیچ فیلدی برای تغییر ارسال نشده است.'],422);
+    $vals=[];
+    foreach ($patch as $k=>$v) {
+        switch($k) {
+            case 'title': $vals[$k]=clean_text($v,120,'عنوان',true); break;
+            case 'description': $vals[$k]=clean_text($v,300,'توضیحات',true); break;
+            case 'imageUrl': $vals[$k]=http_url($v,'تصویر'); break;
+            case 'mediaUrl': $vals[$k]=http_url($v,'رسانه'); break;
+            case 'mediaType': $vals[$k]=($v === 'video' ? 'video' : 'image'); break;
+            case 'rewarded': $vals[$k]=$v ? 1 : 0; break;
+            case 'linkUrl': $vals[$k]=http_url($v,'مقصد'); break;
+            case 'packageTier': $vals[$k]=tier($v); break;
+            case 'placement': $vals[$k]=placement($v); break;
+            case 'brandLabel': $vals[$k]=clean_text($v,60,'نام برند'); break;
+            case 'active': $vals[$k]=$v ? 1 : 0; break;
+            case 'rewardCoins': $vals[$k]=int_range($v,0,500,0); break;
+            case 'durationSeconds': $vals[$k]=int_range($v,5,60,10); break;
+            case 'priority': $vals[$k]=int_range($v,1,10,5); break;
+            case 'durationDays': $vals[$k]=int_range($v,0,365,0); break;
+            case 'expiresAt': $vals[$k]=max(0,(int)$v); break;
+            case 'bannerWidth': $vals[$k]=int_range($v,65,100,100); break;
+            case 'bannerHeight': $vals[$k]=int_range($v,80,260,160); break;
+            case 'impressions': case 'clicks': $vals[$k]=max(0,(int)$v); break;
+        }
+    }
+    $cols=array_keys($vals); $set=implode(',',array_map(fn($k)=>"`$k`=?", $cols));
+    $stmt=db()->prepare("UPDATE sponsor_ads SET {$set}, updated_at=NOW() WHERE id=?");
+    $stmt->execute([...array_values($vals),$id]);
+}
+function public_ads(): array {
+    $q=db()->query("SELECT * FROM sponsor_ads WHERE active=1 AND (expiresAt=0 OR expiresAt>=UNIX_TIMESTAMP(CURRENT_TIMESTAMP(3))*1000) ORDER BY updated_at DESC");
+    return array_map('ad_row',$q->fetchAll());
+}
+function upload_sponsor_media(): never {
+    if (!isset($_FILES['media']) || !is_array($_FILES['media'])) json_out(['error'=>'فایلی برای بارگذاری دریافت نشد.'],400);
+    $file = $_FILES['media'];
+    if (($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK || !is_uploaded_file((string)($file['tmp_name'] ?? ''))) {
+        json_out(['error'=>'بارگذاری فایل کامل نشد.'],400);
+    }
+    $size = (int)($file['size'] ?? 0);
+    if ($size < 1 || $size > 25 * 1024 * 1024) json_out(['error'=>'حجم فایل باید حداکثر ۲۵ مگابایت باشد.'],413);
+    $tmp = (string)$file['tmp_name'];
+    $finfo = new finfo(FILEINFO_MIME_TYPE);
+    $mime = (string)$finfo->file($tmp);
+    $allowed = [
+        'image/jpeg'=>['jpg','image'],
+        'image/png'=>['png','image'],
+        'image/webp'=>['webp','image'],
+        'image/gif'=>['gif','image'],
+        'video/mp4'=>['mp4','video'],
+        'video/webm'=>['webm','video'],
+    ];
+    if (!isset($allowed[$mime])) json_out(['error'=>'فقط تصویر JPG/PNG/WEBP/GIF یا ویدئوی MP4/WEBM مجاز است.'],415);
+    if ($allowed[$mime][1] === 'image' && @getimagesize($tmp) === false) json_out(['error'=>'محتوای تصویر معتبر نیست.'],415);
+    $dir = __DIR__ . '/uploads';
+    if (!is_dir($dir) && !mkdir($dir,0755,true) && !is_dir($dir)) json_out(['error'=>'ساخت پوشه رسانه روی سرور ممکن نشد.'],500);
+    $guard = $dir . '/.htaccess';
+    if (!file_exists($guard)) @file_put_contents($guard, "Options -Indexes\\n<FilesMatch \\"\\.(php|phtml|phar)$\\">\\nRequire all denied\\n</FilesMatch>\\n");
+    $name = 'sponsor-' . bin2hex(random_bytes(16)) . '.' . $allowed[$mime][0];
+    if (!move_uploaded_file($tmp, $dir . '/' . $name)) json_out(['error'=>'ذخیره فایل روی سرور ناموفق بود.'],500);
+    $base = rtrim((string)envv('REF_ADS_PUBLIC_BASE_URL','https://tapnfc.ir/refigho-api'),'/');
+    json_out(['ok'=>true,'mediaUrl'=>$base.'/uploads/'.$name,'mediaType'=>$allowed[$mime][1]],201);
+}
+
+function csrf(): string {
+    secure_session();
+    if (empty($_SESSION['csrf'])) $_SESSION['csrf']=bin2hex(random_bytes(32));
+    return $_SESSION['csrf'];
+}
+
+$method=method(); $path=path_info();
+
+try {
+    if ($path==='/health' && $method==='GET') json_out(['ok'=>true,'service'=>'refigho-sponsor-api','version'=>API_VERSION]);
+    if ($path==='/admin/login' && $method==='POST') {
+        secure_session();
+        $in=body_json(); $hash = envv('REF_ADS_ADMIN_PASSWORD_HASH');
+        if (!$hash) json_out(['error'=>'رمز مدیریت روی سرور پیکربندی نشده است.'],503);
+        $ip = substr((string)($_SERVER['REMOTE_ADDR'] ?? ''),0,45);
+        $attempts = db()->prepare("SELECT COUNT(*) FROM sponsor_audit_log WHERE action_name='login_failed' AND ip_address=? AND created_at >= NOW()-INTERVAL 15 MINUTE");
+        $attempts->execute([$ip]);
+        if ((int)$attempts->fetchColumn() >= 8) json_out(['error'=>'تعداد تلاش‌های ورود بیش از حد مجاز است؛ ۱۵ دقیقه دیگر تلاش کنید.'],429);
+        if (!password_verify((string)($in['password'] ?? ''),$hash)) {
+            admin_audit('login_failed'); usleep(350000); json_out(['error'=>'رمز عبور صحیح نیست.'],401);
+        }
+        admin_audit('login_success');
+        session_regenerate_id(true);
+        $_SESSION['refigho_admin']=true; $_SESSION['csrf']=bin2hex(random_bytes(32));
+        json_out(['ok'=>true,'csrfToken'=>$_SESSION['csrf']]);
+    }
+    if ($path==='/admin/logout' && $method==='POST') {
+        require_admin(); $_SESSION=[]; session_destroy(); json_out(['ok'=>true]);
+    }
+    if (($path==='/ads' || $path==='/ads/placements') && $method==='GET') json_out(['ads'=>public_ads()]);
+    // Public read-only pricing endpoint used by the sponsor tariff screen.
+    // Writes remain restricted to /admin/pricing and require an admin session + CSRF.
+    if ($path==='/pricing' && $method==='GET') {
+        $rows=db()->query("SELECT tier,price,durationDays,displayTitle FROM sponsor_pricing ORDER BY FIELD(tier,'starter','standard','featured','exclusive')")->fetchAll();
+        json_out(['pricing'=>$rows]);
+    }
+    if ($path==='/settings' && $method==='GET') {
+        $r=db()->query("SELECT setting_value FROM sponsor_settings WHERE setting_key='placements'")->fetch();
+        $defaults=['today'=>true,'footer'=>true,'bannerWidth'=>100,'bannerHeight'=>176];
+        json_out(['settings'=>$r ? json_decode($r['setting_value'],true) : $defaults]);
+    }
+    if ($path==='/admin/session' && $method==='GET') {
+        secure_session(); json_out(['authenticated'=>!empty($_SESSION['refigho_admin']),'csrfToken'=>csrf()]);
+    }
+
+    if (str_starts_with($path,'/admin/')) require_admin();
+
+    if ($path==='/admin/media/upload' && $method==='POST') upload_sponsor_media();
+    if ($path==='/admin/ads' && $method==='GET') {
+        $rows=db()->query('SELECT * FROM sponsor_ads ORDER BY updated_at DESC')->fetchAll();
+        json_out(['ads'=>array_map('ad_row',$rows)]);
+    }
+    if ($path==='/admin/ads' && $method==='POST') {
+        $in=ad_input(body_json(),true); $id='ad-'.bin2hex(random_bytes(10));
+        $cols=array_keys($in); $sql='INSERT INTO sponsor_ads(id,'.implode(',',$cols).',impressions,clicks,created_at,updated_at) VALUES('.implode(',',array_fill(0,count($cols)+3,'?')).',NOW(),NOW())';
+        db()->prepare($sql)->execute([$id,...array_values($in),0,0]);
+        admin_audit('create',$id); json_out(['ok'=>true,'id'=>$id],201);
+    }
+    if (preg_match('#^/admin/ads/([A-Za-z0-9_-]{1,100})$#',$path,$m)) {
+        $id=$m[1];
+        if ($method==='PATCH' || $method==='PUT') {
+            update_ad($id,body_json()); admin_audit('update',$id); json_out(['ok'=>true,'ad'=>ad_row(get_ad($id))]);
+        }
+        if ($method==='DELETE') {
+            get_ad($id); $q=db()->prepare('DELETE FROM sponsor_ads WHERE id=?'); $q->execute([$id]); admin_audit('delete',$id); json_out(['ok'=>true]);
+        }
+    }
+    if ($path==='/admin/settings/placements' && ($method==='PUT' || $method==='POST')) {
+        $in=body_json();
+        $value=[
+            'today'=>!empty($in['today']), 'footer'=>!empty($in['footer']),
+            'bannerWidth'=>int_range($in['bannerWidth']??100,65,100,100),
+            'bannerHeight'=>int_range($in['bannerHeight']??176,80,260,176)
+        ];
+        db()->prepare("INSERT INTO sponsor_settings(setting_key,setting_value,updated_at) VALUES('placements',?,NOW()) ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value),updated_at=NOW()")
+            ->execute([json_encode($value,JSON_UNESCAPED_UNICODE)]);
+        admin_audit('settings_placements'); json_out(['ok'=>true,'settings'=>$value]);
+    }
+    if ($path==='/admin/pricing' && $method==='GET') {
+        $rows=db()->query('SELECT tier,price,durationDays,displayTitle FROM sponsor_pricing')->fetchAll();
+        json_out(['pricing'=>$rows]);
+    }
+    if ($path==='/admin/pricing' && ($method==='PUT' || $method==='POST')) {
+        $in=body_json(); $items=$in['pricing']??[];
+        if (!is_array($items)) json_out(['error'=>'ساختار تعرفه‌ها نامعتبر است.'],422);
+        $defs=['starter'=>[149000,1,'طرح شروع'],'standard'=>[590000,7,'طرح استاندارد'],'featured'=>[990000,14,'طرح ویژه'],'exclusive'=>[1790000,30,'اسپانسر انحصاری']];
+        $stmt=db()->prepare('INSERT INTO sponsor_pricing(tier,price,durationDays,displayTitle,updated_at) VALUES(?,?,?,?,NOW()) ON DUPLICATE KEY UPDATE price=VALUES(price),durationDays=VALUES(durationDays),displayTitle=VALUES(displayTitle),updated_at=NOW()');
+        foreach($defs as $t=>$d) {
+            $v=$items[$t]??[];
+            $price=int_range($v['price']??$d[0],1000,1000000000,$d[0]);
+            $days=int_range($v['durationDays']??$d[1],0,365,$d[1]);
+            $title=clean_text($v['displayTitle']??$d[2],60,'عنوان تعرفه',true);
+            $stmt->execute([$t,$price,$days,$title]);
+        }
+        admin_audit('pricing'); json_out(['ok'=>true]);
+    }
+    if ($path==='/admin/orders' && $method==='GET') {
+        $rows=db()->query('SELECT * FROM myket_campaign_orders ORDER BY created_at DESC')->fetchAll();
+        json_out(['orders'=>$rows]);
+    }
+    if (preg_match('#^/admin/orders/([A-Za-z0-9_-]{1,128})$#',$path,$m) && ($method==='PATCH' || $method==='PUT')) {
+        $in=body_json(); $status=$in['status']??'';
+        if (!in_array($status,['awaiting_admin_review','in_progress','completed','rejected'],true)) json_out(['error'=>'وضعیت سفارش نامعتبر است.'],422);
+        $q=db()->prepare('UPDATE myket_campaign_orders SET status=?,updated_at=NOW() WHERE id=?'); $q->execute([$status,$m[1]]);
+        if (!$q->rowCount()) json_out(['error'=>'سفارش پیدا نشد.'],404);
+        admin_audit('order_status',$m[1]); json_out(['ok'=>true]);
+    }
+    if (preg_match('#^/metrics/(impression|click)/([A-Za-z0-9_-]{1,100})$#',$path,$m) && $method==='POST') {
+        $in=body_json(); $visitor=clean_text($in['deviceId']??'',128,'شناسه دستگاه',true);
+        $kind=$m[1]; $id=$m[2];
+        $q=db()->prepare('SELECT id FROM sponsor_ads WHERE id=? AND active=1 AND (expiresAt=0 OR expiresAt>=?)');
+        $q->execute([$id,(int)(microtime(true)*1000)]); if (!$q->fetch()) json_out(['error'=>'تبلیغ فعال پیدا نشد.'],404);
+        db()->beginTransaction();
+        try {
+            $cooldown = db()->prepare('INSERT INTO sponsor_metric_cooldowns(ad_id,visitor_hash,metric_type,last_at) VALUES(?,?,?,NOW()) ON DUPLICATE KEY UPDATE last_at=IF(last_at <= NOW()-INTERVAL 10 SECOND,NOW(),last_at)');
+            $cooldown->execute([$id,hash('sha256',$visitor),$kind]);
+            if ($cooldown->rowCount() === 0) {
+                db()->commit();
+                json_out(['ok'=>true,'counted'=>false]);
+            }
+            $column=$kind==='click'?'clicks':'impressions';
+            db()->prepare("UPDATE sponsor_ads SET `$column`=`$column`+1,updated_at=NOW() WHERE id=?")->execute([$id]);
+            db()->commit();
+        } catch(Throwable $e) { if (db()->inTransaction()) db()->rollBack(); throw $e; }
+        json_out(['ok'=>true,'counted'=>true]);
+    }
+    json_out(['error'=>'مسیر API پیدا نشد.'],404);
+} catch (Throwable $e) {
+    error_log('[refigho-sponsor-api] '.$e->getMessage());
+    json_out(['error'=>'خطای داخلی سرویس تبلیغات.'],500);
+}
+
