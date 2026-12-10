@@ -1709,6 +1709,26 @@ app.post('/api/social-missions/start', async (req, res) => {
     return;
   }
 
+  if (tapNfcWalletEnabled()) {
+    const sessionId = crypto.randomUUID();
+    const expiresAt = Date.now() + 20 * 60 * 1000;
+    const missionToken = signHmacPayload({sid: sessionId, uid: caller.uid, missionId, exp: expiresAt});
+    const opened = await tapNfcInternalRequest<{
+      ok?: boolean; targetUrl?: string; rewardCoins?: number; minAwaySeconds?: number;
+    }>('/internal/rewards/social/open', {
+      uid: caller.uid,
+      missionId,
+      tokenHash: crypto.createHash('sha256').update(missionToken).digest('hex'),
+    });
+    res.json({
+      missionToken,
+      missionId,
+      rewardCoins: opened.rewardCoins ?? mission.rewardCoins,
+      minAwaySeconds: opened.minAwaySeconds ?? mission.minAwaySeconds,
+    });
+    return;
+  }
+
   const now = Date.now();
   if (socialSessionsMap.size > 2000) {
     for (const [k, v] of socialSessionsMap) {
@@ -1757,6 +1777,46 @@ app.post('/api/social-missions/claim', async (req, res) => {
     return;
   }
   const session = socialSessionsMap.get(parsed.sid);
+  if (tapNfcWalletEnabled() && !session) {
+    try {
+      const tokenHash = crypto.createHash('sha256').update(String(req.body?.missionToken || '')).digest('hex');
+      await tapNfcInternalRequest<{ok?: boolean}>('/internal/rewards/social/return', {
+        uid: caller.uid,
+        missionId: parsed.missionId,
+        tokenHash,
+      });
+      const result = await tapNfcInternalRequest<{
+        ok?: boolean; earnedCoins?: number; alreadyClaimed?: boolean;
+        wallet?: {coins?: number; lastDailyDate?: string; adsWatched?: number; nonce?: string; recentAdClaims?: number[]; claimedSocialMissions?: string[]; version?: number};
+      }>('/internal/rewards/social/claim', {uid: caller.uid, missionId: parsed.missionId, tokenHash});
+      if (!result.ok || !result.wallet) throw new Error('ثبت پاداش ماموریت روی سرور داخلی تأیید نشد.');
+      const w = result.wallet;
+      const claims = Array.isArray(w.recentAdClaims) ? w.recentAdClaims.map(Number).filter(Number.isFinite) : [];
+      const state: AuthoritativeWalletRecord = {
+        coins: Math.max(0, Math.min(SERVER_MAX_WALLET_COINS, Math.round(Number(w.coins || 0)))),
+        lastDailyDate: typeof w.lastDailyDate === 'string' ? w.lastDailyDate : getServerTodayDateKey(),
+        adsWatched: Math.max(0, Math.round(Number(w.adsWatched || 0))),
+        nonce: typeof w.nonce === 'string' ? w.nonce : crypto.randomBytes(12).toString('hex'),
+        lastClaimAt: claims.length ? claims[claims.length - 1] : 0,
+        recentAdClaims: claims,
+        claimedSocialMissions: normalizeSocialClaims(w.claimedSocialMissions),
+        dbVersion: Math.max(1, Math.round(Number(w.version || 1))),
+      };
+      serverWalletsByUid.set(caller.uid, state);
+      res.json({
+        ...buildWalletResponse(caller.uid, state),
+        earnedCoins: result.earnedCoins ?? 0,
+        missionId: parsed.missionId,
+      });
+      return;
+    } catch (error) {
+      if (error instanceof TapNfcInternalError) {
+        res.status(error.status).json({error: error.message, code: error.code});
+        return;
+      }
+      throw error;
+    }
+  }
   const now = Date.now();
   if (!session || session.uid !== caller.uid || now > session.expiresAt) {
     res.status(404).json({error: 'مهلت این ماموریت تمام شده است؛ دوباره روی لینک بزنید.'});
