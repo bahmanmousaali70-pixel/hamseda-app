@@ -878,6 +878,40 @@ async function creditVerifiedMyketPurchase(
     typeof purchase.purchaseToken === 'string' ? purchase.purchaseToken : '';
   if (!purchaseToken || purchaseToken.length > 4096) throw new Error('توکن خرید مایکت معتبر نیست.');
   const tokenHash = crypto.createHash('sha256').update(purchaseToken).digest('hex');
+  if (tapNfcWalletEnabled()) {
+    await resolveOrInitWallet(uid);
+    const result = await tapNfcInternalRequest<{
+      ok?: boolean;
+      alreadyCredited?: boolean;
+      wallet?: {
+        coins?: number; lastDailyDate?: string; adsWatched?: number; nonce?: string;
+        recentAdClaims?: number[]; claimedSocialMissions?: string[]; version?: number;
+      };
+    }>('/internal/wallet/myket-credit', {
+      uid,
+      sku,
+      coins: Number(purchase.__creditCoins),
+      purchaseTokenHash: tokenHash,
+      myketOrderId: typeof purchase.orderId === 'string' ? purchase.orderId : '',
+      purchaseTime: Number(purchase.purchaseTime || purchase.purchaseTimeMillis || 0),
+      receiptSha256: crypto.createHash('sha256').update(JSON.stringify(purchase)).digest('hex'),
+    });
+    if (!result.ok || !result.wallet) throw new Error('ثبت خرید مایکت در کیف پول سرور داخلی تأیید نشد.');
+    const w = result.wallet;
+    const claims = Array.isArray(w.recentAdClaims) ? w.recentAdClaims.map(Number).filter(Number.isFinite) : [];
+    const state: AuthoritativeWalletRecord = {
+      coins: Math.max(0, Math.min(SERVER_MAX_WALLET_COINS, Math.round(Number(w.coins || 0)))),
+      lastDailyDate: typeof w.lastDailyDate === 'string' ? w.lastDailyDate : getServerTodayDateKey(),
+      adsWatched: Math.max(0, Math.round(Number(w.adsWatched || 0))),
+      nonce: typeof w.nonce === 'string' ? w.nonce : crypto.randomBytes(12).toString('hex'),
+      lastClaimAt: claims.length ? claims[claims.length - 1] : 0,
+      recentAdClaims: claims,
+      claimedSocialMissions: normalizeSocialClaims(w.claimedSocialMissions),
+      dbVersion: Math.max(1, Math.round(Number(w.version || 1))),
+    };
+    serverWalletsByUid.set(uid, state);
+    return {wallet: state, alreadyCredited: Boolean(result.alreadyCredited)};
+  }
   const walletPath = 'refighoWallets/' + encodeURIComponent(uid);
   const purchasePath = 'myketPurchases/' + tokenHash;
   const token = await getFirestoreAdminAccessToken();
