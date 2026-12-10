@@ -20,7 +20,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import {toPersianDigits} from '../data/persianLibrary';
-import {sponsorAdminLogin, sponsorAdminLogout, sponsorAdminSession} from '../services/sponsorApiClient';
+import {sponsorAdminLogin, sponsorAdminLogout, sponsorAdminSession, sponsorAdminUpload} from '../services/sponsorApiClient';
 import {
   createSponsorAd,
   DEFAULT_AD_DURATION_SECONDS,
@@ -82,6 +82,7 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
   const [imageUrl, setImageUrl] = useState('');
   const [mediaType, setMediaType] = useState<'image' | 'video'>('image');
   const [mediaUrl, setMediaUrl] = useState('');
+  const [mediaUploading, setMediaUploading] = useState(false);
   const [rewarded, setRewarded] = useState(false);
   const [rewardCoins, setRewardCoins] = useState(50);
   const [durationSeconds, setDurationSeconds] = useState(10);
@@ -239,6 +240,34 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
       onStatusToast(msg);
     } finally {
       setAuthBusy(false);
+    }
+  };
+
+  const handleMediaFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = '';
+    if (!file) return;
+    setMediaUploading(true);
+    try {
+      const uploaded = await sponsorAdminUpload(file);
+      if (uploaded.mediaType === 'video') {
+        setMediaType('video');
+        setRewarded(true);
+        setMediaUrl(uploaded.mediaUrl);
+        setDurationSeconds(10);
+      } else {
+        setMediaType('image');
+        setImageUrl(uploaded.mediaUrl);
+      }
+      const msg = 'فایل رسانه با موفقیت روی سرور TapNFC ذخیره شد.';
+      setFormFeedback({type: 'success', text: msg});
+      onStatusToast(msg);
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : 'بارگذاری فایل رسانه ناموفق بود.';
+      setFormFeedback({type: 'error', text: msg});
+      onStatusToast(msg);
+    } finally {
+      setMediaUploading(false);
     }
   };
 
@@ -689,6 +718,11 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
                 />
               </div>
 
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
+                بارگذاری فایل از دستگاه (تصویر تا ۱۰ مگابایت، ویدئو تا ۵۰ مگابایت)
+                <input type="file" accept={mediaType === 'video' ? 'video/mp4,video/webm' : 'image/jpeg,image/png,image/webp,image/gif'} onChange={handleMediaFileChange} disabled={mediaUploading} className="mt-1 block w-full text-xs text-slate-700 dark:text-slate-200 file:mr-2 file:rounded-lg file:border-0 file:bg-amber-500/10 file:px-3 file:py-2 file:font-bold file:text-amber-700 dark:file:text-amber-300"/>
+                {mediaUploading && <span className="mt-1 block text-[10px] text-amber-600">در حال بارگذاری روی سرور...</span>}
+              </label>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
                   نوع رسانه
