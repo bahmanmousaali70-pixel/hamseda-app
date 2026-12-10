@@ -364,6 +364,66 @@ try {
         }
     }
 
+    if ($path==='/internal/wallet/myket-credit' && $method==='POST') {
+        require_server_signature();
+        $in=body_json();
+        $uid=clean_text($in['uid']??'',128,'شناسه دستگاه',true);
+        $sku=clean_text($in['sku']??'',160,'شناسه محصول',true);
+        $tokenHash=strtolower(clean_text($in['purchaseTokenHash']??'',64,'هش رسید',true));
+        $receiptHash=strtolower(clean_text($in['receiptSha256']??'',64,'هش رسید مایکت',true));
+        $orderId=clean_text($in['myketOrderId']??'',128,'شماره سفارش');
+        $coins=int_range($in['coins']??0,1,50000,0);
+        $purchaseTime=int_range($in['purchaseTime']??0,0,PHP_INT_MAX,0);
+        if (!preg_match('/^[a-f0-9]{64}$/',$tokenHash) || !preg_match('/^[a-f0-9]{64}$/',$receiptHash) || $coins<1) {
+            json_out(['error'=>'اطلاعات رسید خرید مایکت معتبر نیست.'],422);
+        }
+        $pdo=db(); $pdo->beginTransaction();
+        try {
+            $q=$pdo->prepare('SELECT uid FROM myket_coin_purchases WHERE purchase_token_hash=? FOR UPDATE');
+            $q->execute([$tokenHash]); $existingUid=$q->fetchColumn();
+            if ($existingUid !== false) {
+                if (!hash_equals((string)$existingUid,$uid)) { $pdo->rollBack(); json_out(['error'=>'این رسید قبلاً به نصب دیگری متصل شده است.'],409); }
+                $read=$pdo->prepare("SELECT uid,coins,DATE_FORMAT(last_daily_date,'%Y-%m-%d') AS lastDailyDate,ads_watched,nonce,recent_ad_claims,claimed_social_missions,version FROM refigho_wallets WHERE uid=?");
+                $read->execute([$uid]); $r=$read->fetch();
+                if (!$r) { $pdo->rollBack(); json_out(['error'=>'سابقه خرید موجود است اما کیف پول پیدا نشد.'],409); }
+                $pdo->commit();
+                json_out(['ok'=>true,'alreadyCredited'=>true,'wallet'=>[
+                    'uid'=>$r['uid'],'coins'=>(int)$r['coins'],'lastDailyDate'=>$r['lastDailyDate'],
+                    'adsWatched'=>(int)$r['ads_watched'],'nonce'=>$r['nonce'],
+                    'recentAdClaims'=>json_decode($r['recent_ad_claims'],true) ?: [],
+                    'claimedSocialMissions'=>json_decode($r['claimed_social_missions'],true) ?: [],
+                    'version'=>(int)$r['version']
+                ]]);
+            }
+            $q=$pdo->prepare('SELECT coins,version FROM refigho_wallets WHERE uid=? FOR UPDATE');
+            $q->execute([$uid]); $wallet=$q->fetch();
+            if (!$wallet) { $pdo->rollBack(); json_out(['error'=>'کیف پول هنوز به سرور داخلی منتقل نشده است.'],409); }
+            $oldCoins=(int)$wallet['coins']; $newCoins=min(100000000,$oldCoins+$coins); $delta=$newCoins-$oldCoins;
+            $id=bin2hex(random_bytes(16));
+            $pdo->prepare('INSERT INTO myket_coin_purchases(id,uid,sku,purchase_token_hash,myket_order_id,coins,purchase_time,receipt_sha256,credited_at,created_at) VALUES(?,?,?,?,?,?,?,?,NOW(),NOW())')
+                ->execute([$id,$uid,$sku,$tokenHash,$orderId,$coins,$purchaseTime,$receiptHash]);
+            if ($delta>0) {
+                $pdo->prepare("INSERT INTO refigho_wallet_ledger(uid,source_type,source_id,delta_coins,balance_after,metadata,created_at) VALUES(?,'myket_coin_purchase',?,?,?, ?,NOW())")
+                    ->execute([$uid,$tokenHash,$delta,$newCoins,json_encode(['sku'=>$sku,'purchaseTime'=>$purchaseTime])]);
+            }
+            $pdo->prepare('UPDATE refigho_wallets SET coins=?,nonce=?,version=version+1,updated_at=NOW() WHERE uid=?')
+                ->execute([$newCoins,bin2hex(random_bytes(12)),$uid]);
+            $pdo->commit();
+            $read=$pdo->prepare("SELECT uid,coins,DATE_FORMAT(last_daily_date,'%Y-%m-%d') AS lastDailyDate,ads_watched,nonce,recent_ad_claims,claimed_social_missions,version FROM refigho_wallets WHERE uid=?");
+            $read->execute([$uid]); $r=$read->fetch();
+            json_out(['ok'=>true,'alreadyCredited'=>false,'wallet'=>[
+                'uid'=>$r['uid'],'coins'=>(int)$r['coins'],'lastDailyDate'=>$r['lastDailyDate'],
+                'adsWatched'=>(int)$r['ads_watched'],'nonce'=>$r['nonce'],
+                'recentAdClaims'=>json_decode($r['recent_ad_claims'],true) ?: [],
+                'claimedSocialMissions'=>json_decode($r['claimed_social_missions'],true) ?: [],
+                'version'=>(int)$r['version']
+            ]]);
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            throw $e;
+        }
+    }
+
     if ($path==='/internal/myket/campaign-order' && $method==='POST') {
         require_server_signature();
         $in=body_json();
