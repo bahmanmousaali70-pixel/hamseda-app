@@ -72,7 +72,7 @@ export function sponsorAdminGet<T>(path: string): Promise<T> {
   return requestJson<T>(path, {method: 'GET'}, true);
 }
 
-export function sponsorAdminSend<T>(path: string, method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', body?: unknown): Promise<T> {
+export function sponsorAdminSend<T>(path: string, method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', body?: unknown): Promise<T> {
   return requestJson<T>(path, {
     method,
     ...(body === undefined ? {} : {body: JSON.stringify(body)}),
