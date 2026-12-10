@@ -399,10 +399,10 @@ export const SponsorRewardModal: React.FC<SponsorRewardModalProps> = ({
                   <Clock className="w-6 h-6" />
                 </div>
                 <h3 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white">
-                  سهمیه ۲ تبلیغ در این بازه ۳ ساعته تکمیل شد
+                  سهمیه تبلیغ این بازه تکمیل شد
                 </h3>
                 <p className="text-xs leading-6 text-slate-600 dark:text-slate-300">
-                  هر کاربر در هر بازه <strong>۳ ساعته</strong> حداکثر <strong>۲ بار</strong> با مشاهده تبلیغ سکه می‌گیرد؛ اما می‌توانید همین الان از بخش عضویت در اینستاگرام و بله اسپانسر در پایین سکه بگیرید.
+                  هر کاربر حداکثر <strong>۵ تبلیغ در ۲۴ ساعت</strong> می‌تواند ببیند و بین دریافت دو پاداش باید <strong>حداقل ۳ ساعت</strong> فاصله باشد. همچنین می‌توانید از مأموریت‌های بازدید بله و اینستاگرام سکه بگیرید.
                 </p>
 
                 <div className="inline-flex flex-col items-center px-5 py-2.5 rounded-2xl bg-[var(--luxury-surface)] border border-[var(--luxury-border)]">
@@ -438,7 +438,7 @@ export const SponsorRewardModal: React.FC<SponsorRewardModalProps> = ({
             <div className="space-y-4">
               <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 dark:text-slate-400">
                 <span>
-                  سهمیه دوره ۳ ساعته: نوبت {toPersianDigits(currentAttemptNumber)} از{' '}
+                  سهمیه ۲۴ ساعته: نوبت {toPersianDigits(currentAttemptNumber)} از{' '}
                   {toPersianDigits(activeQuota?.maxPerWindow ?? 2)}
                 </span>
                 {onOpenTariffs && (
