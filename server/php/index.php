@@ -9,7 +9,7 @@ declare(strict_types=1);
  * Never place passwords or database credentials in this file or in Git.
  */
 
-const API_VERSION = '1.2.0';
+const API_VERSION = '1.3.0';
 
 /**
  * Cross-origin access for the Refigho web app and Capacitor Android app.
@@ -841,7 +841,7 @@ try {
         admin_audit('pricing'); json_out(['ok'=>true]);
     }
     if ($path==='/admin/orders' && $method==='GET') {
-        $rows=db()->query('SELECT * FROM myket_campaign_orders ORDER BY created_at DESC')->fetchAll();
+        $rows=db()->query('SELECT id,orderId,uid,sku,campaignId,title,priceLabel,durationDays,packageTier,brandName,adTitle,description,targetUrl,imageUrl,contactName,contactPhone,status,created_at,updated_at FROM myket_campaign_orders ORDER BY created_at DESC')->fetchAll();
         json_out(['orders'=>$rows]);
     }
     if (preg_match('#^/admin/orders/([A-Za-z0-9_-]{1,128})$#',$path,$m) && ($method==='PATCH' || $method==='PUT')) {
