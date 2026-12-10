@@ -38,3 +38,13 @@ jobs:
           php-version: '8.2'
       - name: PHP syntax check
         run: php -l server/php/index.php
+      - name: Check migration API contract coverage
+        run: |
+          grep -q "/internal/wallet/read" server/php/index.php
+          grep -q "/internal/wallet/myket-credit" server/php/index.php
+          grep -q "/internal/rewards/ads/complete" server/php/index.php
+          grep -q "/internal/rewards/social/claim" server/php/index.php
+          grep -q "/internal/rewards/wheel/spin" server/php/index.php
+          grep -q "TAPNFC_WALLET_API_ENABLED" server.ts
+          test -s database/migrations/002_reward_system.sql
+          test -s database/migrations/003_self_hosted_wallet_myket.sql
