@@ -42,6 +42,8 @@ jobs:
         run: |
           grep -q "/internal/wallet/read" server/php/index.php
           grep -q "/internal/wallet/myket-credit" server/php/index.php
+          grep -q "/internal/wallet/mark-legacy-imported" server/php/index.php
+          grep -q "/internal/myket/import-campaign-orders" server/php/index.php
           grep -q "/internal/rewards/ads/complete" server/php/index.php
           grep -q "/internal/rewards/social/claim" server/php/index.php
           grep -q "/internal/rewards/wheel/spin" server/php/index.php
