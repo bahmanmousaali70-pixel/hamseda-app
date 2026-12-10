@@ -58,3 +58,29 @@ Do not switch the Android client or publish an APK until all of these pass:
 ## Offline expectations
 
 A TapNFC-hosted wallet can continue operating while Firebase/Firestore is unavailable, provided the app can reach TapNFC. Myket checkout still depends on Myket's own service and network availability; a local wallet server cannot authorize a payment while Myket itself is unreachable. Cache a verified purchase result locally until the TapNFC server can confirm it, but never credit coins based only on an unverified client receipt.
+
+
+## Implemented server-side increment
+
+The branch now contains a sanitized deployable PHP source at `server/php/index.php` (API 1.1.0). It adds:
+
+- rewarded image/video metadata support (`mediaType`, `mediaUrl`, `rewarded`);
+- optional advertiser destination links for rewarded ads;
+- fixed 10-second image reward duration and 10–20 second video duration validation;
+- a separate `GET /ads/placements` feed so rewarded media is not accidentally rendered as a normal sponsor banner;
+- a signed internal `POST /internal/myket/campaign-order` endpoint. Cloud Run submits only after Myket receipt verification; PHP writes to the existing SQL `myket_campaign_orders` table with a unique purchase-token hash.
+
+The Cloud Run campaign-order writer now calls this signed TapNFC endpoint instead of writing new campaign orders to Firestore. The admin panel reads and updates order status through the PHP SQL API. Historical Firestore orders still require a one-time export/import and reconciliation.
+
+## PHP hosting environment (no credentials in Git)
+
+The deployable PHP file intentionally reads secrets from hosting environment variables:
+
+- `REF_ADS_DB_HOST`
+- `REF_ADS_DB_NAME`
+- `REF_ADS_DB_USER`
+- `REF_ADS_DB_PASS` (reuse the existing DB password; do not put it in Git)
+- `REF_ADS_ADMIN_PASSWORD_HASH` (reuse the current admin password by storing its existing password hash here)
+- `REF_ADS_SERVER_SECRET` (must match the existing Cloud Run `WALLET_SIGNING_SECRET` exactly)
+
+Do not deploy this sanitized PHP file until these variables are set on TapNFC. This avoids embedding database credentials or admin hashes in the repository.
