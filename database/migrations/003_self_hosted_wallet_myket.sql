@@ -34,6 +34,13 @@ CREATE TABLE IF NOT EXISTS refigho_wallets (
   KEY idx_refigho_wallet_updated (updated_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Idempotent additive guards for databases that applied an earlier draft
+-- of this migration before the nonce/import-marker fields were introduced.
+ALTER TABLE refigho_devices
+  ADD COLUMN IF NOT EXISTS legacy_myket_imported_at DATETIME NULL;
+ALTER TABLE refigho_wallets
+  ADD COLUMN IF NOT EXISTS nonce CHAR(24) NOT NULL DEFAULT '000000000000000000000000';
+
 -- Signed delta ledger for every coin movement. source_type + source_id is
 -- globally unique so retries, payment restore and reward replay cannot double-credit.
 CREATE TABLE IF NOT EXISTS refigho_wallet_ledger (
