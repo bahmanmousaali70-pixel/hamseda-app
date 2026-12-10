@@ -257,6 +257,9 @@ export interface SponsorAdItem {
   title: string;
   description: string;
   imageUrl: string;
+  mediaType?: 'image' | 'video';
+  mediaUrl?: string;
+  rewarded?: boolean;
   linkUrl: string;
   rewardCoins: number;
   durationSeconds: number;
