@@ -21,6 +21,8 @@ import {
   claimSocialMissionSession,
   claimSponsorAdSession,
   formatCooldownDurationFa,
+  getPrizeWheelStatus,
+  spinPrizeWheel,
   HOUSE_SPONSOR_AD,
   recordSponsorAdClick,
   recordSponsorAdImpression,
@@ -107,11 +109,36 @@ export const SponsorRewardModal: React.FC<SponsorRewardModalProps> = ({
   const [activeQuota, setActiveQuota] = useState<AdQuotaStatus | null>(adQuota ?? null);
   const [cooldownQuota, setCooldownQuota] = useState<AdQuotaStatus | null>(null);
   const [cooldownRemainingMs, setCooldownRemainingMs] = useState(0);
+  const [wheelStatus, setWheelStatus] = useState<{
+    enabled: boolean; prizes: Array<{coins: number; probability: number}>;
+    nextAvailableAt: number; canSpin: boolean;
+  } | null>(null);
+  const [wheelLoading, setWheelLoading] = useState(false);
+  const [wheelSpinning, setWheelSpinning] = useState(false);
+  const [wheelError, setWheelError] = useState<string | null>(null);
+  const [wheelPrize, setWheelPrize] = useState<number | null>(null);
   const [socialStates, setSocialStates] = useState<Record<SocialSponsorMissionId, SocialMissionUiState>>({
     instagram_tapnfc: {...INITIAL_SOCIAL_MISSION_STATE},
     bale_tapnfc: {...INITIAL_SOCIAL_MISSION_STATE},
   });
   const impressionRecordedRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!open || previewOnly) {
+      setWheelStatus(null);
+      setWheelError(null);
+      setWheelPrize(null);
+      return;
+    }
+    let cancelled = false;
+    setWheelLoading(true);
+    setWheelError(null);
+    void getPrizeWheelStatus()
+      .then((status) => { if (!cancelled) setWheelStatus(status); })
+      .catch((error) => { if (!cancelled) setWheelError(error instanceof Error ? error.message : 'وضعیت گردونه دریافت نشد.'); })
+      .finally(() => { if (!cancelled) setWheelLoading(false); });
+    return () => { cancelled = true; };
+  }, [open, previewOnly]);
 
   useEffect(() => {
     if (!open) {
@@ -312,6 +339,24 @@ export const SponsorRewardModal: React.FC<SponsorRewardModalProps> = ({
       }
     } finally {
       setClaiming(false);
+    }
+  };
+
+  const handleSpinWheel = async () => {
+    if (wheelSpinning || !wheelStatus?.enabled || !wheelStatus.canSpin) return;
+    setWheelSpinning(true);
+    setWheelError(null);
+    setWheelPrize(null);
+    try {
+      const result = await spinPrizeWheel();
+      setWheelPrize(result.prizeCoins);
+      onClaimReward({earnedCoins: result.prizeCoins, adId: 'prize-wheel', wallet: result.wallet});
+      const status = await getPrizeWheelStatus();
+      setWheelStatus(status);
+    } catch (error) {
+      setWheelError(error instanceof Error ? error.message : 'چرخاندن گردونه ناموفق بود.');
+    } finally {
+      setWheelSpinning(false);
     }
   };
 
@@ -789,6 +834,48 @@ export const SponsorRewardModal: React.FC<SponsorRewardModalProps> = ({
                   );
                 })}
               </div>
+            </div>
+          )}
+
+          {!previewOnly && (
+            <div className="pt-3 border-t border-[var(--luxury-border)] space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-amber-600 dark:text-amber-300" />
+                  <h4 className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white">گردونه شانس روزانه</h4>
+                </div>
+                <span className="text-[10px] text-slate-500 dark:text-slate-400">هر ۲۴ ساعت یک‌بار</span>
+              </div>
+              {wheelStatus?.prizes?.length ? (
+                <div className="grid grid-cols-4 gap-1.5">
+                  {wheelStatus.prizes.map((prize) => (
+                    <div key={prize.coins} className="rounded-xl border border-[var(--luxury-border)] bg-[var(--luxury-subtle)] p-2 text-center">
+                      <div className="text-xs font-extrabold text-amber-700 dark:text-amber-300">+{toPersianDigits(prize.coins)}</div>
+                      <div className="text-[10px] text-slate-500">{toPersianDigits(prize.probability)}٪</div>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+              {wheelPrize !== null && (
+                <div className="rounded-xl bg-amber-500/10 border border-amber-500/30 p-3 text-center text-sm font-extrabold text-amber-800 dark:text-amber-200">
+                  تبریک! {toPersianDigits(wheelPrize)} سکه برنده شدی.
+                </div>
+              )}
+              {wheelError && <div className="text-[11px] text-rose-600 dark:text-rose-300">{wheelError}</div>}
+              {wheelStatus?.nextAvailableAt ? (
+                <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                  نوبت بعدی: {new Date(wheelStatus.nextAvailableAt).toLocaleString('fa-IR')}
+                </div>
+              ) : null}
+              <button
+                type="button"
+                disabled={wheelLoading || wheelSpinning || !wheelStatus?.enabled || !wheelStatus.canSpin}
+                onClick={() => void handleSpinWheel()}
+                className="w-full min-h-[44px] rounded-xl bg-gradient-to-l from-amber-500 to-yellow-600 text-slate-950 text-xs font-extrabold flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {wheelLoading || wheelSpinning ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
+                {wheelLoading ? 'در حال دریافت وضعیت...' : wheelSpinning ? 'در حال چرخش...' : wheelStatus?.canSpin ? 'چرخاندن گردونه و دریافت جایزه' : 'گردونه تا نوبت بعدی قفل است'}
+              </button>
             </div>
           )}
         </div>
