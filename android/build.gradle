@@ -3,10 +3,11 @@
 buildscript {
     
     repositories {
+        // Prefer Myket's Iran-accessible mirror; retain official repositories as fallbacks.
+        maven { url 'https://maven.myket.ir' }
         google()
         maven { url 'https://maven-central.storage-download.googleapis.com/maven2' }
         mavenCentral()
-        maven { url 'https://maven.myket.ir' }
     }
     dependencies {
         classpath 'com.android.tools.build:gradle:8.13.0'
@@ -22,10 +23,11 @@ apply from: "variables.gradle"
 
 allprojects {
     repositories {
+        // Prefer Myket's Iran-accessible mirror; retain official repositories as fallbacks.
+        maven { url 'https://maven.myket.ir' }
         google()
         maven { url 'https://maven-central.storage-download.googleapis.com/maven2' }
         mavenCentral()
-        maven { url 'https://maven.myket.ir' }
     }
 }
 
