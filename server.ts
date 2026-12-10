@@ -1684,6 +1684,51 @@ app.post('/api/ads/session/claim', async (req, res) => {
     earnedCoins: session.rewardCoins,
   });
 });
+app.post('/api/rewards/wheel/spin', async (req, res) => {
+  const caller = await verifyFirebaseCaller(req);
+  if (!caller) {
+    res.status(401).json({error: 'احراز هویت دستگاه تایید نشد.'});
+    return;
+  }
+  if (!tapNfcWalletEnabled()) {
+    res.status(503).json({error: 'گردونه شانس تا فعال شدن کیف پول سرور داخلی در دسترس نیست.'});
+    return;
+  }
+  const requestKey = typeof req.body?.requestKey === 'string' ? req.body.requestKey.trim() : '';
+  if (!/^[a-f0-9-]{32,36}$/i.test(requestKey)) {
+    res.status(400).json({error: 'شناسه درخواست گردونه معتبر نیست.'});
+    return;
+  }
+  await resolveOrInitWallet(caller.uid, req.body?.walletToken);
+  try {
+    const result = await tapNfcInternalRequest<{
+      ok?: boolean; alreadySpun?: boolean; prizeCoins?: number;
+      wallet?: {coins?: number; lastDailyDate?: string; adsWatched?: number; nonce?: string; recentAdClaims?: number[]; claimedSocialMissions?: string[]; version?: number};
+    }>('/internal/rewards/wheel/spin', {uid: caller.uid, requestKey});
+    if (!result.ok || !result.wallet) throw new Error('ثبت نتیجه گردونه در سرور داخلی تأیید نشد.');
+    const w = result.wallet;
+    const claims = Array.isArray(w.recentAdClaims) ? w.recentAdClaims.map(Number).filter(Number.isFinite) : [];
+    const state: AuthoritativeWalletRecord = {
+      coins: Math.max(0, Math.min(SERVER_MAX_WALLET_COINS, Math.round(Number(w.coins || 0)))),
+      lastDailyDate: typeof w.lastDailyDate === 'string' ? w.lastDailyDate : getServerTodayDateKey(),
+      adsWatched: Math.max(0, Math.round(Number(w.adsWatched || 0))),
+      nonce: typeof w.nonce === 'string' ? w.nonce : crypto.randomBytes(12).toString('hex'),
+      lastClaimAt: claims.length ? claims[claims.length - 1] : 0,
+      recentAdClaims: claims,
+      claimedSocialMissions: normalizeSocialClaims(w.claimedSocialMissions),
+      dbVersion: Math.max(1, Math.round(Number(w.version || 1))),
+    };
+    serverWalletsByUid.set(caller.uid, state);
+    res.json({...buildWalletResponse(caller.uid, state), prizeCoins: result.prizeCoins, alreadySpun: Boolean(result.alreadySpun)});
+  } catch (error) {
+    if (error instanceof TapNfcInternalError) {
+      res.status(error.status).json({error: error.message, code: error.code});
+      return;
+    }
+    throw error;
+  }
+});
+
 app.post('/api/social-missions/start', async (req, res) => {
   const caller = await verifyFirebaseCaller(req);
   if (!caller) {
