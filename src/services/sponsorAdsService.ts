@@ -1,27 +1,19 @@
 import {
   collection,
-  deleteDoc,
-  doc,
-  getDocs,
-  increment,
   onSnapshot,
   orderBy,
   query,
   serverTimestamp,
-  setDoc,
   updateDoc,
-  where,
-  writeBatch,
 } from 'firebase/firestore';
 import {apiUrl, safeReadJsonResponse} from './apiConfig';
 import {
   auth,
   db,
   ensureAnonymousDeviceIdentity,
-  handleFirestoreError,
-  OperationType,
 } from './firebaseClient';
 import type {CoinGatedFeatureKey, SponsorAdItem, SponsorPackageTier, SponsorAdPlacement} from '../types/app';
+import {sponsorAdminSend, sponsorPublicGet} from './sponsorApiClient';
 
 export const SPONSOR_CONTACT_PROFILE_URL = 'https://tapnfc.ir/bahman-mousaali';
 
@@ -91,84 +83,41 @@ export interface SponsorPlacementSettings {
   bannerHeight: number;
 }
 export const DEFAULT_SPONSOR_PLACEMENTS: SponsorPlacementSettings = {today: true, footer: true, bannerWidth: 100, bannerHeight: 176};
-const sponsorPlacementSettingsRef = () => doc(db, 'sponsorSettings', 'placements');
-const SPONSOR_BANNER_SIZE_STORAGE_KEY = 'refigho_sponsor_banner_size_v1';
-const SPONSOR_BANNER_SIZE_EVENT = 'refigho:sponsor-banner-size';
 
-function readLocalSponsorBannerSize(): Pick<SponsorPlacementSettings, 'bannerWidth' | 'bannerHeight'> {
-  try {
-    const raw = localStorage.getItem(SPONSOR_BANNER_SIZE_STORAGE_KEY);
-    const parsed = raw ? JSON.parse(raw) : {};
-    return {
-      bannerWidth: typeof parsed.bannerWidth === 'number' ? Math.max(65, Math.min(100, Math.round(parsed.bannerWidth))) : DEFAULT_SPONSOR_PLACEMENTS.bannerWidth,
-      bannerHeight: typeof parsed.bannerHeight === 'number' ? Math.max(80, Math.min(260, Math.round(parsed.bannerHeight))) : DEFAULT_SPONSOR_PLACEMENTS.bannerHeight,
-    };
-  } catch {
-    return {bannerWidth: DEFAULT_SPONSOR_PLACEMENTS.bannerWidth, bannerHeight: DEFAULT_SPONSOR_PLACEMENTS.bannerHeight};
-  }
-}
-
-export function subscribeSponsorPlacementSettings(onUpdate: (settings: SponsorPlacementSettings) => void, onError?: (message: string) => void): () => void {
-  let cloudSettings: Partial<SponsorPlacementSettings> = {};
-  const emit = () => {
-    const localSize = readLocalSponsorBannerSize();
-    onUpdate({
-      today: typeof cloudSettings.today === 'boolean' ? cloudSettings.today : true,
-      footer: typeof cloudSettings.footer === 'boolean' ? cloudSettings.footer : true,
-      bannerWidth: typeof cloudSettings.bannerWidth === 'number' ? Math.max(65, Math.min(100, Math.round(cloudSettings.bannerWidth))) : localSize.bannerWidth,
-      bannerHeight: typeof cloudSettings.bannerHeight === 'number' ? Math.max(80, Math.min(260, Math.round(cloudSettings.bannerHeight))) : localSize.bannerHeight,
-    });
+export function subscribeSponsorPlacementSettings(
+  onUpdate: (settings: SponsorPlacementSettings) => void,
+  onError?: (message: string) => void
+): () => void {
+  let stopped = false;
+  const refresh = async () => {
+    try {
+      const result = await sponsorPublicGet<{settings?: Partial<SponsorPlacementSettings>}>('/settings');
+      if (stopped) return;
+      const value = result.settings ?? {};
+      onUpdate({
+        today: typeof value.today === 'boolean' ? value.today : DEFAULT_SPONSOR_PLACEMENTS.today,
+        footer: typeof value.footer === 'boolean' ? value.footer : DEFAULT_SPONSOR_PLACEMENTS.footer,
+        bannerWidth: typeof value.bannerWidth === 'number' ? Math.max(65, Math.min(100, Math.round(value.bannerWidth))) : DEFAULT_SPONSOR_PLACEMENTS.bannerWidth,
+        bannerHeight: typeof value.bannerHeight === 'number' ? Math.max(80, Math.min(260, Math.round(value.bannerHeight))) : DEFAULT_SPONSOR_PLACEMENTS.bannerHeight,
+      });
+    } catch (error) {
+      if (!stopped) onError?.(formatSponsorErrorFa(error, 'خواندن تنظیمات جایگاه تبلیغات ناموفق بود.'));
+    }
   };
-  const onLocalSizeChange = () => emit();
-  if (typeof window !== 'undefined') window.addEventListener(SPONSOR_BANNER_SIZE_EVENT, onLocalSizeChange);
-  if (!auth.currentUser) {
-    emit();
-    return () => { if (typeof window !== 'undefined') window.removeEventListener(SPONSOR_BANNER_SIZE_EVENT, onLocalSizeChange); };
-  }
-  const unsubscribe = onSnapshot(sponsorPlacementSettingsRef(), (snapshot) => {
-    cloudSettings = snapshot.data() ?? {};
-    emit();
-  }, (error) => { console.warn('Sponsor placement settings listener:', error); onError?.('خواندن تنظیمات جایگاه تبلیغات ناموفق بود.'); });
-  return () => {
-    unsubscribe();
-    if (typeof window !== 'undefined') window.removeEventListener(SPONSOR_BANNER_SIZE_EVENT, onLocalSizeChange);
-  };
+  void refresh();
+  const timer = window.setInterval(() => { void refresh(); }, 30000);
+  return () => { stopped = true; window.clearInterval(timer); };
 }
 
 export async function saveSponsorPlacementSettings(settings: SponsorPlacementSettings): Promise<boolean> {
-  if (!auth.currentUser || auth.currentUser.isAnonymous) throw new Error('برای ذخیره تنظیمات باید با حساب مدیر وارد شوید.');
-  const bannerWidth = Math.max(65, Math.min(100, Math.round(settings.bannerWidth || DEFAULT_SPONSOR_PLACEMENTS.bannerWidth)));
-  const bannerHeight = Math.max(80, Math.min(260, Math.round(settings.bannerHeight || DEFAULT_SPONSOR_PLACEMENTS.bannerHeight)));
-  try {
-    localStorage.setItem(SPONSOR_BANNER_SIZE_STORAGE_KEY, JSON.stringify({bannerWidth, bannerHeight}));
-    if (typeof window !== 'undefined') window.dispatchEvent(new Event(SPONSOR_BANNER_SIZE_EVENT));
-  } catch {
-    // Keep cloud placement settings usable even if local storage is unavailable.
-  }
-  const identity = {updatedByUid: auth.currentUser.uid, updatedAt: serverTimestamp()};
-  try {
-    await setDoc(sponsorPlacementSettingsRef(), {
-      today: Boolean(settings.today),
-      footer: Boolean(settings.footer),
-      bannerWidth,
-      bannerHeight,
-      ...identity,
-    }, {merge: true});
-    return true;
-  } catch (fullWriteError) {
-    // Older deployed rules accept only the placement toggles. Keep those working while
-    // the chosen banner dimensions remain saved locally on the admin device.
-    try {
-      await setDoc(sponsorPlacementSettingsRef(), {
-        today: Boolean(settings.today),
-        footer: Boolean(settings.footer),
-        ...identity,
-      }, {merge: true});
-      return false;
-    } catch {
-      throw fullWriteError;
-    }
-  }
+  const payload = {
+    today: Boolean(settings.today),
+    footer: Boolean(settings.footer),
+    bannerWidth: Math.max(65, Math.min(100, Math.round(settings.bannerWidth || DEFAULT_SPONSOR_PLACEMENTS.bannerWidth))),
+    bannerHeight: Math.max(80, Math.min(260, Math.round(settings.bannerHeight || DEFAULT_SPONSOR_PLACEMENTS.bannerHeight))),
+  };
+  await sponsorAdminSend<{ok: boolean}>('/admin/settings/placements', 'PUT', payload);
+  return true;
 }
 
 const WALLET_STORAGE_KEY = 'hamseda_coin_wallet_v1';
@@ -712,12 +661,12 @@ function getTimestampMillis(val: unknown): number {
   return 0;
 }
 
+
 function mapDocToSponsorAd(id: string, data: Record<string, unknown>): SponsorAdItem {
   const tierRaw = typeof data.packageTier === 'string' ? data.packageTier : undefined;
   const packageTier: SponsorPackageTier =
     tierRaw === 'starter' || tierRaw === 'standard' || tierRaw === 'featured' || tierRaw === 'exclusive'
-      ? tierRaw
-      : 'standard';
+      ? tierRaw : 'standard';
   const defaultPriority = SPONSOR_PACKAGE_PRESETS[packageTier].priority;
   return {
     id: typeof data.id === 'string' ? data.id : id,
@@ -732,13 +681,13 @@ function mapDocToSponsorAd(id: string, data: Record<string, unknown>): SponsorAd
     placement: data.placement === 'footer' || data.placement === 'both' ? data.placement : 'today',
     priority: typeof data.priority === 'number' ? Math.max(1, Math.min(10, Math.round(data.priority))) : defaultPriority,
     durationDays: typeof data.durationDays === 'number' ? Math.max(0, Math.round(data.durationDays)) : 0,
-    expiresAt: typeof data.expiresAt === 'number' ? data.expiresAt : 0,
+    expiresAt: typeof data.expiresAt === 'number' ? data.expiresAt : Number(data.expiresAt || 0),
     brandLabel: typeof data.brandLabel === 'string' ? data.brandLabel : '',
     bannerWidth: typeof data.bannerWidth === 'number' ? Math.max(65, Math.min(100, Math.round(data.bannerWidth))) : 100,
     bannerHeight: typeof data.bannerHeight === 'number' ? Math.max(80, Math.min(260, Math.round(data.bannerHeight))) : 160,
     impressions: typeof data.impressions === 'number' ? data.impressions : 0,
     clicks: typeof data.clicks === 'number' ? data.clicks : 0,
-    createdByUid: String(data.createdByUid || ''),
+    createdByUid: String(data.createdByUid || 'php-admin'),
   };
 }
 
@@ -762,55 +711,27 @@ export function getExclusiveFooterSponsor(
   return selected ? {label: selected.brandLabel?.trim() || selected.title, url: selected.linkUrl, exclusive: selected.packageTier === 'exclusive', imageUrl: selected.imageUrl || '', bannerWidth: selected.bannerWidth ?? 100, bannerHeight: selected.bannerHeight ?? 160} : null;
 }
 
+
 export async function fetchActiveSponsorAds(): Promise<SponsorAdItem[]> {
-  if (!auth.currentUser) return [];
-  const path = 'sponsorAds';
-  try {
-    const q = query(collection(db, path), where('active', '==', true));
-    const snap = await getDocs(q);
-    const itemsWithTs: {item: SponsorAdItem; ts: number}[] = [];
-    snap.forEach((docSnap) => {
-      const data = docSnap.data() as Record<string, unknown>;
-      itemsWithTs.push({
-        item: mapDocToSponsorAd(docSnap.id, data),
-        ts: getTimestampMillis(data.updatedAt) || getTimestampMillis(data.createdAt),
-      });
-    });
-    itemsWithTs.sort((a, b) => b.ts - a.ts);
-    return itemsWithTs.map((entry) => entry.item);
-  } catch (err) {
-    console.warn('Could not load sponsor ads from Firestore, using fallback:', err);
-    return [];
-  }
+  const result = await sponsorPublicGet<{ads?: Record<string, unknown>[]}>('/ads');
+  return (Array.isArray(result.ads) ? result.ads : []).map((item) => mapDocToSponsorAd(String(item.id || ''), item));
 }
 
 export function subscribeActiveSponsorAds(
   onUpdate: (ads: SponsorAdItem[]) => void
 ): () => void {
-  if (!auth.currentUser) {
-    onUpdate([]);
-    return () => {};
-  }
-  const path = 'sponsorAds';
-  const q = query(collection(db, path), where('active', '==', true));
-  return onSnapshot(
-    q,
-    (snap) => {
-      const itemsWithTs: {item: SponsorAdItem; ts: number}[] = [];
-      snap.forEach((docSnap) => {
-        const data = docSnap.data() as Record<string, unknown>;
-        itemsWithTs.push({
-          item: mapDocToSponsorAd(docSnap.id, data),
-          ts: getTimestampMillis(data.updatedAt) || getTimestampMillis(data.createdAt),
-        });
-      });
-      itemsWithTs.sort((a, b) => b.ts - a.ts);
-      onUpdate(itemsWithTs.map((entry) => entry.item));
-    },
-    (err) => {
-      console.warn('Active sponsor ads listener notice:', err instanceof Error ? err.message : err);
+  let stopped = false;
+  const refresh = async () => {
+    try {
+      const ads = await fetchActiveSponsorAds();
+      if (!stopped) onUpdate(ads);
+    } catch (error) {
+      console.warn('Active sponsor ads refresh failed:', error);
     }
-  );
+  };
+  void refresh();
+  const timer = window.setInterval(() => { void refresh(); }, 60000);
+  return () => { stopped = true; window.clearInterval(timer); };
 }
 
 export function pickSponsorAdForUser(ads: SponsorAdItem[], indexHint = 0): SponsorAdItem {
@@ -839,25 +760,26 @@ export function pickSponsorAdForUser(ads: SponsorAdItem[], indexHint = 0): Spons
   return weighted[Math.abs(indexHint) % weighted.length];
 }
 
+
 export function subscribeAllSponsorAdsAdmin(
   onUpdate: (ads: SponsorAdItem[]) => void,
   onError: (msg: string) => void
 ): () => void {
-  const path = 'sponsorAds';
-  const q = query(collection(db, path), orderBy('updatedAt', 'desc'));
-  return onSnapshot(
-    q,
-    (snap) => {
-      const list: SponsorAdItem[] = [];
-      snap.forEach((d) => {
-        list.push(mapDocToSponsorAd(d.id, d.data() as Record<string, unknown>));
-      });
+  let stopped = false;
+  const refresh = async () => {
+    try {
+      const result = await sponsorAdminSend<{ads?: Record<string, unknown>[]}>('/admin/ads', 'GET');
+      if (stopped) return;
+      const list = (Array.isArray(result.ads) ? result.ads : [])
+        .map((item) => mapDocToSponsorAd(String(item.id || ''), item));
       onUpdate(list);
-    },
-    (err) => {
-      onError(formatSponsorErrorFa(err, 'خطا در دریافت لیست آگهی‌ها'));
+    } catch (error) {
+      if (!stopped) onError(formatSponsorErrorFa(error, 'خطا در دریافت لیست آگهی‌ها'));
     }
-  );
+  };
+  void refresh();
+  const timer = window.setInterval(() => { void refresh(); }, 15000);
+  return () => { stopped = true; window.clearInterval(timer); };
 }
 
 export async function createSponsorAd(input: {
@@ -877,32 +799,13 @@ export async function createSponsorAd(input: {
   bannerWidth?: number;
   bannerHeight?: number;
 }): Promise<string> {
-  const uid = auth.currentUser?.uid;
-  if (!uid) throw new Error('ابتدا وارد حساب ادمین شوید.');
   const safeLink = sanitizeHttpUrl(input.linkUrl);
   if (!safeLink) throw new Error('لینک مقصد باید با https:// یا http:// شروع شود.');
   const safeImage = input.imageUrl.trim() ? sanitizeHttpUrl(input.imageUrl) : '';
-  if (input.imageUrl.trim() && !safeImage) {
-    throw new Error('نشانی تصویر بنر باید با https:// یا http:// شروع شود.');
-  }
-
-  const packageTier: SponsorPackageTier = input.packageTier ?? 'standard';
+  if (input.imageUrl.trim() && !safeImage) throw new Error('نشانی تصویر بنر باید با https:// یا http:// شروع شود.');
+  const packageTier = input.packageTier ?? 'standard';
   const durationDays = Math.max(0, Math.min(365, Math.round(input.durationDays ?? 0)));
-  const computedExpiresAt =
-    typeof input.expiresAt === 'number'
-      ? Math.max(0, Math.round(input.expiresAt))
-      : durationDays > 0
-        ? Date.now() + durationDays * 24 * 60 * 60 * 1000
-        : 0;
-  const priority = Math.max(
-    1,
-    Math.min(10, Math.round(input.priority ?? SPONSOR_PACKAGE_PRESETS[packageTier].priority))
-  );
-
-  const id = `ad-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-  const path = `sponsorAds/${id}`;
-  const docData = {
-    id,
+  const result = await sponsorAdminSend<{ok: boolean; id?: string}>('/admin/ads', 'POST', {
     title: input.title.trim().slice(0, 120),
     description: input.description.trim().slice(0, 300),
     imageUrl: safeImage || '',
@@ -912,130 +815,71 @@ export async function createSponsorAd(input: {
     active: Boolean(input.active),
     packageTier,
     placement: input.placement ?? 'today',
-    priority,
+    priority: Math.max(1, Math.min(10, Math.round(input.priority ?? SPONSOR_PACKAGE_PRESETS[packageTier].priority))),
     durationDays,
-    expiresAt: computedExpiresAt,
+    expiresAt: typeof input.expiresAt === 'number' ? Math.max(0, Math.round(input.expiresAt)) : (durationDays ? Date.now() + durationDays * 86400000 : 0),
     brandLabel: (input.brandLabel || '').trim().slice(0, 60),
     bannerWidth: Math.max(65, Math.min(100, Math.round(input.bannerWidth ?? 100))),
     bannerHeight: Math.max(80, Math.min(260, Math.round(input.bannerHeight ?? 160))),
-    impressions: 0,
-    clicks: 0,
-    createdByUid: uid,
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
-  };
-
-  try {
-    // Create rules require the verified admin email claim. Refresh it here as
-    // well as in updateSponsorAd; otherwise a stale ID token can reject a new ad.
-    const currentUser = auth.currentUser;
-    if (!currentUser || currentUser.isAnonymous) {
-      throw new Error('برای ثبت بنر باید با حساب مدیر وارد شوید.');
-    }
-    await currentUser.getIdToken(true);
-    if (
-      currentUser.email?.toLowerCase() !== 'mehdi.secret7@gmail.com' ||
-      !currentUser.emailVerified
-    ) {
-      throw new Error('حساب مدیر تأییدشده نیست؛ دوباره ورود مدیر را انجام دهید.');
-    }
-    await setDoc(doc(db, 'sponsorAds', id), docData);
-    return id;
-  } catch (err) {
-    handleFirestoreError(err, OperationType.CREATE, path);
-  }
+  });
+  if (!result.ok || !result.id) throw new Error('ثبت تبلیغ در سرور کامل نشد.');
+  return result.id;
 }
 
-export async function updateSponsorAd(
-  adId: string,
-  patch: {
-    title?: string;
-    description?: string;
-    imageUrl?: string;
-    linkUrl?: string;
-    rewardCoins?: number;
-    durationSeconds?: number;
-    active?: boolean;
-    packageTier?: SponsorPackageTier;
-    placement?: SponsorAdPlacement;
-    priority?: number;
-    durationDays?: number;
-    expiresAt?: number;
-    brandLabel?: string;
-    bannerWidth?: number;
-    bannerHeight?: number;
-    impressions?: number;
-    clicks?: number;
-  }
-): Promise<void> {
-  const path = `sponsorAds/${adId}`;
-  const fields: Record<string, unknown> = {updatedAt: serverTimestamp()};
+export async function updateSponsorAd(adId: string, patch: {
+  title?: string;
+  description?: string;
+  imageUrl?: string;
+  linkUrl?: string;
+  rewardCoins?: number;
+  durationSeconds?: number;
+  active?: boolean;
+  packageTier?: SponsorPackageTier;
+  placement?: SponsorAdPlacement;
+  priority?: number;
+  durationDays?: number;
+  expiresAt?: number;
+  brandLabel?: string;
+  bannerWidth?: number;
+  bannerHeight?: number;
+  impressions?: number;
+  clicks?: number;
+}): Promise<void> {
+  if (!adId || !/^[A-Za-z0-9_-]{1,100}$/.test(adId)) throw new Error('شناسه تبلیغ معتبر نیست.');
+  const fields: Record<string, unknown> = {};
   if (typeof patch.title === 'string') fields.title = patch.title.trim().slice(0, 120);
   if (typeof patch.description === 'string') fields.description = patch.description.trim().slice(0, 300);
   if (typeof patch.imageUrl === 'string') {
-    if (patch.imageUrl.trim()) {
-      const safe = sanitizeHttpUrl(patch.imageUrl);
-      if (!safe) throw new Error('نشانی تصویر نامعتبر است.');
-      fields.imageUrl = safe;
-    } else {
-      fields.imageUrl = '';
-    }
+    const safe = patch.imageUrl.trim() ? sanitizeHttpUrl(patch.imageUrl) : '';
+    if (patch.imageUrl.trim() && !safe) throw new Error('نشانی تصویر نامعتبر است.');
+    fields.imageUrl = safe || '';
   }
   if (typeof patch.linkUrl === 'string') {
     const safe = sanitizeHttpUrl(patch.linkUrl);
     if (!safe) throw new Error('لینک مقصد باید معتبر و با https:// یا http:// باشد.');
     fields.linkUrl = safe;
   }
-  if (typeof patch.rewardCoins === 'number') {
-    fields.rewardCoins = Math.max(0, Math.min(500, Math.round(patch.rewardCoins)));
-  }
-  if (typeof patch.durationSeconds === 'number') {
-    fields.durationSeconds = Math.max(5, Math.min(60, Math.round(patch.durationSeconds)));
-  }
+  if (typeof patch.rewardCoins === 'number') fields.rewardCoins = Math.max(0, Math.min(500, Math.round(patch.rewardCoins)));
+  if (typeof patch.durationSeconds === 'number') fields.durationSeconds = Math.max(5, Math.min(60, Math.round(patch.durationSeconds)));
   if (typeof patch.active === 'boolean') fields.active = patch.active;
   if (patch.packageTier) fields.packageTier = patch.packageTier;
   if (patch.placement === 'today' || patch.placement === 'footer' || patch.placement === 'both') fields.placement = patch.placement;
-  if (typeof patch.priority === 'number') {
-    fields.priority = Math.max(1, Math.min(10, Math.round(patch.priority)));
-  }
-  if (typeof patch.durationDays === 'number') {
-    fields.durationDays = Math.max(0, Math.min(365, Math.round(patch.durationDays)));
-  }
-  if (typeof patch.expiresAt === 'number') {
-    fields.expiresAt = Math.max(0, Math.round(patch.expiresAt));
-  }
-  if (typeof patch.brandLabel === 'string') {
-    fields.brandLabel = patch.brandLabel.trim().slice(0, 60);
-  }
+  if (typeof patch.priority === 'number') fields.priority = Math.max(1, Math.min(10, Math.round(patch.priority)));
+  if (typeof patch.durationDays === 'number') fields.durationDays = Math.max(0, Math.min(365, Math.round(patch.durationDays)));
+  if (typeof patch.expiresAt === 'number') fields.expiresAt = Math.max(0, Math.round(patch.expiresAt));
+  if (typeof patch.brandLabel === 'string') fields.brandLabel = patch.brandLabel.trim().slice(0, 60);
   if (typeof patch.bannerWidth === 'number') fields.bannerWidth = Math.max(65, Math.min(100, Math.round(patch.bannerWidth)));
   if (typeof patch.bannerHeight === 'number') fields.bannerHeight = Math.max(80, Math.min(260, Math.round(patch.bannerHeight)));
-  if (typeof patch.impressions === 'number') {
-    fields.impressions = Math.max(0, Math.round(patch.impressions));
+  if (typeof patch.impressions === 'number' || typeof patch.clicks === 'number') {
+    throw new Error('ویرایش مستقیم آمار بازدید و کلیک مجاز نیست.');
   }
-  if (typeof patch.clicks === 'number') {
-    fields.clicks = Math.max(0, Math.round(patch.clicks));
-  }
-
-  try {
-    // Refresh the verified owner's Firebase ID token so Firestore rules receive
-    // the current email_verified claim without forcing the admin to sign out.
-    const currentUser = auth.currentUser;
-    if (currentUser && !currentUser.isAnonymous) {
-      await currentUser.getIdToken(true);
-    }
-    await updateDoc(doc(db, 'sponsorAds', adId), fields);
-  } catch (err) {
-    handleFirestoreError(err, OperationType.UPDATE, path);
-  }
+  if (!Object.keys(fields).length) return;
+  await sponsorAdminSend<{ok: boolean}>(`/admin/ads/${encodeURIComponent(adId)}`, 'PATCH', fields);
 }
 
 export async function deleteSponsorAd(adId: string): Promise<void> {
-  const path = `sponsorAds/${adId}`;
-  try {
-    await deleteDoc(doc(db, 'sponsorAds', adId));
-  } catch (err) {
-    handleFirestoreError(err, OperationType.DELETE, path);
-  }
+  if (!adId || !/^[A-Za-z0-9_-]{1,100}$/.test(adId)) throw new Error('شناسه تبلیغ معتبر نیست.');
+  await sponsorAdminSend<{ok: boolean}>(`/admin/ads/${encodeURIComponent(adId)}`, 'DELETE');
 }
 
 export function subscribeMyketCampaignOrders(
@@ -1085,52 +929,55 @@ export async function updateMyketCampaignOrderStatus(
   });
 }
 
+
+function getSponsorVisitorId(): string {
+  const key = 'refigho_sponsor_visitor_v1';
+  try {
+    let value = localStorage.getItem(key) || '';
+    if (!value) {
+      value = typeof crypto !== 'undefined' && 'randomUUID' in crypto
+        ? crypto.randomUUID()
+        : `visitor-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      localStorage.setItem(key, value);
+    }
+    return value;
+  } catch {
+    return `visitor-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  }
+}
+
 export async function recordSponsorAdImpression(adId: string): Promise<void> {
-  const uid = auth.currentUser?.uid;
-  if (!adId || adId === HOUSE_SPONSOR_AD.id || !uid) return;
-  const cooldownKey = `imp:${adId}:${uid}`;
+  if (!adId || adId === HOUSE_SPONSOR_AD.id) return;
+  const cooldownKey = `imp:${adId}`;
   const now = Date.now();
   if ((lastMetricCooldownByKey.get(cooldownKey) ?? 0) + 11000 > now) return;
   lastMetricCooldownByKey.set(cooldownKey, now);
-
   try {
-    const batch = writeBatch(db);
-    batch.set(
-      doc(db, 'sponsorAds', adId, 'userMetrics', uid),
-      {uid, lastImpressionAt: serverTimestamp()},
-      {merge: true}
-    );
-    batch.update(doc(db, 'sponsorAds', adId), {
-      impressions: increment(1),
-      updatedAt: serverTimestamp(),
-    });
-    await batch.commit();
+    await sponsorPublicGet<{ok: boolean}>(`/metrics/impression/${encodeURIComponent(adId)}`);
   } catch {
-    // non-fatal analytics failure (e.g. within 10s server cooldown)
+    try {
+      await fetch(`https://tapnfc.ir/refigho-api/metrics/impression/${encodeURIComponent(adId)}`, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({deviceId: getSponsorVisitorId()}),
+        credentials: 'omit',
+      });
+    } catch { /* non-fatal analytics failure */ }
   }
 }
 
 export async function recordSponsorAdClick(adId: string): Promise<void> {
-  const uid = auth.currentUser?.uid;
-  if (!adId || adId === HOUSE_SPONSOR_AD.id || !uid) return;
-  const cooldownKey = `clk:${adId}:${uid}`;
+  if (!adId || adId === HOUSE_SPONSOR_AD.id) return;
+  const cooldownKey = `clk:${adId}`;
   const now = Date.now();
   if ((lastMetricCooldownByKey.get(cooldownKey) ?? 0) + 11000 > now) return;
   lastMetricCooldownByKey.set(cooldownKey, now);
-
   try {
-    const batch = writeBatch(db);
-    batch.set(
-      doc(db, 'sponsorAds', adId, 'userMetrics', uid),
-      {uid, lastClickAt: serverTimestamp()},
-      {merge: true}
-    );
-    batch.update(doc(db, 'sponsorAds', adId), {
-      clicks: increment(1),
-      updatedAt: serverTimestamp(),
+    await fetch(`https://tapnfc.ir/refigho-api/metrics/click/${encodeURIComponent(adId)}`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({deviceId: getSponsorVisitorId()}),
+      credentials: 'omit',
     });
-    await batch.commit();
-  } catch {
-    // non-fatal analytics failure (e.g. within 10s server cooldown)
-  }
+  } catch { /* non-fatal analytics failure */ }
 }
