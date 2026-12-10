@@ -254,10 +254,12 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
         setMediaType('video');
         setRewarded(true);
         setMediaUrl(uploaded.mediaUrl);
+        setImageUrl('');
         setDurationSeconds(10);
       } else {
         setMediaType('image');
         setImageUrl(uploaded.mediaUrl);
+        setMediaUrl('');
       }
       const msg = 'فایل رسانه با موفقیت روی سرور TapNFC ذخیره شد.';
       setFormFeedback({type: 'success', text: msg});
@@ -726,7 +728,7 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
                   نوع رسانه
-                  <select value={mediaType} onChange={(e) => setMediaType(e.target.value === 'video' ? 'video' : 'image')} className="mt-1 w-full min-h-[44px] rounded-xl border border-[var(--luxury-border)] bg-[var(--luxury-surface)] px-3 text-xs text-slate-900 dark:text-white">
+                  <select value={mediaType} onChange={(e) => { setMediaType(e.target.value === 'video' ? 'video' : 'image'); setMediaUrl(''); }} className="mt-1 w-full min-h-[44px] rounded-xl border border-[var(--luxury-border)] bg-[var(--luxury-surface)] px-3 text-xs text-slate-900 dark:text-white">
                     <option value="image">تصویر</option>
                     <option value="video">ویدئو</option>
                   </select>
