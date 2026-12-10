@@ -240,8 +240,9 @@ function requireWalletSigningKey(): Buffer {
 const SERVER_STARTER_COINS = 50;
 const SERVER_DAILY_BONUS_COINS = 10;
 const SERVER_MAX_WALLET_COINS = 1_000_000;
-const SERVER_AD_MAX_PER_WINDOW = 2;
-const SERVER_AD_WINDOW_MS = 3 * 60 * 60 * 1000; // 3 hours
+const SERVER_AD_MAX_PER_WINDOW = 5;
+const SERVER_AD_WINDOW_MS = 24 * 60 * 60 * 1000; // rolling 24 hours
+const SERVER_AD_MIN_GAP_MS = 3 * 60 * 60 * 1000; // minimum 3 hours between completions
 
 const SERVER_COIN_COSTS: Record<string, {cost: number; label: string}> = {
   ai_morning_message: {cost: 5, label: 'تولید پیام روز هوشمند'},
@@ -311,14 +312,14 @@ const SERVER_SOCIAL_MISSIONS: Record<
   instagram_tapnfc: {
     id: 'instagram_tapnfc',
     platform: 'instagram',
-    title: 'فالو پیج اینستاگرام tapnfc.ir',
+    title: 'بازدید صفحه اینستاگرام TapNFC',
     rewardCoins: 150,
     minAwaySeconds: 0,
   },
   bale_tapnfc: {
     id: 'bale_tapnfc',
     platform: 'bale',
-    title: 'عضویت در کانال رسمی بله tapnfc.ir',
+    title: 'بازدید کانال رسمی بله TapNFC',
     rewardCoins: 150,
     minAwaySeconds: 0,
   },
@@ -397,17 +398,27 @@ function getAdQuotaInfo(state: AuthoritativeWalletRecord, now = Date.now()): AdQ
   state.recentAdClaims = pruneAdClaims(state.recentAdClaims, now);
   const usedInWindow = state.recentAdClaims.length;
   const remainingInWindow = Math.max(0, SERVER_AD_MAX_PER_WINDOW - usedInWindow);
-  const blockingTimestamp =
+  const quotaBlockingTimestamp =
     remainingInWindow === 0 && state.recentAdClaims.length >= SERVER_AD_MAX_PER_WINDOW
       ? state.recentAdClaims[state.recentAdClaims.length - SERVER_AD_MAX_PER_WINDOW]
       : null;
-  const nextAvailableAt = blockingTimestamp !== null ? blockingTimestamp + SERVER_AD_WINDOW_MS : null;
-  const remainingMs = nextAvailableAt !== null ? Math.max(0, nextAvailableAt - now) : 0;
+  const quotaAvailableAt = quotaBlockingTimestamp !== null
+    ? quotaBlockingTimestamp + SERVER_AD_WINDOW_MS
+    : 0;
+  const minGapAvailableAt = state.lastClaimAt > 0
+    ? state.lastClaimAt + SERVER_AD_MIN_GAP_MS
+    : 0;
+  const blockedUntil = Math.max(
+    quotaAvailableAt > now ? quotaAvailableAt : 0,
+    minGapAvailableAt > now ? minGapAvailableAt : 0
+  );
+  const nextAvailableAt = blockedUntil || null;
+  const remainingMs = blockedUntil ? blockedUntil - now : 0;
   return {
     usedInWindow,
     maxPerWindow: SERVER_AD_MAX_PER_WINDOW,
     remainingInWindow,
-    windowHours: 3,
+    windowHours: 24,
     nextAvailableAt,
     remainingMs,
   };
@@ -994,40 +1005,29 @@ async function verifyFirebaseCaller(req: express.Request): Promise<{uid: string;
   }
 }
 
-async function fetchAuthoritativeAdFromFirestore(
-  adId: string,
-  idToken: string
+async function fetchAuthoritativeAdFromCatalog(
+  adId: string
 ): Promise<{active: boolean; rewardCoins: number; durationSeconds: number} | null> {
-  const projectId = firebaseAppletConfig.projectId;
-  const dbId = firebaseAppletConfig.firestoreDatabaseId || '(default)';
-  if (!projectId) return null;
-
-  const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/${encodeURIComponent(dbId)}/documents/sponsorAds/${encodeURIComponent(adId)}`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 5000);
   try {
-    const resp = await fetch(url, {
+    const resp = await fetch('https://tapnfc.ir/refigho-api/ads', {
       method: 'GET',
-      headers: {Authorization: `Bearer ${idToken}`},
+      headers: {Accept: 'application/json'},
+      cache: 'no-store',
       signal: controller.signal,
     });
     if (!resp.ok) return null;
-    const docData = (await resp.json()) as {
-      fields?: {
-        active?: {booleanValue?: boolean};
-        rewardCoins?: {integerValue?: string; doubleValue?: number};
-        durationSeconds?: {integerValue?: string; doubleValue?: number};
-        expiresAt?: {integerValue?: string; doubleValue?: number};
-      };
-    };
-    const fields = docData?.fields;
-    if (!fields || fields.active?.booleanValue !== true) return null;
-    const rawExpiresAt = Number(fields.expiresAt?.integerValue ?? fields.expiresAt?.doubleValue ?? 0);
-    if (Number.isFinite(rawExpiresAt) && rawExpiresAt > 0 && rawExpiresAt < Date.now()) {
-      return null;
-    }
-    const rawReward = Number(fields.rewardCoins?.integerValue ?? fields.rewardCoins?.doubleValue ?? 30);
-    const rawDuration = Number(fields.durationSeconds?.integerValue ?? fields.durationSeconds?.doubleValue ?? 10);
+    const payload = await resp.json() as {ads?: Array<{
+      id?: string; active?: boolean; live?: boolean; rewardCoins?: number;
+      durationSeconds?: number; expiresAt?: number;
+    }>};
+    const ad = Array.isArray(payload.ads) ? payload.ads.find((item) => item.id === adId) : undefined;
+    if (!ad || ad.active !== true || ad.live === false) return null;
+    const expiresAt = Number(ad.expiresAt || 0);
+    if (expiresAt > 0 && expiresAt < Date.now()) return null;
+    const rawReward = Number(ad.rewardCoins ?? 30);
+    const rawDuration = Number(ad.durationSeconds ?? 10);
     return {
       active: true,
       rewardCoins: Math.max(5, Math.min(500, Math.round(Number.isFinite(rawReward) ? rawReward : 30))),
@@ -1305,10 +1305,10 @@ app.post('/api/ads/session/start', async (req, res) => {
   const state = await resolveOrInitWallet(caller.uid, rawToken);
   const now = Date.now();
   const adQuota = getAdQuotaInfo(state, now);
-  if (adQuota.remainingInWindow <= 0) {
+  if (adQuota.remainingMs > 0) {
     res.status(429).json({
       code: 'AD_QUOTA_COOLDOWN',
-      error: `سهمیه مشاهده تبلیغ شما (۲ بار در هر ۳ ساعت) تکمیل شده است. لطفاً ${formatCooldownPersian(adQuota.remainingMs)} دیگر برگردید تا دوباره تبلیغ ببینید و سکه بگیرید.`,
+      error: `سهمیه یا فاصله مجاز تبلیغ تکمیل است؛ حداکثر ۵ تبلیغ در ۲۴ ساعت و حداقل ۳ ساعت فاصله بین دریافت پاداش‌ها. ${formatCooldownPersian(adQuota.remainingMs)} دیگر برگردید.`,
       adQuota,
       ...buildWalletResponse(caller.uid, state),
     });
@@ -1318,7 +1318,7 @@ app.post('/api/ads/session/start', async (req, res) => {
   let rewardCoins = 30;
   let durationSeconds = 10;
   if (adId !== 'house-tapnfc') {
-    const adMeta = await fetchAuthoritativeAdFromFirestore(adId, caller.idToken);
+    const adMeta = await fetchAuthoritativeAdFromCatalog(adId);
     if (!adMeta) {
       res.status(404).json({error: 'این آگهی فعال نیست یا یافت نشد.'});
       return;
@@ -1386,21 +1386,15 @@ app.post('/api/ads/session/claim', async (req, res) => {
   const rawToken = req.body?.walletToken ?? req.headers['x-wallet-token'];
   const state = await resolveOrInitWallet(caller.uid, rawToken);
   const preQuota = getAdQuotaInfo(state, now);
-  if (preQuota.remainingInWindow <= 0) {
+  if (preQuota.remainingMs > 0) {
     res.status(429).json({
       code: 'AD_QUOTA_COOLDOWN',
-      error: `سهمیه مشاهده تبلیغ شما (۲ بار در هر ۳ ساعت) تکمیل شده است. لطفاً ${formatCooldownPersian(preQuota.remainingMs)} دیگر برگردید.`,
+      error: `سهمیه یا فاصله مجاز تبلیغ تکمیل است؛ حداکثر ۵ تبلیغ در ۲۴ ساعت و حداقل ۳ ساعت فاصله بین دریافت پاداش‌ها. ${formatCooldownPersian(preQuota.remainingMs)} دیگر برگردید.`,
       adQuota: preQuota,
       ...buildWalletResponse(caller.uid, state),
     });
     return;
   }
-  const minCooldownMs = Math.max(5000, (session.durationSeconds - 2) * 1000);
-  if (state.lastClaimAt > 0 && now - state.lastClaimAt < minCooldownMs) {
-    res.status(429).json({error: 'لطفاً چند ثانیه صبر کرده و دوباره دریافت کنید.'});
-    return;
-  }
-
   const previousAdState = {
     coins: state.coins, adsWatched: state.adsWatched, lastClaimAt: state.lastClaimAt,
     recentAdClaims: [...state.recentAdClaims], nonce: state.nonce,
