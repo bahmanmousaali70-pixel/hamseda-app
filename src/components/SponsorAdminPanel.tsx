@@ -20,15 +20,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import {toPersianDigits} from '../data/persianLibrary';
-import {
-  ADMIN_EMAIL,
-  auth,
-  isVerifiedAdminUser,
-  onAuthStateChanged,
-  signInAdminWithGoogle,
-  signOutAdminToAnonymous,
-  type User,
-} from '../services/firebaseClient';
+import {sponsorAdminLogin, sponsorAdminLogout, sponsorAdminSession} from '../services/sponsorApiClient';
 import {
   createSponsorAd,
   DEFAULT_AD_DURATION_SECONDS,
@@ -72,8 +64,9 @@ function getDaysRemainingLabel(ad: SponsorAdItem): {text: string; expired: boole
 }
 
 export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToast, onPreviewAd}) => {
-  const [currentUser, setCurrentUser] = useState<User | null>(auth.currentUser);
-  const [authBusy, setAuthBusy] = useState(false);
+  const [adminAuthenticated, setAdminAuthenticated] = useState(false);
+  const [adminPassword, setAdminPassword] = useState('');
+  const [authBusy, setAuthBusy] = useState(true);
   const [authError, setAuthError] = useState<string | null>(null);
   const [ads, setAds] = useState<SponsorAdItem[]>([]);
   const [loadingAds, setLoadingAds] = useState(false);
@@ -102,13 +95,21 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
   const [previewImgStatus, setPreviewImgStatus] = useState<'idle' | 'ok' | 'broken'>('idle');
 
   useEffect(() => {
-    const unsub = onAuthStateChanged(auth, (u) => {
-      setCurrentUser(u);
-    });
-    return () => unsub();
+    let alive = true;
+    void sponsorAdminSession()
+      .then((session) => {
+        if (alive) setAdminAuthenticated(Boolean(session.authenticated));
+      })
+      .catch((error) => {
+        if (alive) setAuthError(formatSponsorErrorFa(error, 'بررسی نشست مدیریت ناموفق بود.'));
+      })
+      .finally(() => {
+        if (alive) setAuthBusy(false);
+      });
+    return () => { alive = false; };
   }, []);
 
-  const isAdmin = isVerifiedAdminUser(currentUser);
+  const isAdmin = adminAuthenticated;
 
   useEffect(() => {
     if (!isAdmin) {
@@ -197,23 +198,16 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
     }
   };
 
-  const handleGoogleAdminLogin = async () => {
+  const handleAdminLogin = async () => {
     setAuthBusy(true);
     setAuthError(null);
     try {
-      await signInAdminWithGoogle();
-      onStatusToast('ورود مدیر با حساب گوگل تایید شد. پنل مدیریت اسپانسر فعال گردید.');
-    } catch (err) {
-      const code = (err as {code?: string})?.code;
-      let msg = err instanceof Error ? err.message : 'ورود ادمین تایید نشد.';
-      if (code === 'auth/popup-closed-by-user') {
-        msg = 'پنجره ورود گوگل بسته شد.';
-      } else if (code === 'auth/popup-blocked') {
-        msg = 'مرورگر پنجره ورود گوگل را مسدود کرد؛ لطفاً اجازه پاپ‌آپ بدهید یا صفحه را در مرورگر کروم باز کنید.';
-      } else if (code === 'auth/unauthorized-domain') {
-        const origin = typeof window !== 'undefined' ? window.location.origin : '';
-        msg = `دامنه فعلی (${origin}) در فهرست Authorized Domains فایربیس ثبت نشده است.`;
-      }
+      await sponsorAdminLogin(adminPassword);
+      setAdminAuthenticated(true);
+      setAdminPassword('');
+      onStatusToast('ورود مدیر به سرور تبلیغات با موفقیت انجام شد.');
+    } catch (error) {
+      const msg = formatSponsorErrorFa(error, 'ورود مدیر ناموفق بود.');
       setAuthError(msg);
       onStatusToast(msg);
     } finally {
@@ -224,12 +218,15 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
   const handleAdminSignOut = async () => {
     setAuthBusy(true);
     try {
-      await signOutAdminToAnonymous();
+      await sponsorAdminLogout();
+      setAdminAuthenticated(false);
       resetForm();
       setFormFeedback(null);
-      onStatusToast('خروج از حالت مدیریت انجام شد؛ دستگاه به حالت عادی برگشت.');
-    } catch {
-      onStatusToast('خطا در خروج از پنل مدیریت.');
+      onStatusToast('از پنل مدیریت تبلیغات خارج شدید.');
+    } catch (error) {
+      const msg = formatSponsorErrorFa(error, 'خروج از پنل مدیریت ناموفق بود.');
+      setAuthError(msg);
+      onStatusToast(msg);
     } finally {
       setAuthBusy(false);
     }
@@ -414,49 +411,55 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
       </div>
 
       {!isAdmin ? (
-        <div className="space-y-3">
-          <div className="rounded-2xl luxury-surface-subtle p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="flex items-start gap-3">
-              <div className="w-10 h-10 rounded-xl bg-amber-500/15 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">
-                <Lock className="w-5 h-5" />
-              </div>
-              <div className="space-y-1">
-                <div className="text-sm font-bold text-slate-900 dark:text-white">
-                  دسترسی صرفاً برای مالک اصلی رفیقو
-                </div>
-                <p className="text-xs leading-6 text-slate-600 dark:text-slate-300">
-                  بدون رمز ثابت در کد؛ امنیت نوشتن و ویرایش تبلیغات مستقیماً روی سرور فایربیس فقط برای ایمیل تاییدشده{' '}
-                  <span className="font-mono-num font-bold" dir="ltr">
-                    {ADMIN_EMAIL}
-                  </span>{' '}
-                  قفل شده است.
-                </p>
-              </div>
+        <form
+          onSubmit={(event) => { event.preventDefault(); void handleAdminLogin(); }}
+          className="rounded-2xl luxury-surface-subtle p-5 space-y-3"
+        >
+          <div className="flex items-start gap-3">
+            <div className="w-10 h-10 rounded-xl bg-amber-500/15 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">
+              <Lock className="w-5 h-5" />
             </div>
-
-            <button
-              type="button"
-              onClick={handleGoogleAdminLogin}
-              disabled={authBusy}
-              className="min-h-[46px] px-5 rounded-xl bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-600 text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 shrink-0 cursor-pointer disabled:opacity-60"
-            >
-              {authBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
-              <span>ورود ادمین با گوگل</span>
-            </button>
+            <div className="space-y-1">
+              <div className="text-sm font-bold text-slate-900 dark:text-white">ورود امن مدیر تبلیغات</div>
+              <p className="text-xs leading-6 text-slate-600 dark:text-slate-300">
+                احراز هویت این بخش مستقیماً توسط سرور اختصاصی تبلیغات انجام می‌شود.
+              </p>
+            </div>
           </div>
-
+          <label className="block space-y-1 text-xs font-bold text-slate-700 dark:text-slate-200">
+            رمز مدیریت
+            <input
+              type="password"
+              autoComplete="current-password"
+              value={adminPassword}
+              onChange={(event) => setAdminPassword(event.target.value)}
+              required
+              minLength={8}
+              className="w-full min-h-[46px] rounded-xl border border-[var(--luxury-border)] bg-[var(--luxury-surface)] px-3 text-sm"
+              placeholder="رمز مدیریت سرور"
+              dir="ltr"
+            />
+          </label>
+          <button
+            type="submit"
+            disabled={authBusy || !adminPassword}
+            className="min-h-[46px] w-full px-5 rounded-xl bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-600 text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 disabled:opacity-60"
+          >
+            {authBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
+            <span>{authBusy ? 'در حال بررسی نشست…' : 'ورود به پنل مدیریت'}</span>
+          </button>
           {authError && (
             <div className="rounded-xl border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 px-4 py-3 text-xs leading-6 text-rose-800 dark:text-rose-200">
               {authError}
             </div>
           )}
-        </div>
+        </form>
       ) : (
         <div className="space-y-6">
           <div className="rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/70 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
             <span className="flex items-center gap-2 font-bold text-emerald-900 dark:text-emerald-200">
               <CheckCircle2 className="w-4 h-4 shrink-0" />
-              <span>نشست ادمین تایید شد ({currentUser?.email})</span>
+              <span>نشست امن سرور تایید شد</span>
             </span>
             <span className="text-emerald-700 dark:text-emerald-300 font-bold">
               {toPersianDigits(ads.filter((a) => isSponsorAdLive(a)).length)} آگهی در حال نمایش
