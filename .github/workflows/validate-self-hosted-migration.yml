@@ -61,6 +61,25 @@ jobs:
           DB_PASSWORD: tapnfc-ci-root
           DB_NAME: refigho_test
         run: php scripts/apply-mariadb-migrations.php
+      - name: PHP API smoke test against MariaDB
+        env:
+          REF_ADS_DB_HOST: 127.0.0.1
+          REF_ADS_DB_NAME: refigho_test
+          REF_ADS_DB_USER: root
+          REF_ADS_DB_PASS: tapnfc-ci-root
+          REF_ADS_SERVER_SECRET: tapnfc-ci-shared-secret-for-tests
+        run: |
+          php -S 127.0.0.1:8080 server/php/index.php > /tmp/refigho-php.log 2>&1 &
+          for attempt in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:8080/health | grep -q '"ok":true'; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:8080/health | grep -q '"ok":true'
+          curl -fsS http://127.0.0.1:8080/pricing | grep -q '"pricing"'
+          curl -fsS http://127.0.0.1:8080/settings | grep -q '"settings"'
+          curl -fsS http://127.0.0.1:8080/ads | grep -q '"ads"'
+          curl -fsS http://127.0.0.1:8080/ads/placements | grep -q '"ads"'
+          curl -fsS http://127.0.0.1:8080/admin/session | grep -q '"authenticated":false'
       - name: Check migration API contract coverage
         run: |
           grep -q "/internal/wallet/read" server/php/index.php
