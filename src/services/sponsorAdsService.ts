@@ -159,8 +159,8 @@ export const SOCIAL_SPONSOR_MISSIONS: SocialSponsorMissionInfo[] = [
   {
     id: 'instagram_tapnfc',
     platform: 'instagram',
-    title: 'فالو پیج اینستاگرام اسپانسر (tapnfc.ir)',
-    subtitle: 'باز کردن صفحه اینستاگرام، فالو پیج و بازگشت برای دریافت سکه یک‌بار',
+    title: 'بازدید صفحه اینستاگرام اسپانسر (TapNFC)',
+    subtitle: 'صفحه را باز کنید و به رفیقو برگردید؛ دریافت پاداش یک‌بار برای هر کاربر است.',
     handleDisplay: '@tapnfc.ir',
     url: 'https://instagram.com/tapnfc.ir',
     rewardCoins: 150,
@@ -169,8 +169,8 @@ export const SOCIAL_SPONSOR_MISSIONS: SocialSponsorMissionInfo[] = [
   {
     id: 'bale_tapnfc',
     platform: 'bale',
-    title: 'عضویت در کانال رسمی بله (tapnfc.ir)',
-    subtitle: 'باز کردن کانال رسمی بله، عضویت و بازگشت برای دریافت سکه یک‌بار',
+    title: 'بازدید کانال رسمی بله (TapNFC)',
+    subtitle: 'کانال را باز کنید و به رفیقو برگردید؛ دریافت پاداش یک‌بار برای هر کاربر است.',
     handleDisplay: 'ble.ir/join/3FruE362Hv',
     url: 'https://ble.ir/join/3FruE362Hv',
     rewardCoins: 150,
