@@ -273,6 +273,10 @@ try {
         require_admin(); $_SESSION=[]; session_destroy(); json_out(['ok'=>true]);
     }
     if ($path==='/ads' && $method==='GET') json_out(['ads'=>public_ads()]);
+    if ($path==='/ads/placements' && $method==='GET') {
+        $rows=db()->query("SELECT * FROM sponsor_ads WHERE active=1 AND rewarded=0 AND (expiresAt=0 OR expiresAt>=UNIX_TIMESTAMP(CURRENT_TIMESTAMP(3))*1000) ORDER BY updated_at DESC");
+        json_out(['ads'=>array_map('ad_row',$rows->fetchAll())]);
+    }
     // Public read-only pricing endpoint used by the sponsor tariff screen.
     // Writes remain restricted to /admin/pricing and require an admin session + CSRF.
     if ($path==='/pricing' && $method==='GET') {
