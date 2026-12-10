@@ -62,7 +62,7 @@ A TapNFC-hosted wallet can continue operating while Firebase/Firestore is unavai
 
 ## Implemented server-side increment
 
-The branch now contains a sanitized deployable PHP source at `server/php/index.php` (API 1.6.0; repository candidate, not yet deployed). It adds:
+The branch now contains a sanitized deployable PHP source at `server/php/index.php` (API 1.7.0; repository candidate, not yet deployed). It adds:
 
 - rewarded image/video metadata support (`mediaType`, `mediaUrl`, `rewarded`);
 - optional advertiser destination links for rewarded ads;
@@ -72,7 +72,7 @@ The branch now contains a sanitized deployable PHP source at `server/php/index.p
 
 The Cloud Run campaign-order writer now calls this signed TapNFC endpoint instead of writing new campaign orders to Firestore. The admin panel reads and updates order status through the PHP SQL API. Historical Firestore orders still require a one-time export/import and reconciliation.
 
-The repository candidate is API 1.6.0. The currently deployed Dropbox-hosted `index(64).php` is an older API 1.0.1 snapshot; do not overwrite the live file until the candidate's environment variables, SQL migrations, PHP syntax, and integration tests have been checked.
+The repository candidate is API 1.7.0. The currently deployed Dropbox-hosted `index(64).php` is an older API 1.0.1 snapshot; do not overwrite the live file until the candidate's environment variables, SQL migrations, PHP syntax, and integration tests have been checked.
 
 ## PHP hosting environment (no credentials in Git)
 
