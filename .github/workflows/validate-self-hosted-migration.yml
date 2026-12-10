@@ -56,7 +56,7 @@ jobs:
         env:
           DB_PASSWORD: tapnfc-ci-root
         run: |
-          mysql -h 127.0.0.1 -P 3306 -uroot -p"$DB_PASSWORD" -e "CREATE DATABASE refigho_test CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+          mysql --skip-ssl -h 127.0.0.1 -P 3306 -uroot -p"$DB_PASSWORD" -e "CREATE DATABASE refigho_test CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
           for migration in database/migrations/001_sponsor_base_schema.sql database/migrations/002_reward_system.sql database/migrations/003_self_hosted_wallet_myket.sql; do
             echo "Applying $migration"
             mysql -h 127.0.0.1 -P 3306 -uroot -p"$DB_PASSWORD" refigho_test < "$migration"
