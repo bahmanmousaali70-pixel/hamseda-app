@@ -255,7 +255,7 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
     }
 
     const normalizedLink = normalizeSponsorUrlInput(linkUrl);
-    const safeLink = normalizedLink ? sanitizeHttpUrl(normalizedLink) : '';
+    const safeLink = (normalizedLink ? sanitizeHttpUrl(normalizedLink) : '') || '';
     if (!rewarded && !safeLink) {
       const msg = 'برای بنر معمولی، لینک مقصد معتبر الزامی است؛ مثلاً https://tapnfc.ir';
       setFormFeedback({type: 'error', text: msg});
