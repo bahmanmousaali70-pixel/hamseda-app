@@ -1239,9 +1239,13 @@ app.post('/api/myket/intent', async (req, res) => {
 
     if (purchaseType === 'coins') {
       const walletState = await resolveOrInitWallet(caller.uid);
-      await persistWalletToFirestore(caller.uid, walletState);
-      if (!walletState.firestoreUpdateTime) {
-        throw new Error('ذخیره پایدار کیف پول تایید نشد؛ تا آماده شدن فایراستور پرداخت شروع نمی‌شود.');
+      if (tapNfcWalletEnabled()) {
+        if (!walletState.dbVersion) throw new Error('ذخیره پایدار کیف پول روی سرور داخلی تایید نشد.');
+      } else {
+        await persistWalletToFirestore(caller.uid, walletState);
+        if (!walletState.firestoreUpdateTime) {
+          throw new Error('ذخیره پایدار کیف پول تایید نشد؛ تا آماده شدن فایراستور پرداخت شروع نمی‌شود.');
+        }
       }
     } else if (!firebaseAppletConfig.projectId) {
       throw new Error('پروژه فایربیس برای ثبت سفارش تبلیغاتی تنظیم نشده است.');
@@ -1376,7 +1380,8 @@ app.post('/api/wallet/spend', async (req, res) => {
   const previousSpendState = {coins: state.coins, nonce: state.nonce};
   state.coins -= meta.cost;
   state.nonce = crypto.randomBytes(12).toString('hex');
-  try { await persistAuthoritativeWallet(caller.uid, state); } catch (error) {
+  const spendSourceId = 'spend:' + crypto.randomUUID();
+  try { await persistAuthoritativeWallet(caller.uid, state, 'feature_spend', spendSourceId); } catch (error) {
     state.coins = previousSpendState.coins;
     state.nonce = previousSpendState.nonce;
     res.status(503).json({error: 'ذخیره امن کیف پول در دسترس نیست؛ سکه‌ای کسر نشد.'});
@@ -1515,7 +1520,7 @@ app.post('/api/ads/session/claim', async (req, res) => {
   state.lastClaimAt = now;
   state.recentAdClaims = pruneAdClaims([...state.recentAdClaims, now], now);
   state.nonce = crypto.randomBytes(12).toString('hex');
-  try { await persistWalletToFirestore(caller.uid, state); } catch (error) {
+  try { await persistAuthoritativeWallet(caller.uid, state, 'rewarded_ad', 'ad:' + session.sessionId); } catch (error) {
     Object.assign(state, previousAdState);
     session.claimed = false;
     res.status(503).json({error: 'ذخیره امن پاداش ممکن نشد؛ لطفاً دوباره تلاش کنید.'});
@@ -1632,7 +1637,7 @@ app.post('/api/social-missions/claim', async (req, res) => {
     session.missionId,
   ]);
   state.nonce = crypto.randomBytes(12).toString('hex');
-  try { await persistWalletToFirestore(caller.uid, state); } catch (error) {
+  try { await persistAuthoritativeWallet(caller.uid, state, 'social_mission', 'social:' + session.sessionId); } catch (error) {
     Object.assign(state, previousSocialState);
     session.claimed = false;
     res.status(503).json({error: 'ذخیره امن پاداش ممکن نشد؛ لطفاً دوباره تلاش کنید.'});
