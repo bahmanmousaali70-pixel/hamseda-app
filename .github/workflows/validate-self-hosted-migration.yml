@@ -32,3 +32,9 @@ jobs:
         run: npm run lint
       - name: Build web bundle
         run: VITE_APP_VERSION=1.0.1605 npm run build
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+      - name: PHP syntax check
+        run: php -l server/php/index.php
