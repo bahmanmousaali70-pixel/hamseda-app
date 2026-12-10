@@ -495,7 +495,10 @@ try {
                     'version'=>(int)$r['version']
                 ]]);
             }
-            $q=$pdo->prepare('SELECT id FROM prize_wheel_spins WHERE uid=? AND spun_at>=NOW()-INTERVAL 24 HOUR LIMIT 1 FOR UPDATE');
+            $q=$pdo->prepare('SELECT uid,coins,DATE_FORMAT(last_daily_date,"%Y-%m-%d") AS lastDailyDate,ads_watched,nonce,recent_ad_claims,claimed_social_missions,version FROM refigho_wallets WHERE uid=? FOR UPDATE');
+            $q->execute([$uid]); $wallet=$q->fetch();
+            if (!$wallet) { $pdo->rollBack(); json_out(['error'=>'کیف پول دستگاه پیدا نشد.'],409); }
+            $q=$pdo->prepare('SELECT id FROM prize_wheel_spins WHERE uid=? AND spun_at>=NOW()-INTERVAL 24 HOUR LIMIT 1');
             $q->execute([$uid]);
             if ($q->fetch()) { $pdo->rollBack(); json_out(['error'=>'شما در ۲۴ ساعت گذشته گردونه را چرخانده‌اید.'],429); }
             $q=$pdo->prepare('SELECT prizes_json,enabled FROM prize_wheel_config WHERE config_id=1');
@@ -508,9 +511,6 @@ try {
             $roll=random_int(1,100); $cursor=0; $prize=0;
             foreach($prizes as $item){$cursor+=(int)$item['probability'];if($roll<=$cursor){$prize=(int)$item['coins'];break;}}
             if ($prize<1 || $prize>1000) { $pdo->rollBack(); json_out(['error'=>'مقدار جایزه گردونه معتبر نیست.'],500); }
-            $q=$pdo->prepare('SELECT uid,coins,DATE_FORMAT(last_daily_date,"%Y-%m-%d") AS lastDailyDate,ads_watched,nonce,recent_ad_claims,claimed_social_missions,version FROM refigho_wallets WHERE uid=? FOR UPDATE');
-            $q->execute([$uid]); $wallet=$q->fetch();
-            if (!$wallet) { $pdo->rollBack(); json_out(['error'=>'کیف پول دستگاه پیدا نشد.'],409); }
             $new=min(100000000,(int)$wallet['coins']+$prize); $delta=$new-(int)$wallet['coins'];
             $pdo->prepare('INSERT INTO prize_wheel_spins(uid,request_key,prize_coins,spun_at) VALUES(?,?,?,NOW())')->execute([$uid,$requestKey,$prize]);
             $pdo->prepare("INSERT INTO reward_coin_ledger(uid,source_type,source_id,coins,created_at) VALUES(?,'prize_wheel',?,?,NOW())")->execute([$uid,$requestKey,$prize]);
@@ -603,6 +603,9 @@ try {
             if ($session['media_type']==='video' && (int)$session['last_progress_seconds']<(int)$session['required_seconds']) {
                 $pdo->rollBack(); json_out(['error'=>'ویدئو هنوز به انتها نرسیده است.'],425);
             }
+            $q=$pdo->prepare('SELECT coins,ads_watched,recent_ad_claims FROM refigho_wallets WHERE uid=? FOR UPDATE');
+            $q->execute([$uid]); $wallet=$q->fetch();
+            if (!$wallet) { $pdo->rollBack(); json_out(['error'=>'کیف پول دستگاه در سرور داخلی پیدا نشد.'],409); }
             $q=$pdo->prepare('SELECT COUNT(*) FROM sponsor_reward_completions WHERE uid=? AND completed_at>=NOW()-INTERVAL 24 HOUR');
             $q->execute([$uid]); $used=(int)$q->fetchColumn();
             $q=$pdo->prepare('SELECT completed_at FROM sponsor_reward_completions WHERE uid=? ORDER BY completed_at DESC LIMIT 1');
@@ -611,9 +614,6 @@ try {
             if ($used>=5 || $remainingGap>0) {
                 $pdo->rollBack(); json_out(['error'=>'سهمیه پاداش تکمیل است؛ حداکثر ۵ تبلیغ در ۲۴ ساعت و حداقل ۳ ساعت فاصله لازم است.','code'=>'AD_QUOTA_COOLDOWN','usedInWindow'=>$used,'remainingGapSeconds'=>$remainingGap],429);
             }
-            $q=$pdo->prepare('SELECT coins,ads_watched,recent_ad_claims FROM refigho_wallets WHERE uid=? FOR UPDATE');
-            $q->execute([$uid]); $wallet=$q->fetch();
-            if (!$wallet) { $pdo->rollBack(); json_out(['error'=>'کیف پول دستگاه در سرور داخلی پیدا نشد.'],409); }
             $oldCoins=(int)$wallet['coins']; $reward=(int)$session['reward_coins'];
             $newCoins=min(100000000,$oldCoins+$reward); $delta=$newCoins-$oldCoins;
             $nowMs=(int)(microtime(true)*1000);
