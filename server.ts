@@ -1684,6 +1684,34 @@ app.post('/api/ads/session/claim', async (req, res) => {
     earnedCoins: session.rewardCoins,
   });
 });
+app.get('/api/rewards/wheel/status', async (req, res) => {
+  const caller = await verifyFirebaseCaller(req);
+  if (!caller) {
+    res.status(401).json({error: 'احراز هویت دستگاه تایید نشد.'});
+    return;
+  }
+  if (!tapNfcWalletEnabled()) {
+    res.status(503).json({error: 'وضعیت گردونه تا فعال شدن سرور داخلی در دسترس نیست.'});
+    return;
+  }
+  await resolveOrInitWallet(caller.uid);
+  try {
+    const result = await tapNfcInternalRequest<{
+      enabled?: boolean;
+      prizes?: Array<{coins: number; probability: number}>;
+      nextAvailableAt?: number;
+      canSpin?: boolean;
+    }>('/internal/rewards/wheel/status', {uid: caller.uid});
+    res.json(result);
+  } catch (error) {
+    if (error instanceof TapNfcInternalError) {
+      res.status(error.status).json({error: error.message, code: error.code});
+      return;
+    }
+    throw error;
+  }
+});
+
 app.post('/api/rewards/wheel/spin', async (req, res) => {
   const caller = await verifyFirebaseCaller(req);
   if (!caller) {
