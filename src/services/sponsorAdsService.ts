@@ -528,6 +528,24 @@ export async function startSponsorAdSession(adId: string): Promise<{
   };
 }
 
+export async function reportSponsorAdProgress(sessionToken: string, elapsedSeconds: number): Promise<void> {
+  const idToken = await getFirebaseAuthToken();
+  const res = await fetch(apiUrl('/api/ads/session/progress'), {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${idToken}`,
+    },
+    body: JSON.stringify({
+      sessionToken,
+      elapsedSeconds: Math.max(0, Math.min(20, Math.floor(elapsedSeconds))),
+      walletToken: readWalletToken(),
+    }),
+  });
+  const parsed = await safeReadJsonResponse<{error?: string}>(res);
+  if (parsed.isHtml || !res.ok) throw new Error(parsed.data?.error || 'ثبت پیشرفت ویدئو ناموفق بود.');
+}
+
 export async function claimSponsorAdSession(sessionToken: string): Promise<{
   wallet: WalletSnapshot;
   earnedCoins: number;
