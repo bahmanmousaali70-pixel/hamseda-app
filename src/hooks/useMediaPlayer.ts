@@ -97,7 +97,7 @@ function isRestrictedRadioStation(station: Partial<MusicTrack> & {name?: string;
     'سیاست', 'سیاسی', 'دولت', 'حکومت', 'انتخابات', 'اپوزیسیون', 'فعال سیاسی', 'اعتراض', 'اعتراضات', 'اخبار سیاسی', 'گفتگوی سیاسی', 'گفت و گوی سیاسی', 'بحث سیاسی', 'تحلیل سیاسی', 'رادیو سیاسی',
     'زن زندگی آزادی', 'zan zendegi azadi', 'radio zza',
   ];
-  if (!allowParsa && (normalized.includes('رادیو پارسا') || normalized.includes('radio parsa') || normalized.includes('parsa radio'))) return true;
+  if (!allowParsa && (words.has('پارسا') || words.has('parsa'))) return true;
   if (words.has('zza') || (words.has('زن') && words.has('زندگی') && words.has('آزادی')) ||
       (words.has('woman') && words.has('life') && words.has('freedom')) ||
       (words.has('zan') && words.has('zendegi') && words.has('azadi'))) return true;
