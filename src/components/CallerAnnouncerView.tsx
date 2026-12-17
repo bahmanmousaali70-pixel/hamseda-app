@@ -41,6 +41,7 @@ import {
   removeBlockedEntryNative,
   saveCallProtectionPolicyNative,
   openAnnounceAccessSettingsNative,
+  stopNativeAudio,
   testNativeSmsAnnouncement,
   type BlockedSenderEntry,
 } from '../services/nativeAndroidBridge';
@@ -909,8 +910,15 @@ export const CallerAnnouncerView: React.FC<CallerAnnouncerViewProps> = ({
               </button>
             </div>
             <p className="text-xs leading-6 text-slate-600 dark:text-slate-300">
-              وقتی در اینستاگرام، تلگرام، واتساپ و مانند آن‌ها هستی، رفیقو متن پیامک و اعلان را نمی‌خواند؛ فقط می‌پرسد «بخونمش؟» و با دکمه‌های «بخون / نخون» روی اعلان انتخاب می‌کنی.
+              وقتی در اینستاگرام، تلگرام، واتساپ و مانند آن‌ها هستی، رفیقو متن پیامک و اعلان را نمی‌خواند؛ فقط می‌پرسد «بخونمش؟» و با دکمه‌های «بخون / نخون» روی اعلان انتخاب می‌کنی. هنگام خواندن هم روی اعلان دکمه «استپ» هست تا همان لحظه قطعش کنی.
             </p>
+            <button
+              type="button"
+              onClick={() => { void stopNativeAudio(); stopAllSpeech(); }}
+              className="w-full min-h-[48px] px-4 rounded-xl border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-200 text-sm font-extrabold cursor-pointer"
+            >
+              ⏹ استپ؛ قطع فوری خواندن پیامک و اعلان
+            </button>
 
             <button
               type="button"

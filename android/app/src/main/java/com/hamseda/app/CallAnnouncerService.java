@@ -58,6 +58,46 @@ public class CallAnnouncerService extends Service {
     public static final String EXTRA_IS_CALL = "is_call";
     public static final String EXTRA_FORCE_OFFLINE = "force_offline";
     public static final String EXTRA_CANCEL_PROMPT_NOTIF_ID = "cancel_prompt_notif_id";
+    public static final String ACTION_STOP_READING = "com.refigho.app.action.STOP_READING";
+    public static final int READING_NOTIF_ID = 7004;
+
+    /** PendingIntent for the «استپ» button shown while an SMS/notification is being read. */
+    static PendingIntent stopReadingPendingIntent(Context context) {
+        Intent stop = new Intent(context, CallAnnouncerService.class);
+        stop.setAction(ACTION_STOP_READING);
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT
+                | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_IMMUTABLE : 0);
+        return PendingIntent.getService(context, 70041, stop, flags);
+    }
+
+    /** Shows/updates the «در حال خواندن» notification with a stop button (direct-playback path). */
+    static void showReadingNotification(Context context, String title) {
+        try {
+            NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm == null) return;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                nm.createNotificationChannel(new NotificationChannel(CHANNEL_ID, "اعلام صوتی تماس و پیام‌ها", NotificationManager.IMPORTANCE_LOW));
+            }
+            Notification n = new NotificationCompat.Builder(context, CHANNEL_ID)
+                    .setContentTitle(title != null ? title : "رفیقو در حال خواندن است")
+                    .setContentText("برای قطع خواندن، «استپ» را بزنید")
+                    .setSmallIcon(R.drawable.ic_stat_rmz)
+                    .setPriority(NotificationCompat.PRIORITY_LOW)
+                    .setOngoing(true)
+                    .addAction(0, "استپ", stopReadingPendingIntent(context))
+                    .build();
+            nm.notify(READING_NOTIF_ID, n);
+        } catch (Exception ignored) {
+        }
+    }
+
+    static void cancelReadingNotification(Context context) {
+        try {
+            NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm != null) nm.cancel(READING_NOTIF_ID);
+        } catch (Exception ignored) {
+        }
+    }
     private static final String DEFAULT_API_BASE = "https://refigho.ai.studio";
 
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -277,6 +317,7 @@ public class CallAnnouncerService extends Service {
 
     public static void stopActive(Context context) {
         GLOBAL_PLAY_GEN.incrementAndGet();
+        cancelReadingNotification(context);
         stopDirectPlayerOnly();
         OfflinePersianTts.stop();
         BilingualSpeechHelper.stopActiveTts();
@@ -331,6 +372,7 @@ public class CallAnnouncerService extends Service {
         final long myGen = GLOBAL_PLAY_GEN.incrementAndGet();
         stopDirectPlayerOnly();
         BilingualSpeechHelper.stopActiveTts();
+        showReadingNotification(appCtx, title);
 
         new Thread(() -> {
             PowerManager.WakeLock localLock = null;
@@ -403,6 +445,7 @@ public class CallAnnouncerService extends Service {
                             }
                         }
                         if (activeDirectPlayer == player) activeDirectPlayer = null;
+                        cancelReadingNotification(appCtx);
                         try {
                             player.release();
                         } catch (Exception ignored) {
@@ -491,6 +534,21 @@ public class CallAnnouncerService extends Service {
             stopSelfSafely();
             return START_NOT_STICKY;
         }
+        if (ACTION_STOP_READING.equals(action)) {
+            // User pressed «استپ»: cut TTS/playback immediately, whatever engine is speaking.
+            cancelled = true;
+            activeSessionId++;
+            GLOBAL_PLAY_GEN.incrementAndGet();
+            handler.removeCallbacksAndMessages(null);
+            stopActivePlayer();
+            stopDirectPlayerOnly();
+            OfflinePersianTts.stop();
+            BilingualSpeechHelper.stopActiveTts();
+            abandonAudioFocus();
+            cancelReadingNotification(this);
+            stopSelfSafely();
+            return START_NOT_STICKY;
+        }
         if (CallProxyController.ACTION_DISMISS.equals(action)) {
             CallProxyController.onCallEnded(this);
             stopSelfSafely();
@@ -523,6 +581,8 @@ public class CallAnnouncerService extends Service {
                 .setContentText(privateAnnouncement ? "محتوای پیام خصوصی نمایش داده نمی‌شود" : text)
                 .setSmallIcon(R.drawable.ic_stat_rmz)
                 .setPriority(NotificationCompat.PRIORITY_LOW)
+                .setOngoing(true)
+                .addAction(0, "استپ", stopReadingPendingIntent(this))
                 .build();
 
         try {

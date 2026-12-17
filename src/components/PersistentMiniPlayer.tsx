@@ -128,7 +128,7 @@ export const PersistentMiniPlayer: React.FC<PersistentMiniPlayerProps> = ({
   return (
     <section
       style={floatingStyle}
-      className="fixed w-[calc(100vw-24px)] max-w-[430px] z-[60] overflow-hidden rounded-[26px] border border-cyan-200/20 bg-[#071B22]/95 text-white shadow-[0_18px_55px_rgba(2,12,20,0.48)] backdrop-blur-2xl"
+      className="rf-player-in fixed w-[calc(100vw-24px)] max-w-[430px] z-[60] overflow-hidden rounded-[26px] border border-cyan-200/20 bg-[#071B22]/95 text-white shadow-[0_18px_55px_rgba(2,12,20,0.48)] backdrop-blur-2xl"
       role="region"
       aria-label="پخش‌کننده پیوسته رفیقو"
       dir="rtl"
@@ -144,7 +144,7 @@ export const PersistentMiniPlayer: React.FC<PersistentMiniPlayerProps> = ({
         onClick={() => setDismissed(true)}
         aria-label="بستن کامل پلیر شناور"
         title="بستن کامل پلیر"
-        className="absolute left-2 top-2 z-10 flex h-7 w-7 items-center justify-center rounded-full border border-white/10 bg-black/25 text-white/65 transition hover:border-rose-200/30 hover:bg-rose-400/15 hover:text-rose-100"
+        className="absolute left-2 top-2 z-10 flex h-11 w-11 items-center justify-center rounded-full border border-white/10 bg-black/25 text-white/65 transition hover:border-rose-200/30 hover:bg-rose-400/15 hover:text-rose-100"
       >
         <X className="h-3.5 w-3.5" />
       </button>
@@ -155,13 +155,13 @@ export const PersistentMiniPlayer: React.FC<PersistentMiniPlayerProps> = ({
           className="group flex min-w-0 flex-1 items-center gap-3 text-right"
           aria-label="باز کردن صفحه پخش"
         >
-          <div className="relative h-[58px] w-[58px] shrink-0 overflow-hidden rounded-[18px] border border-cyan-100/20 bg-gradient-to-br from-cyan-300/20 via-teal-300/10 to-amber-200/10 shadow-[0_5px_20px_rgba(34,211,238,0.12)]">
+          <div className="relative h-[68px] w-[68px] shrink-0 overflow-hidden rounded-[18px] border border-cyan-100/20 bg-gradient-to-br from-cyan-300/20 via-teal-300/10 to-amber-200/10 shadow-[0_5px_20px_rgba(34,211,238,0.12)]">
             {activeItem.artworkUrl ? (
               <img src={activeItem.artworkUrl} alt="" className="h-full w-full object-cover" />
             ) : (
               <div className="flex h-full w-full items-center justify-center">
                 {isRadio
-                  ? <Radio className={'h-7 w-7 text-cyan-200 ' + (isPlaying ? 'animate-pulse' : '')} />
+                  ? <Radio className={'h-7 w-7 text-cyan-200 ' + (isPlaying ? 'rf-eq-bar' : '')} />
                   : <Disc3 className={'h-7 w-7 text-cyan-200 ' + (isPlaying ? 'animate-spin' : '')} />}
               </div>
             )}
@@ -172,20 +172,20 @@ export const PersistentMiniPlayer: React.FC<PersistentMiniPlayerProps> = ({
           <div className="min-w-0 flex-1">
             <div className="mb-1 flex items-center gap-1.5">
               <span className="rounded-full border border-cyan-200/15 bg-cyan-200/[0.08] px-2 py-0.5 text-[9px] font-bold tracking-wide text-cyan-100/90">
-                {isRadio ? 'رادیو زنده' : 'پخش‌کننده رفیقو'}
+                {isRadio ? <><span className="rf-live-dot ml-1 inline-block h-2 w-2 rounded-full bg-red-400" />زنده</> : 'پخش‌کننده رفیقو'}
               </span>
               {isLoading ? (
                 <Loader2 className="h-3 w-3 animate-spin text-amber-200" />
               ) : isPlaying ? (
                 <span className="flex h-3 items-end gap-[2px]" aria-label="در حال پخش">
-                  <i className="h-2 w-[2px] animate-pulse rounded-full bg-cyan-300" />
-                  <i className="h-3 w-[2px] animate-pulse rounded-full bg-emerald-300 [animation-delay:120ms]" />
-                  <i className="h-1.5 w-[2px] animate-pulse rounded-full bg-cyan-200 [animation-delay:240ms]" />
+                  <i className="h-2 w-[2px] rf-eq-bar rounded-full bg-cyan-300" />
+                  <i className="h-3 w-[2px] rf-eq-bar rounded-full bg-emerald-300 [animation-delay:120ms]" />
+                  <i className="h-1.5 w-[2px] rf-eq-bar rounded-full bg-cyan-200 [animation-delay:240ms]" />
                 </span>
               ) : <span className="text-[9px] text-white/45">متوقف موقت</span>}
             </div>
-            <div className="truncate text-[13px] font-extrabold leading-5 text-white">{activeItem.title}</div>
-            <div className="mt-0.5 truncate text-[10px] text-cyan-100/60">
+            <div className="truncate text-[15px] font-extrabold leading-5 text-white">{activeItem.title}</div>
+            <div className="mt-0.5 truncate text-[12px] text-cyan-100/75">
               {isRadio ? 'پخش زنده • رفیقو' : activeItem.artist || 'کتابخانه موسیقی رفیقو'}
             </div>
           </div>
@@ -198,7 +198,7 @@ export const PersistentMiniPlayer: React.FC<PersistentMiniPlayerProps> = ({
             disabled={isLoading}
             aria-label="آهنگ یا ایستگاه قبلی"
             title="قبلی"
-            className="flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-white/[0.06] text-white/80 transition hover:border-cyan-200/30 hover:bg-cyan-200/10 active:scale-95 disabled:opacity-40"
+            className="flex h-11 w-11 items-center justify-center rounded-full border border-white/10 bg-white/[0.06] text-white/90 transition hover:border-cyan-200/30 hover:bg-cyan-200/10 active:scale-95 disabled:opacity-40"
           >
             <SkipBack className="h-4 w-4" />
           </button>
@@ -207,7 +207,7 @@ export const PersistentMiniPlayer: React.FC<PersistentMiniPlayerProps> = ({
             onClick={togglePlayback}
             aria-label={isPlaying ? 'توقف موقت' : 'ادامه پخش'}
             title={isPlaying ? 'مکث' : 'پخش'}
-            className="flex h-11 w-11 items-center justify-center rounded-full bg-gradient-to-br from-cyan-200 via-teal-200 to-emerald-300 text-[#06252A] shadow-[0_5px_20px_rgba(45,212,191,0.22)] transition hover:brightness-110 active:scale-95"
+            className="flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-cyan-200 via-teal-200 to-emerald-300 text-[#06252A] shadow-[0_5px_20px_rgba(45,212,191,0.22)] transition hover:brightness-110 active:scale-95"
           >
             {isLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : isPlaying ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4 translate-x-[1px]" />}
           </button>
@@ -217,7 +217,7 @@ export const PersistentMiniPlayer: React.FC<PersistentMiniPlayerProps> = ({
             disabled={isLoading}
             aria-label="آهنگ یا ایستگاه بعدی"
             title="بعدی"
-            className="flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-white/[0.06] text-white/80 transition hover:border-cyan-200/30 hover:bg-cyan-200/10 active:scale-95 disabled:opacity-40"
+            className="flex h-11 w-11 items-center justify-center rounded-full border border-white/10 bg-white/[0.06] text-white/90 transition hover:border-cyan-200/30 hover:bg-cyan-200/10 active:scale-95 disabled:opacity-40"
           >
             <SkipForward className="h-4 w-4" />
           </button>
@@ -226,7 +226,7 @@ export const PersistentMiniPlayer: React.FC<PersistentMiniPlayerProps> = ({
             onClick={stopPlayback}
             aria-label="توقف کامل پخش"
             title="توقف کامل"
-            className="mr-0.5 flex h-8 w-8 items-center justify-center rounded-full border border-rose-200/10 bg-rose-400/[0.08] text-rose-200/80 transition hover:border-rose-300/40 hover:bg-rose-500/20 hover:text-white active:scale-95"
+            className="mr-0.5 flex h-11 w-11 items-center justify-center rounded-full border border-rose-200/10 bg-rose-400/[0.08] text-rose-200/80 transition hover:border-rose-300/40 hover:bg-rose-500/20 hover:text-white active:scale-95"
           >
             <Square className="h-3.5 w-3.5 fill-current" />
           </button>
@@ -253,7 +253,7 @@ export const PersistentMiniPlayer: React.FC<PersistentMiniPlayerProps> = ({
               {Array.from({length: 24}, (_, index) => (
                 <i
                   key={index}
-                  className={'w-[2px] rounded-full bg-gradient-to-t from-cyan-400 to-emerald-200 ' + (isPlaying ? 'animate-pulse' : '')}
+                  className={'w-[2px] rounded-full bg-gradient-to-t from-cyan-400 to-emerald-200 ' + (isPlaying ? 'rf-eq-bar' : '')}
                   style={{height: (4 + ((index * 7) % 9)) + 'px', animationDelay: (index * 37) + 'ms', opacity: isPlaying ? 0.9 : 0.35}}
                 />
               ))}
@@ -265,7 +265,7 @@ export const PersistentMiniPlayer: React.FC<PersistentMiniPlayerProps> = ({
       <button
         type="button"
         onClick={onOpenMediaTab}
-        className="relative flex w-full items-center justify-center gap-1 border-t border-white/[0.07] bg-white/[0.025] py-1.5 text-[9px] font-semibold text-cyan-100/55 transition hover:bg-white/[0.06] hover:text-cyan-100/85"
+        className="relative flex w-full items-center justify-center gap-1 border-t border-white/[0.07] bg-white/[0.025] min-h-[44px] py-2 text-[12px] font-semibold text-cyan-100/55 transition hover:bg-white/[0.06] hover:text-cyan-100/85"
       >
         باز کردن پخش‌کننده کامل <span aria-hidden="true">⌃</span>
       </button>

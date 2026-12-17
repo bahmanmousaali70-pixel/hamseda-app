@@ -8,7 +8,6 @@ import {
   Disc3,
   ExternalLink,
   Film,
-  Gamepad2,
   Globe,
   LayoutGrid,
   List,
@@ -43,8 +42,6 @@ import type {
 } from '../types/app';
 import {getPartnerNameForDevice, getSelfName} from '../utils/deviceIdentity';
 import {openBluetoothSettingsNative} from '../services/nativeAndroidBridge';
-import {GTA6StreamsView} from './GTA6StreamsView';
-import {IS_MYKET_BUILD} from '../services/distribution';
 import {SectionHelp} from './SectionHelp';
 import {PodcastLibraryView} from './PodcastLibraryView';
 import {SearchArtworkGrid, type SearchArtworkItem} from './SearchArtworkGrid';
@@ -218,8 +215,8 @@ export const NightAndMessagesView: React.FC<NightAndMessagesViewProps> = ({
     }
   }, [deviceOwner, partnerOtherName, selfName, occasion]);
 
-  // Completely Separated Music Playlist, Live Radio, Podcasts, Night Movies, Message Builder & GTA 6 Streams
-  const [mediaTab, setMediaTab] = useState<'tracks' | 'radio' | 'podcasts' | 'movies' | 'messages' | 'gta6'>('tracks');
+  // Music Playlist, Live Radio, Podcasts, Night Movies & Message Builder
+  const [mediaTab, setMediaTab] = useState<'tracks' | 'radio' | 'podcasts' | 'movies' | 'messages'>('tracks');
 
   useEffect(() => {
     if (!messagePrefill?.nonce) return;
@@ -538,20 +535,6 @@ export const NightAndMessagesView: React.FC<NightAndMessagesViewProps> = ({
             <span className="whitespace-nowrap">پیام‌ساز</span>
           </button>
 
-          {!IS_MYKET_BUILD && (
-          <button
-            type="button"
-            onClick={() => setMediaTab('gta6')}
-            className={`min-h-[48px] px-3 py-2 rounded-xl border text-xs font-bold flex items-center justify-center gap-2 cursor-pointer transition-all ${
-              mediaTab === 'gta6'
-                ? 'bg-emerald-800 border-emerald-800 text-white shadow-sm'
-                : 'luxury-surface-subtle text-slate-700 dark:text-slate-200 hover:border-emerald-600/40'
-            }`}
-          >
-            <Gamepad2 className={`w-4 h-4 shrink-0 ${mediaTab === 'gta6' ? 'text-amber-300' : 'text-violet-700 dark:text-violet-400'}`} />
-            <span className="whitespace-nowrap">استریم GTA 6</span>
-          </button>
-          )}
         </div>
       </section>
 
@@ -925,7 +908,7 @@ export const NightAndMessagesView: React.FC<NightAndMessagesViewProps> = ({
           {/* Refigho Signature Player — premium glass deck for music and live radio */}
           {currentTabActiveItem && (
             <section
-              className="relative isolate overflow-hidden rounded-[28px] border border-cyan-200/15 bg-[#071923] text-white shadow-[0_24px_70px_rgba(2,12,22,0.28)]"
+              className="rf-player-in relative isolate overflow-hidden rounded-[28px] border border-cyan-200/15 bg-[#071923] text-white shadow-[0_24px_70px_rgba(2,12,22,0.28)]"
               aria-label={mediaTab === 'radio' ? 'پخش‌کننده رادیو' : 'پخش‌کننده موسیقی'}
             >
               <div className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_12%_0%,rgba(45,212,191,0.22),transparent_48%),radial-gradient(ellipse_at_92%_100%,rgba(212,175,55,0.13),transparent_44%)]" />
@@ -984,7 +967,7 @@ export const NightAndMessagesView: React.FC<NightAndMessagesViewProps> = ({
                       value={Math.floor(musicTimeSec)}
                       onChange={handleSeek}
                       aria-label="نوار زمان پخش"
-                      className="h-1.5 w-full cursor-pointer accent-amber-300"
+                      className="w-full cursor-pointer" style={{['--rf-progress' as string]: `${musicDurationSec>0?Math.min(100,(musicTimeSec/musicDurationSec)*100):0}%`}}
                     />
                     <div className="flex justify-between font-mono-num text-[10px] text-cyan-100/60">
                       <span>{formatTrackClock(musicTimeSec)}</span>
@@ -994,7 +977,7 @@ export const NightAndMessagesView: React.FC<NightAndMessagesViewProps> = ({
                 ) : (
                   <div className="mt-6 flex h-7 items-center justify-center gap-1.5" aria-label="موج پخش زنده">
                     {[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16].map((n) => (
-                      <span key={n} className={`w-1 rounded-full bg-gradient-to-t from-teal-400 to-amber-200 ${currentTabIsPlaying ? 'animate-pulse' : ''}`}
+                      <span key={n} className={`w-1 rounded-full bg-gradient-to-t from-teal-400 to-amber-200 ${currentTabIsPlaying ? 'rf-eq-bar' : ''}`}
                         style={{height: currentTabIsPlaying ? `${8 + ((n * 7) % 17)}px` : '5px', animationDelay: `${n * 55}ms`}} />
                     ))}
                   </div>
@@ -1006,7 +989,7 @@ export const NightAndMessagesView: React.FC<NightAndMessagesViewProps> = ({
                     onClick={mediaTab === 'radio' ? handlePrevRadio : handlePrevMusic}
                     aria-label="مورد قبلی"
                     title="ایستگاه قبلی"
-                    className="flex h-11 w-11 items-center justify-center rounded-full border border-white/10 bg-white/[0.07] text-cyan-50 transition hover:bg-white/15 active:scale-95"
+                    className="flex h-12 w-12 items-center justify-center rounded-full border border-white/10 bg-white/[0.07] text-cyan-50 transition hover:bg-white/15 active:scale-95"
                   >
                     <SkipBack className="h-5 w-5" />
                   </button>
@@ -1017,7 +1000,7 @@ export const NightAndMessagesView: React.FC<NightAndMessagesViewProps> = ({
                       mediaTab === 'radio' ? 'radio' : 'tracks'
                     )}
                     aria-label={currentTabIsPlaying ? 'توقف موقت' : 'ادامه پخش'}
-                    className="flex h-16 w-16 items-center justify-center rounded-full border border-amber-100/70 bg-gradient-to-br from-amber-200 via-amber-300 to-yellow-500 text-slate-950 shadow-[0_8px_28px_rgba(245,190,70,0.28)] transition hover:brightness-110 active:scale-95"
+                    className="flex h-[72px] w-[72px] items-center justify-center rounded-full border border-amber-100/70 bg-gradient-to-br from-amber-200 via-amber-300 to-yellow-500 text-slate-950 shadow-[0_8px_28px_rgba(245,190,70,0.28)] transition hover:brightness-110 active:scale-95"
                   >
                     {currentTabIsLoading ? <Loader2 className="h-6 w-6 animate-spin" /> : currentTabIsPlaying ? <Pause className="h-7 w-7" /> : <Play className="h-7 w-7 translate-x-0.5" />}
                   </button>
@@ -1026,7 +1009,7 @@ export const NightAndMessagesView: React.FC<NightAndMessagesViewProps> = ({
                     onClick={mediaTab === 'radio' ? handleNextRadio : handleNextMusic}
                     aria-label="مورد بعدی"
                     title="ایستگاه بعدی"
-                    className="flex h-11 w-11 items-center justify-center rounded-full border border-white/10 bg-white/[0.07] text-cyan-50 transition hover:bg-white/15 active:scale-95"
+                    className="flex h-12 w-12 items-center justify-center rounded-full border border-white/10 bg-white/[0.07] text-cyan-50 transition hover:bg-white/15 active:scale-95"
                   >
                     <SkipForward className="h-5 w-5" />
                   </button>
@@ -1412,7 +1395,6 @@ export const NightAndMessagesView: React.FC<NightAndMessagesViewProps> = ({
         </section>
       )}
 
-      {!IS_MYKET_BUILD && mediaTab === 'gta6' && <GTA6StreamsView />}
       <div className={mediaTab === 'podcasts' ? '' : 'hidden'}>
         <PodcastLibraryView
           isOnline={isOnline}
