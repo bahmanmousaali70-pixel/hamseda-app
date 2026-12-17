@@ -9,7 +9,7 @@ declare(strict_types=1);
  * Never place passwords or database credentials in this file or in Git.
  */
 
-const API_VERSION = '1.7.1';
+const API_VERSION = '1.7.2';
 
 /**
  * Cross-origin access for the Refigho web app and Capacitor Android app.
@@ -113,6 +113,319 @@ function path_info(): string {
     }
 
     return '/' . trim($path, '/');
+}
+
+function ensure_schema(): void {
+    static $done=false; if ($done) return; $done=true;
+    $stmts = [
+        <<<'SQL'
+CREATE TABLE IF NOT EXISTS sponsor_ads (
+  id VARCHAR(100) PRIMARY KEY,
+  title VARCHAR(120) NOT NULL,
+  description VARCHAR(300) NOT NULL,
+  imageUrl VARCHAR(1000) NOT NULL DEFAULT '',
+  linkUrl VARCHAR(1000) NOT NULL,
+  rewardCoins INT NOT NULL DEFAULT 0,
+  durationSeconds INT NOT NULL DEFAULT 10,
+  active TINYINT(1) NOT NULL DEFAULT 1,
+  packageTier ENUM('starter','standard','featured','exclusive') NOT NULL DEFAULT 'standard',
+  placement ENUM('today','footer','both') NOT NULL DEFAULT 'today',
+  priority TINYINT UNSIGNED NOT NULL DEFAULT 5,
+  durationDays SMALLINT UNSIGNED NOT NULL DEFAULT 7,
+  expiresAt BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  brandLabel VARCHAR(60) NOT NULL DEFAULT '',
+  bannerWidth TINYINT UNSIGNED NOT NULL DEFAULT 100,
+  bannerHeight SMALLINT UNSIGNED NOT NULL DEFAULT 160,
+  impressions BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  clicks BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  createdByUid VARCHAR(128) NOT NULL DEFAULT 'php-admin',
+  created_at DATETIME NOT NULL,
+  updated_at DATETIME NOT NULL,
+  INDEX idx_sponsor_active_expiry (active, expiresAt),
+  INDEX idx_sponsor_updated (updated_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+SQL,
+        <<<'SQL'
+CREATE TABLE IF NOT EXISTS sponsor_settings (
+  setting_key VARCHAR(80) PRIMARY KEY,
+  setting_value JSON NOT NULL,
+  updated_at DATETIME NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+SQL,
+        <<<'SQL'
+CREATE TABLE IF NOT EXISTS sponsor_pricing (
+  tier ENUM('starter','standard','featured','exclusive') PRIMARY KEY,
+  price BIGINT UNSIGNED NOT NULL,
+  durationDays SMALLINT UNSIGNED NOT NULL,
+  displayTitle VARCHAR(60) NOT NULL,
+  updated_at DATETIME NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+SQL,
+        <<<'SQL'
+CREATE TABLE IF NOT EXISTS myket_campaign_orders (
+  id VARCHAR(128) PRIMARY KEY,
+  orderId VARCHAR(128) NOT NULL,
+  uid VARCHAR(128) NOT NULL,
+  sku VARCHAR(160) NOT NULL,
+  campaignId VARCHAR(80) NOT NULL,
+  title VARCHAR(160) NOT NULL,
+  priceLabel VARCHAR(80) NOT NULL DEFAULT '',
+  durationDays SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+  packageTier ENUM('starter','standard','featured','exclusive') NOT NULL DEFAULT 'standard',
+  brandName VARCHAR(100) NOT NULL DEFAULT '',
+  adTitle VARCHAR(120) NOT NULL DEFAULT '',
+  description VARCHAR(1500) NOT NULL DEFAULT '',
+  targetUrl VARCHAR(1000) NOT NULL DEFAULT '',
+  imageUrl VARCHAR(1000) NOT NULL DEFAULT '',
+  contactName VARCHAR(100) NOT NULL DEFAULT '',
+  contactPhone VARCHAR(40) NOT NULL DEFAULT '',
+  status ENUM('awaiting_admin_review','in_progress','completed','rejected') NOT NULL DEFAULT 'awaiting_admin_review',
+  created_at DATETIME NOT NULL,
+  updated_at DATETIME NULL,
+  INDEX idx_myket_orders_created (created_at),
+  INDEX idx_myket_orders_status (status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+SQL,
+        <<<'SQL'
+CREATE TABLE IF NOT EXISTS sponsor_metric_cooldowns (
+  ad_id VARCHAR(100) NOT NULL,
+  visitor_hash CHAR(64) NOT NULL,
+  metric_type ENUM('impression','click') NOT NULL,
+  last_at DATETIME NOT NULL,
+  PRIMARY KEY (ad_id, visitor_hash, metric_type),
+  INDEX idx_metric_last (last_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+SQL,
+        <<<'SQL'
+CREATE TABLE IF NOT EXISTS sponsor_audit_log (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  action_name VARCHAR(60) NOT NULL,
+  ad_id VARCHAR(128) NULL,
+  ip_address VARCHAR(45) NOT NULL DEFAULT '',
+  created_at DATETIME NOT NULL,
+  INDEX idx_audit_created (created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+SQL,
+        <<<'SQL'
+INSERT IGNORE INTO sponsor_pricing(tier,price,durationDays,displayTitle,updated_at) VALUES
+('starter',149000,1,'طرح شروع',NOW()),
+('standard',590000,7,'طرح استاندارد',NOW()),
+('featured',990000,14,'طرح ویژه',NOW()),
+('exclusive',1790000,30,'اسپانسر انحصاری',NOW())
+SQL,
+        <<<'SQL'
+INSERT IGNORE INTO sponsor_settings(setting_key,setting_value,updated_at)
+VALUES('placements',JSON_OBJECT('today',true,'footer',true,'bannerWidth',100,'bannerHeight',176),NOW())
+SQL,
+        <<<'SQL'
+ALTER TABLE sponsor_ads
+  ADD COLUMN IF NOT EXISTS mediaType ENUM('image','video') NOT NULL DEFAULT 'image' AFTER imageUrl,
+  ADD COLUMN IF NOT EXISTS mediaUrl VARCHAR(1000) NOT NULL DEFAULT '' AFTER mediaType,
+  ADD COLUMN IF NOT EXISTS rewarded TINYINT(1) NOT NULL DEFAULT 0 AFTER rewardCoins
+SQL,
+        <<<'SQL'
+CREATE TABLE IF NOT EXISTS sponsor_reward_sessions (
+  id CHAR(36) NOT NULL PRIMARY KEY,
+  uid VARCHAR(128) NOT NULL,
+  ad_id VARCHAR(100) NOT NULL,
+  media_type ENUM('image','video') NOT NULL,
+  reward_coins INT UNSIGNED NOT NULL,
+  required_seconds TINYINT UNSIGNED NOT NULL,
+  token_hash CHAR(64) NOT NULL,
+  status ENUM('started','completed','expired','rejected') NOT NULL DEFAULT 'started',
+  started_at DATETIME NOT NULL,
+  min_complete_at DATETIME NOT NULL,
+  expires_at DATETIME NOT NULL,
+  last_progress_seconds TINYINT UNSIGNED NOT NULL DEFAULT 0,
+  last_heartbeat_at DATETIME NULL,
+  completed_at DATETIME NULL,
+  created_at DATETIME NOT NULL,
+  UNIQUE KEY uq_reward_session_token (token_hash),
+  KEY idx_reward_user_started (uid, started_at),
+  KEY idx_reward_session_expiry (status, expires_at),
+  KEY idx_reward_ad (ad_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+SQL,
+        <<<'SQL'
+CREATE TABLE IF NOT EXISTS reward_coin_ledger (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  uid VARCHAR(128) NOT NULL,
+  source_type ENUM('rewarded_ad','social_mission','prize_wheel') NOT NULL,
+  source_id VARCHAR(128) NOT NULL,
+  coins INT UNSIGNED NOT NULL,
+  created_at DATETIME NOT NULL,
+  UNIQUE KEY uq_reward_credit_source (source_type, source_id),
+  KEY idx_reward_ledger_user_date (uid, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+SQL,
+        <<<'SQL'
+CREATE TABLE IF NOT EXISTS sponsor_reward_completions (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  uid VARCHAR(128) NOT NULL,
+  session_id CHAR(36) NOT NULL,
+  ad_id VARCHAR(100) NOT NULL,
+  media_type ENUM('image','video') NOT NULL,
+  coins INT UNSIGNED NOT NULL,
+  completed_at DATETIME NOT NULL,
+  UNIQUE KEY uq_reward_completion_session (session_id),
+  KEY idx_reward_completion_user_time (uid, completed_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+SQL,
+        <<<'SQL'
+CREATE TABLE IF NOT EXISTS social_sponsor_missions (
+  mission_id ENUM('bale_tapnfc','instagram_tapnfc') NOT NULL PRIMARY KEY,
+  target_url VARCHAR(1000) NOT NULL,
+  reward_coins SMALLINT UNSIGNED NOT NULL DEFAULT 150,
+  active TINYINT(1) NOT NULL DEFAULT 1,
+  updated_at DATETIME NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+SQL,
+        <<<'SQL'
+CREATE TABLE IF NOT EXISTS social_sponsor_claims (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  uid VARCHAR(128) NOT NULL,
+  mission_id ENUM('bale_tapnfc','instagram_tapnfc') NOT NULL,
+  attempt_token_hash CHAR(64) NOT NULL,
+  opened_at DATETIME NOT NULL,
+  returned_at DATETIME NULL,
+  claimed_at DATETIME NULL,
+  status ENUM('opened','returned','claimed','expired') NOT NULL DEFAULT 'opened',
+  UNIQUE KEY uq_social_claim_per_user (uid, mission_id),
+  UNIQUE KEY uq_social_attempt_token (attempt_token_hash),
+  KEY idx_social_claim_status (status, opened_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+SQL,
+        <<<'SQL'
+CREATE TABLE IF NOT EXISTS prize_wheel_config (
+  config_id TINYINT UNSIGNED NOT NULL PRIMARY KEY,
+  prizes_json JSON NOT NULL,
+  enabled TINYINT(1) NOT NULL DEFAULT 1,
+  updated_at DATETIME NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+SQL,
+        <<<'SQL'
+CREATE TABLE IF NOT EXISTS prize_wheel_spins (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  uid VARCHAR(128) NOT NULL,
+  request_key CHAR(36) NOT NULL,
+  prize_coins SMALLINT UNSIGNED NOT NULL,
+  spun_at DATETIME NOT NULL,
+  UNIQUE KEY uq_wheel_request (request_key),
+  KEY idx_wheel_user_time (uid, spun_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+SQL,
+        <<<'SQL'
+INSERT IGNORE INTO social_sponsor_missions
+  (mission_id, target_url, reward_coins, active, updated_at)
+VALUES
+  ('bale_tapnfc', 'https://ble.ir/join/3FruE362Hv', 150, 1, NOW()),
+  ('instagram_tapnfc', 'https://instagram.com/tapnfc.ir', 150, 1, NOW())
+SQL,
+        <<<'SQL'
+INSERT IGNORE INTO prize_wheel_config (config_id, prizes_json, enabled, updated_at)
+VALUES (
+  1,
+  JSON_ARRAY(
+    JSON_OBJECT('coins',50,'probability',30),
+    JSON_OBJECT('coins',100,'probability',25),
+    JSON_OBJECT('coins',150,'probability',18),
+    JSON_OBJECT('coins',250,'probability',12),
+    JSON_OBJECT('coins',500,'probability',8),
+    JSON_OBJECT('coins',750,'probability',5),
+    JSON_OBJECT('coins',1000,'probability',2)
+  ),
+  1,
+  NOW()
+)
+SQL,
+        <<<'SQL'
+CREATE TABLE IF NOT EXISTS refigho_devices (
+  uid VARCHAR(128) NOT NULL PRIMARY KEY,
+  device_key_hash CHAR(64) NULL,
+  auth_mode ENUM('legacy_anonymous','tapnfc_device') NOT NULL DEFAULT 'legacy_anonymous',
+  active TINYINT(1) NOT NULL DEFAULT 1,
+  created_at DATETIME NOT NULL,
+  last_seen_at DATETIME NULL,
+  revoked_at DATETIME NULL,
+  legacy_myket_imported_at DATETIME NULL,
+  UNIQUE KEY uq_refigho_device_key (device_key_hash),
+  KEY idx_refigho_device_seen (last_seen_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+SQL,
+        <<<'SQL'
+CREATE TABLE IF NOT EXISTS refigho_wallets (
+  uid VARCHAR(128) NOT NULL PRIMARY KEY,
+  coins INT UNSIGNED NOT NULL DEFAULT 0,
+  last_daily_date DATE NULL,
+  ads_watched INT UNSIGNED NOT NULL DEFAULT 0,
+  last_rewarded_at DATETIME NULL,
+  recent_ad_claims JSON NOT NULL,
+  claimed_social_missions JSON NOT NULL,
+  nonce CHAR(24) NOT NULL,
+  version BIGINT UNSIGNED NOT NULL DEFAULT 1,
+  created_at DATETIME NOT NULL,
+  updated_at DATETIME NOT NULL,
+  CONSTRAINT fk_refigho_wallet_device FOREIGN KEY (uid)
+    REFERENCES refigho_devices(uid) ON DELETE RESTRICT,
+  KEY idx_refigho_wallet_updated (updated_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+SQL,
+        <<<'SQL'
+ALTER TABLE refigho_devices
+  ADD COLUMN IF NOT EXISTS legacy_myket_imported_at DATETIME NULL
+SQL,
+        <<<'SQL'
+ALTER TABLE refigho_wallets
+  ADD COLUMN IF NOT EXISTS nonce CHAR(24) NOT NULL DEFAULT '000000000000000000000000'
+SQL,
+        <<<'SQL'
+CREATE TABLE IF NOT EXISTS refigho_wallet_ledger (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  uid VARCHAR(128) NOT NULL,
+  source_type ENUM(
+    'migration','myket_coin_purchase','rewarded_ad','social_mission',
+    'prize_wheel','feature_spend','daily_bonus','admin_adjustment'
+  ) NOT NULL,
+  source_id VARCHAR(160) NOT NULL,
+  delta_coins INT NOT NULL,
+  balance_after INT UNSIGNED NOT NULL,
+  metadata JSON NULL,
+  created_at DATETIME NOT NULL,
+  UNIQUE KEY uq_refigho_wallet_source (source_type, source_id),
+  KEY idx_refigho_wallet_ledger_user_time (uid, created_at),
+  CONSTRAINT fk_refigho_ledger_wallet FOREIGN KEY (uid)
+    REFERENCES refigho_wallets(uid) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+SQL,
+        <<<'SQL'
+CREATE TABLE IF NOT EXISTS myket_coin_purchases (
+  id CHAR(36) NOT NULL PRIMARY KEY,
+  uid VARCHAR(128) NOT NULL,
+  sku VARCHAR(160) NOT NULL,
+  purchase_token_hash CHAR(64) NOT NULL,
+  myket_order_id VARCHAR(128) NOT NULL DEFAULT '',
+  coins INT UNSIGNED NOT NULL,
+  purchase_time BIGINT UNSIGNED NOT NULL,
+  receipt_sha256 CHAR(64) NOT NULL,
+  credited_at DATETIME NOT NULL,
+  created_at DATETIME NOT NULL,
+  UNIQUE KEY uq_myket_coin_purchase_token (purchase_token_hash),
+  KEY idx_myket_coin_purchase_uid_time (uid, created_at),
+  CONSTRAINT fk_myket_coin_purchase_wallet FOREIGN KEY (uid)
+    REFERENCES refigho_wallets(uid) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+SQL,
+        <<<'SQL'
+ALTER TABLE myket_campaign_orders
+  ADD COLUMN IF NOT EXISTS purchase_token_hash CHAR(64) NULL,
+  ADD COLUMN IF NOT EXISTS receipt_sha256 CHAR(64) NULL
+SQL,
+        <<<'SQL'
+CREATE UNIQUE INDEX IF NOT EXISTS uq_myket_campaign_purchase_token
+  ON myket_campaign_orders (purchase_token_hash)
+SQL,
+    ];
+    foreach ($stmts as $st) { try { db()->exec($st); } catch (Throwable $e) { /* existing table/column: keep going */ } }
 }
 
 function secure_session(): void {
@@ -338,6 +651,7 @@ try {
         // ads admin/orders live here on tapnfc.ir. Wallet tables are required
         // only if the caller says the wallet cutover is enabled.
         $in=body_json();
+        ensure_schema();
         $required=['sponsor_ads','sponsor_pricing','myket_campaign_orders'];
         if (!empty($in['requireWallet'])) $required=array_merge($required,['refigho_wallets','refigho_wallet_ledger','myket_coin_purchases']);
         $found=db()->query("SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE()")->fetchAll(PDO::FETCH_COLUMN);
