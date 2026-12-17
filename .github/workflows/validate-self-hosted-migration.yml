@@ -4,9 +4,13 @@ on:
   push:
     branches:
       - migration/self-hosted-1604
+      - migration/self-hosted-ads-api-hardening
+      - fix/refigho-myket-release
   pull_request:
     branches:
       - migration/self-hosted-1604
+      - migration/self-hosted-ads-api-hardening
+      - fix/refigho-myket-release
   workflow_dispatch:
 
 permissions:

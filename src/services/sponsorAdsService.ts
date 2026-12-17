@@ -408,6 +408,9 @@ export async function spendCoinsOnServer(feature: CoinGatedFeatureKey): Promise<
     body: JSON.stringify({
       feature,
       walletToken: readWalletToken(),
+      idempotencyKey: typeof crypto !== 'undefined' && 'randomUUID' in crypto
+        ? crypto.randomUUID()
+        : `${Date.now()}-${Math.random().toString(36).slice(2)}`,
     }),
   });
   const parsed = await safeReadJsonResponse<{

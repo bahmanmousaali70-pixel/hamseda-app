@@ -14,6 +14,7 @@ import {toPersianDigits} from '../data/persianLibrary';
 import {DEFAULT_SPONSOR_PRICING, subscribeSponsorPricing} from '../services/sponsorAdsService';
 import type {SponsorPricing} from '../services/sponsorAdsService';
 import {SponsorAdminPanel} from './SponsorAdminPanel';
+import {IS_MYKET_BUILD} from '../services/distribution';
 import type {SponsorAdItem, SponsorPackageTier} from '../types/app';
 
 interface SponsorTariffViewProps {
@@ -71,13 +72,19 @@ export const SponsorTariffView: React.FC<SponsorTariffViewProps> = ({
   useEffect(() => {
     let active = true;
     loadMyketCampaignStore()
-      .then((store) => { if (active) setCampaignStore(store); })
+      .then((store) => {
+        if (!active) return;
+        setCampaignStore(store);
+        if (store.restoredOrders) {
+          onStatusToast('سفارش پرداخت‌شده قبلی شما روی سرور ثبت شد و در صف بررسی مدیر قرار گرفت.');
+        }
+      })
       .catch((error) => {
         if (active) setCampaignStore({available: false, campaigns: [], warning: error instanceof Error ? error.message : 'دریافت کمپین‌های تبلیغاتی ناموفق بود.'});
       })
       .finally(() => { if (active) setCampaignStoreLoading(false); });
     return () => { active = false; };
-  }, []);
+  }, [onStatusToast]);
 
   const handleBuyCampaign = async (sku: string, details: MyketCampaignOrderDetails) => {
     if (buyingCampaignSku) return;
@@ -93,7 +100,7 @@ export const SponsorTariffView: React.FC<SponsorTariffViewProps> = ({
         `مدت اجرا: ${purchasedCampaign?.durationDays ?? 'نامشخص'} روز`,
         `شناسه محصول مایکت: ${sku}`,
         `شماره تراکنش مایکت: ${result.myketOrderId || 'در رسید خرید موجود نبود'}`, 
-        'وضعیت پرداخت: خریدار اعلام کرده پرداخت را از طریق مایکت انجام داده است؛ رسید باید در پنل مایکت بررسی شود.',
+        'وضعیت پرداخت: پرداخت از طریق مایکت انجام شده، اما ثبت خودکار سفارش روی سرور کامل نشده است؛ رسید باید در پنل مایکت بررسی شود.',
         '',
         `نام کسب‌وکار: ${details.brandName}`,
         `عنوان تبلیغ: ${details.adTitle}`,
@@ -103,12 +110,27 @@ export const SponsorTariffView: React.FC<SponsorTariffViewProps> = ({
         `نام پاسخ‌گو: ${details.contactName}`,
         `شماره تماس: ${details.contactPhone}`,
       ];
-      const draft = {subject: `سفارش تبلیغات رفیقو - ${result.orderId}`, body: emailLines.join('\n'), orderId: result.orderId};
-      setPendingEmailDraft(draft);
-      try { localStorage.setItem('refigho_pending_ad_order_email_v1', JSON.stringify(draft)); } catch { /* keep the in-memory draft */ }
-      openPendingEmail(draft);
-      onStatusToast(`پرداخت مایکت انجام شد؛ پیش‌نویس ایمیل سفارش ${result.orderId} باز می‌شود. پس از ارسال ایمیل و بررسی رسید، تبلیغ اجرا خواهد شد.`);
-      if (result.consumePending) onStatusToast('تکمیل نهایی رسید مایکت ناموفق بود؛ رسید را در پنل مایکت بررسی کن.');
+      if (result.serverConfirmed) {
+        // Order is durably registered on the server; no email step needed.
+        setPendingEmailDraft(null);
+        try { localStorage.removeItem('refigho_pending_ad_order_email_v1'); } catch { /* ignore */ }
+        onStatusToast(`پرداخت و ثبت سفارش ${result.orderId} در رفیقو کامل شد؛ پس از بررسی محتوا، تبلیغ طبق طرح انتخابی اجرا می‌شود.`);
+      } else {
+        // Payment succeeded but server registration failed: keep an email
+        // fallback and rely on automatic in-app recovery on the next visit
+        // (the purchase is intentionally left unconsumed until registered).
+        if (IS_MYKET_BUILD) {
+          // Store build: order registration and recovery stay fully in-app;
+          // the unconsumed purchase is retried automatically on next visit.
+          onStatusToast(`پرداخت مایکت انجام شد و سفارش ${result.orderId} در برنامه نگه داشته شده است؛ ثبت نهایی با باز کردن دوباره این صفحه به‌صورت خودکار انجام می‌شود.`);
+        } else {
+          const draft = {subject: `سفارش تبلیغات رفیقو - ${result.orderId}`, body: emailLines.join('\n'), orderId: result.orderId};
+          setPendingEmailDraft(draft);
+          try { localStorage.setItem('refigho_pending_ad_order_email_v1', JSON.stringify(draft)); } catch { /* keep the in-memory draft */ }
+          openPendingEmail(draft);
+          onStatusToast(`پرداخت مایکت انجام شد، اما ثبت خودکار سفارش کامل نشد${result.verificationError ? ` (${result.verificationError})` : ''}. سفارش در برنامه نگه داشته شده و با باز کردن دوباره این صفحه خودکار ثبت می‌شود؛ برای اطمینان، ایمیل آماده‌شده را هم ارسال کنید.`);
+        }
+      }
       setSelectedCampaignSku(null);
       setCampaignOrderDetails({brandName: '', adTitle: '', description: '', targetUrl: '', imageUrl: '', contactName: '', contactPhone: ''});
     } catch (error) {
@@ -169,10 +191,10 @@ export const SponsorTariffView: React.FC<SponsorTariffViewProps> = ({
               کمپین‌های تبلیغاتی و اسپانسری
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-              جزئیات و قیمت هر کمپین از فروشگاه رسمی مایکت دریافت می‌شود؛ پرداخت داخل برنامه انجام می‌شود و پس از آن پیش‌نویس ایمیل سفارش باز خواهد شد.
+              جزئیات و قیمت هر کمپین از فروشگاه رسمی مایکت دریافت می‌شود؛ پرداخت و ثبت سفارش هر دو داخل برنامه انجام می‌شود و شماره سفارش همان لحظه نمایش داده می‌شود.
             </p>
           </div>
-          <span className="text-[11px] text-slate-500 dark:text-slate-400">پس از پرداخت، ایمیل سفارش برای ارسال به مدیر آماده می‌شود.</span>
+          <span className="text-[11px] text-slate-500 dark:text-slate-400">پس از پرداخت، رسید به‌صورت خودکار روی سرور بررسی و سفارش ثبت می‌شود.</span>
         </div>
 
         {campaignStoreLoading ? (
@@ -234,10 +256,10 @@ export const SponsorTariffView: React.FC<SponsorTariffViewProps> = ({
             <div className="rounded-2xl border border-white/10 bg-white/5 p-4"><strong className="text-xs text-amber-200">۳. پرداخت در مایکت</strong><p className="mt-2 text-xs leading-6 text-zinc-300">پرداخت مبلغ همان کمپین از طریق درون‌پرداخت رسمی مایکت انجام می‌شود؛ بدون پرداخت موفق، سفارش خریداری‌شده ثبت نمی‌شود.</p></div>
             <div className="rounded-2xl border border-white/10 bg-white/5 p-4"><strong className="text-xs text-amber-200">۴. بررسی و اجرا</strong><p className="mt-2 text-xs leading-6 text-zinc-300">محتوا از نظر کامل‌بودن و ضوابط تبلیغاتی بررسی می‌شود؛ پس از تأیید، طبق مشخصات طرح اجرا و وضعیت سفارش در رفیقو پیگیری می‌شود.</p></div>
           </div>
-          <div className="rounded-2xl border border-amber-200/15 bg-amber-200/5 p-4 text-xs leading-7 text-amber-50/90"><strong>نکات شفاف برای خریدار:</strong> ثبت سفارش به معنی انتشار فوری یا تضمین تعداد مشخصی بازدید و کلیک نیست. زمان‌بندی و محل نمایش تابع طرح انتخابی و تأیید محتوای ارسالی است. پس از ارسال ایمیل و تأیید پرداخت، زمان اجرای تبلیغ با سفارش‌دهنده هماهنگ می‌شود. لینک مقصد و تصویر بنر باید متعلق به سفارش‌دهنده یا دارای مجوز استفاده باشد.</div>
+          <div className="rounded-2xl border border-amber-200/15 bg-amber-200/5 p-4 text-xs leading-7 text-amber-50/90"><strong>نکات شفاف برای خریدار:</strong> ثبت سفارش به معنی انتشار فوری یا تضمین تعداد مشخصی بازدید و کلیک نیست. زمان‌بندی و محل نمایش تابع طرح انتخابی و تأیید محتوای ارسالی است. پس از تأیید پرداخت و محتوا، زمان اجرای تبلیغ با سفارش‌دهنده هماهنگ می‌شود. لینک مقصد و تصویر بنر باید متعلق به سفارش‌دهنده یا دارای مجوز استفاده باشد.</div>
         </section>
 
-        {pendingEmailDraft && (
+        {!IS_MYKET_BUILD && pendingEmailDraft && (
           <div className="rounded-2xl border border-amber-400/35 bg-amber-50/70 dark:bg-amber-950/25 p-4 flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0">
               <div className="text-xs font-extrabold text-slate-900 dark:text-white">پیش‌نویس سفارش {pendingEmailDraft.orderId}</div>
@@ -260,7 +282,7 @@ export const SponsorTariffView: React.FC<SponsorTariffViewProps> = ({
           >
             <div>
               <h3 className="text-base font-extrabold text-slate-900 dark:text-white">اطلاعات سفارش تبلیغاتی</h3>
-              <p className="text-xs leading-6 text-slate-500 dark:text-slate-400">اطلاعات زیر پس از پرداخت در پیش‌نویس ایمیل قرار می‌گیرد. ایمیل را ارسال کن؛ سپس رسید پرداخت در پنل مایکت بررسی و تبلیغ به‌صورت دستی اجرا می‌شود.</p>
+              <p className="text-xs leading-6 text-slate-500 dark:text-slate-400">اطلاعات زیر پیش از پرداخت روی سرور رفیقو ثبت و به رسید مایکت متصل می‌شود؛ پس از پرداخت موفق، سفارش به‌صورت خودکار در صف بررسی مدیر قرار می‌گیرد و نیازی به ارسال ایمیل نیست.</p>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <label className="space-y-1 text-xs font-semibold text-slate-700 dark:text-slate-200">
@@ -285,17 +307,17 @@ export const SponsorTariffView: React.FC<SponsorTariffViewProps> = ({
               </label>
               <label className="space-y-1 text-xs font-semibold text-slate-700 dark:text-slate-200">
                 لینک مقصد تبلیغ
-                <input required type="url" maxLength={500} value={campaignOrderDetails.targetUrl} onChange={(e) => setCampaignOrderDetails((v) => ({...v, targetUrl: e.target.value}))} className="w-full rounded-xl border border-[var(--luxury-border)] bg-[var(--luxury-surface)] px-3 py-2.5 text-sm" placeholder="https://example.com" dir="ltr" />
+                <input required type="url" maxLength={500} value={campaignOrderDetails.targetUrl} onChange={(e) => setCampaignOrderDetails((v) => ({...v, targetUrl: e.target.value}))} className="w-full rounded-xl border border-[var(--luxury-border)] bg-[var(--luxury-surface)] px-3 py-2.5 text-sm" placeholder="https://example.com" pattern="https://.+" title="لینک مقصد باید با https شروع شود" dir="ltr" />
               </label>
               <label className="space-y-1 text-xs font-semibold text-slate-700 dark:text-slate-200">
-                لینک مستقیم تصویر بنر (اختیاری؛ فایل را نیز می‌توانی به ایمیل پیوست کنی)
+                لینک مستقیم تصویر بنر با https (اختیاری)
                 <input type="url" maxLength={800} value={campaignOrderDetails.imageUrl || ''} onChange={(e) => setCampaignOrderDetails((v) => ({...v, imageUrl: e.target.value}))} className="w-full rounded-xl border border-[var(--luxury-border)] bg-[var(--luxury-surface)] px-3 py-2.5 text-sm" placeholder="https://example.com/banner.jpg" dir="ltr" />
               </label>
             </div>
             <div className="flex flex-wrap gap-2">
               <button type="submit" disabled={!!buyingCampaignSku} className="min-h-[44px] px-5 rounded-xl bg-amber-800 hover:bg-amber-900 disabled:opacity-50 text-white text-xs font-extrabold flex items-center gap-2">
                 {buyingCampaignSku ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShoppingCart className="w-4 h-4" />}
-                پرداخت با مایکت و آماده‌سازی ایمیل سفارش
+                پرداخت با مایکت و ثبت سفارش
               </button>
               <button type="button" disabled={!!buyingCampaignSku} onClick={() => setSelectedCampaignSku(null)} className="min-h-[44px] px-4 rounded-xl border border-[var(--luxury-border)] text-xs font-bold text-slate-600 dark:text-slate-300">انصراف</button>
             </div>

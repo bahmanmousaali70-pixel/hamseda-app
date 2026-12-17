@@ -89,9 +89,18 @@ public class IncomingSmsReceiver extends BroadcastReceiver {
                     ? "پیامک جدید"
                     : ("پیامک جدید: " + senderName));
 
-        // Never interrupt video playback. Offer explicit read / skip / block choices instead.
-        if (MediaPlaybackWatcher.shouldDeferSmsForVideo(context)) {
-            SmsPromptActionReceiver.show(context, originatingAddress, senderName, body, riskWarning);
+        // In a social app or during video: ask first, read only on button confirm.
+        boolean socialForeground = ForegroundAppDetector.isSocialAppForeground(context);
+        if (socialForeground || MediaPlaybackWatcher.shouldDeferSmsForVideo(context)) {
+            SmsPromptActionReceiver.show(context, originatingAddress, senderName, body, riskWarning,
+                    "پیامک جدید رسید؛ بخونمش؟ ۱۰ ثانیه فرصت داری، با دکمه‌های زیر انتخاب کن.");
+            if (socialForeground) {
+                CallAnnouncerService.announcePrivate(
+                        context.getApplicationContext(),
+                        "پیامک جدید",
+                        "پیامک جدید رسید. بخونمش؟ ۱۰ ثانیه فرصت داری، با دکمه‌های اعلان انتخاب کن.",
+                        voiceName, isMale, 1);
+            }
             return;
         }
 
@@ -111,22 +120,53 @@ public class IncomingSmsReceiver extends BroadcastReceiver {
     private String detectSmsRisk(String body) {
         if (body == null || body.trim().isEmpty()) return "";
         String text = body.toLowerCase();
-        boolean hasLink = text.matches("(?s).*(https?://|www\\\\.).*");
-        if (!hasLink) return "";
-        boolean shortLink = text.matches("(?s).*(bit\\\\.ly|tinyurl\\\\.com|t\\\\.co|is\\\\.gd|cutt\\\\.ly|rb\\\\.gy|ow\\\\.ly|goo\\\\.gl)/.*");
-        boolean punycode = text.contains("xn--");
-        boolean rawIp = text.matches("(?s).*https?://(?:[0-9]{1,3}\\\\.){3}[0-9]{1,3}.*");
-        boolean urgent = text.matches("(?s).*(مسدود|قطع می\\\\شود|جایزه|برنده شدید|فوری|تایید حساب|تأیید حساب|کد فعال\\\\سازی|پرداخت ناموفق|حساب شما).*");
-        if (punycode || rawIp || (shortLink && urgent)) {
-            return "هشدار امنیتی: این پیامک دارای لینک مشکوک است؛ روی لینک آن نزنید";
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("(?i)(?:https?://|www\\.)([^\\s/\"'<>]+)")
+                .matcher(text);
+        if (!m.find()) {
+            // bare domain without scheme
+            m = java.util.regex.Pattern
+                    .compile("(?i)\\b([a-z0-9-]+(?:\\.[a-z0-9-]+)+\\.(?:ir|com|net|org|io|app|xyz|online|site|shop|link|info|biz|cc|me|co))\\b")
+                    .matcher(text);
+            if (!m.find()) return "";
         }
-        if (shortLink) {
-            return "احتیاط امنیتی: لینک کوتاه‌شده در پیامک دریافت شده؛ پیش از باز کردن، فرستنده را بررسی کنید";
+        String host = m.group(1).replaceFirst("^www\\.", "").split(":")[0];
+        // Familiar, official sources behave normally.
+        String[] trustedSuffixes = {
+            "irancell.ir", "mci.ir", "rightel.ir", "hamrah aval", "gov.ir", "ac.ir",
+            "mellat.ir", "bankmellat.ir", "bmi.ir", "saderat.ir", "bsi.ir", "tejaratbank.ir",
+            "banksepah.ir", "refah-bank.ir", "bki.ir", "bank-maskan.ir", "sb24.ir",
+            "parsian-bank.ir", "bpi.ir", "enbank.ir", "bankday.ir", "sina.ir",
+            "karafarinbank.ir", "sarmayehbank.ir", "qmb.ir", "resalatbank.ir",
+            "blubank.ir", "shaparak.ir", "digikala.com", "aparat.com", "divar.ir",
+            "snapp.ir", "tapsi.ir", "filimo.com", "namava.ir", "telewebion.com",
+            "myket.ir", "cafebazaar.ir", "google.com", "microsoft.com", "apple.com",
+            "instagram.com", "telegram.org", "whatsapp.com", "youtube.com"
+        };
+        for (String trusted : trustedSuffixes) {
+            if (host.equals(trusted) || host.endsWith("." + trusted)) return "";
         }
-        if (urgent) {
-            return "احتیاط امنیتی: پیامک دارای لینک و متن فوری یا مالی است؛ پیش از باز کردن لینک، صحت آن را بررسی کنید";
+        boolean punycode = host.contains("xn--");
+        boolean rawIp = host.matches("(?:[0-9]{1,3}\\.){3}[0-9]{1,3}");
+        boolean shortLink = host.matches("(bit\\.ly|tinyurl\\.com|t\\.co|is\\.gd|cutt\\.ly|rb\\.gy|ow\\.ly|goo\\.gl|shorturl\\.at|rebrand\\.ly)");
+        boolean urgent = text.matches("(?s).*(مسدود|قطع می‌شود|جایزه|برنده شدید|فوری|تایید حساب|تأیید حساب|کد فعال‌سازی|پرداخت ناموفق|حساب شما|رمز|واریز|برداشت).*");
+        boolean lookalike = host.matches(".*(irancell|mellat|melli|saderat|tejarat|sepah|refah|parsian|pasargad|shaparak|digikala|snapp|bank).*")
+                && !host.endsWith(".ir");
+        boolean riskyTld = host.matches(".*\\.(xyz|top|click|zip|mov|quest|rest|fit|gq|tk|ml|cf|ga)$");
+        if (punycode || rawIp || lookalike) {
+            return "هشدار امنیتی حساس: لینک این پیامک مشکوک به جعل است؛ روی آن نزنید";
         }
-        return "احتیاط امنیتی: این پیامک دارای لینک است؛ اعتبار لینک تأیید نشده و پیش از باز کردن آن، فرستنده و نشانی را بررسی کنید";
+        if (shortLink && urgent) {
+            return "هشدار امنیتی حساس: پیامک فوری با لینک کوتاه‌شده است؛ روی لینک نزنید";
+        }
+        if (riskyTld && urgent) {
+            return "هشدار امنیتی حساس: پیامک فوری با لینک ناشناس است؛ روی لینک نزنید";
+        }
+        if (urgent && text.contains("http://")) {
+            return "احتیاط امنیتی: پیامک فوری با لینک ناامن است؛ پیش از باز کردن بررسی کنید";
+        }
+        // Ordinary link without malicious indicators: no alarm.
+        return "";
     }
 
 

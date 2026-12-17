@@ -28,6 +28,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import {APP_THEMES} from '../data/themes';
+import {IS_MYKET_BUILD} from '../services/distribution';
 import {toPersianDigits, VOICE_PERSONAS} from '../data/persianLibrary';
 import {usePWAInstall} from '../hooks/usePWAInstall';
 import {apiUrl, getCloudApiBaseUrl, safeReadJsonResponse, setCloudApiBaseUrl} from '../services/apiConfig';
@@ -477,8 +478,26 @@ export const SyncSettingsView: React.FC<SyncSettingsViewProps> = ({
     }
   };
 
+  const settingsGroups = [
+    {id: 'settings-identity', label: 'هویت گوشی'},
+    {id: 'settings-voice', label: 'صدا و سخنگو'},
+    {id: 'settings-sync', label: 'همگام‌سازی'},
+    {id: 'settings-permissions', label: 'مجوزها و پس‌زمینه'},
+    {id: 'settings-sms', label: 'پیامک‌ها'},
+    {id: 'settings-appearance', label: 'ظاهر و شخصی‌سازی'},
+    {id: 'settings-backup', label: 'پشتیبان‌گیری'},
+  ];
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
+      <nav aria-label="گروه‌های تنظیمات" className="sticky top-[4.5rem] z-20 -mx-1 flex gap-2 overflow-x-auto px-1 py-2 luxury-header backdrop-blur-xl rounded-2xl border">
+        {settingsGroups.map((group) => (
+          <button key={group.id} type="button"
+            onClick={() => document.getElementById(group.id)?.scrollIntoView({behavior: 'smooth', block: 'start'})}
+            className="min-h-[44px] shrink-0 rounded-full border border-[var(--luxury-border)] bg-[var(--luxury-surface)] px-4 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer">
+            {group.label}
+          </button>
+        ))}
+      </nav>
       <section className="rounded-2xl border border-emerald-300/70 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/25 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h2 className="text-sm font-extrabold text-emerald-900 dark:text-emerald-200">راهنمای تنظیمات و مجوزهای رفیقو <SectionHelp title="تنظیمات و مجوزها" description="راهنمای کلی مجوزها، همگام‌سازی و رفتارهای خودکار برنامه." /></h2>
@@ -489,7 +508,7 @@ export const SyncSettingsView: React.FC<SyncSettingsViewProps> = ({
         </button>
       </section>
       {/* Device Owner Identity & Personal Assistant Identity (Stored Locally Per Phone!) */}
-      <section className="rounded-2xl bg-white dark:bg-[#121E1C] border border-slate-200/80 dark:border-emerald-950/70 p-6 sm:p-8 space-y-5">
+      <section id="settings-identity" className="scroll-mt-32 rounded-2xl bg-white dark:bg-[#121E1C] border border-slate-200/80 dark:border-emerald-950/70 p-6 sm:p-8 space-y-5">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
           <div className="lg:col-span-7 space-y-2">
             <div className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
@@ -558,7 +577,7 @@ export const SyncSettingsView: React.FC<SyncSettingsViewProps> = ({
       </section>
 
       {/* Per-Device Master Speaker Mode (Auto vs Manual) & Quick App Refresh */}
-      <section className="rounded-2xl bg-white dark:bg-[#121E1C] border border-slate-200/80 dark:border-emerald-950/70 p-6 sm:p-8 space-y-5">
+      <section id="settings-voice" className="scroll-mt-32 rounded-2xl bg-white dark:bg-[#121E1C] border border-slate-200/80 dark:border-emerald-950/70 p-6 sm:p-8 space-y-5">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="space-y-1.5">
             <div className="flex items-center gap-2 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
@@ -680,7 +699,7 @@ export const SyncSettingsView: React.FC<SyncSettingsViewProps> = ({
       </section>
 
       {/* Anonymous device pairing: no Google/Gmail account */}
-      <section className="rounded-2xl bg-white dark:bg-[#121E1C] border border-slate-200/80 dark:border-emerald-950/70 p-6 sm:p-8 space-y-5">
+      <section id="settings-sync" className="scroll-mt-32 rounded-2xl bg-white dark:bg-[#121E1C] border border-slate-200/80 dark:border-emerald-950/70 p-6 sm:p-8 space-y-5">
         <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
           <Cloud className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
           <span>اتصال دو دستگاه بدون ورود به حساب گوگل</span>
@@ -737,11 +756,12 @@ export const SyncSettingsView: React.FC<SyncSettingsViewProps> = ({
         </p>
         <div className="flex flex-wrap gap-4 pt-3 border-t border-slate-100 dark:border-emerald-950/60 text-xs">
           <a href="/privacy-policy.html" target="_blank" rel="noreferrer" className="text-emerald-700 dark:text-emerald-300 underline underline-offset-4">سیاست حریم خصوصی</a>
+          <a href="/delete-account.html" target="_blank" rel="noreferrer" className="text-rose-700 dark:text-rose-300 underline underline-offset-4">حذف حساب و داده‌ها</a>
         </div>
       </section>
 
       {/* Native Android APK Capabilities & GitHub Actions APK Build */}
-      <section className="rounded-2xl bg-white dark:bg-[#121E1C] border border-slate-200/80 dark:border-emerald-950/70 p-6 sm:p-8 space-y-5">
+      <section id="settings-permissions" className="scroll-mt-32 rounded-2xl bg-white dark:bg-[#121E1C] border border-slate-200/80 dark:border-emerald-950/70 p-6 sm:p-8 space-y-5">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
             <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
@@ -753,10 +773,12 @@ export const SyncSettingsView: React.FC<SyncSettingsViewProps> = ({
               </span>
             </div>
             <h2 className="mt-2 text-lg sm:text-xl font-bold text-slate-900 dark:text-white">
-              سرویس دائمی پس‌زمینه، اعلام خودکار تماس ورودی و ساخت فایل APK در گیت‌هاب <SectionHelp title="اجرای پس‌زمینه" description="مجوزهای لازم برای اجرای پایدار یادآورها و اعلان‌ها را مدیریت کن." />
+              {IS_MYKET_BUILD ? 'سرویس دائمی پس‌زمینه و اعلام خودکار تماس ورودی' : 'سرویس دائمی پس‌زمینه، اعلام خودکار تماس ورودی و ساخت فایل APK در گیت‌هاب'} <SectionHelp title="اجرای پس‌زمینه" description="مجوزهای لازم برای اجرای پایدار یادآورها و اعلان‌ها را مدیریت کن." />
             </h2>
             <p className="mt-1.5 text-xs sm:text-sm leading-6 text-slate-600 dark:text-slate-300 max-w-3xl">
-              پروژه بومی اندروید (Capacitor + سرویس پس‌زمینه کاتلین + گیرنده تماس ورودی + آلارم دقیق بیدارباش) و گردش‌کار گیت‌هاب (<code dir="ltr">.github/workflows/build-apk.yml</code>) داخل کدهای این برنامه آماده شده است.
+{IS_MYKET_BUILD
+                ? 'مجوزهای این بخش فقط برای یادآورها، اعلام تماس و اجرای پایدار قابلیت‌هایی هستند که خودتان فعال می‌کنید؛ هرکدام را می‌توانید هر زمان از تنظیمات گوشی پس بگیرید.'
+                : <>پروژه بومی اندروید (Capacitor + سرویس پس‌زمینه کاتلین + گیرنده تماس ورودی + آلارم دقیق بیدارباش) و گردش‌کار گیت‌هاب (<code dir="ltr">.github/workflows/build-apk.yml</code>) داخل کدهای این برنامه آماده شده است.</>}
             </p>
             <p className="mt-2 text-xs leading-6 text-slate-600 dark:text-slate-300 max-w-3xl">
               برای اعلام متن پیامک جدید و نام تماس‌گیرنده، اندروید باید رفیقو را با انتخاب صریح شما به‌عنوان دستیار پیش‌فرض ثبت کند. مجوزهای حساس فقط پس از این انتخاب درخواست می‌شوند. مجوز گزارش تماس فقط برای دریافت شماره تماس ورودی از اعلان سیستمی استفاده می‌شود و برنامه تاریخچه تماس‌ها را نمی‌خواند. با لغو نقش دستیار، پردازش پیامک و شماره تماس متوقف می‌شود. برای حفاظت از متن پیامک و اطلاعات تماس، اعلام این موارد از API گفتار ابری رفیقو عبور نمی‌کند و از موتور محلی استفاده می‌کند؛ اگر Android به موتور گفتار سیستمی برگردد، سیاست همان ارائه‌دهنده اعمال می‌شود. انتخاب نقش و مجوزها همیشه در کنترل شماست.
@@ -827,7 +849,7 @@ export const SyncSettingsView: React.FC<SyncSettingsViewProps> = ({
               <div className="text-xs text-slate-600 dark:text-slate-300 max-w-xs leading-6">
                 {isIOS
                   ? 'در Safari دکمه Share و سپس Add to Home Screen را بزنید.'
-                  : 'برای ساخت APK: پروژه را به گیت‌هاب خود بفرستید تا در تب Actions فایل app-debug.apk ساخته و آماده دانلود شود.'}
+                  : IS_MYKET_BUILD ? 'نسخه اندروید رفیقو از مایکت نصب و به‌روزرسانی می‌شود.' : 'برای ساخت APK: پروژه را به گیت‌هاب خود بفرستید تا در تب Actions فایل app-debug.apk ساخته و آماده دانلود شود.'}
               </div>
             )}
           </div>
@@ -936,7 +958,7 @@ export const SyncSettingsView: React.FC<SyncSettingsViewProps> = ({
         </form>
       </section>
 
-      <section className="rounded-2xl bg-white dark:bg-[#121E1C] border border-slate-200/80 dark:border-emerald-950/70 p-5 sm:p-6 space-y-4">
+      <section id="settings-sms" className="scroll-mt-32 rounded-2xl bg-white dark:bg-[#121E1C] border border-slate-200/80 dark:border-emerald-950/70 p-5 sm:p-6 space-y-4">
         <div>
           <h2 className="text-lg font-bold text-slate-900 dark:text-white">مدیریت هوشمند خواندن پیامک‌ها <SectionHelp title="مدیریت پیامک" description="مشخص کن کدام پیامک‌ها خوانده شوند و کدام فرستنده‌ها مسدود بمانند." /></h2>
           <p className="mt-1 text-xs leading-6 text-slate-500 dark:text-slate-400">
@@ -1032,7 +1054,7 @@ export const SyncSettingsView: React.FC<SyncSettingsViewProps> = ({
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Preferences */}
-        <section className="lg:col-span-5 rounded-2xl bg-white dark:bg-[#121E1C] border border-slate-200/80 dark:border-emerald-950/70 p-6 space-y-5">
+        <section id="settings-appearance" className="scroll-mt-32 lg:col-span-5 rounded-2xl bg-white dark:bg-[#121E1C] border border-slate-200/80 dark:border-emerald-950/70 p-6 space-y-5">
           <h2 className="text-lg font-bold text-slate-900 dark:text-white">شخصی‌سازی و ظاهر <SectionHelp title="شخصی‌سازی" description="نام‌ها، صدا و تنظیمات ظاهری رفیقو را تغییر بده." /></h2>
 
           <div className="grid grid-cols-2 gap-3">
@@ -1136,7 +1158,7 @@ export const SyncSettingsView: React.FC<SyncSettingsViewProps> = ({
         </section>
 
         {/* Manual JSON Backup (Secondary offline method) */}
-        <section className="lg:col-span-7 rounded-2xl bg-white dark:bg-[#121E1C] border border-slate-200/80 dark:border-emerald-950/70 p-6 space-y-5">
+        <section id="settings-backup" className="scroll-mt-32 lg:col-span-7 rounded-2xl bg-white dark:bg-[#121E1C] border border-slate-200/80 dark:border-emerald-950/70 p-6 space-y-5">
           <div>
             <h2 className="text-lg font-bold text-slate-900 dark:text-white">
               پشتیبان‌گیری دستی و انتقال آفلاین فایل (JSON) <SectionHelp title="پشتیبان‌گیری" description="از اطلاعات نسخه پشتیبان بگیر یا فایل پشتیبان را روی گوشی دیگری وارد کن." />

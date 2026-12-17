@@ -1,7 +1,11 @@
 apply plugin: 'com.android.application'
 apply plugin: 'org.jetbrains.kotlin.android'
 
-def appVersionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger()
+// Explicit version for store releases (APP_VERSION_CODE / APP_VERSION_NAME);
+// the workflow run number is only a fallback for direct test builds. A store
+// build must never reuse or go below an already-installed versionCode.
+def appVersionCode = (System.getenv("APP_VERSION_CODE") ?: System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger()
+def appVersionName = System.getenv("APP_VERSION_NAME") ?: "1.0.${appVersionCode}"
 def releaseKeystorePath = System.getenv("ANDROID_KEYSTORE_PATH")
 def releaseStorePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
 def releaseKeyAlias = System.getenv("ANDROID_KEY_ALIAS")
@@ -12,7 +16,21 @@ def myketPublicKey = providers.gradleProperty("MYKET_IAB_PUBLIC_KEY")
     .orElse(providers.environmentVariable("MYKET_IAB_PUBLIC_KEY"))
     .getOrElse("")
 
-def downloadFileWithRedirects = { String urlStr, File destFile ->
+def modelChecksums = [:]
+rootProject.file("model-checksums.sha256").eachLine { line ->
+    def parts = line.trim().split(/\s+/)
+    if (parts.length == 2) modelChecksums[parts[1]] = parts[0].toLowerCase()
+}
+def sha256Of = { File f ->
+    def digest = java.security.MessageDigest.getInstance("SHA-256")
+    f.withInputStream { input ->
+        byte[] buf = new byte[65536]
+        int n
+        while ((n = input.read(buf)) >= 0) digest.update(buf, 0, n)
+    }
+    digest.digest().collect { String.format("%02x", it) }.join()
+}
+def downloadFileWithRedirects = { String urlStr, File destFile, String checksumName = null ->
     destFile.parentFile.mkdirs()
     File tmpFile = new File(destFile.absolutePath + ".part")
     if (tmpFile.exists()) tmpFile.delete()
@@ -50,6 +68,18 @@ def downloadFileWithRedirects = { String urlStr, File destFile ->
     } finally {
         conn?.disconnect()
     }
+    if (checksumName) {
+        def expected = modelChecksums[checksumName]
+        if (!expected) {
+            tmpFile.delete()
+            throw new GradleException("No pinned SHA-256 for ${checksumName} in android/model-checksums.sha256")
+        }
+        def actual = sha256Of(tmpFile)
+        if (actual != expected) {
+            tmpFile.delete()
+            throw new GradleException("SHA-256 mismatch for ${checksumName}: expected ${expected}, got ${actual}. Refusing to use the downloaded file.")
+        }
+    }
     if (destFile.exists()) destFile.delete()
     if (!tmpFile.renameTo(destFile)) {
         throw new GradleException("Failed to finalize ${destFile.absolutePath}")
@@ -60,19 +90,23 @@ File sherpaAarFile = file("libs/sherpa-onnx.aar")
 if ((!sherpaAarFile.exists() || sherpaAarFile.length() < 1000000L) && !gradle.startParameter.isOffline()) {
     downloadFileWithRedirects(
         "https://huggingface.co/csukuangfj/sherpa-onnx-libs/resolve/main/android/aar/sherpa-onnx-1.10.41.aar",
-        sherpaAarFile
+        sherpaAarFile,
+        "sherpa-onnx-1.10.41.aar"
     )
 }
 
-File b64KeyFile = rootProject.file("debug-signing-key.b64")
-File resolvedDebugKeystore = file("${layout.buildDirectory.get().asFile}/signing/hamseda-debug.keystore")
-if (b64KeyFile.exists() && (!resolvedDebugKeystore.exists() || resolvedDebugKeystore.length() == 0L)) {
-    resolvedDebugKeystore.parentFile.mkdirs()
-    resolvedDebugKeystore.bytes = java.util.Base64.getMimeDecoder().decode(b64KeyFile.getText("UTF-8"))
+if (sherpaAarFile.exists() && sherpaAarFile.length() >= 1000000L) {
+    def expectedSherpa = modelChecksums["sherpa-onnx-1.10.41.aar"]
+    if (expectedSherpa && sha256Of(sherpaAarFile) != expectedSherpa) {
+        throw new GradleException("Existing libs/sherpa-onnx.aar does not match the pinned SHA-256; delete it and rebuild.")
+    }
 }
-if (!resolvedDebugKeystore.exists()) {
-    resolvedDebugKeystore = file(System.getenv("HOME") + "/.android/debug.keystore")
-}
+
+// Debug signing key is never stored in the repository. Set
+// DEBUG_KEYSTORE_PATH to a private keystore if a stable debug identity is
+// needed; otherwise the standard ~/.android/debug.keystore is used.
+def debugKeystorePath = System.getenv("DEBUG_KEYSTORE_PATH")
+File resolvedDebugKeystore = debugKeystorePath ? file(debugKeystorePath) : file(System.getenv("HOME") + "/.android/debug.keystore")
 
 android {
     buildFeatures { buildConfig true }
@@ -83,7 +117,7 @@ android {
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode appVersionCode
-        versionName "1.0.${appVersionCode}"
+        versionName appVersionName
         manifestPlaceholders = [
             marketApplicationId: "ir.mservices.market",
             marketBindAddress: "ir.mservices.market.InAppBillingService.BIND",
@@ -119,10 +153,12 @@ android {
     }
     signingConfigs {
         debug {
-            storeFile resolvedDebugKeystore
-            storePassword "android"
-            keyAlias "androiddebugkey"
-            keyPassword "android"
+            if (resolvedDebugKeystore.exists()) {
+                storeFile resolvedDebugKeystore
+                storePassword "android"
+                keyAlias "androiddebugkey"
+                keyPassword "android"
+            }
             enableV1Signing true
             enableV2Signing true
         }
@@ -141,13 +177,26 @@ android {
     buildTypes {
         debug {
             signingConfig signingConfigs.debug
+            buildConfigField "String", "DISTRIBUTION", "\"direct\""
         }
         release {
             if (hasReleaseSigning) {
                 signingConfig signingConfigs.release
             }
+            buildConfigField "String", "DISTRIBUTION", "\"direct\""
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+        }
+        // Store build: same package/signing/version line, but no direct APK
+        // self-update permission or background GitHub update checks. Build the
+        // web bundle with VITE_DISTRIBUTION=myket before `cap sync`.
+        myketRelease {
+            initWith release
+            if (hasReleaseSigning) {
+                signingConfig signingConfigs.release
+            }
+            buildConfigField "String", "DISTRIBUTION", "\"myket\""
+            matchingFallbacks = ['release']
         }
     }
 }
@@ -169,7 +218,8 @@ tasks.register("provisionOfflineTtsAssets") {
             File gyroArchive = new File(tmpWork, "gyro.tar.bz2")
             downloadFileWithRedirects(
                 "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-fa_IR-gyro-medium.tar.bz2",
-                gyroArchive
+                gyroArchive,
+                "vits-piper-fa_IR-gyro-medium.tar.bz2"
             )
             File gyroExtract = new File(tmpWork, "gyro_extract")
             gyroExtract.mkdirs()
@@ -202,7 +252,8 @@ tasks.register("provisionOfflineTtsAssets") {
             File espeakArchive = new File(tmpWork, "espeak-ng-data.tar.bz2")
             downloadFileWithRedirects(
                 "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/espeak-ng-data.tar.bz2",
-                espeakArchive
+                espeakArchive,
+                "espeak-ng-data.tar.bz2"
             )
             offlineRoot.mkdirs()
             Process pEspeak = new ProcessBuilder("tar", "-xjf", espeakArchive.absolutePath, "-C", offlineRoot.absolutePath)
@@ -227,7 +278,8 @@ tasks.register("provisionOfflineWakeAssets") {
             wakeDir.mkdirs()
             downloadFileWithRedirects(
                 "https://alphacephei.com/vosk/models/vosk-model-small-fa-0.42.zip",
-                wakeZipDest
+                wakeZipDest,
+                "vosk-model-small-fa-0.42.zip"
             )
         }
     }
@@ -271,3 +323,21 @@ try {
 } catch(Exception e) {
     logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
 }
+
+// Release packaging must fail closed: an unsigned APK or one without the
+// Myket public key (billing silently broken) must never be produced.
+tasks.register("validateReleaseConfiguration") {
+    doLast {
+        def missing = []
+        if (!hasReleaseSigning) missing.add("release signing (ANDROID_KEYSTORE_PATH/PASSWORD/ALIAS/KEY_PASSWORD)")
+        if (!myketPublicKey) missing.add("MYKET_IAB_PUBLIC_KEY")
+        if (!missing.isEmpty()) {
+            throw new GradleException("Refusing to package a release build; missing: " + missing.join(", "))
+        }
+        if (appVersionCode <= 1604 && System.getenv("APP_VERSION_CODE")) {
+            throw new GradleException("APP_VERSION_CODE=${appVersionCode} is not above the installed 1.0.1604 baseline")
+        }
+    }
+}
+tasks.matching { it.name in ["packageRelease", "packageMyketRelease", "bundleRelease", "bundleMyketRelease"] }
+    .configureEach { dependsOn("validateReleaseConfiguration") }

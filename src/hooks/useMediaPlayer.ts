@@ -24,22 +24,11 @@ declare global {
 let hlsLoaderPromise: Promise<HlsStatic | null> | null = null;
 
 function loadHlsEngine(): Promise<HlsStatic | null> {
-  if (typeof window === 'undefined') return Promise.resolve(null);
-  if (window.Hls) return Promise.resolve(window.Hls);
+  // Bundled with the app: no external CDN dependency for radio playback.
   if (!hlsLoaderPromise) {
-    hlsLoaderPromise = new Promise((resolve) => {
-      const existing = document.querySelector<HTMLScriptElement>('script[data-refigho-hls]');
-      const script = existing || document.createElement('script');
-      const finish = () => resolve(window.Hls || null);
-      script.addEventListener('load', finish, {once: true});
-      script.addEventListener('error', () => resolve(null), {once: true});
-      if (!existing) {
-        script.src = 'https://cdn.jsdelivr.net/npm/hls.js@1.6.15/dist/hls.min.js';
-        script.async = true;
-        script.dataset.refighoHls = 'true';
-        document.head.appendChild(script);
-      }
-    });
+    hlsLoaderPromise = import('hls.js')
+      .then((mod) => (mod.default || mod) as unknown as HlsStatic)
+      .catch(() => null);
   }
   return hlsLoaderPromise;
 }
@@ -406,26 +395,24 @@ export function useMediaPlayer(opts: {
       setIsMusicPlaying(false);
       if (sleepMinutes > 0 && sleepRemainingSec === null) setSleepRemainingSec(sleepMinutes * 60);
 
-      el.src = resolveDirectMediaUrl(candidates[0]);
-      el.load();
-      void el.play().then(() => {
-        consecutiveMusicErrorRef.current = 0;
-        setIsMusicPlaying(true);
-        setIsMusicLoading(false);
-      }).catch(() => {
-        if (musicSourceCandidatesRef.current.length > 1) {
-          musicSourceIndexRef.current = 1;
-          el.src = resolveDirectMediaUrl(musicSourceCandidatesRef.current[1]);
-          el.load();
-          void el.play().then(() => { setIsMusicPlaying(true); setIsMusicLoading(false); }).catch(() => {
+      const tryCandidate = (candidateIndex: number): void => {
+        musicSourceIndexRef.current = candidateIndex;
+        el.src = resolveDirectMediaUrl(musicSourceCandidatesRef.current[candidateIndex]);
+        el.load();
+        void el.play().then(() => {
+          consecutiveMusicErrorRef.current = 0;
+          setIsMusicPlaying(true);
+          setIsMusicLoading(false);
+        }).catch(() => {
+          if (candidateIndex + 1 < musicSourceCandidatesRef.current.length) {
+            tryCandidate(candidateIndex + 1);
+          } else {
             setIsMusicLoading(false); setIsMusicPlaying(false);
-            onStatusToast(`مسیرهای مستقیم «${track.title}» پاسخ ندادند؛ قطعه دیگری را امتحان کنید.`);
-          });
-        } else {
-          setIsMusicLoading(false); setIsMusicPlaying(false);
-          onStatusToast(`پخش «${track.title}» از مسیر مستقیم ممکن نشد؛ قطعه دیگری را امتحان کنید.`);
-        }
-      });
+            onStatusToast(`پخش «${track.title}» ممکن نشد؛ قطعه دیگری را امتحان کنید.`);
+          }
+        });
+      };
+      tryCandidate(0);
     },
     [tracks, pauseRadioOnly, sleepMinutes, sleepRemainingSec, onStatusToast]
   );

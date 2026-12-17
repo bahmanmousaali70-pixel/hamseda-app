@@ -152,22 +152,41 @@ export default defineConfig(() => {
           });
         },
       },
-      // Copies src/assets into dist/ and serves/copies onnxruntime-web WASM runtime
-      // into /ort/ so Pocket TTS Farsi ONNX runs 100% offline inside Capacitor APK.
+      // Copies the onnxruntime-web WASM runtime into /ort/ so Pocket TTS Farsi
+      // ONNX runs offline inside the Capacitor APK. Vite also emits the same
+      // 28 MB WASM as a hashed asset; drop that duplicate and point the worker
+      // chunk at the single /ort/ copy instead.
       {
-        name: 'copy-unbundled-src-assets',
+        name: 'copy-ort-wasm-runtime',
         apply: 'build',
+        generateBundle(_options: unknown, bundle: Record<string, {type: string; code?: string; source?: string | Uint8Array}>): void {
+          for (const fileName of Object.keys(bundle)) {
+            if (/ort-wasm-simd-threaded\.asyncify-[A-Za-z0-9_-]+\.wasm$/.test(fileName)) {
+              delete bundle[fileName];
+            }
+          }
+          for (const item of Object.values(bundle)) {
+            // The worker arrives as an emitted asset, not a main-bundle chunk.
+            if (item.type === 'chunk' && item.code) {
+              item.code = item.code.replace(
+                /\/assets\/ort-wasm-simd-threaded\.asyncify-[A-Za-z0-9_-]+\.wasm/g,
+                '/ort/ort-wasm-simd-threaded.asyncify.wasm'
+              );
+            }
+            if (item.type === 'asset' && typeof item.source === 'string') {
+              item.source = item.source.replace(
+                /\/assets\/ort-wasm-simd-threaded\.asyncify-[A-Za-z0-9_-]+\.wasm/g,
+                '/ort/ort-wasm-simd-threaded.asyncify.wasm'
+              );
+            }
+          }
+        },
         closeBundle(error?: Error): void {
           if (error) {
             return;
           }
-          const distDir = path.resolve(__dirname, 'dist');
-          const srcAssets = path.resolve(__dirname, 'src/assets');
-          const distAssets = path.resolve(distDir, 'src/assets');
-          if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
-            fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
-          }
-          const ortSrcDir = path.resolve(__dirname, 'node_modules/onnxruntime-web/dist');
+          const distDir = path.resolve(import.meta.dirname, 'dist');
+          const ortSrcDir = path.resolve(import.meta.dirname, 'node_modules/onnxruntime-web/dist');
           const ortDestDir = path.resolve(distDir, 'ort');
           const ortFiles = [
             'ort-wasm-simd-threaded.asyncify.mjs',
@@ -192,7 +211,7 @@ export default defineConfig(() => {
             if (!cleanName || cleanName.includes('..')) {
               return next();
             }
-            const filePath = path.resolve(__dirname, 'node_modules/onnxruntime-web/dist', cleanName);
+            const filePath = path.resolve(import.meta.dirname, 'node_modules/onnxruntime-web/dist', cleanName);
             if (!fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) {
               return next();
             }
@@ -211,7 +230,7 @@ export default defineConfig(() => {
     },
     resolve: {
       alias: {
-        '@': path.resolve(__dirname, '.'),
+        '@': path.resolve(import.meta.dirname, '.'),
       },
     },
     server: {

@@ -44,6 +44,7 @@ import type {
 import {getPartnerNameForDevice, getSelfName} from '../utils/deviceIdentity';
 import {openBluetoothSettingsNative} from '../services/nativeAndroidBridge';
 import {GTA6StreamsView} from './GTA6StreamsView';
+import {IS_MYKET_BUILD} from '../services/distribution';
 import {SectionHelp} from './SectionHelp';
 import {PodcastLibraryView} from './PodcastLibraryView';
 import {SearchArtworkGrid, type SearchArtworkItem} from './SearchArtworkGrid';
@@ -147,16 +148,16 @@ const MUSIC_MOOD_PRESETS = [
 ];
 
 const RADIO_CATEGORY_PRESETS: {id: Exclude<RadioCategory, 'custom'>; label: string}[] = [
+  {id: 'persian_music', label: 'موسیقی ایرانی'},
+  {id: 'persian_fun', label: 'سرگرمی فارسی'},
+  {id: 'sports', label: 'ورزشی'},
   {id: 'iran', label: 'رادیوهای داخل ایران'},
-  {id: 'music', label: 'موسیقی؛ ایرانی و خارجی'},
-  {id: 'sports', label: 'ورزش؛ ایرانی و خارجی'},
+  {id: 'world', label: 'موسیقی خارجی'},
   {id: 'pop', label: 'پاپ و آهنگ‌های روز'},
   {id: 'traditional', label: 'سنتی و محلی'},
-  {id: 'rap', label: 'رپ و هیپ‌هاپ'},
+  {id: 'chill', label: 'آرامش و بی‌کلام'},
   {id: 'jazz', label: 'جاز'},
   {id: 'rock', label: 'راک'},
-  {id: 'chill', label: 'آرامش و بی‌کلام'},
-  {id: 'culture', label: 'فرهنگ و هنر'},
 ];
 
 function formatTrackClock(seconds: number): string {
@@ -537,6 +538,7 @@ export const NightAndMessagesView: React.FC<NightAndMessagesViewProps> = ({
             <span className="whitespace-nowrap">پیام‌ساز</span>
           </button>
 
+          {!IS_MYKET_BUILD && (
           <button
             type="button"
             onClick={() => setMediaTab('gta6')}
@@ -549,6 +551,7 @@ export const NightAndMessagesView: React.FC<NightAndMessagesViewProps> = ({
             <Gamepad2 className={`w-4 h-4 shrink-0 ${mediaTab === 'gta6' ? 'text-amber-300' : 'text-violet-700 dark:text-violet-400'}`} />
             <span className="whitespace-nowrap">استریم GTA 6</span>
           </button>
+          )}
         </div>
       </section>
 
@@ -1409,7 +1412,7 @@ export const NightAndMessagesView: React.FC<NightAndMessagesViewProps> = ({
         </section>
       )}
 
-      {mediaTab === 'gta6' && <GTA6StreamsView />}
+      {!IS_MYKET_BUILD && mediaTab === 'gta6' && <GTA6StreamsView />}
       <div className={mediaTab === 'podcasts' ? '' : 'hidden'}>
         <PodcastLibraryView
           isOnline={isOnline}

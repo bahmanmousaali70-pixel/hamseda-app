@@ -22,43 +22,43 @@ interface OnboardingGuideModalProps {
 const GUIDE_STEPS = [
   {
     id: 1,
-    title: 'انتخاب رفیقو به‌عنوان دستیار پیش‌فرض',
-    description: 'ابتدا تنظیمات دستیار دیجیتال گوشی را باز کنید و رفیقو را انتخاب و تأیید کنید. انجام این مرحله پیش‌نیاز درخواست بعضی مجوزهای تماس و پیامک است.',
+    title: 'دستیار پیش‌فرض گوشی (اختیاری)',
+    description: 'اگر می‌خواهی رفیقو تماس و پیامک را با صدا اعلام کند، آن را دستیار پیش‌فرض گوشی کن. بدون این مرحله هم بقیه برنامه کامل کار می‌کند.',
     action: 'انتخاب دستیار پیش‌فرض',
     icon: Smartphone,
   },
   {
     id: 2,
-    title: 'صدور مجوزهای اصلی اندروید',
-    description: 'پس از انتخاب رفیقو به‌عنوان دستیار، این دکمه را بزنید. ممکن است اندروید چند پنجره مجوز را پشت سر هم نشان دهد؛ هر مجوز موردنیاز را جداگانه تأیید کنید. اگر پس از بازگشت هنوز مجوزی باقی مانده بود، دوباره همین دکمه را بزنید.',
+    title: 'مجوزهای قابلیت‌هایی که می‌خواهی',
+    description: 'اندروید برای هر قابلیت جداگانه اجازه می‌خواهد. فقط همان‌هایی را تأیید کن که استفاده می‌کنی؛ رد کردن هرکدام مشکلی برای بقیه برنامه ایجاد نمی‌کند.',
     action: 'درخواست مجوزهای اصلی',
     icon: ShieldCheck,
   },
   {
     id: 3,
-    title: 'بررسی محدودیت‌های تنظیمات برنامه',
-    description: 'اگر اندروید برای فعال‌سازی قابلیت‌های مجاز رفیقو محدودیتی نشان می‌دهد، از صفحه اطلاعات برنامه محدودیت لازم را بررسی و برطرف کنید.',
+    title: 'اگر اندروید محدودیت گذاشت',
+    description: 'بعضی گوشی‌ها اول کار محدودیت می‌گذارند. اگر پیامی دیدی، از این دکمه به تنظیمات برنامه برو و محدودیت را بردار.',
     action: 'باز کردن تنظیمات برنامه',
     icon: ShieldCheck,
   },
   {
     id: 4,
-    title: 'مجوزهای ویژه شیائومی؛ پنجره‌های بازشو',
-    description: 'در گوشی‌های شیائومی، مجوز نمایش پنجره‌های بازشو (Pop-up windows) و نمایش پنجره هنگام اجرای برنامه در پس‌زمینه را بررسی کنید. فقط گزینه‌های مرتبط با قابلیت‌های موردنیاز را فعال کنید.',
+    title: 'گوشی شیائومی داری؟',
+    description: 'برای پنجره یادآور و آلارم، نمایش پنجره بازشو را فعال کن. گوشی‌ات شیائومی نیست؟ این مرحله را رد کن.',
     action: 'باز کردن مجوزهای شیائومی',
     icon: Smartphone,
   },
   {
     id: 5,
-    title: 'باتری بدون محدودیت و اجرای خودکار',
-    description: 'برای جلوگیری از توقف ناخواسته رفیقو، در صورت نیاز محدودیت مصرف باتری را بردارید و اجرای خودکار (Autostart) را فعال کنید.',
+    title: 'باتری و اجرای خودکار',
+    description: 'اگر یادآورها دیر می‌رسند، محدودیت باتری رفیقو را بردار و اجرای خودکار را روشن کن.',
     action: 'تنظیم باتری و Autostart',
     icon: BatteryCharging,
   },
   {
     id: 6,
-    title: 'اعلان‌ها و سرویس پس‌زمینه رفیقو',
-    description: 'اعلان‌های رفیقو را در تنظیمات اندروید مجاز کنید و در صفحه تنظیمات برنامه، سرویس پس‌زمینه را مطابق نیازتان روشن کنید.',
+    title: 'اعلان‌ها',
+    description: 'برای یادآور و خبرهای برنامه، اعلان رفیقو را مجاز کن. بدون آن هم برنامه کار می‌کند، فقط یادآورها بی‌صدا می‌شوند.',
     action: 'تنظیم اعلان و پس‌زمینه',
     icon: BellRing,
   },
@@ -114,8 +114,8 @@ export const OnboardingGuideModal: React.FC<OnboardingGuideModalProps> = ({
           <div className="flex items-center gap-3 min-w-0">
             <img src="/refigho-icon.png" alt="لوگوی رفیقو" className="h-9 w-9 shrink-0 rounded-xl object-cover shadow-sm min-[380px]:h-10 min-[380px]:w-10 sm:h-11 sm:w-11" />
             <div className="min-w-0">
-              <div className="text-[11px] font-extrabold text-emerald-700 dark:text-emerald-300">راهنمای راه‌اندازی</div>
-              <h2 className="break-words text-sm font-extrabold text-slate-900 dark:text-white min-[380px]:text-base sm:text-lg">تنظیمات ضروری رفیقو</h2>
+              <div className="text-[11px] font-extrabold text-emerald-700 dark:text-emerald-300">خوش آمدی به رفیقو</div>
+              <h2 className="break-words text-sm font-extrabold text-slate-900 dark:text-white min-[380px]:text-base sm:text-lg">شروع آسان، بدون اجبار</h2>
             </div>
           </div>
           <button type="button" onClick={() => onComplete({})} aria-label="بستن راهنما" className="min-h-10 min-w-10 shrink-0 rounded-xl border border-[var(--luxury-border)] text-slate-600 dark:text-slate-300 flex items-center justify-center cursor-pointer">
@@ -125,7 +125,7 @@ export const OnboardingGuideModal: React.FC<OnboardingGuideModalProps> = ({
 
         <div className="min-h-0 space-y-3 overflow-y-auto overscroll-contain p-3 min-[380px]:p-4 sm:p-5">
           <p className="text-xs sm:text-sm leading-6 text-slate-600 dark:text-slate-300">
-            این شش مرحله را به‌ترتیب انجام دهید. ابتدا رفیقو را دستیار پیش‌فرض کنید؛ سپس مجوزها را مرحله‌به‌مرحله صادر کنید. ممکن است برای تکمیل مجوزهای اصلی لازم باشد دکمه مرحله دوم را بیش از یک بار بزنید. پس از انجام هر مرحله، آن را ثبت کنید.
+            رفیقو بدون هیچ مجوزی هم کار می‌کند: برنامه‌ریزی امروز، رسانه و گفت‌وگو همین حالا در دسترس‌اند. مراحل زیر فقط برای قابلیت‌های اضافه‌اند؛ هرکدام را خواستی فعال کن، بقیه را رد کن و بعداً از تنظیمات برگرد. هیچ مجوزی اجباری نیست و هر وقت خواستی از تنظیمات گوشی پسش می‌گیری.
           </p>
 
           <div className="rounded-2xl border border-emerald-300/70 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/35 p-3">
@@ -168,10 +168,10 @@ export const OnboardingGuideModal: React.FC<OnboardingGuideModalProps> = ({
 
         <div className="shrink-0 border-t px-3 py-3 min-[380px]:px-4 sm:px-5 sm:py-4 border-[var(--luxury-border)] bg-[var(--luxury-subtle)] flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 shrink-0">
           <button type="button" onClick={() => onComplete({})} className="flex-1 min-h-[44px] rounded-xl bg-emerald-700 hover:bg-emerald-800 px-4 py-3 text-center text-white text-xs sm:text-sm font-extrabold cursor-pointer" aria-live="polite">
-            ذخیره پیشرفت و بستن · {progressLabel}
+            شروع استفاده از رفیقو
           </button>
           <button type="button" onClick={() => onComplete({})} className="min-h-[44px] w-full sm:w-auto shrink-0 px-4 sm:px-5 rounded-xl border border-[var(--luxury-border)] text-slate-700 dark:text-slate-200 text-xs font-bold cursor-pointer">
-            بستن
+            فعلاً رد کن
           </button>
         </div>
       </div>

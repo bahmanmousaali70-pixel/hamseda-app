@@ -61,7 +61,7 @@ export const SectionHelp: React.FC<SectionHelpProps> = ({title, description}) =>
         onClick={() => setOpen((value) => !value)}
         aria-label={`راهنمای ${title}`}
         aria-expanded={open}
-        className="inline-flex h-8 w-8 touch-manipulation items-center justify-center rounded-full border border-slate-300/80 bg-white/80 text-slate-500 transition hover:border-amber-400 hover:text-amber-700 focus-visible:outline-2 focus-visible:outline-amber-500 dark:border-white/15 dark:bg-white/5 dark:text-slate-300 dark:hover:text-amber-300"
+        className="inline-flex h-11 w-11 touch-manipulation items-center justify-center rounded-full border border-slate-300/80 bg-white/80 text-slate-500 transition hover:border-amber-400 hover:text-amber-700 focus-visible:outline-2 focus-visible:outline-amber-500 dark:border-white/15 dark:bg-white/5 dark:text-slate-300 dark:hover:text-amber-300"
       >
         <CircleHelp className="h-4 w-4" />
       </button>
@@ -78,7 +78,7 @@ export const SectionHelp: React.FC<SectionHelpProps> = ({title, description}) =>
               type="button"
               onClick={() => setOpen(false)}
               aria-label="بستن راهنما"
-              className="min-h-7 min-w-7 shrink-0 rounded-md p-1 text-slate-500 hover:bg-slate-100 dark:hover:bg-white/10"
+              className="min-h-11 min-w-11 shrink-0 rounded-md p-1 text-slate-500 hover:bg-slate-100 dark:hover:bg-white/10"
             >
               <X className="h-3.5 w-3.5" />
             </button>

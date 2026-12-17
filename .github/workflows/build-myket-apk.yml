@@ -1,0 +1,169 @@
+name: Build Myket Release APK
+
+# Manual only. This is the ONLY workflow that produces the APK submitted to
+# Myket: store distribution flag in the web bundle, myketRelease build type
+# (no REQUEST_INSTALL_PACKAGES), explicit versionCode above the installed
+# 1.0.1604 baseline, and artifact-only output (no OTA/delta/GitHub release).
+on:
+  workflow_dispatch:
+    inputs:
+      version_code:
+        description: 'versionCode (must be > 1604 and greater than any version already submitted to Myket)'
+        required: true
+        default: '1605'
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: refigho-myket-apk
+  cancel-in-progress: false
+
+jobs:
+  build-myket-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      APP_VERSION_CODE: ${{ inputs.version_code }}
+      APP_VERSION_NAME: 1.0.${{ inputs.version_code }}
+      VITE_DISTRIBUTION: myket
+    steps:
+      - name: Validate version input
+        run: |
+          case "$APP_VERSION_CODE" in ''|*[!0-9]*) echo "version_code must be a number"; exit 1;; esac
+          if [ "$APP_VERSION_CODE" -le 1604 ]; then
+            echo "version_code $APP_VERSION_CODE is not above the installed 1.0.1604 baseline"
+            exit 1
+          fi
+          echo "Building Refigho $APP_VERSION_NAME (versionCode $APP_VERSION_CODE) for Myket"
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.0'
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Set up Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Accept Android SDK licenses and install Android 36
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SDK_MANAGER="$(command -v sdkmanager || find "$SDK_ROOT/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -n 1)"
+          if [ -n "$SDK_MANAGER" ]; then
+            yes | "$SDK_MANAGER" --sdk_root="$SDK_ROOT" --licenses > /dev/null 2>&1 || true
+            "$SDK_MANAGER" --sdk_root="$SDK_ROOT" "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+          fi
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+
+      - name: Provision release signing key
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          test -n "$ANDROID_KEYSTORE_BASE64" || { echo "ANDROID_KEYSTORE_BASE64 secret is missing"; exit 1; }
+          mkdir -p "$RUNNER_TEMP/refigho-signing"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/refigho-signing/upload-key.p12"
+          chmod 600 "$RUNNER_TEMP/refigho-signing/upload-key.p12"
+          echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/refigho-signing/upload-key.p12" >> "$GITHUB_ENV"
+
+      - name: Provision offline models with pinned checksums
+        run: |
+          mkdir -p android/app/libs android/app/src/main/assets/offline_tts/gyro android/app/src/main/assets/wake
+          verify_sha() { grep "  $1$" android/model-checksums.sha256 | sed "s|  $1$|  $2|" | sha256sum -c -; }
+          curl --http1.1 --location --fail --retry 8 --retry-all-errors --retry-delay 3 --connect-timeout 30 --max-time 900 "https://huggingface.co/csukuangfj/sherpa-onnx-libs/resolve/main/android/aar/sherpa-onnx-1.10.41.aar" -o android/app/libs/sherpa-onnx.aar
+          verify_sha sherpa-onnx-1.10.41.aar android/app/libs/sherpa-onnx.aar
+          curl --http1.1 --location --fail --retry 8 --retry-all-errors --retry-delay 3 --connect-timeout 30 --max-time 900 "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-fa_IR-gyro-medium.tar.bz2" -o /tmp/gyro.tar.bz2
+          verify_sha vits-piper-fa_IR-gyro-medium.tar.bz2 /tmp/gyro.tar.bz2
+          mkdir -p /tmp/gyro && tar -xjf /tmp/gyro.tar.bz2 -C /tmp/gyro
+          MODEL="$(find /tmp/gyro -name 'fa_IR-gyro-medium.onnx' -type f | head -n 1)"
+          TOKENS="$(find /tmp/gyro -name 'tokens.txt' -type f | head -n 1)"
+          test -n "$MODEL" && test -n "$TOKENS"
+          cp "$MODEL" android/app/src/main/assets/offline_tts/gyro/model.onnx
+          cp "$TOKENS" android/app/src/main/assets/offline_tts/gyro/tokens.txt
+          curl --http1.1 --location --fail --retry 8 --retry-all-errors --retry-delay 3 --connect-timeout 30 --max-time 900 "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/espeak-ng-data.tar.bz2" -o /tmp/espeak-ng-data.tar.bz2
+          verify_sha espeak-ng-data.tar.bz2 /tmp/espeak-ng-data.tar.bz2
+          tar -xjf /tmp/espeak-ng-data.tar.bz2 -C android/app/src/main/assets/offline_tts/
+          curl --http1.1 --location --fail --retry 8 --retry-all-errors --retry-delay 3 --connect-timeout 30 --max-time 900 "https://alphacephei.com/vosk/models/vosk-model-small-fa-0.42.zip" -o /tmp/vosk-model-small-fa-0.42.zip
+          verify_sha vosk-model-small-fa-0.42.zip /tmp/vosk-model-small-fa-0.42.zip
+          unzip -t /tmp/vosk-model-small-fa-0.42.zip > /dev/null
+          cp /tmp/vosk-model-small-fa-0.42.zip android/app/src/main/assets/wake/vosk-model-small-fa-0.42.zip
+          test -s android/app/src/main/assets/offline_tts/gyro/model.onnx
+          test -d android/app/src/main/assets/offline_tts/espeak-ng-data
+
+      - name: Install dependencies, test and build Myket web bundle
+        run: |
+          bun install --frozen-lockfile
+          npm run lint
+          npm test
+          VITE_APP_VERSION="$APP_VERSION_NAME" VITE_DISTRIBUTION=myket npm run build
+          test "$(find dist -name 'ort-wasm-*.wasm' | wc -l)" = "1" || { echo "Expected exactly one ONNX WASM in dist"; find dist -name '*.wasm'; exit 1; }
+          test ! -d dist/assets/aistudio || { echo "AI Studio screenshots must not ship"; exit 1; }
+          grep -q "myket://details?id=com.refigho.app" dist/assets/*.js || { echo "Myket distribution flag missing from web bundle"; exit 1; }
+          if grep -q "api.github.com/repos" dist/assets/*.js; then echo "Direct-update code leaked into Myket bundle"; exit 1; fi
+          npx cap sync android
+
+      - name: Build signed Myket APK
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          MYKET_IAB_PUBLIC_KEY: ${{ secrets.MYKET_IAB_PUBLIC_KEY }}
+        working-directory: android
+        run: |
+          test -n "$ANDROID_KEYSTORE_PASSWORD" || { echo "ANDROID_KEYSTORE_PASSWORD secret is missing"; exit 1; }
+          test -n "$ANDROID_KEY_ALIAS" || { echo "ANDROID_KEY_ALIAS secret is missing"; exit 1; }
+          test -n "$ANDROID_KEY_PASSWORD" || { echo "ANDROID_KEY_PASSWORD secret is missing"; exit 1; }
+          test -n "$MYKET_IAB_PUBLIC_KEY" || { echo "MYKET_IAB_PUBLIC_KEY secret is missing"; exit 1; }
+          chmod +x gradlew
+          ./gradlew testMyketReleaseUnitTest lintMyketRelease assembleMyketRelease --no-daemon
+
+      - name: Verify Myket APK identity, version, signature and permissions
+        run: |
+          APK="android/app/build/outputs/apk/myketRelease/app-myketRelease.apk"
+          APKSIGNER="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          AAPT2="$ANDROID_HOME/build-tools/36.0.0/aapt2"
+          EXPECTED="5F:3C:20:1E:F5:BA:60:16:D1:19:17:18:7C:1F:63:0D:6B:08:DC:67:A8:60:A0:80:81:8D:41:47:69:CC:DE:46"
+          test -s "$APK"
+          unzip -t "$APK" > /dev/null
+          BADGING="$("$AAPT2" dump badging "$APK")"
+          printf '%s\n' "$BADGING" | head -n 5
+          printf '%s\n' "$BADGING" | grep -q "package: name='com.refigho.app' versionCode='$APP_VERSION_CODE' versionName='$APP_VERSION_NAME'" || { echo "Package/version mismatch"; exit 1; }
+          if printf '%s\n' "$BADGING" | grep -q "application-debuggable"; then echo "APK is debuggable"; exit 1; fi
+          PERMISSIONS="$("$AAPT2" dump permissions "$APK")"
+          printf '%s\n' "$PERMISSIONS"
+          if printf '%s\n' "$PERMISSIONS" | grep -q "REQUEST_INSTALL_PACKAGES"; then
+            echo "Myket APK must not declare REQUEST_INSTALL_PACKAGES"; exit 1
+          fi
+          SIGNATURE_OUTPUT="$("$APKSIGNER" verify --verbose --print-certs "$APK")"
+          printf '%s\n' "$SIGNATURE_OUTPUT"
+          NORMALIZED_EXPECTED="$(printf '%s' "$EXPECTED" | tr -d ':')"
+          NORMALIZED_ACTUAL="$(printf '%s\n' "$SIGNATURE_OUTPUT" | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          printf '%s\n' "$NORMALIZED_ACTUAL" | grep -Fqi "$NORMALIZED_EXPECTED" || { echo "APK certificate fingerprint does not match the saved Refigho upload key"; exit 1; }
+          test "$(unzip -Z1 "$APK" | grep -c 'ort-wasm-.*\.wasm$')" = "1" || { echo "Expected exactly one ONNX WASM in APK"; unzip -Z1 "$APK" | grep wasm; exit 1; }
+          ls -lh "$APK"
+          sha256sum "$APK" | tee myket-apk.sha256
+
+      - name: Upload Myket APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: refigho-myket-${{ env.APP_VERSION_NAME }}
+          path: |
+            android/app/build/outputs/apk/myketRelease/app-myketRelease.apk
+            myket-apk.sha256
+          if-no-files-found: error
+          retention-days: 30

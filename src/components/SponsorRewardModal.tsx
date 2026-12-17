@@ -37,6 +37,7 @@ import {
   type WalletSnapshot,
 } from '../services/sponsorAdsService';
 import type {SponsorAdItem} from '../types/app';
+import {IS_MYKET_BUILD} from '../services/distribution';
 
 interface SponsorRewardModalProps {
   open: boolean;
@@ -124,7 +125,7 @@ export const SponsorRewardModal: React.FC<SponsorRewardModalProps> = ({
   const impressionRecordedRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!open || previewOnly) {
+    if (!open || previewOnly || IS_MYKET_BUILD) {
       setWheelStatus(null);
       setWheelError(null);
       setWheelPrize(null);
@@ -449,7 +450,7 @@ export const SponsorRewardModal: React.FC<SponsorRewardModalProps> = ({
             <div className="min-w-0">
               <div className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white truncate">
                 {cooldownQuota
-                  ? 'افزایش سکه · بازدید شبکه‌های اسپانسر (+۳۰۰ سکه)'
+                  ? (IS_MYKET_BUILD ? 'افزایش سکه · تبلیغ پاداش‌دار' : 'افزایش سکه · بازدید شبکه‌های اسپانسر (+۳۰۰ سکه)')
                   : `افزایش سکه و دریافت ${toPersianDigits(rewardCoins)} سکه هدیه`}
               </div>
               <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
@@ -491,7 +492,7 @@ export const SponsorRewardModal: React.FC<SponsorRewardModalProps> = ({
                   سهمیه تبلیغ این بازه تکمیل شد
                 </h3>
                 <p className="text-xs leading-6 text-slate-600 dark:text-slate-300">
-                  هر کاربر حداکثر <strong>۵ تبلیغ در ۲۴ ساعت</strong> می‌تواند ببیند و بین دریافت دو پاداش باید <strong>حداقل ۳ ساعت</strong> فاصله باشد. همچنین می‌توانید از مأموریت‌های بازدید بله و اینستاگرام سکه بگیرید.
+                  هر کاربر حداکثر <strong>۵ تبلیغ در ۲۴ ساعت</strong> می‌تواند ببیند و بین دریافت دو پاداش باید <strong>حداقل ۳ ساعت</strong> فاصله باشد. {IS_MYKET_BUILD ? 'پس از پایان این بازه دوباره می‌توانید تبلیغ پاداش‌دار ببینید.' : 'همچنین می‌توانید از مأموریت‌های بازدید بله و اینستاگرام سکه بگیرید.'}
                 </p>
 
                 <div className="inline-flex flex-col items-center px-5 py-2.5 rounded-2xl bg-[var(--luxury-surface)] border border-[var(--luxury-border)]">
@@ -684,7 +685,7 @@ export const SponsorRewardModal: React.FC<SponsorRewardModalProps> = ({
           )}
 
           {/* Official Sponsor Social Missions (+150 Instagram & +150 Bale) */}
-          {!previewOnly && (
+          {!previewOnly && !IS_MYKET_BUILD && (
             <div className="pt-3 border-t border-[var(--luxury-border)] space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
@@ -837,7 +838,7 @@ export const SponsorRewardModal: React.FC<SponsorRewardModalProps> = ({
             </div>
           )}
 
-          {!previewOnly && (
+          {!previewOnly && !IS_MYKET_BUILD && (
             <div className="pt-3 border-t border-[var(--luxury-border)] space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">

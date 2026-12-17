@@ -106,11 +106,16 @@ interface RoozhayeNativePlugin {
     skipBankAndOtp?: boolean;
     callScamWarningEnabled?: boolean;
     callWarnUnsaved?: boolean;
+    announceNotificationsEnabled?: boolean;
+    notificationListenerGranted?: boolean;
+    usageAccessGranted?: boolean;
   }>;
   setCallProtectionPolicy(options: {
     callScamWarningEnabled: boolean;
     callWarnUnsaved: boolean;
+    announceNotificationsEnabled?: boolean;
   }): Promise<{ok: boolean}>;
+  openAnnounceAccessSettings(options: {kind: 'notifications' | 'usage'}): Promise<{ok: boolean}>;
   addBlockedEntry(options: {
     key: string;
     label?: string;
@@ -598,6 +603,9 @@ export interface NativeProtectionPolicy {
   skipBankAndOtp: boolean;
   callScamWarningEnabled: boolean;
   callWarnUnsaved: boolean;
+  announceNotificationsEnabled: boolean;
+  notificationListenerGranted: boolean;
+  usageAccessGranted: boolean;
 }
 
 const DEFAULT_BLOCKED_KEYWORDS = 'تبریک برنده شدید\nجایزه رایگان\nخرید شارژ\nوام فوری';
@@ -685,6 +693,11 @@ export async function getSmsAndCallProtectionPolicyNative(): Promise<NativeProte
     callWarnUnsaved: (() => {
       try { return localStorage.getItem('rmz_call_warn_unsaved') !== 'false'; } catch { return true; }
     })(),
+    announceNotificationsEnabled: (() => {
+      try { return localStorage.getItem('rmz_announce_notifications') === 'true'; } catch { return false; }
+    })(),
+    notificationListenerGranted: false,
+    usageAccessGranted: false,
   };
 
   if (!isNativeAndroid()) return fallback;
@@ -711,6 +724,9 @@ export async function getSmsAndCallProtectionPolicyNative(): Promise<NativeProte
       skipBankAndOtp: res.skipBankAndOtp !== false,
       callScamWarningEnabled: res.callScamWarningEnabled !== false,
       callWarnUnsaved: res.callWarnUnsaved !== false,
+      announceNotificationsEnabled: res.announceNotificationsEnabled === true,
+      notificationListenerGranted: res.notificationListenerGranted === true,
+      usageAccessGranted: res.usageAccessGranted === true,
     };
   } catch {
     return fallback;
@@ -720,10 +736,14 @@ export async function getSmsAndCallProtectionPolicyNative(): Promise<NativeProte
 export async function saveCallProtectionPolicyNative(options: {
   callScamWarningEnabled: boolean;
   callWarnUnsaved: boolean;
+  announceNotificationsEnabled?: boolean;
 }): Promise<boolean> {
   try {
     localStorage.setItem('rmz_call_scam_warning_enabled', String(options.callScamWarningEnabled));
     localStorage.setItem('rmz_call_warn_unsaved', String(options.callWarnUnsaved));
+    if (options.announceNotificationsEnabled !== undefined) {
+      localStorage.setItem('rmz_announce_notifications', String(options.announceNotificationsEnabled));
+    }
   } catch {
     // ignore
   }
@@ -1376,5 +1396,16 @@ export async function triggerNativePartnerAlertFeedback(options: {
     });
   } catch {
     return {ok: false};
+  }
+}
+
+
+export async function openAnnounceAccessSettingsNative(kind: 'notifications' | 'usage'): Promise<boolean> {
+  if (!isNativeAndroid()) return false;
+  try {
+    const res = await RoozhayeNative.openAnnounceAccessSettings({kind});
+    return Boolean(res.ok);
+  } catch {
+    return false;
   }
 }

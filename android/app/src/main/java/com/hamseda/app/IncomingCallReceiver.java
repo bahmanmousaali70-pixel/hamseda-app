@@ -116,6 +116,51 @@ public class IncomingCallReceiver extends BroadcastReceiver {
     }
 
     private void dispatchCallAnnouncement(Context context, SharedPreferences prefs, String incomingNumber, boolean assistantRoleHeld) {
+        String knownName = lookupContactName(context, incomingNumber);
+        boolean unknownNumber = incomingNumber != null && !incomingNumber.trim().isEmpty()
+                && (knownName == null || knownName.trim().isEmpty()
+                    || knownName.trim().equals(incomingNumber.trim()));
+        if (unknownNumber && assistantRoleHeld
+                && prefs.getBoolean("call_online_reputation_enabled", true)) {
+            new Thread(() -> {
+                String warning = checkOnlineReputation(incomingNumber.trim());
+                MAIN_HANDLER.post(() -> dispatchInternal(context, prefs, incomingNumber, assistantRoleHeld, warning));
+            }).start();
+            return;
+        }
+        dispatchInternal(context, prefs, incomingNumber, assistantRoleHeld, "");
+    }
+
+    private String checkOnlineReputation(String number) {
+        try {
+            java.net.URL url = new java.net.URL("https://refigho.ai.studio/api/call-reputation");
+            java.net.HttpURLConnection conn = (java.net.HttpURLConnection) url.openConnection();
+            conn.setConnectTimeout(2000);
+            conn.setReadTimeout(3000);
+            conn.setRequestMethod("POST");
+            conn.setRequestProperty("Content-Type", "application/json");
+            conn.setDoOutput(true);
+            String payload = new JSONObject().put("number", number).toString();
+            try (java.io.OutputStream os = conn.getOutputStream()) {
+                os.write(payload.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            }
+            if (conn.getResponseCode() != 200) return "";
+            StringBuilder sb = new StringBuilder();
+            try (java.io.BufferedReader br = new java.io.BufferedReader(
+                    new java.io.InputStreamReader(conn.getInputStream(), java.nio.charset.StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = br.readLine()) != null) sb.append(line);
+            }
+            JSONObject json = new JSONObject(sb.toString());
+            if (json.optBoolean("reported", false)) {
+                return "هشدار حساس: این شماره در اینترنت به‌عنوان مزاحم یا کلاهبردار گزارش شده است؛ با احتیاط کامل پاسخ دهید";
+            }
+        } catch (Exception ignored) {
+        }
+        return "";
+    }
+
+    private void dispatchInternal(Context context, SharedPreferences prefs, String incomingNumber, boolean assistantRoleHeld, String onlineWarning) {
         lastHandledRingAtMs = System.currentTimeMillis();
 
         String callerName = lookupContactName(context, incomingNumber);
@@ -131,7 +176,9 @@ public class IncomingCallReceiver extends BroadcastReceiver {
 
         String displayOrPhonetic = FinglishPhoneticHelper.resolveSenderDisplayName(context, callerName);
         String spokenText = "تماس ورودی از طرف " + displayOrPhonetic;
-        String riskWarning = detectCallRisk(prefs, incomingNumber, callerName, assistantRoleHeld);
+        String riskWarning = onlineWarning != null && !onlineWarning.isEmpty()
+                ? onlineWarning
+                : detectCallRisk(prefs, incomingNumber, callerName, assistantRoleHeld);
         if (!riskWarning.isEmpty()) {
             spokenText = riskWarning + ". " + spokenText;
             SmsPromptActionReceiver.showCallRiskNotification(context, incomingNumber, callerName, riskWarning);

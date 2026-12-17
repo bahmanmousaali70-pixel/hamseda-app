@@ -30,18 +30,26 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(NativeAuthDiagnosticsPlugin.class);
         registerPlugin(NativeGoogleAuthPlugin.class);
         registerPlugin(RefighoPushPlugin.class);
-        registerPlugin(RefighoUpdaterPlugin.class);
+        if (!"myket".equals(BuildConfig.DISTRIBUTION)) {
+            // Direct builds only: store builds must not expose self-update.
+            registerPlugin(RefighoUpdaterPlugin.class);
+        }
         registerPlugin(MyketIapPlugin.class);
         super.onCreate(savedInstanceState);
-        if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 7103);
-        }
+        // Notification permission is requested contextually from the UI
+        // (onboarding/settings) after explaining why, never on first launch.
         installSafeExternalUrlInterceptor();
         dispatchWidgetAction(getIntent());
-        PeriodicWorkRequest updateCheck = new PeriodicWorkRequest.Builder(GithubUpdateWorker.class, 12, TimeUnit.HOURS).build();
-        WorkManager.getInstance(getApplicationContext()).enqueueUniquePeriodicWork(
-                "hamseda-github-update-check", ExistingPeriodicWorkPolicy.KEEP, updateCheck);
-        WorkManager.getInstance(getApplicationContext()).enqueue(new androidx.work.OneTimeWorkRequest.Builder(GithubUpdateWorker.class).build());
+        if ("myket".equals(BuildConfig.DISTRIBUTION)) {
+            // Store builds update through Myket only; also clear any worker
+            // scheduled by an earlier direct build on this device.
+            WorkManager.getInstance(getApplicationContext()).cancelUniqueWork("hamseda-github-update-check");
+        } else {
+            PeriodicWorkRequest updateCheck = new PeriodicWorkRequest.Builder(GithubUpdateWorker.class, 12, TimeUnit.HOURS).build();
+            WorkManager.getInstance(getApplicationContext()).enqueueUniquePeriodicWork(
+                    "hamseda-github-update-check", ExistingPeriodicWorkPolicy.KEEP, updateCheck);
+            WorkManager.getInstance(getApplicationContext()).enqueue(new androidx.work.OneTimeWorkRequest.Builder(GithubUpdateWorker.class).build());
+        }
     }
 
     @Override

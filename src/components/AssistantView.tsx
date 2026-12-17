@@ -31,6 +31,7 @@ import {
   Wifi,
 } from 'lucide-react';
 import {toPersianDigits, VOICE_PERSONAS} from '../data/persianLibrary';
+import {RefighoCharacter} from './RefighoCharacter';
 import {apiUrl, safeReadJsonResponse} from '../services/apiConfig';
 import {
   parseOfflineAssistantCommand,
@@ -913,7 +914,12 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
       {/* Identity & Name Customization */}
       <section className="luxury-card p-6 sm:p-8">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-          <div>
+          <div className="flex flex-col items-center text-center sm:flex-row sm:text-right gap-4">
+            <RefighoCharacter
+              name={assistantName}
+              mood={isListeningOnce ? 'listening' : isSpeaking ? 'speaking' : isBusy ? 'thinking' : 'idle'}
+            />
+            <div>
             <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
               <Sparkles className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
               <span>دستیار شخصی صوتی و هوشمند روی گوشی {selfName}</span>
@@ -924,9 +930,13 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
             <p className="mt-1.5 text-sm leading-7 text-slate-600 dark:text-slate-300 max-w-2xl">
               با صدای خودت یا تایپ فرمان بگو: ساعت چنده، به {partnerOtherName} پیامک بده، تماس بگیر یا قطع کن، عکس و فیلم بگیر، صدا ضبط کن، سایلنت/ویبره بگذار یا هر سوالی بپرس.
             </p>
+            <p className="mt-2 text-xs font-bold text-emerald-700 dark:text-emerald-300" aria-live="polite">
+              {isListeningOnce ? 'دارم گوش می‌دم…' : isSpeaking ? 'دارم جواب می‌دم…' : isBusy ? 'یه لحظه فکر کنم…' : 'منتظر فرمان توام رفیق'}
+            </p>
+            </div>
           </div>
 
-          <form onSubmit={handleSaveAssistantName} className="flex flex-col sm:flex-row gap-2.5 shrink-0">
+          <form onSubmit={handleSaveAssistantName} className="order-last flex flex-col sm:flex-row gap-2.5 shrink-0 opacity-90">
             <div>
               <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
                 نام دلخواه دستیار
@@ -956,7 +966,7 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
               type="button"
               onClick={handleListenOnce}
               disabled={isBusy}
-              className={`min-h-[52px] px-6 py-3 rounded-xl font-bold text-sm flex items-center gap-2.5 transition-colors cursor-pointer ${
+              className={`min-h-[64px] w-full sm:w-auto justify-center px-8 py-4 rounded-2xl font-extrabold text-base flex items-center gap-3 shadow-lg transition-colors cursor-pointer ${
                 isListeningOnce
                   ? 'bg-amber-600 hover:bg-amber-700 text-white'
                   : 'bg-emerald-700 hover:bg-emerald-800 text-white'

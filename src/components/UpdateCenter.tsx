@@ -1,6 +1,7 @@
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import type {PluginListenerHandle} from '@capacitor/core';
 import {Bell, CheckCircle2, Download, RefreshCw, ShieldCheck} from 'lucide-react';
+import {IS_MYKET_BUILD, MYKET_APP_INTENT_URL, MYKET_APP_URL} from '../services/distribution';
 import {addRefighoDownloadProgressListener, fetchRefighoReleases, getRefighoInstalledVersion, installRefighoApkUpdate, installRefighoWebUpdate, isNativeUpdaterAvailable, type RefighoDownloadProgress, type WebUpdateMode} from '../services/nativeUpdater';
 
 type ReleaseAsset = {name: string; browser_download_url: string; size: number};
@@ -31,7 +32,7 @@ function releaseSummary(body: string): string {
     .trim();
 }
 
-export const UpdateCenter: React.FC = () => {
+const DirectUpdateCenter: React.FC = () => {
   const [release, setRelease] = useState<Release | null>(null);
   const [busy, setBusy] = useState(false);
   const [installing, setInstalling] = useState(false);
@@ -239,3 +240,32 @@ export const UpdateCenter: React.FC = () => {
     </section>
   );
 };
+
+
+const MyketUpdateCenter: React.FC = () => {
+  const current = document.querySelector('meta[name="app-version"]')?.getAttribute('content') || '0.0.0';
+  return (
+    <section className="rounded-2xl border border-emerald-200 dark:border-emerald-900 bg-emerald-50/70 dark:bg-emerald-950/30 p-4 space-y-3" dir="rtl">
+      <div className="flex items-center gap-2">
+        <Bell className="w-5 h-5 text-emerald-800 dark:text-amber-300"/>
+        <div><b className="text-sm">به‌روزرسانی رفیقو</b><p className="text-[11px] text-slate-500">نسخه فعلی: {current}</p></div>
+      </div>
+      <p className="text-xs leading-6 text-slate-600 dark:text-slate-300">
+        نسخه‌های جدید رفیقو از صفحه رسمی برنامه در مایکت منتشر می‌شوند. برای بررسی و نصب به‌روزرسانی، صفحه رفیقو در مایکت را باز کنید.
+      </p>
+      <a
+        className="inline-flex items-center gap-2 rounded-xl bg-emerald-800 text-white px-4 py-2.5 text-sm font-bold"
+        href={MYKET_APP_INTENT_URL}
+        onClick={(event) => {
+          // Fall back to the public web page if the Myket app/intent is unavailable.
+          window.setTimeout(() => { window.location.href = MYKET_APP_URL; }, 700);
+          void event;
+        }}
+      >
+        <Download className="w-4 h-4"/> مشاهده در مایکت
+      </a>
+    </section>
+  );
+};
+
+export const UpdateCenter: React.FC = () => (IS_MYKET_BUILD ? <MyketUpdateCenter /> : <DirectUpdateCenter />);

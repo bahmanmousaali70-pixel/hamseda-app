@@ -9,7 +9,7 @@ declare(strict_types=1);
  * Never place passwords or database credentials in this file or in Git.
  */
 
-const API_VERSION = '1.7.0';
+const API_VERSION = '1.7.1';
 
 /**
  * Cross-origin access for the Refigho web app and Capacitor Android app.
@@ -47,6 +47,8 @@ function apply_cors(): void {
     }
 }
 
+header('X-Content-Type-Options: nosniff');
+header('Referrer-Policy: no-referrer');
 apply_cors();
 
 function envv(string $key, ?string $default = null): ?string {
@@ -115,6 +117,8 @@ function path_info(): string {
 
 function secure_session(): void {
     if (session_status() === PHP_SESSION_ACTIVE) return;
+    ini_set('session.use_strict_mode', '1');
+    ini_set('session.use_only_cookies', '1');
     session_name('refigho_ads_admin');
     session_set_cookie_params([
         // Required for credentialed requests from refigho.ai.studio to tapnfc.ir.
@@ -134,7 +138,7 @@ function require_server_signature(): void {
     $secret = envv('REF_ADS_SERVER_SECRET');
     $timestamp = $_SERVER['HTTP_X_REFIGHO_TIMESTAMP'] ?? '';
     $signature = $_SERVER['HTTP_X_REFIGHO_SIGNATURE'] ?? '';
-    if (!$secret || !preg_match('/^\d{10}$/', (string)$timestamp) || abs(time() - (int)$timestamp) > 300
+    if (!$secret || strlen($secret) < 32 || !preg_match('/^\d{10}$/', (string)$timestamp) || abs(time() - (int)$timestamp) > 300
         || !preg_match('/^[a-f0-9]{64}$/', (string)$signature)) {
         json_out(['error'=>'امضای سرویس داخلی معتبر نیست.'], 401);
     }
@@ -282,6 +286,65 @@ $method=method(); $path=path_info();
 
 try {
     if ($path==='/health' && $method==='GET') json_out(['ok'=>true,'service'=>'refigho-sponsor-api','version'=>API_VERSION]);
+    if ($path==='/radio-proxy' && $method==='GET') {
+        // IRIB (iranseda) streams are unreachable from the foreign server and
+        // have no CORS for in-app playback, so they are relayed from here.
+        // Strict allowlist: only iranseda.ir hosts, https only.
+        $target=(string)($_GET['url'] ?? '');
+        $parts=parse_url($target);
+        $host=strtolower((string)($parts['host'] ?? ''));
+        if (($parts['scheme'] ?? '') !== 'https' || !($host==='iranseda.ir' || str_ends_with($host,'.iranseda.ir'))) {
+            json_out(['error'=>'منبع رادیو مجاز نیست.'],403);
+        }
+        $ctx=stream_context_create(['http'=>['timeout'=>15,'follow_location'=>1,'max_redirects'=>3,
+            'header'=>"User-Agent: Refigho/1.0\r\nAccept: */*\r\n"]]);
+        $isPlaylist=str_ends_with(strtolower((string)($parts['path'] ?? '')),'.m3u8');
+        if ($isPlaylist) {
+            $body=@file_get_contents($target,false,$ctx);
+            if ($body===false) json_out(['error'=>'استریم رادیو در دسترس نیست.'],502);
+            $base=substr($target,0,strrpos($target,'/')+1);
+            $lines=preg_split('/\r?\n/',$body);
+            foreach ($lines as &$line) {
+                $trim=trim($line);
+                if ($trim==='' || str_starts_with($trim,'#')) {
+                    if (preg_match('/URI="([^"]+)"/',$line,$m)) {
+                        $abs=str_starts_with($m[1],'http') ? $m[1] : $base.$m[1];
+                        $line=str_replace($m[1],'/refigho-api/radio-proxy?url='.urlencode($abs),$line);
+                    }
+                    continue;
+                }
+                $abs=str_starts_with($trim,'http') ? $trim : $base.$trim;
+                $line='/refigho-api/radio-proxy?url='.urlencode($abs);
+            }
+            unset($line);
+            header('Content-Type: application/vnd.apple.mpegurl');
+            header('Cache-Control: no-store');
+            header('Access-Control-Allow-Origin: *');
+            echo implode("\n",$lines);
+            exit;
+        }
+        $fp=@fopen($target,'rb',false,$ctx);
+        if (!$fp) json_out(['error'=>'استریم رادیو در دسترس نیست.'],502);
+        header('Content-Type: audio/aac');
+        header('Cache-Control: no-store');
+        header('Access-Control-Allow-Origin: *');
+        while (!feof($fp)) { echo fread($fp,65536); flush(); }
+        fclose($fp);
+        exit;
+    }
+    if ($path==='/internal/readiness' && $method==='POST') {
+        require_server_signature();
+        // Architecture: everything stays on the foreign server; only sponsor
+        // ads admin/orders live here on tapnfc.ir. Wallet tables are required
+        // only if the caller says the wallet cutover is enabled.
+        $in=body_json();
+        $required=['sponsor_ads','sponsor_pricing','myket_campaign_orders'];
+        if (!empty($in['requireWallet'])) $required=array_merge($required,['refigho_wallets','refigho_wallet_ledger','myket_coin_purchases']);
+        $found=db()->query("SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE()")->fetchAll(PDO::FETCH_COLUMN);
+        $missing=array_values(array_diff($required,$found));
+        if ($missing) json_out(['ok'=>false,'version'=>API_VERSION,'missingTables'=>$missing],503);
+        json_out(['ok'=>true,'version'=>API_VERSION]);
+    }
     if ($path==='/internal/wallet/read' && $method==='POST') {
         require_server_signature();
         $in=body_json();
@@ -893,6 +956,15 @@ try {
                 $description,$targetUrl,$imageUrl,$contactName,$contactPhone,'awaiting_admin_review',$tokenHash,$receiptHash,date('Y-m-d H:i:s')
             ]);
             $pdo->commit();
+        } catch (PDOException $e) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            if ((string)$e->getCode() !== '23000') throw $e;
+            // Concurrent verify of the same receipt: return the stored order.
+            $q=$pdo->prepare('SELECT id,uid FROM myket_campaign_orders WHERE purchase_token_hash=?');
+            $q->execute([$tokenHash]); $existing=$q->fetch();
+            if (!$existing) throw $e;
+            if (!hash_equals((string)$existing['uid'],$uid)) json_out(['error'=>'این رسید قبلاً به نصب دیگری متصل شده است.'],409);
+            json_out(['ok'=>true,'orderId'=>$existing['id'],'alreadySubmitted'=>true]);
         } catch (Throwable $e) {
             if ($pdo->inTransaction()) $pdo->rollBack();
             throw $e;
@@ -903,9 +975,17 @@ try {
     if ($path==='/admin/login' && $method==='POST') {
         secure_session();
         $in=body_json(); $hash = envv('REF_ADS_ADMIN_PASSWORD_HASH');
+        $attemptFile=sys_get_temp_dir().'/refigho-login-'.hash('sha256',(string)($_SERVER['REMOTE_ADDR']??'')).'.json';
+        $attempts=json_decode((string)@file_get_contents($attemptFile),true);
+        $now=time();
+        if (!is_array($attempts) || ($attempts['resetAt']??0) <= $now) $attempts=['count'=>0,'resetAt'=>$now+900];
+        if ($attempts['count'] >= 10) json_out(['error'=>'تلاش‌های ورود بیش از حد مجاز است؛ ۱۵ دقیقه دیگر تلاش کنید.'],429);
         if (!$hash || !password_verify((string)($in['password'] ?? ''),$hash)) {
+            $attempts['count']++;
+            @file_put_contents($attemptFile,json_encode($attempts),LOCK_EX);
             usleep(350000); json_out(['error'=>'رمز عبور صحیح نیست.'],401);
         }
+        @unlink($attemptFile);
         session_regenerate_id(true);
         $_SESSION['refigho_admin']=true; $_SESSION['csrf']=bin2hex(random_bytes(32));
         json_out(['ok'=>true,'csrfToken'=>$_SESSION['csrf']]);

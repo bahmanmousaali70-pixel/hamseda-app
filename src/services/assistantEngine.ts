@@ -1076,7 +1076,11 @@ export async function processAssistantUtterance(
       };
     }
 
-    if (result.action === 'answer') {
+    const alreadySearched = Boolean(
+      (result as {links?: unknown[]}).links?.length ||
+      /جستجو|منبع|https?:\/\//.test(result.replyText || '')
+    );
+    if (result.action === 'answer' && !alreadySearched) {
       const chatController = new AbortController();
       const chatTimer = setTimeout(() => chatController.abort(), 18000);
       try {
@@ -1122,7 +1126,7 @@ export async function processAssistantUtterance(
       if (nativeSearch.offline) {
         return {
           action: 'answer',
-          replyText: 'در این لحظه گوشی به وای‌فای یا اینترنت همراه متصل نیست. لطفاً اینترنت گوشی را روشن کنید و دوباره بپرسید.',
+          replyText: 'الان نتوانستم به سرور جستجو برسم؛ اگر اینترنت گوشی وصل است، چند لحظه دیگر دوباره بپرسید.',
         };
       }
       if (nativeSearch.needsQuery) {

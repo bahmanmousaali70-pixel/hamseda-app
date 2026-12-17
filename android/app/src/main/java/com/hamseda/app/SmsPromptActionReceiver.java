@@ -53,6 +53,10 @@ public class SmsPromptActionReceiver extends BroadcastReceiver {
     }
 
     public static void show(Context context, String sender, String senderName, String body, String riskWarning) {
+        show(context, sender, senderName, body, riskWarning, "");
+    }
+
+    public static void show(Context context, String sender, String senderName, String body, String riskWarning, String askText) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
                 && context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
                 != android.content.pm.PackageManager.PERMISSION_GRANTED) {
@@ -65,7 +69,7 @@ public class SmsPromptActionReceiver extends BroadcastReceiver {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel channel = new NotificationChannel(
                     CHANNEL_ID, "انتخاب برای پیامک", NotificationManager.IMPORTANCE_HIGH);
-            channel.setDescription("انتخاب اینکه پیامک هنگام پخش ویدیو خوانده شود یا نه");
+            channel.setDescription("انتخاب اینکه پیامک یا اعلان خوانده شود یا نه");
             manager.createNotificationChannel(channel);
         }
 
@@ -87,7 +91,9 @@ public class SmsPromptActionReceiver extends BroadcastReceiver {
                 : ("رفیقو: پیامک جدید از " + displaySender);
         String subtitle = hasRisk
                 ? riskWarning.trim()
-                : "ویدیو قطع نمی‌شود؛ یکی از دکمه‌های زیر را بزنید";
+                : (askText != null && !askText.trim().isEmpty()
+                    ? askText.trim()
+                    : "یکی از دکمه‌های زیر را بزنید");
         String preview = body != null ? body.trim() : "";
         String bigText = hasRisk
                 ? (riskWarning.trim() + (preview.isEmpty() ? "" : ("\n\nمتن پیام: " + preview)))
@@ -104,6 +110,7 @@ public class SmsPromptActionReceiver extends BroadcastReceiver {
                 .setCategory(NotificationCompat.CATEGORY_MESSAGE)
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                 .setAutoCancel(true)
+                .setTimeoutAfter(10_000L)
                 .addAction(0, "بخون", read)
                 .addAction(0, "نخون", skip)
                 .addAction(0, "مسدود کن", block);

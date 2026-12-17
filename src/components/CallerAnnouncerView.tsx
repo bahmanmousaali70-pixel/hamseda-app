@@ -40,6 +40,7 @@ import {
   getSmsAndCallProtectionPolicyNative,
   removeBlockedEntryNative,
   saveCallProtectionPolicyNative,
+  openAnnounceAccessSettingsNative,
   testNativeSmsAnnouncement,
   type BlockedSenderEntry,
 } from '../services/nativeAndroidBridge';
@@ -281,12 +282,20 @@ export const CallerAnnouncerView: React.FC<CallerAnnouncerViewProps> = ({
   const [callWarnUnsaved, setCallWarnUnsaved] = useState(
     () => localStorage.getItem('rmz_call_warn_unsaved') !== 'false'
   );
+  const [announceNotifications, setAnnounceNotifications] = useState(
+    () => localStorage.getItem('rmz_announce_notifications') === 'true'
+  );
+  const [notificationListenerGranted, setNotificationListenerGranted] = useState(false);
+  const [usageAccessGranted, setUsageAccessGranted] = useState(false);
 
   const refreshProtectionState = useCallback(async () => {
     const policy = await getSmsAndCallProtectionPolicyNative();
     setBlockedEntries(policy.blockedEntries);
     setCallScamWarningEnabled(policy.callScamWarningEnabled);
     setCallWarnUnsaved(policy.callWarnUnsaved);
+    setAnnounceNotifications(policy.announceNotificationsEnabled);
+    setNotificationListenerGranted(policy.notificationListenerGranted);
+    setUsageAccessGranted(policy.usageAccessGranted);
   }, []);
 
   useEffect(() => {
@@ -306,6 +315,7 @@ export const CallerAnnouncerView: React.FC<CallerAnnouncerViewProps> = ({
     await saveCallProtectionPolicyNative({
       callScamWarningEnabled: next,
       callWarnUnsaved,
+      announceNotificationsEnabled: announceNotifications,
     });
     onStatusToast(next ? 'هشدار تماس‌های مشکوک به کلاهبرداری روشن شد.' : 'هشدار تماس‌های مشکوک خاموش شد.');
   };
@@ -316,8 +326,22 @@ export const CallerAnnouncerView: React.FC<CallerAnnouncerViewProps> = ({
     await saveCallProtectionPolicyNative({
       callScamWarningEnabled,
       callWarnUnsaved: next,
+      announceNotificationsEnabled: announceNotifications,
     });
     onStatusToast(next ? 'هشدار شماره‌های ناشناس ذخیره‌نشده روشن شد.' : 'هشدار شماره‌های ذخیره‌نشده خاموش شد.');
+  };
+
+  const handleToggleAnnounceNotifications = async () => {
+    const next = !announceNotifications;
+    setAnnounceNotifications(next);
+    await saveCallProtectionPolicyNative({
+      callScamWarningEnabled,
+      callWarnUnsaved,
+      announceNotificationsEnabled: next,
+    });
+    onStatusToast(next
+      ? 'خواندن اعلان‌ها روشن شد؛ اگر دسترسی اعلان نداده‌ای، دکمه زیر را بزن.'
+      : 'خواندن اعلان‌ها خاموش شد.');
   };
 
   const handleAddManualBlock = async (e: React.FormEvent) => {
@@ -854,6 +878,39 @@ export const CallerAnnouncerView: React.FC<CallerAnnouncerViewProps> = ({
               <span className="text-xs sm:text-sm font-semibold">خواندن فرستنده و متن پیامک ورودی (SMS)</span>
               <span className="text-xs font-bold">{announceSms ? 'روشن' : 'خاموش'}</span>
             </button>
+
+            <button
+              type="button"
+              onClick={handleToggleAnnounceNotifications}
+              className={`w-full min-h-[48px] px-4 rounded-xl border text-right flex items-center justify-between gap-3 cursor-pointer transition-colors ${
+                announceNotifications
+                  ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200'
+                  : 'bg-slate-50 dark:bg-[#0B1312] border-slate-200 dark:border-emerald-950 text-slate-600 dark:text-slate-400'
+              }`}
+            >
+              <span className="text-xs sm:text-sm font-semibold">خواندن اعلان‌های برنامه‌ها (در شبکه اجتماعی اول می‌پرسد)</span>
+              <span className="text-xs font-bold shrink-0">{announceNotifications ? 'روشن' : 'خاموش'}</span>
+            </button>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => void openAnnounceAccessSettingsNative('notifications')}
+                className="min-h-[44px] px-3 rounded-xl border border-[var(--luxury-border)] text-xs font-bold cursor-pointer"
+              >
+                دسترسی خواندن اعلان: {notificationListenerGranted ? 'فعال ✓' : 'فعال کن'}
+              </button>
+              <button
+                type="button"
+                onClick={() => void openAnnounceAccessSettingsNative('usage')}
+                className="min-h-[44px] px-3 rounded-xl border border-[var(--luxury-border)] text-xs font-bold cursor-pointer"
+              >
+                تشخیص شبکه اجتماعی: {usageAccessGranted ? 'فعال ✓' : 'فعال کن'}
+              </button>
+            </div>
+            <p className="text-xs leading-6 text-slate-600 dark:text-slate-300">
+              وقتی در اینستاگرام، تلگرام، واتساپ و مانند آن‌ها هستی، رفیقو متن پیامک و اعلان را نمی‌خواند؛ فقط می‌پرسد «بخونمش؟» و با دکمه‌های «بخون / نخون» روی اعلان انتخاب می‌کنی.
+            </p>
 
             <button
               type="button"

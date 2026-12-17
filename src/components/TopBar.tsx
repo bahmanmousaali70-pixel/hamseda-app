@@ -228,7 +228,7 @@ export const TopBar: React.FC<TopBarProps> = ({
               type="button"
               onClick={onRefreshApp}
               title="بروزرسانی برنامه (رفرش و دریافت آخرین تغییرات)"
-              className="min-h-[40px] px-2.5 py-2 rounded-xl border border-[var(--luxury-border)] bg-[var(--luxury-surface)] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-emerald-950/40 text-xs font-semibold flex items-center gap-1 transition-colors whitespace-nowrap cursor-pointer"
+              className="hidden sm:flex min-h-[40px] px-2.5 py-2 rounded-xl border border-[var(--luxury-border)] bg-[var(--luxury-surface)] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-emerald-950/40 text-xs font-semibold flex items-center gap-1 transition-colors whitespace-nowrap cursor-pointer"
             >
               <RefreshCw className="w-4 h-4 shrink-0" />
               <span className="hidden xl:inline">بروزرسانی</span>

@@ -1,4 +1,6 @@
 import {Capacitor, registerPlugin} from '@capacitor/core';
+import {apiUrl} from './apiConfig';
+import {ensureAnonymousDeviceIdentity} from './firebaseClient';
 import {formatSponsorPriceLabel, DEFAULT_SPONSOR_PRICING} from './sponsorPricing';
 
 export interface MyketPurchaseReceipt {
@@ -25,6 +27,7 @@ export interface MyketCampaignStore {
   campaigns: MyketCampaignProduct[];
   warning?: string;
   restoredOrders?: number;
+  pendingOrders?: number;
 }
 export interface MyketCampaignOrderDetails {
   brandName: string;
@@ -41,6 +44,9 @@ export interface MyketCampaignPurchaseResult {
   alreadySubmitted: boolean;
   consumePending: boolean;
   myketOrderId: string;
+  /** True only after the server verified the Myket RSA receipt and stored the order. */
+  serverConfirmed: boolean;
+  verificationError?: string;
 }
 
 export interface MyketIapPlugin {
@@ -63,6 +69,45 @@ function getCampaignCatalog(): MyketCampaignProduct[] {
     ...item,
     priceLabel: formatSponsorPriceLabel(DEFAULT_SPONSOR_PRICING[item.packageTier].price),
   }));
+}
+
+/**
+ * The server catalog is authoritative for title/duration: it is the same
+ * catalog the receipt verifier uses to create the order. The price actually
+ * charged still comes from the Myket SDK. Falls back to bundled defaults
+ * only when the server is unreachable.
+ */
+async function loadServerCampaignCatalog(): Promise<MyketCampaignProduct[]> {
+  const fallback = getCampaignCatalog();
+  try {
+    const response = await fetch(apiUrl('/api/myket/campaigns'), {
+      headers: {Accept: 'application/json'},
+      cache: 'no-store',
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!response.ok) return fallback;
+    const data = await response.json() as {campaigns?: unknown};
+    if (!Array.isArray(data.campaigns) || data.campaigns.length === 0) return fallback;
+    const bySku = new Map(fallback.map((item) => [item.sku, item] as const));
+    const merged = data.campaigns.flatMap((raw) => {
+      if (!raw || typeof raw !== 'object') return [];
+      const item = raw as Record<string, unknown>;
+      const base = typeof item.sku === 'string' ? bySku.get(item.sku) : undefined;
+      if (!base) return [];
+      return [{
+        ...base,
+        title: typeof item.title === 'string' && item.title.trim() ? item.title.trim() : base.title,
+        durationDays: Number.isInteger(item.durationDays) && Number(item.durationDays) >= 1
+          ? Number(item.durationDays)
+          : base.durationDays,
+        priority: Number.isInteger(item.priority) ? Number(item.priority) : base.priority,
+        priceLabel: typeof item.priceLabel === 'string' && item.priceLabel.trim() ? item.priceLabel.trim() : base.priceLabel,
+      }];
+    });
+    return merged.length === fallback.length ? merged : fallback;
+  } catch {
+    return fallback;
+  }
 }
 
 function parsePurchase(receipt: MyketPurchaseReceipt): Record<string, unknown> {
@@ -90,18 +135,24 @@ async function receiptHash(receipt: MyketPurchaseReceipt): Promise<{hash: string
   return {hash, purchase};
 }
 
+/** Mirrors the server-side limits in normalizeMyketCampaignOrderDetails. */
 function validateCampaignDetails(details: MyketCampaignOrderDetails): MyketCampaignOrderDetails {
   const clean = {
-    brandName: details.brandName.trim().slice(0, 100),
-    adTitle: details.adTitle.trim().slice(0, 120),
-    description: details.description.trim().slice(0, 1500),
-    targetUrl: details.targetUrl.trim().slice(0, 1000),
-    imageUrl: (details.imageUrl || '').trim().slice(0, 1000),
-    contactName: details.contactName.trim().slice(0, 100),
-    contactPhone: details.contactPhone.trim().slice(0, 40),
+    brandName: details.brandName.trim().slice(0, 80),
+    adTitle: details.adTitle.trim().slice(0, 100),
+    description: details.description.trim().slice(0, 500),
+    targetUrl: details.targetUrl.trim().slice(0, 500),
+    imageUrl: (details.imageUrl || '').trim().slice(0, 800),
+    contactName: details.contactName.trim().slice(0, 80),
+    contactPhone: details.contactPhone.trim().slice(0, 30),
   };
-  if (!clean.brandName || !clean.adTitle || !clean.description || !/^https?:\/\//i.test(clean.targetUrl) || !clean.contactName || !clean.contactPhone) {
-    throw new Error('اطلاعات سفارش ناقص است؛ نام برند، عنوان، توضیحات، لینک معتبر و اطلاعات تماس را کامل کنید.');
+  const isHttps = (value: string) => {
+    try { return new URL(value).protocol === 'https:'; } catch { return false; }
+  };
+  if (clean.brandName.length < 2 || clean.adTitle.length < 2 || clean.description.length < 10 ||
+      !isHttps(clean.targetUrl) || (clean.imageUrl && !isHttps(clean.imageUrl)) ||
+      clean.contactName.length < 2 || clean.contactPhone.length < 7) {
+    throw new Error('اطلاعات سفارش کامل نیست؛ نام کسب‌وکار، عنوان، توضیحات حداقل ۱۰ حرفی، لینک مقصد با https و اطلاعات تماس معتبر لازم است.');
   }
   return clean;
 }
@@ -113,8 +164,51 @@ async function consumeReceipt(receipt: MyketPurchaseReceipt): Promise<boolean> {
   } catch { return true; }
 }
 
+async function serverPost<T>(path: string, body: Record<string, unknown>): Promise<T> {
+  const user = await ensureAnonymousDeviceIdentity();
+  const idToken = await user.getIdToken();
+  let response: Response;
+  try {
+    response = await fetch(apiUrl(path), {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json', Authorization: `Bearer ${idToken}`},
+      body: JSON.stringify(body),
+      cache: 'no-store',
+      signal: AbortSignal.timeout(20000),
+    });
+  } catch {
+    throw new Error('ارتباط با سرور رفیقو برقرار نشد؛ اتصال اینترنت را بررسی کنید و دوباره تلاش کنید.');
+  }
+  const data = await response.json().catch(() => null) as (T & {error?: string}) | null;
+  if (!response.ok || !data) {
+    throw new Error(data?.error || `سرور رفیقو پاسخ معتبر نداد (${response.status}).`);
+  }
+  return data;
+}
+
+interface VerifyResponse {
+  success?: boolean;
+  alreadySubmitted?: boolean;
+  order?: {id?: string; title?: string};
+}
+
+async function verifyReceiptOnServer(receipt: MyketPurchaseReceipt): Promise<VerifyResponse> {
+  const result = await serverPost<VerifyResponse>('/api/myket/verify', {
+    receipt: {
+      sku: receipt.sku,
+      originalJson: receipt.originalJson,
+      signature: receipt.signature,
+      developerPayload: receipt.developerPayload || '',
+    },
+  });
+  if (result.success !== true || !result.order?.id) {
+    throw new Error('ثبت سفارش روی سرور تأیید نشد.');
+  }
+  return result;
+}
+
 export async function loadMyketCampaignStore(): Promise<MyketCampaignStore> {
-  const campaigns = getCampaignCatalog();
+  const campaigns = await loadServerCampaignCatalog();
   if (!Capacitor.isNativePlatform()) {
     return {available: true, campaigns, warning: 'تعرفه‌ها قابل مشاهده‌اند؛ پرداخت فقط در نسخه اندرویدی نصب‌شده از مایکت انجام می‌شود.'};
   }
@@ -122,7 +216,34 @@ export async function loadMyketCampaignStore(): Promise<MyketCampaignStore> {
     await MyketIap.initialize();
     const inventory = await MyketIap.queryInventory({skus: campaigns.map((item) => item.sku)});
     const details = new Map<string, MyketSkuDetails>(inventory.skuDetails.map((item) => [item.sku, item] as const));
-    return {available: true, campaigns: campaigns.map((item) => ({...item, price: details.get(item.sku)?.price}))};
+
+    // Recovery: a paid-but-unconsumed purchase (app killed, network lost, or
+    // server was down after payment) is re-verified here. The signed intent
+    // inside the receipt carries the order details, so nothing is lost.
+    // Consume only after the server has durably stored the order.
+    let restoredOrders = 0;
+    let pendingOrders = 0;
+    for (const receipt of inventory.purchases || []) {
+      if (!campaigns.some((item) => item.sku === receipt.sku)) continue;
+      try {
+        parsePurchase(receipt);
+        await verifyReceiptOnServer(receipt);
+        restoredOrders += 1;
+        await consumeReceipt(receipt);
+      } catch {
+        pendingOrders += 1;
+      }
+    }
+
+    return {
+      available: true,
+      campaigns: campaigns.map((item) => ({...item, price: details.get(item.sku)?.price})),
+      restoredOrders,
+      pendingOrders,
+      ...(pendingOrders > 0
+        ? {warning: 'یک خرید پرداخت‌شده هنوز روی سرور ثبت نشده است؛ اتصال اینترنت را بررسی کنید و این صفحه را دوباره باز کنید تا ثبت آن کامل شود.'}
+        : {}),
+    };
   } catch (error) {
     return {available: true, campaigns, warning: error instanceof Error ? error.message : 'اتصال به فروشگاه مایکت برقرار نشد.'};
   }
@@ -130,22 +251,52 @@ export async function loadMyketCampaignStore(): Promise<MyketCampaignStore> {
 
 export async function buyMyketCampaign(sku: string, orderDetails: MyketCampaignOrderDetails): Promise<MyketCampaignPurchaseResult> {
   if (!Capacitor.isNativePlatform()) throw new Error('برای سفارش کمپین، رفیقو را از نسخه نصب‌شده با مایکت باز کنید.');
-  const campaign = getCampaignCatalog().find((item) => item.sku === sku);
+  const campaigns = await loadServerCampaignCatalog();
+  const campaign = campaigns.find((item) => item.sku === sku);
   if (!campaign) throw new Error('این کمپین در فهرست محصولات مایکت وجود ندارد.');
-  validateCampaignDetails(orderDetails);
+  const cleanDetails = validateCampaignDetails(orderDetails);
+
+  // Get a server-signed purchase intent BEFORE payment. If the server cannot
+  // issue one, do not take the buyer's money for an order we cannot record.
+  const intent = await serverPost<{developerPayload?: string}>('/api/myket/intent', {
+    sku,
+    purchaseType: 'campaign',
+    orderDetails: cleanDetails,
+  });
+  if (!intent.developerPayload) {
+    throw new Error('سرور رفیقو شناسه پیگیری خرید صادر نکرد؛ پرداخت شروع نشد. کمی بعد دوباره تلاش کنید.');
+  }
+
   await MyketIap.initialize();
-  const receipt = await MyketIap.purchase({sku});
+  const receipt = await MyketIap.purchase({sku, developerPayload: intent.developerPayload});
   const {hash, purchase} = await receiptHash(receipt);
-  const orderId = 'sponsor_' + hash.slice(0, 20);
+  const fallbackOrderId = 'sponsor_' + hash.slice(0, 20);
   const myketOrderId = typeof purchase.orderId === 'string' ? purchase.orderId : '';
-  // No Firestore or Cloud Run write is required: the buyer confirms the prefilled
-  // order email after Myket payment, and the owner verifies the receipt manually.
-  const consumePending = await consumeReceipt(receipt);
-  return {
-    orderId,
-    title: campaign.title,
-    alreadySubmitted: false,
-    consumePending,
-    myketOrderId,
-  };
+
+  try {
+    const verified = await verifyReceiptOnServer(receipt);
+    const consumePending = await consumeReceipt(receipt);
+    return {
+      orderId: verified.order?.id || fallbackOrderId,
+      title: verified.order?.title || campaign.title,
+      alreadySubmitted: Boolean(verified.alreadySubmitted),
+      consumePending,
+      myketOrderId,
+      serverConfirmed: true,
+    };
+  } catch (error) {
+    // Payment succeeded but server registration did not. Do NOT consume: the
+    // unconsumed purchase stays in the Myket inventory and loadMyketCampaignStore
+    // retries verification on the next visit. The UI also offers an email
+    // fallback with the order details.
+    return {
+      orderId: fallbackOrderId,
+      title: campaign.title,
+      alreadySubmitted: false,
+      consumePending: true,
+      myketOrderId,
+      serverConfirmed: false,
+      verificationError: error instanceof Error ? error.message : 'ثبت سفارش روی سرور انجام نشد.',
+    };
+  }
 }

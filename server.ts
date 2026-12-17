@@ -78,13 +78,41 @@ app.use('/__/auth', async (req, res, next) => {
 });
 
 app.use(express.json({limit: '2mb'}));
+const CORS_ALLOWED_ORIGINS = new Set([
+  'https://refigho.ai.studio',
+  'https://localhost',
+  'capacitor://localhost',
+  'http://localhost',
+  ...(process.env.APP_URL ? [process.env.APP_URL.replace(/\/$/, '')] : []),
+]);
 app.use('/api', (req, res, next) => {
-  res.setHeader('Access-Control-Allow-Origin', req.headers.origin || '*');
+  const origin = typeof req.headers.origin === 'string' ? req.headers.origin : '';
+  if (origin && CORS_ALLOWED_ORIGINS.has(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+  }
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Wallet-Token, X-Coin-Receipt');
   if (req.method === 'OPTIONS') {
     res.sendStatus(204);
     return;
+  }
+  next();
+});
+
+const sensitiveRateBuckets = new Map<string, {count: number; resetAt: number}>();
+app.use(['/api/myket/intent', '/api/myket/verify', '/api/wallet/bootstrap', '/api/wallet/spend'], (req, res, next) => {
+  const key = `${req.path}:${req.ip || 'unknown'}`;
+  const now = Date.now();
+  const bucket = sensitiveRateBuckets.get(key);
+  if (!bucket || bucket.resetAt <= now) {
+    sensitiveRateBuckets.set(key, {count: 1, resetAt: now + 60_000});
+  } else if (++bucket.count > 30) {
+    res.status(429).json({error: 'درخواست‌ها بیش از حد مجاز است؛ یک دقیقه دیگر تلاش کنید.'});
+    return;
+  }
+  if (sensitiveRateBuckets.size > 5000) {
+    for (const [k, v] of sensitiveRateBuckets) if (v.resetAt <= now) sensitiveRateBuckets.delete(k);
   }
   next();
 });
@@ -277,6 +305,7 @@ interface SignedWalletTokenPayload {
   claims?: number[];
   socialClaims?: string[];
   iat: number;
+  exp?: number;
 }
 
 interface AdQuotaInfo {
@@ -348,6 +377,7 @@ const serverWalletsByUid = new Map<string, AuthoritativeWalletRecord>();
 const adSessionsMap = new Map<string, AdViewSessionRecord>();
 const socialSessionsMap = new Map<string, SocialMissionSessionRecord>();
 const validSpendReceipts = new Map<string, SpendReceiptRecord>();
+const spendIdempotencyCache = new Map<string, {exp: number; body: Record<string, unknown>}>();
 
 function signHmacPayload(payload: object): string {
   const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
@@ -459,6 +489,7 @@ function buildWalletResponse(uid: string, state: AuthoritativeWalletRecord) {
     claims: state.recentAdClaims,
     socialClaims: state.claimedSocialMissions,
     iat: Date.now(),
+    exp: Date.now() + 180 * 24 * 60 * 60 * 1000,
   };
   return {
     wallet: {
@@ -1141,7 +1172,9 @@ async function resolveOrInitWallet(uid: string, rawWalletToken?: unknown): Promi
 
   const stateFromSignedToken = (): AuthoritativeWalletRecord | undefined => {
     const parsed = verifyHmacPayload<SignedWalletTokenPayload>(rawWalletToken);
-    if (!parsed || parsed.v !== 1 || parsed.uid !== uid ||
+    const tokenExpiry = typeof parsed?.exp === 'number' ? parsed.exp
+      : (typeof parsed?.iat === 'number' ? parsed.iat + 180 * 24 * 60 * 60 * 1000 : 0);
+    if (!parsed || tokenExpiry <= now || parsed.v !== 1 || parsed.uid !== uid ||
       typeof parsed.coins !== 'number' || !Number.isFinite(parsed.coins) ||
       typeof parsed.lastDailyDate !== 'string' ||
       typeof parsed.adsWatched !== 'number' || !Number.isFinite(parsed.adsWatched) ||
@@ -1432,8 +1465,15 @@ app.post('/api/myket/intent', async (req, res) => {
           throw new Error('ذخیره پایدار کیف پول تایید نشد؛ تا آماده شدن فایراستور پرداخت شروع نمی‌شود.');
         }
       }
-    } else if (!firebaseAppletConfig.projectId) {
-      throw new Error('پروژه فایربیس برای ثبت سفارش تبلیغاتی تنظیم نشده است.');
+    } else {
+      // Never take campaign money unless the order store is provably ready:
+      // signed readiness check verifies PHP version, DB and required tables.
+      const readiness = await tapNfcInternalRequest<{ok?: boolean; version?: string}>(
+        '/internal/readiness', {purpose: 'myket-campaign-intent', requireWallet: tapNfcWalletEnabled()}
+      ).catch(() => null);
+      if (!readiness?.ok) {
+        throw new Error('ثبت سفارش تبلیغاتی موقتاً در دسترس نیست؛ پرداختی شروع نشد. کمی بعد دوباره تلاش کنید.');
+      }
     }
 
     const issuedAt = Date.now();
@@ -1444,7 +1484,7 @@ app.post('/api/myket/intent', async (req, res) => {
       uidHash: crypto.createHash('sha256').update(caller.uid).digest('base64url').slice(0, 22),
       sku,
       nonce: crypto.randomBytes(16).toString('base64url'),
-      iat: issuedAt, exp: issuedAt + 15 * 60 * 1000,
+      iat: issuedAt, exp: issuedAt + 2 * 60 * 60 * 1000,
     });
     res.json({developerPayload});
   } catch (error) {
@@ -1475,20 +1515,39 @@ app.post('/api/myket/verify', async (req, res) => {
     if (productId !== receipt.sku || packageName !== 'com.refigho.app' || purchaseState !== 0) {
       res.status(400).json({error: 'محصول، بسته برنامه یا وضعیت خرید با اطلاعات مورد انتظار مطابقت ندارد.'}); return;
     }
-    if (typeof purchase.developerPayload !== 'string' || typeof receipt.developerPayload !== 'string' || purchase.developerPayload !== receipt.developerPayload) {
-      res.status(400).json({error: 'شناسه پیگیری خرید با رسید مایکت یکسان نیست.'}); return;
-    }
-    const intent = verifyHmacPayload<{v?: number; purchaseType?: string; orderDetails?: unknown; uidHash?: string; sku?: string; iat?: number; exp?: number}>(purchase.developerPayload);
-    const expectedUidHash = crypto.createHash('sha256').update(caller.uid).digest('base64url').slice(0, 22);
     const purchaseTime = Number(purchase.purchaseTime);
-    const expectedType = pack ? 'coins' : 'campaign';
-    if (!intent || intent.v !== 1 || intent.purchaseType !== expectedType || intent.uidHash !== expectedUidHash ||
-        intent.sku !== receipt.sku || typeof intent.iat !== 'number' || typeof intent.exp !== 'number' ||
-        !Number.isFinite(purchaseTime) || purchaseTime < intent.iat - 120000 || purchaseTime > intent.exp + 120000) {
-      res.status(403).json({error: 'امضای درخواست خرید معتبر نیست یا مهلت آن پایان یافته است.'}); return;
-    }
+    const now = Date.now();
+    // The Myket RSA signature is the root of trust for the receipt itself;
+    // verify it before trusting any field inside originalJson.
     if (!verifyMyketRsaSignature(receipt.originalJson, receipt.signature)) {
       res.status(403).json({error: 'امضای دیجیتال رسید مایکت معتبر نیست.'}); return;
+    }
+    if (!Number.isFinite(purchaseTime) || purchaseTime > now + 120000) {
+      res.status(400).json({error: 'زمان خرید در رسید مایکت معتبر نیست.'}); return;
+    }
+    const hasPayload = typeof purchase.developerPayload === 'string' && purchase.developerPayload.length > 0;
+    if (hasPayload && purchase.developerPayload !== receipt.developerPayload) {
+      res.status(400).json({error: 'شناسه پیگیری خرید با رسید مایکت یکسان نیست.'}); return;
+    }
+    const intent = hasPayload
+      ? verifyHmacPayload<{v?: number; purchaseType?: string; orderDetails?: unknown; uidHash?: string; sku?: string; iat?: number; exp?: number}>(purchase.developerPayload)
+      : null;
+    const expectedUidHash = crypto.createHash('sha256').update(caller.uid).digest('base64url').slice(0, 22);
+    const expectedType = pack ? 'coins' : 'campaign';
+    // Intent expiry bounds when the payment may START. Verification may happen
+    // much later (app killed / offline / server down after payment): the
+    // purchase-token ledger makes fulfillment idempotent, so a genuinely
+    // signed, user-bound receipt stays recoverable for 30 days.
+    const intentValid = Boolean(intent) && intent!.v === 1 && intent!.purchaseType === expectedType &&
+      intent!.uidHash === expectedUidHash && intent!.sku === receipt.sku &&
+      typeof intent!.iat === 'number' && typeof intent!.exp === 'number' &&
+      purchaseTime >= intent!.iat - 120000 && purchaseTime <= intent!.exp + 120000 &&
+      now - purchaseTime <= 30 * 24 * 60 * 60 * 1000;
+    // Receipts without a signed, user-bound intent are never accepted: a
+    // bare receipt is not tied to its buyer and could be claimed by anyone
+    // who obtains it. Pre-intent purchases are handled manually by support.
+    if (!intentValid) {
+      res.status(403).json({error: 'امضای درخواست خرید معتبر نیست یا مهلت بازیابی آن پایان یافته است.'}); return;
     }
 
     if (pack) {
@@ -1511,7 +1570,7 @@ app.post('/api/myket/verify', async (req, res) => {
       return;
     }
 
-    const verifiedOrderDetails = normalizeMyketCampaignOrderDetails(intent.orderDetails);
+    const verifiedOrderDetails = normalizeMyketCampaignOrderDetails(intent!.orderDetails);
     if (!verifiedOrderDetails) {
       res.status(403).json({error: 'اطلاعات سفارش در رسید امضاشده معتبر نیست.'}); return;
     }
@@ -1551,6 +1610,16 @@ app.post('/api/wallet/spend', async (req, res) => {
     res.status(400).json({error: 'قابلیت درخواستی نامعتبر است.'});
     return;
   }
+  const idempotencyKey = typeof req.body?.idempotencyKey === 'string' && /^[a-zA-Z0-9_-]{8,128}$/.test(req.body.idempotencyKey)
+    ? req.body.idempotencyKey : '';
+  const spendCacheKey = idempotencyKey ? `${caller.uid}:${idempotencyKey}` : '';
+  if (spendCacheKey) {
+    const cached = spendIdempotencyCache.get(spendCacheKey);
+    if (cached && cached.exp > Date.now()) {
+      res.json(cached.body);
+      return;
+    }
+  }
   const rawToken = req.body?.walletToken ?? req.headers['x-wallet-token'];
   const state = await resolveOrInitWallet(caller.uid, rawToken);
   if (state.coins < meta.cost) {
@@ -1565,7 +1634,7 @@ app.post('/api/wallet/spend', async (req, res) => {
   const previousSpendState = {coins: state.coins, nonce: state.nonce};
   state.coins -= meta.cost;
   state.nonce = crypto.randomBytes(12).toString('hex');
-  const spendSourceId = 'spend:' + crypto.randomUUID();
+  const spendSourceId = 'spend:' + (idempotencyKey || crypto.randomUUID());
   try { await persistAuthoritativeWallet(caller.uid, state, 'feature_spend', spendSourceId); } catch (error) {
     state.coins = previousSpendState.coins;
     state.nonce = previousSpendState.nonce;
@@ -1584,10 +1653,18 @@ app.post('/api/wallet/spend', async (req, res) => {
   validSpendReceipts.set(rid, {uid: caller.uid, feature, exp});
   const spendReceiptToken = signHmacPayload({rid, uid: caller.uid, feature, exp});
 
-  res.json({
+  const spendBody = {
     ...buildWalletResponse(caller.uid, state),
     spendReceiptToken,
-  });
+  };
+  if (spendCacheKey) {
+    spendIdempotencyCache.set(spendCacheKey, {exp: Date.now() + 10 * 60 * 1000, body: spendBody});
+    if (spendIdempotencyCache.size > 2000) {
+      const nowMs = Date.now();
+      for (const [k, v] of spendIdempotencyCache) if (v.exp <= nowMs) spendIdempotencyCache.delete(k);
+    }
+  }
+  res.json(spendBody);
 });
 app.post('/api/ads/session/start', async (req, res) => {
   const caller = await verifyFirebaseCaller(req);
@@ -3347,7 +3424,7 @@ const CURATED_IRAN_STATIONS: ServerMusicTrack[] = [
     id: 'curated_irib_ava',
     title: 'رادیو آوا · IRIB Radio Ava',
     artist: 'صداوسیمای ایران · موسیقی پاپ، محلی و سنتی',
-    streamUrl: 'https://s2.cdn1.iranseda.ir:1935/liveedge/radio-avaa/playlist.m3u8',
+    streamUrl: 'https://tapnfc.ir/refigho-api/radio-proxy?url=https%3A%2F%2Fs2.cdn1.iranseda.ir%3A1935%2Fliveedge%2Fradio-avaa%2Fplaylist.m3u8',
     isLiveStream: true,
     country: 'ایران',
     tags: 'iran, persian, pop, folk, traditional, music',
@@ -3358,7 +3435,7 @@ const CURATED_IRAN_STATIONS: ServerMusicTrack[] = [
     id: 'curated_irib_javan',
     title: 'رادیو جوان · IRIB Radio Javan',
     artist: 'صداوسیمای ایران · سرگرمی و موسیقی',
-    streamUrl: 'https://s1.cdn1.iranseda.ir:1935/liveedge/radio-javan/playlist.m3u8',
+    streamUrl: 'https://tapnfc.ir/refigho-api/radio-proxy?url=https%3A%2F%2Fs1.cdn1.iranseda.ir%3A1935%2Fliveedge%2Fradio-javan%2Fplaylist.m3u8',
     isLiveStream: true,
     country: 'ایران',
     tags: 'iran, persian, pop, entertainment, music',
@@ -3366,48 +3443,15 @@ const CURATED_IRAN_STATIONS: ServerMusicTrack[] = [
     externalUrl: 'https://radiojavan.ir/',
   },
   {
-    id: 'curated_irib_farhang',
-    title: 'رادیو فرهنگ · IRIB Radio Farhang',
-    artist: 'صداوسیمای ایران · فرهنگ، هنر و گفت‌وگو',
-    streamUrl: 'https://s0.cdn1.iranseda.ir:1935/liveedge/radio-farhang/playlist.m3u8',
-    isLiveStream: true,
-    country: 'ایران',
-    tags: 'iran, persian, culture, arts, talk',
-    source: 'radio',
-    externalUrl: 'https://radiofarhang.ir/',
-  },
-  {
     id: 'curated_irib_varzesh',
     title: 'رادیو ورزش · IRIB Radio Varzesh',
     artist: 'صداوسیمای ایران · ورزش و مسابقات',
-    streamUrl: 'https://s0.cdn1.iranseda.ir:1935/liveedge/radio-varzesh/playlist.m3u8',
+    streamUrl: 'https://tapnfc.ir/refigho-api/radio-proxy?url=https%3A%2F%2Fs0.cdn1.iranseda.ir%3A1935%2Fliveedge%2Fradio-varzesh%2Fplaylist.m3u8',
     isLiveStream: true,
     country: 'ایران',
     tags: 'iran, persian, sports, sport',
     source: 'radio',
     externalUrl: 'https://radiovarzesh.ir/',
-  },
-  {
-    id: 'curated_persian_rap',
-    title: 'Persian Rap Radio · رادیو رپ فارسی',
-    artist: 'ایران · رپ و هیپ‌هاپ فارسی',
-    streamUrl: 'https://stream.zeno.fm/ak8z3nnzq8rvv',
-    isLiveStream: true,
-    country: 'ایران',
-    tags: 'iran, persian, rap, hip hop, r&b',
-    source: 'radio',
-    externalUrl: 'https://tingfm.com/radio/26976',
-  },
-  {
-    id: 'curated_irib_ava',
-    title: 'رادیو آوا · IRIB Radio Ava',
-    artist: 'صداوسیمای ایران · موسیقی پاپ، محلی و سنتی',
-    streamUrl: 'https://s2.cdn1.iranseda.ir:1935/liveedge/radio-avaa/playlist.m3u8',
-    isLiveStream: true,
-    country: 'ایران',
-    tags: 'iran, persian, pop, folk, traditional, music',
-    source: 'radio',
-    externalUrl: 'https://radioava.ir/',
   },
   {
     id: 'curated_navahang',
@@ -3419,16 +3463,6 @@ const CURATED_IRAN_STATIONS: ServerMusicTrack[] = [
     tags: 'persian, pop, iranian music',
     source: 'radio',
     externalUrl: 'https://navahang.com',
-  },
-  {
-    id: 'curated_hamrah',
-    title: 'رادیو همراه (موسیقی و گفتار فارسی)',
-    artist: 'Radio Hamrah · پخش زنده فارسی',
-    streamUrl: 'https://stream.zenolive.com/gxdq0awu30duv.aac',
-    isLiveStream: true,
-    country: 'فارسی',
-    tags: 'persian, talk, music',
-    source: 'radio',
   },
   {
     id: 'curated_persian_vibe',
@@ -3461,16 +3495,6 @@ const CURATED_IRAN_STATIONS: ServerMusicTrack[] = [
     source: 'radio',
   },
   {
-    id: 'curated_mibl',
-    title: 'رادیو میبل (موسیقی و برنامه فارسی)',
-    artist: 'MIBL Persian Radio · پخش زنده',
-    streamUrl: 'https://www.miblradio.com.au/mibl',
-    isLiveStream: true,
-    country: 'فارسی / استرالیا',
-    tags: 'persian, talk, music',
-    source: 'radio',
-  },
-  {
     id: 'curated_hamsafar',
     title: 'رادیو همسفر (ترانه‌های فارسی و کلاسیک)',
     artist: 'Radio Hamsafar · پخش زنده',
@@ -3478,26 +3502,6 @@ const CURATED_IRAN_STATIONS: ServerMusicTrack[] = [
     isLiveStream: true,
     country: 'فارسی',
     tags: 'persian, music, traditional',
-    source: 'radio',
-  },
-  {
-    id: 'curated_rfi_persian',
-    title: 'رادیو فرانسه بخش فارسی (RFI)',
-    artist: 'RFI Persan · خبر و فرهنگ',
-    streamUrl: wrapRadioStreamUrl('http://live02.rfi.fr/rfienpersan-64k.mp3'),
-    isLiveStream: true,
-    country: 'فرانسه / فارسی',
-    tags: 'persian, news, culture',
-    source: 'radio',
-  },
-  {
-    id: 'curated_kirn',
-    title: 'رادیو ایران ۶۷۰ (لس‌آنجلس)',
-    artist: 'KIRN Radio Iran · پخش زنده فارسی',
-    streamUrl: wrapRadioStreamUrl('http://ice41.securenetsystems.net/KIRN'),
-    isLiveStream: true,
-    country: 'آمریکا / فارسی',
-    tags: 'persian, talk, iranian',
     source: 'radio',
   },
 ];
@@ -3936,7 +3940,7 @@ async function extractPublicMusicPage(result: PublicSearchResult): Promise<Serve
         'Accept-Language': 'fa-IR,fa;q=0.9,en;q=0.8',
       },
       redirect: 'follow',
-      signal: AbortSignal.timeout(5000),
+      signal: AbortSignal.timeout(9000),
     });
     if (!response.ok) return null;
     const html = (await response.text()).slice(0, 2_000_000);
@@ -3973,38 +3977,17 @@ async function extractPublicMusicPage(result: PublicSearchResult): Promise<Serve
 }
 
 async function searchIranianMusicWeb(query: string): Promise<{tracks: ServerMusicTrack[]; links: {title: string; url: string}[]}> {
-  const variants = musicQueryVariants(query);
-  const hostGroups = [
-    ['radiojavan.com', 'radiojavan.top', 'navahang.com', 'navaak.com'],
-    ['avayeirani.com', 'iranimusic.com', 'donyayeahang.ir', 'sonalos.com'],
-    ['iranibeat.ir', 'iromusic.live', 'hailymusic.ir', 'biya2ahang.ir'],
-    ['music.iranseda.ir', 'beeptunes.com'],
-  ];
-  const searches = await Promise.allSettled([
-    ...hostGroups.map((hosts, index) => {
-      const q = variants[index % variants.length] || query;
-      return searchPublicWeb(`(${hosts.map((h) => 'site:' + h).join(' OR ')}) "${q}"`);
-    }),
-    searchPublicWeb(`"${variants[0] || query}" (آهنگ OR موزیک OR موسیقی OR آلبوم OR album) فارسی`),
-  ]);
-  const found: PublicSearchResult[] = [];
-  const seen = new Set<string>();
-  for (const result of searches) {
-    if (result.status !== 'fulfilled') continue;
-    for (const item of result.value) {
-      try {
-        const host = new URL(item.url).hostname.toLowerCase();
-        const trustedIranianCatalog = host.endsWith('.ir') || IRANIAN_MUSIC_SEARCH_HOSTS.some((domain) => host === domain || host.endsWith('.' + domain));
-        if (!trustedIranianCatalog || seen.has(item.url)) continue;
-        seen.add(item.url);
-        found.push(item);
-      } catch {}
-    }
-  }
-  const pageTracks = await Promise.all(found.slice(0, 18).map((item) => extractPublicMusicPage(item)));
+  // No scraping of copyrighted music files. Persian catalogs are linked to
+  // their official search pages only; playable tracks come from Audius and
+  // Archive.org in fetchPlayableMusicPlaylist.
+  const q = encodeURIComponent(query.trim());
   return {
-    tracks: pageTracks.filter((item): item is ServerMusicTrack => item !== null && Boolean(item.streamUrl)).slice(0, 40),
-    links: found.slice(0, 16).map((item) => ({title: item.title, url: item.url})),
+    tracks: [],
+    links: [
+      {title: 'جستجو در رادیو جوان', url: `https://www.radiojavan.com/search?q=${q}`},
+      {title: 'جستجو در نواهنگ', url: `https://navahang.com/?s=${q}`},
+      {title: 'جستجو در بیپ‌تونز', url: `https://beeptunes.com/search?q=${q}`},
+    ],
   };
 }
 
@@ -4108,7 +4091,16 @@ async function fetchPlayableMusicPlaylist(moodOrGenre: string, _ai: GoogleGenAI 
     .sort((a, b) => b.score - a.score)
     .map((entry) => entry.track);
   const finalTracks = strictlyMatched.length > 0 ? strictlyMatched : tracks.filter((t) => Boolean(t.streamUrl));
-  return {tracks: finalTracks.slice(0, 35), links: iranian.links};
+  const playable = finalTracks.slice(0, 35).map((track) => {
+    const direct = String(track.streamUrl || '').trim();
+    if (!direct || direct.startsWith('/api/audio-proxy')) return track;
+    return {
+      ...track,
+      streamUrl: wrapRadioStreamUrl(direct),
+      fallbackStreamUrls: Array.from(new Set([...(track.fallbackStreamUrls || []), direct])),
+    };
+  });
+  return {tracks: playable, links: iranian.links};
 }
 app.post('/api/radio-stations', async (req, res) => {
   const category = typeof req.body?.category === 'string' ? req.body.category : 'iran';
@@ -4128,12 +4120,12 @@ app.post('/api/radio-stations', async (req, res) => {
     let tracks: ServerMusicTrack[] = [];
     let notice = '';
 
-    const themedCategory = category.match(/^(traditional|sports|pop|classical|jazz|rock|comedy|culture|story|children|rap|music)$/);
+    const themedCategory = category.match(/^(traditional|sports|pop|classical|jazz|rock|comedy|children|rap|music)$/);
     if (themedCategory) {
       const [, genre] = themedCategory;
       const genreTags: Record<string, string[]> = {
         traditional: ['traditional', 'folk', 'classical iranian', 'persian traditional'],
-        sports: ['sports', 'sport', 'sports talk', 'football', 'soccer', 'basketball', 'athletics'],
+        sports: ['sports', 'sport', 'football', 'soccer', 'basketball', 'athletics'],
         pop: ['pop', 'top40', 'hits', 'dance pop'],
         classical: ['classical', 'classical music', 'orchestra'],
         jazz: ['jazz', 'smooth jazz', 'bebop'],
@@ -4170,7 +4162,9 @@ app.post('/api/radio-stations', async (req, res) => {
         const metadata = normalizeRadioFilterText([station.title, station.artist, station.tags || ''].join(' '));
         return relevance.test(metadata);
       });
-      tracks = relevant.slice(0, 100);
+      const curatedGenre = CURATED_IRAN_STATIONS.filter((c) => relevance.test(normalizeRadioFilterText([c.title, c.artist, c.tags || ''].join(' '))));
+      const seenGenre = new Set(curatedGenre.map((c) => c.streamUrl));
+      tracks = [...curatedGenre, ...relevant.filter((t) => !seenGenre.has(t.streamUrl))].slice(0, 100);
     } else if (category === 'custom' && rawQuery) {
       let enQuery = rawQuery;
       const persianDict: Record<string, string> = {
@@ -4314,7 +4308,7 @@ app.post('/api/radio-stations', async (req, res) => {
       tracks = [...iranCurated, ...mapped.filter((station) => !seen.has(station.streamUrl))].slice(0, 80);
     } else if (category === 'persian_fun') {
       // Persian non-political entertainment: comedy, sports, stories and cultural programs.
-      const funTags = ['comedy', 'entertainment', 'sports', 'story', 'drama', 'culture', 'children', 'music'];
+      const funTags = ['comedy', 'entertainment', 'children', 'music'];
       const funResults = await Promise.all(funTags.map((tag) =>
         queryRadioBrowser(`language=persian&tag=${encodeURIComponent(tag)}&limit=25&hidebroken=true&order=votes&reverse=true`)
       ));
@@ -4322,6 +4316,27 @@ app.post('/api/radio-stations', async (req, res) => {
         queryRadioBrowser(`language=${language}&limit=35&hidebroken=true&order=votes&reverse=true`)
       ));
       tracks = mapRadioStationsToTracks([...funResults.flat(), ...farsiResults.flat()], 50);
+    } else if (['sports','iran_sports','world_sports','pop','iran_pop','world_pop','traditional','iran_traditional','jazz','iran_jazz','world_jazz','rock','iran_rock','world_rock','rap','iran_rap','world_rap'].includes(category)) {
+      const genreTag: Record<string,string> = {
+        sports:'sports', iran_sports:'sports', world_sports:'sports',
+        pop:'pop', iran_pop:'pop', world_pop:'pop',
+        traditional:'traditional', iran_traditional:'traditional',
+        jazz:'jazz', iran_jazz:'jazz', world_jazz:'jazz',
+        rock:'rock', iran_rock:'rock', world_rock:'rock',
+        rap:'rap', iran_rap:'rap', world_rap:'rap',
+      };
+      const tag = genreTag[category];
+      const persianOnly = category.startsWith('iran_') || category === 'traditional';
+      const queries = persianOnly
+        ? [`language=persian&tag=${tag}&limit=30&hidebroken=true&order=votes&reverse=true`,
+           `countrycode=IR&tag=${tag}&limit=30&hidebroken=true&order=votes&reverse=true`]
+        : [`tag=${tag}&limit=40&hidebroken=true&order=votes&reverse=true`,
+           `language=persian&tag=${tag}&limit=25&hidebroken=true&order=votes&reverse=true`];
+      const directoryResults = await Promise.all(queries.map((query) => queryRadioBrowser(query)));
+      const mapped = mapRadioStationsToTracks(directoryResults.flat(), 60);
+      const curated = CURATED_IRAN_STATIONS.filter((c) => (c.tags || '').split(',').map((t) => t.trim()).includes(tag === 'sports' ? 'sports' : tag));
+      const seen = new Set(curated.map((c) => c.streamUrl));
+      tracks = [...curated, ...mapped.filter((m) => !seen.has(m.streamUrl))].slice(0, 48);
     } else if (category === 'chill') {
       const [ambient, lounge, piano] = await Promise.all([
         queryRadioBrowser('tag=chillout&limit=14&hidebroken=true&order=votes&reverse=true'),
@@ -4360,6 +4375,7 @@ app.post('/api/radio-stations', async (req, res) => {
         (station) =>
           (Boolean(rawQuery) || !normalizeRadioFilterText(`${station.title} ${station.artist} ${station.id} ${station.tags || ''} ${station.externalUrl || ''}`).includes('parsa')) &&
           !isBlockedRadioStation(station) &&
+          !/(^|[,\s])(talk|news|politics|political)([,\s]|$)/i.test(station.tags || '') &&
           (category !== 'world' || isMusicOnlyWorldStation(station))
       )
       .map((station) => {
@@ -4373,7 +4389,9 @@ app.post('/api/radio-stations', async (req, res) => {
             directUrl = '';
           }
         }
-        const proxyUrl = directUrl ? wrapRadioStreamUrl(directUrl) : original;
+        const proxyUrl = directUrl.startsWith('https://tapnfc.ir/refigho-api/radio-proxy')
+          ? directUrl
+          : directUrl ? wrapRadioStreamUrl(directUrl) : original;
         const fallbacks = Array.from(new Set([
           ...(station.fallbackStreamUrls || []),
           ...(directUrl && /^https?:\/\//i.test(directUrl) ? [directUrl] : []),
@@ -4971,7 +4989,7 @@ app.post('/api/podcast-search', async (req, res) => {
         method: 'GET',
         headers: {'User-Agent': 'Refigho/1.0', Range: 'bytes=0-1'},
         redirect: 'follow',
-        signal: AbortSignal.timeout(5000),
+        signal: AbortSignal.timeout(9000),
       });
       const ct = (r.headers.get('content-type') || '').toLowerCase();
       const validStatus = r.ok || r.status === 206;
@@ -5250,6 +5268,35 @@ function getAvailableTextModels(): string[] {
   );
 }
 
+// Online reputation check for unknown callers: searches public web reports.
+const callReputationCache = new Map<string, {at: number; reported: boolean; reports: number}>();
+app.post('/api/call-reputation', async (req, res) => {
+  const raw = String(req.body?.number || '').replace(/[^0-9+]/g, '');
+  const digits = raw.replace(/^\+/, '').replace(/^0098/, '0').replace(/^98(?=9\d{9}$)/, '0');
+  if (!/^0?9\d{9}$/.test(digits) && !/^\+?\d{7,15}$/.test(raw)) {
+    return res.json({reported: false, reports: 0});
+  }
+  const cached = callReputationCache.get(digits);
+  if (cached && Date.now() - cached.at < 24 * 3600 * 1000) {
+    return res.json({reported: cached.reported, reports: cached.reports});
+  }
+  try {
+    const results = await Promise.race([
+      searchPublicWeb(`"${digits}" مزاحم OR کلاهبردار OR اسپم OR تبلیغاتی`),
+      new Promise<PublicSearchResult[]>((resolve) => setTimeout(() => resolve([]), 3500)),
+    ]);
+    const spamWords = /(مزاحم|کلاهبردار|اسپم|spam|scam|تبلیغاتی|فیشینگ)/i;
+    const reports = results.filter((r) =>
+      (r.title + ' ' + r.snippet).replace(/[^0-9]/g, '').includes(digits.replace(/^0/, ''))
+      && spamWords.test(r.title + ' ' + r.snippet)).length;
+    const reported = reports >= 1;
+    callReputationCache.set(digits, {at: Date.now(), reported, reports});
+    return res.json({reported, reports});
+  } catch {
+    return res.json({reported: false, reports: 0});
+  }
+});
+
 app.post('/api/assistant-chat', async (req, res) => {
   const caller = await verifyFirebaseCaller(req);
   if (!caller) {
@@ -5300,6 +5347,7 @@ app.post('/api/assistant-chat', async (req, res) => {
 - فارسی محاوره‌ای روان و طبیعی بنویس؛ نه لحن اداری، نه جمله‌های رباتی و کلیشه‌ای.
 - سابقه همین مکالمه را واقعاً دنبال کن؛ اگر کاربر به «این»، «اون»، «همون» یا حرف قبلی اشاره کرد، از تاریخچه برای فهم منظور استفاده کن.
 - پاسخ را متناسب با سؤال بده؛ برای سؤال ساده کوتاه و برای موضوع پیچیده با توضیح کافی.
+- تو از طریق سرور رفیقو به اینترنت و جستجوی زنده وصل هستی؛ هرگز نگو «به اینترنت دسترسی ندارم» یا «آفلاین هستم». اگر پاسخ دقیق نیازمند اطلاعات به‌روز است، بگو همین حالا جستجو می‌کنی.
 - اگر چیزی را نمی‌دانی، صادقانه بگو و اطلاعات یا خاطره‌ای جعل نکن.
 - تو فقط موتور گفت‌وگویی هستی و به‌تنهایی هیچ تماس، پیام، خرید یا تغییر تنظیمات گوشی را اجرا نمی‌کنی. هر درخواست اجرایی باید به مسیریاب فرمان برنامه سپرده شود؛ هرگز ادعا نکن کاری انجام شده است.
 - پاسخ را بدون عنوان و قالب JSON، فقط به صورت متن فارسی برگردان.`;
@@ -5352,7 +5400,7 @@ app.post('/api/assistant-chat', async (req, res) => {
       if (availableModels.length === 0 || isQuotaExhaustedError(lastChatErr)) {
         res.status(429).json({
           error:
-            'سهمیه رایگان روزانه مدل هوشمند پر شده است. می‌توانید در Settings > Secrets کلید دارای صورتحساب متصل کنید یا فعلاً از حالت آفلاین استفاده کنید.',
+            'سرویس هوشمند الان خیلی شلوغ است؛ چند دقیقه دیگر دوباره بپرسید.',
           quotaExceeded: true,
         });
         return;
@@ -6038,7 +6086,7 @@ ${compactContacts.length > 0 ? `مخاطبین دفترچه تلفن برای ت
       } else if (getAvailableTextModels().length === 0 || isQuotaExhaustedError(lastRouterErr)) {
         res.status(429).json({
           error:
-            'سهمیه رایگان روزانه مدل هوشمند پر شده است؛ برای گفت‌وگوی نامحدود از Settings > Secrets کلید دارای صورتحساب را تنظیم کنید یا فعلاً از دستورات آفلاین استفاده کنید.',
+            'سرویس هوشمند الان خیلی شلوغ است؛ چند دقیقه دیگر دوباره بپرسید.',
           quotaExceeded: true,
         });
         return;
@@ -6052,17 +6100,19 @@ ${compactContacts.length > 0 ? `مخاطبین دفترچه تلفن برای ت
     }
 
     const action = parsed.action || 'answer';
+    const looksTimeSensitive = /(امروز|دیشب|الان|همین حالا|جدید|آخرین|قیمت|نتیجه|بازی|هوا|خبر|چند است|چقدر است|کی برگزار|برنده|جدول لیگ)/.test(utterance);
     const shouldSearchWeb =
       action === 'web_search' ||
       (action === 'download_url' && !parsed.downloadUrl) ||
-      (action === 'answer' && Boolean(parsed.needsLiveWeb));
+      (action === 'answer' && (Boolean(parsed.needsLiveWeb) || looksTimeSensitive));
 
     if (shouldSearchWeb) {
       const searchClient = ai ? (getTtsAiClient() ?? ai) : null;
       const requestedQuery = (parsed.query || utterance).trim();
       let gotGroundedAnswer = false;
       const groundingModels = getAvailableTextModels();
-      if (searchClient && groundingModels.includes('gemini-4-hydrogen')) {
+      for (const groundingModel of groundingModels) {
+        if (!searchClient) break;
         try {
           const searchPrompt =
             action === 'download_url'
@@ -6073,7 +6123,7 @@ ${compactContacts.length > 0 ? `مخاطبین دفترچه تلفن برای ت
 
           const webRes = await withPromiseTimeout(
             searchClient.models.generateContent({
-              model: 'gemini-4-hydrogen',
+              model: groundingModel,
               contents: searchPrompt,
               config: {
                 systemInstruction:
@@ -6113,8 +6163,9 @@ ${compactContacts.length > 0 ? `مخاطبین دفترچه تلفن برای ت
             parsed.downloadUrl = links[0].url;
             parsed.downloadTitle = links[0].title;
           }
+          if (gotGroundedAnswer) break;
         } catch (searchErr) {
-          markTextModelCooldown('gemini-4-hydrogen', searchErr);
+          markTextModelCooldown(groundingModel, searchErr);
           console.info(
             'Google Search grounding skipped; using direct public search:',
             searchErr instanceof Error ? searchErr.message.slice(0, 120) : searchErr
@@ -6347,6 +6398,10 @@ ${text}`;
 });
 
 app.get('/api/download-source-zip', (_req, res) => {
+  if (process.env.NODE_ENV === 'production') {
+    res.status(404).json({error: 'یافت نشد.'});
+    return;
+  }
   const outZip = path.join(os.tmpdir(), `hamseda-app-upgrade-${Date.now()}.zip`);
   const pyScript = [
     'import os, sys, zipfile',

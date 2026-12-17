@@ -524,9 +524,10 @@ public class RoozhayeNativePlugin extends Plugin {
             boolean hasOfflineVosk = WakeWordForegroundService.isOfflineModelReady(ctx);
             boolean speechRecAvailable = SpeechRecognizer.isRecognitionAvailable(ctx);
 
-            // Prefer streaming Vosk whenever the Persian model is available. It keeps
-            // collecting successive spoken command segments until five seconds of silence.
-            if (hasOfflineVosk) {
+            // Online: Google Persian recognition first (more accurate for
+            // search commands), Vosk as fallback on network/server errors.
+            // Offline: streaming Vosk.
+            if (hasOfflineVosk && !hasNetwork) {
                 startVoskOnceRecognition(ctx, call, settled, 0);
                 return;
             }
@@ -1823,6 +1824,12 @@ public class RoozhayeNativePlugin extends Plugin {
         ret.put("skipBankAndOtp", prefs.getBoolean("sms_skip_bank_and_otp", true));
         ret.put("callScamWarningEnabled", prefs.getBoolean("call_scam_warning_enabled", true));
         ret.put("callWarnUnsaved", prefs.getBoolean("call_warn_unsaved", true));
+        ret.put("announceNotificationsEnabled", prefs.getBoolean("announce_notifications_enabled", false));
+        String enabledListeners = Settings.Secure.getString(
+                getContext().getContentResolver(), "enabled_notification_listeners");
+        ret.put("notificationListenerGranted",
+                enabledListeners != null && enabledListeners.contains(getContext().getPackageName()));
+        ret.put("usageAccessGranted", ForegroundAppDetector.hasUsageAccess(getContext()));
         call.resolve(ret);
     }
 
@@ -1830,14 +1837,33 @@ public class RoozhayeNativePlugin extends Plugin {
     public void setCallProtectionPolicy(PluginCall call) {
         Boolean scamWarning = call.getBoolean("callScamWarningEnabled", true);
         Boolean warnUnsaved = call.getBoolean("callWarnUnsaved", true);
+        Boolean announceNotifications = call.getBoolean("announceNotificationsEnabled", false);
         SharedPreferences prefs = getContext().getSharedPreferences("rmz_native_prefs", Context.MODE_PRIVATE);
         prefs.edit()
                 .putBoolean("call_scam_warning_enabled", scamWarning == null || scamWarning)
                 .putBoolean("call_warn_unsaved", warnUnsaved == null || warnUnsaved)
+                .putBoolean("announce_notifications_enabled", announceNotifications != null && announceNotifications)
                 .commit();
         JSObject ret = new JSObject();
         ret.put("ok", true);
         call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void openAnnounceAccessSettings(PluginCall call) {
+        String kind = call.getString("kind", "notifications");
+        Intent intent = "usage".equals(kind)
+                ? new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
+                : new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS);
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            getContext().startActivity(intent);
+            JSObject ret = new JSObject();
+            ret.put("ok", true);
+            call.resolve(ret);
+        } catch (Exception e) {
+            call.reject("باز کردن تنظیمات دسترسی ممکن نشد.");
+        }
     }
 
     @PluginMethod

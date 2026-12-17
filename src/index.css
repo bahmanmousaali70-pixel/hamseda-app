@@ -1,4 +1,8 @@
 @import "tailwindcss";
+@font-face { font-family: "Vazirmatn"; src: url("/fonts/vazirmatn-400.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Vazirmatn"; src: url("/fonts/vazirmatn-500.woff2") format("woff2"); font-weight: 500 600; font-display: swap; }
+@font-face { font-family: "Vazirmatn"; src: url("/fonts/vazirmatn-700.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+@font-face { font-family: "Vazirmatn"; src: url("/fonts/vazirmatn-800.woff2") format("woff2"); font-weight: 800 900; font-display: swap; }
 @custom-variant dark (&:where(.dark, .dark *));
 
 @layer base {
@@ -519,4 +523,81 @@ table {
   #root .app-shell > header > div > div:nth-child(3) {
     flex: 0 1 auto;
   }
+}
+
+/* ===== Refigho design system v2: calm, readable, touch-friendly ===== */
+:root {
+  --radius-card: 1.25rem;
+  --radius-control: 0.875rem;
+  --space-page: clamp(0.875rem, 4vw, 1.5rem);
+  --text-body: 0.9375rem;
+  --leading-body: 1.9;
+}
+body { font-size: var(--text-body); line-height: var(--leading-body); }
+.app-shell > main {
+  padding-inline: var(--space-page);
+  padding-block: 1rem 6.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+.luxury-card { border-radius: var(--radius-card); }
+.app-shell h1 { font-size: clamp(1.35rem, 5vw, 1.75rem); line-height: 1.5; font-weight: 800; }
+.app-shell h2 { font-size: clamp(1.05rem, 4vw, 1.25rem); line-height: 1.6; font-weight: 800; }
+.app-shell h3 { font-size: 1rem; line-height: 1.7; font-weight: 700; }
+.app-shell button, .app-shell a { touch-action: manipulation; }
+.app-shell button:focus-visible, .app-shell a:focus-visible,
+.app-shell input:focus-visible, .app-shell select:focus-visible, .app-shell textarea:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--luxury-accent) 55%, transparent);
+  outline-offset: 2px;
+}
+.app-shell input, .app-shell select, .app-shell textarea {
+  border-radius: var(--radius-control);
+  min-height: 2.75rem;
+}
+.app-shell nav[aria-label="ناوبری پایین"] {
+  backdrop-filter: blur(18px);
+  box-shadow: 0 -8px 30px -18px rgba(0,0,0,0.35);
+}
+.app-shell nav[aria-label="ناوبری پایین"] button { min-height: 3.5rem; border-radius: 1rem; }
+@media (max-width: 380px) {
+  .app-shell > main { padding-bottom: 6rem; gap: 0.75rem; }
+}
+
+/* Readability floor: no tiny Persian text, stronger secondary contrast */
+.app-shell .text-\[9px\], .app-shell .text-\[10px\] { font-size: 0.6875rem !important; line-height: 1.7 !important; }
+.app-shell .text-\[11px\] { font-size: 0.75rem !important; line-height: 1.75 !important; }
+.app-shell .text-xs { font-size: 0.8125rem; line-height: 1.8; }
+.app-shell .text-slate-400 { color: #5b6b63; }
+.dark .app-shell .text-slate-400 { color: #a7b8b0; }
+.app-shell nav[aria-label="ناوبری پایین"] span { font-size: 0.6875rem; font-weight: 700; }
+
+/* Animated Refigho companion */
+.refigho-character { display: inline-flex; align-items: center; justify-content: center; }
+.refigho-character .rf-body-group { transform-origin: 100px 150px; animation: rf-breathe 3.2s ease-in-out infinite; }
+.refigho-character .rf-head { transform-origin: 100px 74px; animation: rf-head-sway 4.6s ease-in-out infinite; }
+.refigho-character .rf-eyes { transform-origin: 100px 70px; animation: rf-blink 4.4s ease-in-out infinite; }
+.refigho-character .rf-arm-wave { transform-origin: 152px 118px; animation: rf-wave 2.6s ease-in-out infinite; }
+.refigho-character .rf-heart { transform-origin: 100px 136px; animation: rf-heart 1.8s ease-in-out infinite; }
+.refigho-character .rf-antenna-dot { animation: rf-dot 1.6s ease-in-out infinite; }
+.refigho-character.mood-listening .rf-head { animation: rf-listen 1.1s ease-in-out infinite; }
+.refigho-character.mood-listening .rf-halo { animation: rf-halo-pulse 1.1s ease-in-out infinite; }
+.refigho-character.mood-speaking .rf-mouth-talk { transform-origin: 100px 90px; animation: rf-talk 0.34s ease-in-out infinite alternate; }
+.refigho-character.mood-speaking .rf-head { animation: rf-nod 0.9s ease-in-out infinite; }
+.refigho-character.mood-thinking .rf-head { animation: rf-think 1.6s ease-in-out infinite; }
+.refigho-character.mood-thinking .rf-eyes { animation: rf-look 1.6s ease-in-out infinite; }
+@keyframes rf-breathe { 0%,100% { transform: translateY(0) scale(1); } 50% { transform: translateY(-3px) scale(1.012); } }
+@keyframes rf-head-sway { 0%,100% { transform: rotate(-1.6deg); } 50% { transform: rotate(1.6deg); } }
+@keyframes rf-blink { 0%,92%,100% { transform: scaleY(1); } 95% { transform: scaleY(0.08); } }
+@keyframes rf-wave { 0%,100% { transform: rotate(0deg); } 25% { transform: rotate(-14deg); } 55% { transform: rotate(9deg); } 80% { transform: rotate(-8deg); } }
+@keyframes rf-heart { 0%,100% { transform: scale(1); } 50% { transform: scale(1.14); } }
+@keyframes rf-dot { 0%,100% { opacity: 1; } 50% { opacity: 0.35; } }
+@keyframes rf-listen { 0%,100% { transform: rotate(-4deg) translateY(0); } 50% { transform: rotate(3deg) translateY(-2px); } }
+@keyframes rf-halo-pulse { 0%,100% { opacity: 0.55; } 50% { opacity: 1; } }
+@keyframes rf-talk { from { transform: scaleY(0.35); } to { transform: scaleY(1.15); } }
+@keyframes rf-nod { 0%,100% { transform: rotate(0deg) translateY(0); } 50% { transform: rotate(1.5deg) translateY(1.5px); } }
+@keyframes rf-think { 0%,100% { transform: rotate(-3deg); } 50% { transform: rotate(2deg) translateY(-1px); } }
+@keyframes rf-look { 0%,100% { transform: translateX(-3px); } 50% { transform: translateX(3px); } }
+@media (prefers-reduced-motion: reduce) {
+  .refigho-character * { animation: none !important; }
 }
