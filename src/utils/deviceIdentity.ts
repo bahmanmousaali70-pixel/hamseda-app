@@ -129,10 +129,17 @@ export function adaptTextForDevice(
 export function normalizeAssistantText(raw: string): string {
   return raw
     .trim()
-    .replace(/[ي]/g, 'ی')
+    .replace(/[يىئ]/g, 'ی')
     .replace(/[ك]/g, 'ک')
     .replace(/[أإآ]/g, 'ا')
-    .replace(/[\u200c\s]+/g, ' ')
+    .replace(/[ةۀ]/g, 'ه')
+    .replace(/[ؤ]/g, 'و')
+    .replace(/[\u064b-\u0652\u0640]/g, '')
+    .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+    .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+    .replace(/[؟?!.,،؛:«»"'()\[\]{}<>|/\\_-]+/g, ' ')
+    .replace(/[\u200c\u200d\s]+/g, ' ')
+    .trim()
     .toLowerCase();
 }
 

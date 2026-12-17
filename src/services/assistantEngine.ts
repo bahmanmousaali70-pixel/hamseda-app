@@ -54,6 +54,31 @@ function normalizePhoneDigits(raw: string): string {
   return persianDigitsToAscii(raw).replace(/[^\d+]/g, '');
 }
 
+/**
+ * Common speech-recognition mishearings of key command words, mapped to the
+ * canonical form the deterministic parser expects. Applied only to the
+ * normalized text used for intent matching, never to user-visible content.
+ */
+const COMMAND_MISHEARINGS: [RegExp, string][] = [
+  [/رادییو|رادیوو/g, 'رادیو'],
+  [/موسیغی|موسیقیی/g, 'موسیقی'],
+  [/موزیگ|موزیکک/g, 'موزیک'],
+  [/اهنگگ/g, 'اهنگ'],
+  [/پیامگ|پیامکک|اسمس/g, 'پیامک'],
+  [/زنگبزن/g, 'زنگ بزن'],
+  [/تماص/g, 'تماس'],
+  [/یاداوری|یاداور(?=\s|$)/g, 'یادآوری'],
+  [/یادم بندازز/g, 'یادم بنداز'],
+  [/هوا چطوره|هوا چطور است|هوا چه طوره/g, 'اب و هوا چطوره'],
+  [/ساعت چند است|ساعت چند میشه/g, 'ساعت چنده'],
+];
+
+export function canonicalizeCommandText(normalized: string): string {
+  let out = normalized;
+  for (const [pattern, replacement] of COMMAND_MISHEARINGS) out = out.replace(pattern, replacement);
+  return out;
+}
+
 function getPartnerKeywords(): string[] {
   // Relationship words map to the configured partner; ordinary names such as
   // «خانومی» must still be matched against the actual phone-book entries.
@@ -220,7 +245,7 @@ export function parseOfflineAssistantCommand(
   }
 
   const commandRaw = wake.matched ? wake.command : rawTranscript.trim();
-  const norm = normalizeAssistantText(commandRaw);
+  const norm = canonicalizeCommandText(normalizeAssistantText(commandRaw));
   if (!norm) return null;
 
   // Cancellation always wins while a sensitive operation is pending.
@@ -558,6 +583,11 @@ export function parseOfflineAssistantCommand(
   // Telegram requests must never be treated as SMS.
   if (/تلگرام/.test(norm) && /(پیام|مسیج|بنویس|بفرست|ارسال)/.test(norm)) return {action: 'open_app', targetName: 'تلگرام', query: 'تلگرام', replyText: 'تلگرام را باز می‌کنم؛ اما ارسال پیام تلگرام را خودکار انجام نمی‌دهم. مخاطب و متن را داخل خود تلگرام بررسی و ارسال کن.'};
 
+  // Ambiguous: both SMS and call verbs in one command -> clarify, never guess.
+  if (/(پیامک|پیام بده|پیام بفرست|مسیج)/.test(norm) && /(تماس بگیر|زنگ بزن|تلفن بزن)/.test(norm)) {
+    return {action: 'answer', replyText: 'متوجه نشدم دقیقاً کدوم رو می‌خوای؛ پیامک بدم یا تماس بگیرم؟ فقط یکی رو بگو.'};
+  }
+
   // 7. Send SMS
   if (/(پیامک|اس ام اس|اس‌ام‌اس|پیام بده|پیام بفرست|مسیج)/.test(norm)) {
     const {targetRaw, bodyRaw} = extractRecipientAndSmsBody(commandRaw);
@@ -598,7 +628,7 @@ export function parseOfflineAssistantCommand(
   }
 
   // 8. Make a normal SIM phone call only.
-  if (/(تماس بگیر|زنگ بزن|شماره بگیر|شماره‌گیری|تلفن بزن|تلفن کن)/.test(norm)) {
+  if (/(تماس بگیر|زنگ بزن|شماره بگیر|شماره‌گیری|شماره گیری|تلفن بزن|تلفن کن)/.test(norm)) {
     const targetRaw = extractCallTarget(commandRaw);
     if (!targetRaw) {
       return {
@@ -636,6 +666,13 @@ export function parseOfflineAssistantCommand(
       action: 'stop_audio',
       replyText: 'پخش صدا متوقف شد.',
     };
+  }
+
+  if (norm.includes('رادیو') && /(موزیک|موسیقی|اهنگ)/.test(norm) && /(بذار|بگذار|پخش|گوش)/.test(norm)) {
+    return {action: 'answer', replyText: 'رادیو بذارم یا موزیک پخش کنم؟ فقط یکی رو بگو تا اشتباه پخش نکنم.'};
+  }
+  if (/^(پخش کن|بذار|بگذار|باز کن|گوش بده|پخشش کن)$/.test(norm)) {
+    return {action: 'answer', replyText: 'چی رو پخش کنم؟ رادیو، موزیک یا یه برنامه خاص؟ اسمش رو بگو.'};
   }
 
   if (norm.includes('رادیو') && /(بذار|بگذار|پخش|باز|گوش)/.test(norm)) {
@@ -834,6 +871,20 @@ export function parseOfflineAssistantCommand(
     if(title)return {action:'add_meal_plan',mealDay:weekday,mealType,mealText:title,replyText:'برنامه غذایی در فید یکپارچه ذخیره شد.'};
   }
 
+  // Bare reminder («یادآوری کن» / «یادم بنداز ...»): register the title if
+  // given, otherwise ask instead of silently doing nothing.
+  if (/(یادآوری کن|یادم بنداز|یاداوری کن)/.test(norm)) {
+    const reminderTitle = commandRaw
+      .replace(/^(لطفاً|لطفا|میشه|می‌شه)\s+/i, '')
+      .replace(/(یادآوری کن|یاداوری کن|یادم بنداز)[:،]?\s*/g, '')
+      .replace(/\s*(رو|را)\s*$/, '')
+      .trim();
+    if (reminderTitle.length >= 2) {
+      return {action: 'add_goal', goalTitle: reminderTitle, replyText: `«${reminderTitle}» رو به یادآورهای امروز اضافه کردم.`};
+    }
+    return {action: 'answer', replyText: 'حتماً؛ چی رو یادآوری کنم؟ موضوعش رو بگو، مثلاً: یادم بنداز دارو رو بخورم.'};
+  }
+
   // 11. Add Goal
   const goalMatch = commandRaw.match(/(?:هدف|کار|یادآور)\s*(?:جدید\s*)?(?:اضافه کن|ثبت کن|بنویس)[:،]?\s*(.+)$/);
   if (goalMatch?.[1]?.trim()) {
@@ -846,7 +897,7 @@ export function parseOfflineAssistantCommand(
   }
 
   // 11b. Daily English Audio Practice
-  if (/(زبان انگلیسی بخوان|پنج عبارت انگلیسی|۵ عبارت انگلیسی|عبارت انگلیسی امروز|تمرین انگلیسی)/.test(norm)) {
+  if (/(زبان انگلیسی بخوان|پنج عبارت انگلیسی|5 عبارت انگلیسی|عبارت انگلیسی امروز|تمرین انگلیسی)/.test(norm)) {
     return {
       action: 'daily_english',
       replyText: 'پنج عبارت انگلیسی کاربردی امروز با معنی فارسی پخش می‌شود.',
@@ -884,7 +935,7 @@ export function parseOfflineAssistantCommand(
         action: 'open_tab',
         tab: 'today',
         todaySection: 'growth_lab',
-        replyText: 'بخش رشد فردی، ۵ عبارت انگلیسی و خلاصه‌خوان متن باز شد.',
+        replyText: 'بخش رشد فردی، 5 عبارت انگلیسی و خلاصه‌خوان متن باز شد.',
       };
     }
 
@@ -963,7 +1014,7 @@ export async function processAssistantUtterance(
 
   // A bare search request (such as "در اینترنت جستجو کن" or "تو اینترنت سرچ کن")
   // has no searchable subject yet; prompt for it cleanly instead of failing.
-  const normalizedRequest = normalizeAssistantText(cleanedUtterance);
+  const normalizedRequest = canonicalizeCommandText(normalizeAssistantText(cleanedUtterance));
   const isBareSearchPhrase =
     /^(?:(?:برام|لطفاً|لطفا|میشه|یه|یک)\s+)*(?:(?:در|توی|تو)\s+(?:اینترنت|وب|گوگل)\s+(?:جستجو|جست‌وجو|جست و جو|سرچ|پیدا|بگرد)\s*(?:کن|بکن)?|(?:جستجو|جست‌وجو|جست و جو|سرچ)\s*(?:کن|بکن|بزن)?(?:\s+(?:در|توی|تو)\s+(?:اینترنت|وب|گوگل))?|(?:اینترنت|گوگل)\s+(?:سرچ|جستجو|جست‌وجو|جست و جو)\s*(?:کن|بکن)?)$/.test(
       normalizedRequest

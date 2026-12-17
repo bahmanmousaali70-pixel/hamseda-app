@@ -636,3 +636,81 @@ input[type="range"]::-moz-range-thumb{ width:18px; height:18px; border-radius:50
 @keyframes rf-cover-spin{ to{ transform:rotate(360deg);} }
 .rf-cover-spin{ animation:rf-cover-spin 14s linear infinite; }
 @media (prefers-reduced-motion:reduce){ .rf-eq-bar,.rf-live-dot,.rf-player-in,.rf-cover-spin{ animation:none !important; } }
+
+/* ===== Design layer v4: every key is easy to tap (44px), clear states ===== */
+.app-shell button { min-height: 44px; }
+.app-shell button[aria-label] { min-width: 44px; }
+.app-shell a[role="button"] { min-height: 44px; display: inline-flex; align-items: center; }
+.app-shell button:not(:disabled):active { transform: scale(.97); filter: brightness(.96); }
+.app-shell button:disabled { opacity: .55; cursor: not-allowed; transform: none !important; filter: saturate(.6); }
+.app-shell button:focus-visible, .app-shell a:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--rf-gold) 75%, transparent);
+  outline-offset: 2px;
+}
+/* Small visual controls (checkbox squares, toggle pills) keep their look
+   but get an invisible 44px touch area around them. */
+.app-shell button.w-6.h-6, .app-shell button.w-11.h-7 {
+  min-height: 0; position: relative;
+}
+.app-shell button.w-6.h-6::after, .app-shell button.w-11.h-7::after {
+  content: ""; position: absolute; inset: -10px;
+}
+.app-shell input[type="checkbox"], .app-shell input[type="radio"] {
+  width: 20px; height: 20px; min-height: 0; accent-color: var(--rf-accent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-shell button:not(:disabled):active { transform: none; }
+}
+
+/* ===== Refigho companion v2: real icon portrait, gold/emerald frame ===== */
+.refigho-character{ position:relative; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; }
+.rf2-halo{ position:absolute; inset:-14%; border-radius:50%; pointer-events:none;
+  background:radial-gradient(circle, rgba(251,191,36,.45) 0%, rgba(20,184,166,.22) 45%, transparent 70%);
+  animation:rf2-halo 3.2s ease-in-out infinite; }
+.rf2-ring{ position:absolute; border-radius:50%; pointer-events:none; }
+.rf2-ring-outer{ inset:0; border:3px solid transparent;
+  background:conic-gradient(from 210deg,#c9a24b,#f6d98a,#0b6b53,#14b8a6,#c9a24b) border-box;
+  -webkit-mask:linear-gradient(#fff 0 0) padding-box,linear-gradient(#fff 0 0);
+  -webkit-mask-composite:xor; mask-composite:exclude;
+  animation:rf2-spin 14s linear infinite; }
+.rf2-ring-inner{ inset:5px; border:1.5px solid rgba(201,162,75,.55); }
+.rf2-portrait{ position:relative; width:86%; height:86%; border-radius:50%; overflow:hidden;
+  box-shadow:0 14px 34px -12px rgba(2,20,18,.55), inset 0 0 0 2px rgba(255,255,255,.25);
+  animation:rf2-float 3.6s ease-in-out infinite; }
+.rf2-portrait img{ width:100%; height:100%; object-fit:cover; display:block; }
+.rf2-shine{ position:absolute; inset:0; border-radius:50%; pointer-events:none;
+  background:linear-gradient(135deg, rgba(255,255,255,.35) 0%, transparent 42%); }
+.rf2-shadow{ position:absolute; bottom:-7%; left:22%; right:22%; height:9%; border-radius:50%;
+  background:radial-gradient(ellipse, rgba(0,0,0,.28), transparent 70%);
+  animation:rf2-shadow 3.6s ease-in-out infinite; }
+.rf2-wave{ position:absolute; inset:0; border-radius:50%; border:2.5px solid rgba(20,184,166,.65);
+  pointer-events:none; opacity:0; animation:rf2-wave 1.8s ease-out infinite; }
+.rf2-wave-2{ animation-delay:.6s; } .rf2-wave-3{ animation-delay:1.2s; }
+.rf2-eq{ position:absolute; bottom:1%; left:50%; transform:translateX(-50%);
+  display:flex; align-items:flex-end; gap:3px; height:20px; padding:4px 8px; border-radius:99px;
+  background:rgba(4,32,26,.72); backdrop-filter:blur(4px); }
+.rf2-eq i{ width:3.5px; border-radius:99px; background:linear-gradient(to top,#14b8a6,#f6d98a);
+  height:100%; transform-origin:bottom; animation:rf-eq .7s ease-in-out infinite; }
+.rf2-eq i:nth-child(2){ animation-delay:.12s; } .rf2-eq i:nth-child(3){ animation-delay:.24s; }
+.rf2-eq i:nth-child(4){ animation-delay:.36s; } .rf2-eq i:nth-child(5){ animation-delay:.48s; }
+.rf2-orbit{ position:absolute; inset:-4%; pointer-events:none; animation:rf2-spin 2.4s linear infinite; }
+.rf2-orbit i{ position:absolute; width:9px; height:9px; border-radius:50%;
+  background:radial-gradient(circle at 35% 35%, #f6d98a, #c9a24b); box-shadow:0 0 10px rgba(251,191,36,.8); }
+.rf2-orbit i:nth-child(1){ top:0; left:50%; margin-left:-4.5px; }
+.rf2-orbit i:nth-child(2){ bottom:8%; left:4%; opacity:.75; }
+.rf2-orbit i:nth-child(3){ bottom:8%; right:4%; opacity:.5; }
+.refigho-character.mood-listening .rf2-halo{ animation-duration:1.2s; }
+.refigho-character.mood-listening .rf2-portrait{ animation:rf2-listen 1.2s ease-in-out infinite; }
+.refigho-character.mood-speaking .rf2-portrait{ animation:rf2-talk-bob .9s ease-in-out infinite; }
+.refigho-character.mood-thinking .rf2-portrait{ animation:rf2-think 1.8s ease-in-out infinite; }
+@keyframes rf2-halo{ 0%,100%{ transform:scale(1); opacity:.75; } 50%{ transform:scale(1.09); opacity:1; } }
+@keyframes rf2-spin{ to{ transform:rotate(360deg); } }
+@keyframes rf2-float{ 0%,100%{ transform:translateY(0) scale(1); } 50%{ transform:translateY(-4px) scale(1.015); } }
+@keyframes rf2-shadow{ 0%,100%{ transform:scaleX(1); opacity:.8; } 50%{ transform:scaleX(.86); opacity:.55; } }
+@keyframes rf2-wave{ 0%{ transform:scale(.92); opacity:.75; } 100%{ transform:scale(1.28); opacity:0; } }
+@keyframes rf2-listen{ 0%,100%{ transform:rotate(-2.5deg) translateY(0); } 50%{ transform:rotate(2.5deg) translateY(-3px); } }
+@keyframes rf2-talk-bob{ 0%,100%{ transform:translateY(0) scale(1); } 50%{ transform:translateY(-2.5px) scale(1.02); } }
+@keyframes rf2-think{ 0%,100%{ transform:rotate(-3deg); } 50%{ transform:rotate(2deg) translateY(-2px); } }
+@media (prefers-reduced-motion: reduce){
+  .refigho-character *, .refigho-character{ animation:none !important; }
+}
