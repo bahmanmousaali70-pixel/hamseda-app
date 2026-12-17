@@ -9,7 +9,7 @@ declare(strict_types=1);
  * Never place passwords or database credentials in this file or in Git.
  */
 
-const API_VERSION = '1.7.2';
+const API_VERSION = '1.8.4';
 
 /**
  * Cross-origin access for the Refigho web app and Capacitor Android app.
@@ -52,9 +52,26 @@ header('Referrer-Policy: no-referrer');
 apply_cors();
 
 function envv(string $key, ?string $default = null): ?string {
+    static $cfg = null;
+    if ($cfg === null) { $f = __DIR__ . '/config.php'; $cfg = is_file($f) ? (include $f) : []; if (!is_array($cfg)) $cfg = []; }
+    if (isset($cfg[$key]) && is_string($cfg[$key]) && $cfg[$key] !== '') return $cfg[$key];
     $v = getenv($key);
-    return ($v === false || $v === '') ? $default : $v;
+    if ($v === false || $v === '') $v = $_SERVER[$key] ?? $_ENV[$key] ?? false;
+    return ($v === false || $v === '' || !is_string($v)) ? $default : $v;
 }
+register_shutdown_function(function (): void {
+    $e = error_get_last();
+    if ($e && in_array($e['type'], [E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR], true)) {
+        http_response_code(500);
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode(['error'=>'خطای سرور','detail'=>$e['message'],'line'=>$e['line']], JSON_UNESCAPED_UNICODE);
+    }
+});
+set_exception_handler(function (Throwable $e): void {
+    http_response_code(500);
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode(['error'=>'خطای سرور','detail'=>$e->getMessage()], JSON_UNESCAPED_UNICODE);
+});
 function json_out(array $data, int $status = 200): never {
     http_response_code($status);
     header('Content-Type: application/json; charset=utf-8');
@@ -77,23 +94,15 @@ function body_json(): array {
 function db(): PDO {
     static $pdo = null;
     if ($pdo instanceof PDO) return $pdo;
-
-$host = envv('REF_ADS_DB_HOST', 'localhost');
-$name = envv('REF_ADS_DB_NAME');
-$user = envv('REF_ADS_DB_USER');
-$pass = envv('REF_ADS_DB_PASS');
-
-    if (!$host || !$name || !$user || !$pass) json_out(['error'=>'تنظیمات امن دیتابیس روی سرور کامل نیست.'], 500);
-    $pdo = new PDO(
-        "mysql:host={$host};dbname={$name};charset=utf8mb4",
-        $user,
-        $pass ?? '',
-        [
-            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-            PDO::ATTR_EMULATE_PREPARES => false,
-        ]
-    );
+    $file = envv('REF_ADS_DB_FILE', __DIR__ . '/refigho.sqlite');
+    $pdo = new PDO('sqlite:' . $file, null, null, [
+        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+        PDO::ATTR_EMULATE_PREPARES => false,
+    ]);
+    $pdo->exec('PRAGMA journal_mode=WAL');
+    $pdo->exec('PRAGMA foreign_keys=ON');
+    ensure_schema($pdo);
     return $pdo;
 }
 function method(): string { return strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET'); }
@@ -115,7 +124,26 @@ function path_info(): string {
     return '/' . trim($path, '/');
 }
 
-function ensure_schema(): void {
+
+function sqlite_sql(string $sql): string {
+    $sql = preg_replace("/ENUM\([^)]*\)/i", "TEXT", $sql);
+    $sql = preg_replace("/\b(BIGINT|SMALLINT|TINYINT|INT)(\(\d+\))?(\s+UNSIGNED)?/i", "INTEGER", $sql);
+    $sql = preg_replace("/INTEGER(\s+NOT NULL)?\s+AUTO_INCREMENT\s+PRIMARY KEY/i", "INTEGER PRIMARY KEY AUTOINCREMENT", $sql);
+    $sql = preg_replace("/\bVARCHAR\(\d+\)/i", "TEXT", $sql);
+    $sql = preg_replace("/\bJSON\b/i", "TEXT", $sql);
+    $sql = preg_replace("/\bDATETIME\b/i", "TEXT", $sql);
+    $sql = preg_replace("/\s+AFTER\s+\w+/i", "", $sql);
+    $sql = preg_replace("/ADD COLUMN IF NOT EXISTS/i", "ADD COLUMN", $sql);
+    $sql = str_ireplace("INSERT OR IGNORE INTO", "INSERT OR IGNORE INTO", $sql);
+    $sql = str_ireplace("CURRENT_TIMESTAMP", "CURRENT_TIMESTAMP", $sql);
+    $sql = preg_replace("/,\s*UNIQUE KEY\s+\w+\s*(\([^)]*\))/i", ", UNIQUE $1", $sql);
+    $sql = preg_replace("/,\s*KEY\s+\w+\s*\([^)]*\)/i", "", $sql);
+    $sql = preg_replace("/,\s*INDEX\s+\w+\s*\([^)]*\)/i", "", $sql);
+    $sql = preg_replace("/\)\s*ENGINE=.*$/is", ")", $sql);
+    $sql = preg_replace("/\bCHAR\(\d+\)/i", "TEXT", $sql);
+    return $sql;
+}
+function ensure_schema(?PDO $conn = null): void {
     static $done=false; if ($done) return; $done=true;
     $stmts = [
         <<<'SQL'
@@ -207,15 +235,15 @@ CREATE TABLE IF NOT EXISTS sponsor_audit_log (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
 SQL,
         <<<'SQL'
-INSERT IGNORE INTO sponsor_pricing(tier,price,durationDays,displayTitle,updated_at) VALUES
-('starter',149000,1,'طرح شروع',NOW()),
-('standard',590000,7,'طرح استاندارد',NOW()),
-('featured',990000,14,'طرح ویژه',NOW()),
-('exclusive',1790000,30,'اسپانسر انحصاری',NOW())
+INSERT OR IGNORE INTO sponsor_pricing(tier,price,durationDays,displayTitle,updated_at) VALUES
+('starter',149000,1,'طرح شروع',CURRENT_TIMESTAMP),
+('standard',590000,7,'طرح استاندارد',CURRENT_TIMESTAMP),
+('featured',990000,14,'طرح ویژه',CURRENT_TIMESTAMP),
+('exclusive',1790000,30,'اسپانسر انحصاری',CURRENT_TIMESTAMP)
 SQL,
         <<<'SQL'
-INSERT IGNORE INTO sponsor_settings(setting_key,setting_value,updated_at)
-VALUES('placements',JSON_OBJECT('today',true,'footer',true,'bannerWidth',100,'bannerHeight',176),NOW())
+INSERT OR IGNORE INTO sponsor_settings(setting_key,setting_value,updated_at)
+VALUES('placements',JSON_OBJECT('today',true,'footer',true,'bannerWidth',100,'bannerHeight',176),CURRENT_TIMESTAMP)
 SQL,
         <<<'SQL'
 ALTER TABLE sponsor_ads
@@ -315,14 +343,14 @@ CREATE TABLE IF NOT EXISTS prize_wheel_spins (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
 SQL,
         <<<'SQL'
-INSERT IGNORE INTO social_sponsor_missions
+INSERT OR IGNORE INTO social_sponsor_missions
   (mission_id, target_url, reward_coins, active, updated_at)
 VALUES
-  ('bale_tapnfc', 'https://ble.ir/join/3FruE362Hv', 150, 1, NOW()),
-  ('instagram_tapnfc', 'https://instagram.com/tapnfc.ir', 150, 1, NOW())
+  ('bale_tapnfc', 'https://ble.ir/join/3FruE362Hv', 150, 1, CURRENT_TIMESTAMP),
+  ('instagram_tapnfc', 'https://instagram.com/tapnfc.ir', 150, 1, CURRENT_TIMESTAMP)
 SQL,
         <<<'SQL'
-INSERT IGNORE INTO prize_wheel_config (config_id, prizes_json, enabled, updated_at)
+INSERT OR IGNORE INTO prize_wheel_config (config_id, prizes_json, enabled, updated_at)
 VALUES (
   1,
   JSON_ARRAY(
@@ -335,7 +363,7 @@ VALUES (
     JSON_OBJECT('coins',1000,'probability',2)
   ),
   1,
-  NOW()
+  CURRENT_TIMESTAMP
 )
 SQL,
         <<<'SQL'
@@ -425,7 +453,14 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_myket_campaign_purchase_token
   ON myket_campaign_orders (purchase_token_hash)
 SQL,
     ];
-    foreach ($stmts as $st) { try { db()->exec($st); } catch (Throwable $e) { /* existing table/column: keep going */ } }
+    foreach ($stmts as $st) {
+        $parts = [$st];
+        if (preg_match('/^\s*ALTER TABLE\s+(\w+)\s+(.*)$/is', $st, $m) && substr_count(strtoupper($m[2]), 'ADD COLUMN') > 1) {
+            $parts = [];
+            foreach (preg_split('/,\s*(?=ADD COLUMN)/i', trim($m[2])) as $col) $parts[] = 'ALTER TABLE ' . $m[1] . ' ' . trim($col);
+        }
+        foreach ($parts as $one) { try { ($conn ?? db())->exec(sqlite_sql($one)); } catch (Throwable $e) { /* existing table/column: keep going */ } }
+    }
 }
 
 function secure_session(): void {
@@ -538,7 +573,7 @@ function ad_input(array $in, bool $create=false): array {
     ];
 }
 function admin_audit(string $action, ?string $id=null): void {
-    $q=db()->prepare('INSERT INTO sponsor_audit_log(action_name, ad_id, ip_address, created_at) VALUES(?,?,?,NOW())');
+    $q=db()->prepare('INSERT INTO sponsor_audit_log(action_name, ad_id, ip_address, created_at) VALUES(?,?,?,CURRENT_TIMESTAMP)');
     $q->execute([$action,$id,substr($_SERVER['REMOTE_ADDR'] ?? '',0,45)]);
 }
 function get_ad(string $id): array {
@@ -582,11 +617,11 @@ function update_ad(string $id, array $in): void {
     if ($finalMediaType==='video' && !(bool)$finalRewarded) json_out(['error'=>'تبلیغ ویدئویی باید از نوع پاداشی باشد.'],422);
     if ($finalMediaType==='video' && $finalMediaUrl==='') json_out(['error'=>'برای تبلیغ ویدئویی، فایل ویدئو الزامی است.'],422);
     $cols=array_keys($vals); $set=implode(',',array_map(fn($k)=>"`$k`=?", $cols));
-    $stmt=db()->prepare("UPDATE sponsor_ads SET {$set}, updated_at=NOW() WHERE id=?");
+    $stmt=db()->prepare("UPDATE sponsor_ads SET {$set}, updated_at=CURRENT_TIMESTAMP WHERE id=?");
     $stmt->execute([...array_values($vals),$id]);
 }
 function public_ads(): array {
-    $q=db()->query("SELECT * FROM sponsor_ads WHERE active=1 AND (expiresAt=0 OR expiresAt>=UNIX_TIMESTAMP(CURRENT_TIMESTAMP(3))*1000) ORDER BY updated_at DESC");
+    $q=db()->query("SELECT * FROM sponsor_ads WHERE active=1 AND (expiresAt=0 OR expiresAt>=CAST(strftime('%s','now') AS INTEGER)*1000) ORDER BY updated_at DESC");
     return array_map('ad_row',$q->fetchAll());
 }
 function csrf(): string {
@@ -651,10 +686,9 @@ try {
         // ads admin/orders live here on tapnfc.ir. Wallet tables are required
         // only if the caller says the wallet cutover is enabled.
         $in=body_json();
-        ensure_schema();
         $required=['sponsor_ads','sponsor_pricing','myket_campaign_orders'];
         if (!empty($in['requireWallet'])) $required=array_merge($required,['refigho_wallets','refigho_wallet_ledger','myket_coin_purchases']);
-        $found=db()->query("SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE()")->fetchAll(PDO::FETCH_COLUMN);
+        $found=db()->query("SELECT name FROM sqlite_master WHERE type='table'")->fetchAll(PDO::FETCH_COLUMN);
         $missing=array_values(array_diff($required,$found));
         if ($missing) json_out(['ok'=>false,'version'=>API_VERSION,'missingTables'=>$missing],503);
         json_out(['ok'=>true,'version'=>API_VERSION]);
@@ -663,7 +697,7 @@ try {
         require_server_signature();
         $in=body_json();
         $uid=clean_text($in['uid']??'',128,'شناسه دستگاه',true);
-        $q=db()->prepare("SELECT w.uid,w.coins,DATE_FORMAT(w.last_daily_date,'%Y-%m-%d') AS lastDailyDate,w.ads_watched,w.nonce,w.recent_ad_claims,w.claimed_social_missions,w.version,d.legacy_myket_imported_at FROM refigho_wallets w LEFT JOIN refigho_devices d ON d.uid=w.uid WHERE w.uid=?");
+        $q=db()->prepare("SELECT w.uid,w.coins,date(w.last_daily_date) AS lastDailyDate,w.ads_watched,w.nonce,w.recent_ad_claims,w.claimed_social_missions,w.version,d.legacy_myket_imported_at FROM refigho_wallets w LEFT JOIN refigho_devices d ON d.uid=w.uid WHERE w.uid=?");
         $q->execute([$uid]); $row=$q->fetch();
         if (!$row) json_out(['found'=>false]);
         json_out(['found'=>true,'wallet'=>[
@@ -699,15 +733,15 @@ try {
         $sourceId=clean_text($in['sourceId']??'',160,'شناسه تراکنش',true);
         $pdo=db(); $pdo->beginTransaction();
         try {
-            $pdo->prepare("INSERT INTO refigho_devices(uid,auth_mode,active,created_at,last_seen_at) VALUES(?,'legacy_anonymous',1,NOW(),NOW()) ON DUPLICATE KEY UPDATE last_seen_at=NOW(),active=1")->execute([$uid]);
-            $q=$pdo->prepare('SELECT coins,version FROM refigho_wallets WHERE uid=? FOR UPDATE');
+            $pdo->prepare("INSERT INTO refigho_devices(uid,auth_mode,active,created_at,last_seen_at) VALUES(?,'legacy_anonymous',1,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP) ON CONFLICT(uid) DO UPDATE SET last_seen_at=CURRENT_TIMESTAMP,active=1")->execute([$uid]);
+            $q=$pdo->prepare('SELECT coins,version FROM refigho_wallets WHERE uid=?');
             $q->execute([$uid]); $current=$q->fetch();
             if ($current && (int)$current['version'] !== $expectedVersion) {
                 $dupe=$pdo->prepare('SELECT uid FROM refigho_wallet_ledger WHERE source_type=? AND source_id=?');
                 $dupe->execute([$sourceType,$sourceId]); $prior=$dupe->fetchColumn();
                 if ($prior === $uid) {
                     $pdo->commit();
-                    $read=$pdo->prepare("SELECT uid,coins,DATE_FORMAT(last_daily_date,'%Y-%m-%d') AS lastDailyDate,ads_watched,nonce,recent_ad_claims,claimed_social_missions,version FROM refigho_wallets WHERE uid=?");
+                    $read=$pdo->prepare("SELECT uid,coins,date(last_daily_date) AS lastDailyDate,ads_watched,nonce,recent_ad_claims,claimed_social_missions,version FROM refigho_wallets WHERE uid=?");
                     $read->execute([$uid]); $r=$read->fetch();
                     json_out(['ok'=>true,'alreadyCommitted'=>true,'wallet'=>[
                         'uid'=>$r['uid'],'coins'=>(int)$r['coins'],'lastDailyDate'=>$r['lastDailyDate'],
@@ -723,22 +757,22 @@ try {
             if (!$current && $expectedVersion !== 0) { $pdo->rollBack(); json_out(['error'=>'نسخه کیف پول با سرور هماهنگ نیست.'],409); }
             $delta=$coins-$oldCoins;
             if (!$current) {
-                $pdo->prepare('INSERT INTO refigho_wallets(uid,coins,last_daily_date,ads_watched,last_rewarded_at,recent_ad_claims,claimed_social_missions,nonce,version,created_at,updated_at) VALUES(?,?,?,?,NULL,?,?,?,?,NOW(),NOW())')
+                $pdo->prepare('INSERT INTO refigho_wallets(uid,coins,last_daily_date,ads_watched,last_rewarded_at,recent_ad_claims,claimed_social_missions,nonce,version,created_at,updated_at) VALUES(?,?,?,?,NULL,?,?,?,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)')
                     ->execute([$uid,$coins,$lastDailyDate,$adsWatched,json_encode($claims),json_encode($social),$nonce,1]);
             } else {
-                $pdo->prepare('UPDATE refigho_wallets SET coins=?,last_daily_date=?,ads_watched=?,last_rewarded_at=?,recent_ad_claims=?,claimed_social_missions=?,nonce=?,version=version+1,updated_at=NOW() WHERE uid=?')
+                $pdo->prepare('UPDATE refigho_wallets SET coins=?,last_daily_date=?,ads_watched=?,last_rewarded_at=?,recent_ad_claims=?,claimed_social_missions=?,nonce=?,version=version+1,updated_at=CURRENT_TIMESTAMP WHERE uid=?')
                     ->execute([$coins,$lastDailyDate,$adsWatched,$claims ? date('Y-m-d H:i:s',(int)(end($claims)/1000)) : null,json_encode($claims),json_encode($social),$nonce,$uid]);
             }
             // Record every committed state mutation, including zero-coin changes.
             // This makes retries idempotent even when the HTTP response is lost.
-            $pdo->prepare('INSERT INTO refigho_wallet_ledger(uid,source_type,source_id,delta_coins,balance_after,metadata,created_at) VALUES(?,?,?,?,?,?,NOW())')
+            $pdo->prepare('INSERT INTO refigho_wallet_ledger(uid,source_type,source_id,delta_coins,balance_after,metadata,created_at) VALUES(?,?,?,?,?,?,CURRENT_TIMESTAMP)')
                 ->execute([$uid,$sourceType,$sourceId,$delta,$coins,json_encode([
                     'expectedVersion'=>$expectedVersion,
                     'previousBalance'=>$oldCoins,
                     'newBalance'=>$coins
                 ])]);
             $pdo->commit();
-            $read=$pdo->prepare("SELECT uid,coins,DATE_FORMAT(last_daily_date,'%Y-%m-%d') AS lastDailyDate,ads_watched,nonce,recent_ad_claims,claimed_social_missions,version FROM refigho_wallets WHERE uid=?");
+            $read=$pdo->prepare("SELECT uid,coins,date(last_daily_date) AS lastDailyDate,ads_watched,nonce,recent_ad_claims,claimed_social_missions,version FROM refigho_wallets WHERE uid=?");
             $read->execute([$uid]); $r=$read->fetch();
             json_out(['ok'=>true,'alreadyCommitted'=>false,'wallet'=>[
                 'uid'=>$r['uid'],'coins'=>(int)$r['coins'],'lastDailyDate'=>$r['lastDailyDate'],
@@ -766,17 +800,17 @@ try {
             $q=$pdo->prepare('SELECT target_url,reward_coins FROM social_sponsor_missions WHERE mission_id=? AND active=1');
             $q->execute([$missionId]); $mission=$q->fetch();
             if (!$mission) { $pdo->rollBack(); json_out(['error'=>'ماموریت فعالی پیدا نشد.'],404); }
-            $q=$pdo->prepare('SELECT id,status,opened_at,attempt_token_hash FROM social_sponsor_claims WHERE uid=? AND mission_id=? FOR UPDATE');
+            $q=$pdo->prepare('SELECT id,status,opened_at,attempt_token_hash FROM social_sponsor_claims WHERE uid=? AND mission_id=?');
             $q->execute([$uid,$missionId]); $claim=$q->fetch();
             if ($claim && $claim['status']==='claimed') { $pdo->rollBack(); json_out(['error'=>'پاداش این ماموریت قبلاً دریافت شده است.'],409); }
             if ($claim && $claim['status']==='opened' && strtotime($claim['opened_at'])>time()-1200) {
                 $pdo->rollBack(); json_out(['error'=>'این ماموریت قبلاً باز شده؛ به برنامه برگردید و پاداش را دریافت کنید.'],409);
             }
             if ($claim) {
-                $pdo->prepare("UPDATE social_sponsor_claims SET attempt_token_hash=?,opened_at=NOW(),returned_at=NULL,status='opened' WHERE id=?")
+                $pdo->prepare("UPDATE social_sponsor_claims SET attempt_token_hash=?,opened_at=CURRENT_TIMESTAMP,returned_at=NULL,status='opened' WHERE id=?")
                     ->execute([$tokenHash,$claim['id']]);
             } else {
-                $pdo->prepare("INSERT INTO social_sponsor_claims(uid,mission_id,attempt_token_hash,opened_at,status) VALUES(?,?,?,NOW(),'opened')")
+                $pdo->prepare("INSERT INTO social_sponsor_claims(uid,mission_id,attempt_token_hash,opened_at,status) VALUES(?,?,?,CURRENT_TIMESTAMP,'opened')")
                     ->execute([$uid,$missionId,$tokenHash]);
             }
             $pdo->commit();
@@ -798,7 +832,7 @@ try {
         if (!$claim || !hash_equals($claim['attempt_token_hash'],$tokenHash)) json_out(['error'=>'نشست بازگشت ماموریت پیدا نشد.'],404);
         if ($claim['status']==='claimed') json_out(['ok'=>true,'alreadyClaimed'=>true]);
         if ($claim['status']!=='returned') {
-            $q=db()->prepare("UPDATE social_sponsor_claims SET returned_at=NOW(),status='returned' WHERE id=? AND status='opened'");
+            $q=db()->prepare("UPDATE social_sponsor_claims SET returned_at=CURRENT_TIMESTAMP,status='returned' WHERE id=? AND status='opened'");
             $q->execute([$claim['id']]);
         }
         json_out(['ok'=>true,'returned'=>true]);
@@ -812,13 +846,13 @@ try {
         if (!in_array($missionId,['bale_tapnfc','instagram_tapnfc'],true) || !preg_match('/^[a-f0-9]{64}$/',$tokenHash)) json_out(['error'=>'اطلاعات پاداش معتبر نیست.'],422);
         $pdo=db(); $pdo->beginTransaction();
         try {
-            $q=$pdo->prepare('SELECT id,status,attempt_token_hash FROM social_sponsor_claims WHERE uid=? AND mission_id=? FOR UPDATE');
+            $q=$pdo->prepare('SELECT id,status,attempt_token_hash FROM social_sponsor_claims WHERE uid=? AND mission_id=?');
             $q->execute([$uid,$missionId]); $claim=$q->fetch();
             if (!$claim || !hash_equals($claim['attempt_token_hash'],$tokenHash)) { $pdo->rollBack(); json_out(['error'=>'نشست ماموریت معتبر نیست.'],404); }
             $q=$pdo->prepare("SELECT reward_coins FROM social_sponsor_missions WHERE mission_id=? AND active=1");
             $q->execute([$missionId]); $mission=$q->fetch();
             if (!$mission) { $pdo->rollBack(); json_out(['error'=>'ماموریت غیرفعال شده است.'],409); }
-            $q=$pdo->prepare("SELECT uid,coins,DATE_FORMAT(last_daily_date,'%Y-%m-%d') AS lastDailyDate,ads_watched,nonce,recent_ad_claims,claimed_social_missions,version FROM refigho_wallets WHERE uid=? FOR UPDATE");
+            $q=$pdo->prepare("SELECT uid,coins,date(last_daily_date) AS lastDailyDate,ads_watched,nonce,recent_ad_claims,claimed_social_missions,version FROM refigho_wallets WHERE uid=?");
             $q->execute([$uid]); $wallet=$q->fetch();
             if (!$wallet) { $pdo->rollBack(); json_out(['error'=>'کیف پول دستگاه پیدا نشد.'],409); }
             if ($claim['status']==='claimed') {
@@ -836,17 +870,17 @@ try {
             $sourceId='social:'.hash('sha256',$uid.':'.$missionId);
             $social=json_decode($wallet['claimed_social_missions'],true); if (!is_array($social)) $social=[];
             $social=array_values(array_unique(array_merge($social,[$missionId])));
-            $pdo->prepare("INSERT INTO reward_coin_ledger(uid,source_type,source_id,coins,created_at) VALUES(?,'social_mission',?,?,NOW())")
+            $pdo->prepare("INSERT INTO reward_coin_ledger(uid,source_type,source_id,coins,created_at) VALUES(?,'social_mission',?,?,CURRENT_TIMESTAMP)")
                 ->execute([$uid,$sourceId,$reward]);
             if ($delta>0) {
-                $pdo->prepare("INSERT INTO refigho_wallet_ledger(uid,source_type,source_id,delta_coins,balance_after,metadata,created_at) VALUES(?,'social_mission',?,?,?, ?,NOW())")
+                $pdo->prepare("INSERT INTO refigho_wallet_ledger(uid,source_type,source_id,delta_coins,balance_after,metadata,created_at) VALUES(?,'social_mission',?,?,?, ?,CURRENT_TIMESTAMP)")
                     ->execute([$uid,$sourceId,$delta,$new,json_encode(['missionId'=>$missionId])]);
             }
-            $pdo->prepare('UPDATE refigho_wallets SET coins=?,claimed_social_missions=?,nonce=?,version=version+1,updated_at=NOW() WHERE uid=?')
+            $pdo->prepare('UPDATE refigho_wallets SET coins=?,claimed_social_missions=?,nonce=?,version=version+1,updated_at=CURRENT_TIMESTAMP WHERE uid=?')
                 ->execute([$new,json_encode($social),bin2hex(random_bytes(12)),$uid]);
-            $pdo->prepare("UPDATE social_sponsor_claims SET status='claimed',claimed_at=NOW() WHERE id=?")->execute([$claim['id']]);
+            $pdo->prepare("UPDATE social_sponsor_claims SET status='claimed',claimed_at=CURRENT_TIMESTAMP WHERE id=?")->execute([$claim['id']]);
             $pdo->commit();
-            $q=$pdo->prepare("SELECT uid,coins,DATE_FORMAT(last_daily_date,'%Y-%m-%d') AS lastDailyDate,ads_watched,nonce,recent_ad_claims,claimed_social_missions,version FROM refigho_wallets WHERE uid=?");
+            $q=$pdo->prepare("SELECT uid,coins,date(last_daily_date) AS lastDailyDate,ads_watched,nonce,recent_ad_claims,claimed_social_missions,version FROM refigho_wallets WHERE uid=?");
             $q->execute([$uid]); $r=$q->fetch();
             json_out(['ok'=>true,'alreadyClaimed'=>false,'earnedCoins'=>$delta,'wallet'=>[
                 'uid'=>$r['uid'],'coins'=>(int)$r['coins'],'lastDailyDate'=>$r['lastDailyDate'],
@@ -884,11 +918,11 @@ try {
         if (!preg_match('/^[a-f0-9-]{32,36}$/',$requestKey)) json_out(['error'=>'شناسه چرخش معتبر نیست.'],422);
         $pdo=db(); $pdo->beginTransaction();
         try {
-            $q=$pdo->prepare('SELECT id,uid,prize_coins,spun_at FROM prize_wheel_spins WHERE request_key=? FOR UPDATE');
+            $q=$pdo->prepare('SELECT id,uid,prize_coins,spun_at FROM prize_wheel_spins WHERE request_key=?');
             $q->execute([$requestKey]); $existing=$q->fetch();
             if ($existing) {
                 if (!hash_equals((string)$existing['uid'],$uid)) { $pdo->rollBack(); json_out(['error'=>'این درخواست چرخش متعلق به دستگاه دیگری است.'],409); }
-                $q=$pdo->prepare("SELECT uid,coins,DATE_FORMAT(last_daily_date,'%Y-%m-%d') AS lastDailyDate,ads_watched,nonce,recent_ad_claims,claimed_social_missions,version FROM refigho_wallets WHERE uid=?");
+                $q=$pdo->prepare("SELECT uid,coins,date(last_daily_date) AS lastDailyDate,ads_watched,nonce,recent_ad_claims,claimed_social_missions,version FROM refigho_wallets WHERE uid=?");
                 $q->execute([$uid]); $r=$q->fetch();
                 if (!$r) { $pdo->rollBack(); json_out(['error'=>'کیف پول پیدا نشد.'],409); }
                 $pdo->commit();
@@ -900,10 +934,10 @@ try {
                     'version'=>(int)$r['version']
                 ]]);
             }
-            $q=$pdo->prepare('SELECT uid,coins,DATE_FORMAT(last_daily_date,"%Y-%m-%d") AS lastDailyDate,ads_watched,nonce,recent_ad_claims,claimed_social_missions,version FROM refigho_wallets WHERE uid=? FOR UPDATE');
+            $q=$pdo->prepare('SELECT uid,coins,date(last_daily_date) AS lastDailyDate,ads_watched,nonce,recent_ad_claims,claimed_social_missions,version FROM refigho_wallets WHERE uid=?');
             $q->execute([$uid]); $wallet=$q->fetch();
             if (!$wallet) { $pdo->rollBack(); json_out(['error'=>'کیف پول دستگاه پیدا نشد.'],409); }
-            $q=$pdo->prepare('SELECT id FROM prize_wheel_spins WHERE uid=? AND spun_at>=NOW()-INTERVAL 24 HOUR LIMIT 1');
+            $q=$pdo->prepare('SELECT id FROM prize_wheel_spins WHERE uid=? AND spun_at>=datetime(\'now\',\'-24 hours\') LIMIT 1');
             $q->execute([$uid]);
             if ($q->fetch()) { $pdo->rollBack(); json_out(['error'=>'شما در ۲۴ ساعت گذشته گردونه را چرخانده‌اید.'],429); }
             $q=$pdo->prepare('SELECT prizes_json,enabled FROM prize_wheel_config WHERE config_id=1');
@@ -917,12 +951,12 @@ try {
             foreach($prizes as $item){$cursor+=(int)$item['probability'];if($roll<=$cursor){$prize=(int)$item['coins'];break;}}
             if ($prize<1 || $prize>1000) { $pdo->rollBack(); json_out(['error'=>'مقدار جایزه گردونه معتبر نیست.'],500); }
             $new=min(100000000,(int)$wallet['coins']+$prize); $delta=$new-(int)$wallet['coins'];
-            $pdo->prepare('INSERT INTO prize_wheel_spins(uid,request_key,prize_coins,spun_at) VALUES(?,?,?,NOW())')->execute([$uid,$requestKey,$prize]);
-            $pdo->prepare("INSERT INTO reward_coin_ledger(uid,source_type,source_id,coins,created_at) VALUES(?,'prize_wheel',?,?,NOW())")->execute([$uid,$requestKey,$prize]);
-            if($delta>0){$pdo->prepare("INSERT INTO refigho_wallet_ledger(uid,source_type,source_id,delta_coins,balance_after,metadata,created_at) VALUES(?,'prize_wheel',?,?,?, ?,NOW())")->execute([$uid,$requestKey,$delta,$new,json_encode(['requestKey'=>$requestKey])]);}
-            $pdo->prepare('UPDATE refigho_wallets SET coins=?,nonce=?,version=version+1,updated_at=NOW() WHERE uid=?')->execute([$new,bin2hex(random_bytes(12)),$uid]);
+            $pdo->prepare('INSERT INTO prize_wheel_spins(uid,request_key,prize_coins,spun_at) VALUES(?,?,?,CURRENT_TIMESTAMP)')->execute([$uid,$requestKey,$prize]);
+            $pdo->prepare("INSERT INTO reward_coin_ledger(uid,source_type,source_id,coins,created_at) VALUES(?,'prize_wheel',?,?,CURRENT_TIMESTAMP)")->execute([$uid,$requestKey,$prize]);
+            if($delta>0){$pdo->prepare("INSERT INTO refigho_wallet_ledger(uid,source_type,source_id,delta_coins,balance_after,metadata,created_at) VALUES(?,'prize_wheel',?,?,?, ?,CURRENT_TIMESTAMP)")->execute([$uid,$requestKey,$delta,$new,json_encode(['requestKey'=>$requestKey])]);}
+            $pdo->prepare('UPDATE refigho_wallets SET coins=?,nonce=?,version=version+1,updated_at=CURRENT_TIMESTAMP WHERE uid=?')->execute([$new,bin2hex(random_bytes(12)),$uid]);
             $pdo->commit();
-            $q=$pdo->prepare("SELECT uid,coins,DATE_FORMAT(last_daily_date,'%Y-%m-%d') AS lastDailyDate,ads_watched,nonce,recent_ad_claims,claimed_social_missions,version FROM refigho_wallets WHERE uid=?");
+            $q=$pdo->prepare("SELECT uid,coins,date(last_daily_date) AS lastDailyDate,ads_watched,nonce,recent_ad_claims,claimed_social_missions,version FROM refigho_wallets WHERE uid=?");
             $q->execute([$uid]); $r=$q->fetch();
             json_out(['ok'=>true,'alreadySpun'=>false,'prizeCoins'=>$prize,'wallet'=>[
                 'uid'=>$r['uid'],'coins'=>(int)$r['coins'],'lastDailyDate'=>$r['lastDailyDate'],
@@ -954,7 +988,7 @@ try {
         $expiresAt=int_range($in['expiresAt']??0,1,PHP_INT_MAX,0);
         $minCompleteAt=int_range($in['minCompleteAt']??0,1,PHP_INT_MAX,0);
         if ($expiresAt<=$minCompleteAt || $minCompleteAt<=(int)(microtime(true)*1000)) json_out(['error'=>'زمان‌بندی نشست تبلیغ معتبر نیست.'],422);
-        db()->prepare("INSERT INTO sponsor_reward_sessions(id,uid,ad_id,media_type,reward_coins,required_seconds,token_hash,status,started_at,min_complete_at,expires_at,last_progress_seconds,last_heartbeat_at,created_at) VALUES(?,?,?,?,?,?,?,'started',NOW(),FROM_UNIXTIME(?/1000),FROM_UNIXTIME(?/1000),0,NOW(),NOW())")
+        db()->prepare("INSERT INTO sponsor_reward_sessions(id,uid,ad_id,media_type,reward_coins,required_seconds,token_hash,status,started_at,min_complete_at,expires_at,last_progress_seconds,last_heartbeat_at,created_at) VALUES(?,?,?,?,?,?,?,'started',CURRENT_TIMESTAMP,FROM_UNIXTIME(?/1000),FROM_UNIXTIME(?/1000),0,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)")
             ->execute([$sessionId,$uid,$adId,$mediaType,$rewardCoins,$required,$tokenHash,$minCompleteAt,$expiresAt]);
         json_out(['ok'=>true,'sessionId'=>$sessionId]);
     }
@@ -967,7 +1001,7 @@ try {
         $elapsed=int_range($in['elapsedSeconds']??0,0,20,0);
         $pdo=db(); $pdo->beginTransaction();
         try {
-            $q=$pdo->prepare('SELECT * FROM sponsor_reward_sessions WHERE id=? FOR UPDATE');
+            $q=$pdo->prepare('SELECT * FROM sponsor_reward_sessions WHERE id=?');
             $q->execute([$sessionId]); $session=$q->fetch();
             if (!$session || $session['uid']!==$uid || !hash_equals($session['token_hash'],$tokenHash) || $session['status']!=='started' || strtotime($session['expires_at'])<time()) {
                 $pdo->rollBack(); json_out(['error'=>'نشست ویدئو معتبر یا فعال نیست.'],409);
@@ -977,7 +1011,7 @@ try {
             if ($elapsed>$serverElapsed+2 || $elapsed>(int)$session['required_seconds']) {
                 $pdo->rollBack(); json_out(['error'=>'پیشرفت اعلام‌شده از زمان واقعی نشست جلوتر است.'],422);
             }
-            $pdo->prepare('UPDATE sponsor_reward_sessions SET last_progress_seconds=?,last_heartbeat_at=NOW() WHERE id=?')
+            $pdo->prepare('UPDATE sponsor_reward_sessions SET last_progress_seconds=?,last_heartbeat_at=CURRENT_TIMESTAMP WHERE id=?')
                 ->execute([$elapsed,$sessionId]);
             $pdo->commit();
         } catch (Throwable $e) {
@@ -994,7 +1028,7 @@ try {
         $tokenHash=strtolower(clean_text($in['tokenHash']??'',64,'هش نشست',true));
         $pdo=db(); $pdo->beginTransaction();
         try {
-            $q=$pdo->prepare('SELECT * FROM sponsor_reward_sessions WHERE id=? FOR UPDATE');
+            $q=$pdo->prepare('SELECT * FROM sponsor_reward_sessions WHERE id=?');
             $q->execute([$sessionId]); $session=$q->fetch();
             if (!$session || $session['uid']!==$uid || !hash_equals($session['token_hash'],$tokenHash)) {
                 $pdo->rollBack(); json_out(['error'=>'نشست پاداش معتبر نیست.'],403);
@@ -1002,7 +1036,7 @@ try {
             if ($session['status']==='completed') {
                 $q=$pdo->prepare('SELECT coins FROM sponsor_reward_completions WHERE session_id=?');
                 $q->execute([$sessionId]); $completedCoins=(int)$q->fetchColumn();
-                $q=$pdo->prepare("SELECT uid,coins,DATE_FORMAT(last_daily_date,'%Y-%m-%d') AS lastDailyDate,ads_watched,nonce,recent_ad_claims,claimed_social_missions,version FROM refigho_wallets WHERE uid=?");
+                $q=$pdo->prepare("SELECT uid,coins,date(last_daily_date) AS lastDailyDate,ads_watched,nonce,recent_ad_claims,claimed_social_missions,version FROM refigho_wallets WHERE uid=?");
                 $q->execute([$uid]); $r=$q->fetch();
                 if (!$r) { $pdo->rollBack(); json_out(['error'=>'کیف پول پس از تکمیل پاداش پیدا نشد.'],409); }
                 $pdo->commit();
@@ -1020,10 +1054,10 @@ try {
             if ($session['media_type']==='video' && (int)$session['last_progress_seconds']<(int)$session['required_seconds']) {
                 $pdo->rollBack(); json_out(['error'=>'ویدئو هنوز به انتها نرسیده است.'],425);
             }
-            $q=$pdo->prepare('SELECT coins,ads_watched,recent_ad_claims FROM refigho_wallets WHERE uid=? FOR UPDATE');
+            $q=$pdo->prepare('SELECT coins,ads_watched,recent_ad_claims FROM refigho_wallets WHERE uid=?');
             $q->execute([$uid]); $wallet=$q->fetch();
             if (!$wallet) { $pdo->rollBack(); json_out(['error'=>'کیف پول دستگاه در سرور داخلی پیدا نشد.'],409); }
-            $q=$pdo->prepare('SELECT COUNT(*) FROM sponsor_reward_completions WHERE uid=? AND completed_at>=NOW()-INTERVAL 24 HOUR');
+            $q=$pdo->prepare('SELECT COUNT(*) FROM sponsor_reward_completions WHERE uid=? AND completed_at>=datetime(\'now\',\'-24 hours\')');
             $q->execute([$uid]); $used=(int)$q->fetchColumn();
             $q=$pdo->prepare('SELECT completed_at FROM sponsor_reward_completions WHERE uid=? ORDER BY completed_at DESC LIMIT 1');
             $q->execute([$uid]); $last=$q->fetchColumn();
@@ -1037,20 +1071,20 @@ try {
             $claims=json_decode($wallet['recent_ad_claims'],true); if (!is_array($claims)) $claims=[];
             $claims=array_values(array_filter(array_map('intval',$claims),fn($v)=>$v>$nowMs-86400000));
             $claims[]=$nowMs;
-            $pdo->prepare("INSERT INTO sponsor_reward_completions(uid,session_id,ad_id,media_type,coins,completed_at) VALUES(?,?,?,?,?,NOW())")
+            $pdo->prepare("INSERT INTO sponsor_reward_completions(uid,session_id,ad_id,media_type,coins,completed_at) VALUES(?,?,?,?,?,CURRENT_TIMESTAMP)")
                 ->execute([$uid,$sessionId,$session['ad_id'],$session['media_type'],$reward]);
-            $pdo->prepare("INSERT INTO reward_coin_ledger(uid,source_type,source_id,coins,created_at) VALUES(?,'rewarded_ad',?, ?,NOW())")
+            $pdo->prepare("INSERT INTO reward_coin_ledger(uid,source_type,source_id,coins,created_at) VALUES(?,'rewarded_ad',?, ?,CURRENT_TIMESTAMP)")
                 ->execute([$uid,$sessionId,$reward]);
             if ($delta>0) {
-                $pdo->prepare("INSERT INTO refigho_wallet_ledger(uid,source_type,source_id,delta_coins,balance_after,metadata,created_at) VALUES(?,'rewarded_ad',?,?,?, ?,NOW())")
+                $pdo->prepare("INSERT INTO refigho_wallet_ledger(uid,source_type,source_id,delta_coins,balance_after,metadata,created_at) VALUES(?,'rewarded_ad',?,?,?, ?,CURRENT_TIMESTAMP)")
                     ->execute([$uid,$sessionId,$delta,$newCoins,json_encode(['adId'=>$session['ad_id'],'mediaType'=>$session['media_type']])]);
             }
-            $pdo->prepare('UPDATE refigho_wallets SET coins=?,ads_watched=ads_watched+1,last_rewarded_at=NOW(),recent_ad_claims=?,nonce=?,version=version+1,updated_at=NOW() WHERE uid=?')
+            $pdo->prepare('UPDATE refigho_wallets SET coins=?,ads_watched=ads_watched+1,last_rewarded_at=CURRENT_TIMESTAMP,recent_ad_claims=?,nonce=?,version=version+1,updated_at=CURRENT_TIMESTAMP WHERE uid=?')
                 ->execute([$newCoins,json_encode($claims),bin2hex(random_bytes(12)),$uid]);
-            $pdo->prepare("UPDATE sponsor_reward_sessions SET status='completed',completed_at=NOW() WHERE id=?")
+            $pdo->prepare("UPDATE sponsor_reward_sessions SET status='completed',completed_at=CURRENT_TIMESTAMP WHERE id=?")
                 ->execute([$sessionId]);
             $pdo->commit();
-            $q=$pdo->prepare("SELECT uid,coins,DATE_FORMAT(last_daily_date,'%Y-%m-%d') AS lastDailyDate,ads_watched,nonce,recent_ad_claims,claimed_social_missions,version FROM refigho_wallets WHERE uid=?");
+            $q=$pdo->prepare("SELECT uid,coins,date(last_daily_date) AS lastDailyDate,ads_watched,nonce,recent_ad_claims,claimed_social_missions,version FROM refigho_wallets WHERE uid=?");
             $q->execute([$uid]); $r=$q->fetch();
             json_out(['ok'=>true,'earnedCoins'=>$delta,'wallet'=>[
                 'uid'=>$r['uid'],'coins'=>(int)$r['coins'],'lastDailyDate'=>$r['lastDailyDate'],
@@ -1099,7 +1133,7 @@ try {
                 $status=$item['status']??'awaiting_admin_review';
                 if (!in_array($status,['awaiting_admin_review','in_progress','completed','rejected'],true)) $status='awaiting_admin_review';
                 $createdAt=isset($item['createdAt']) ? date('Y-m-d H:i:s',max(0,(int)($item['createdAt']/1000))) : date('Y-m-d H:i:s');
-                $q=$pdo->prepare('SELECT uid FROM myket_campaign_orders WHERE purchase_token_hash=? FOR UPDATE');
+                $q=$pdo->prepare('SELECT uid FROM myket_campaign_orders WHERE purchase_token_hash=?');
                 $q->execute([$tokenHash]); $existingUid=$q->fetchColumn();
                 if ($existingUid!==false) {
                     if (!hash_equals((string)$existingUid,$uid)) { $pdo->rollBack(); json_out(['error'=>'یکی از سفارش‌های قدیمی به نصب دیگری متصل است.'],409); }
@@ -1107,7 +1141,7 @@ try {
                 }
                 $pdo->prepare('INSERT INTO myket_campaign_orders
                     (id,orderId,uid,sku,campaignId,title,priceLabel,durationDays,packageTier,brandName,adTitle,description,targetUrl,imageUrl,contactName,contactPhone,status,purchase_token_hash,receipt_sha256,created_at,updated_at)
-                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NOW())')
+                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP)')
                     ->execute([$id,$id,$uid,$sku,$campaignId,$title,$priceLabel,$durationDays,$packageTier,$brandName,$adTitle,$description,$targetUrl,$imageUrl,$contactName,$contactPhone,$status,$tokenHash,$receiptHash,$createdAt]);
                 $imported++;
             }
@@ -1123,7 +1157,7 @@ try {
         require_server_signature();
         $in=body_json();
         $uid=clean_text($in['uid']??'',128,'شناسه دستگاه',true);
-        $q=db()->prepare('UPDATE refigho_devices SET legacy_myket_imported_at=NOW(),last_seen_at=NOW() WHERE uid=?');
+        $q=db()->prepare('UPDATE refigho_devices SET legacy_myket_imported_at=CURRENT_TIMESTAMP,last_seen_at=CURRENT_TIMESTAMP WHERE uid=?');
         $q->execute([$uid]);
         json_out(['ok'=>true,'marked'=>$q->rowCount()>0]);
     }
@@ -1138,7 +1172,7 @@ try {
         if (!$check->fetchColumn()) json_out(['error'=>'ابتدا کیف پول دستگاه باید در دیتابیس ایجاد شود.'],409);
         $pdo=db(); $pdo->beginTransaction(); $imported=0; $already=0;
         try {
-            $pdo->prepare("INSERT INTO refigho_devices(uid,auth_mode,active,created_at,last_seen_at) VALUES(?,'legacy_anonymous',1,NOW(),NOW()) ON DUPLICATE KEY UPDATE last_seen_at=NOW(),active=1")->execute([$uid]);
+            $pdo->prepare("INSERT INTO refigho_devices(uid,auth_mode,active,created_at,last_seen_at) VALUES(?,'legacy_anonymous',1,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP) ON CONFLICT(uid) DO UPDATE SET last_seen_at=CURRENT_TIMESTAMP,active=1")->execute([$uid]);
             foreach($items as $item) {
                 if (!is_array($item)) continue;
                 $tokenHash=strtolower((string)($item['purchaseTokenHash']??''));
@@ -1147,7 +1181,7 @@ try {
                 $sku=clean_text($item['sku']??'',160,'شناسه محصول',true);
                 $coins=int_range($item['coins']??0,1,50000,0);
                 if ($coins<1) continue;
-                $q=$pdo->prepare('SELECT uid FROM myket_coin_purchases WHERE purchase_token_hash=? FOR UPDATE');
+                $q=$pdo->prepare('SELECT uid FROM myket_coin_purchases WHERE purchase_token_hash=?');
                 $q->execute([$tokenHash]); $existingUid=$q->fetchColumn();
                 if ($existingUid!==false) {
                     if (!hash_equals((string)$existingUid,$uid)) { $pdo->rollBack(); json_out(['error'=>'یکی از رسیدهای قدیمی به نصب دیگری متصل است.'],409); }
@@ -1156,7 +1190,7 @@ try {
                 $orderId=clean_text($item['myketOrderId']??'',128,'شماره سفارش');
                 $purchaseTime=int_range($item['purchaseTime']??0,0,PHP_INT_MAX,0);
                 $id=bin2hex(random_bytes(16));
-                $pdo->prepare('INSERT INTO myket_coin_purchases(id,uid,sku,purchase_token_hash,myket_order_id,coins,purchase_time,receipt_sha256,credited_at,created_at) VALUES(?,?,?,?,?,?,?,?,NOW(),NOW())')
+                $pdo->prepare('INSERT INTO myket_coin_purchases(id,uid,sku,purchase_token_hash,myket_order_id,coins,purchase_time,receipt_sha256,credited_at,created_at) VALUES(?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)')
                     ->execute([$id,$uid,$sku,$tokenHash,$orderId,$coins,$purchaseTime,$receiptHash]);
                 $imported++;
             }
@@ -1183,11 +1217,11 @@ try {
         }
         $pdo=db(); $pdo->beginTransaction();
         try {
-            $q=$pdo->prepare('SELECT uid FROM myket_coin_purchases WHERE purchase_token_hash=? FOR UPDATE');
+            $q=$pdo->prepare('SELECT uid FROM myket_coin_purchases WHERE purchase_token_hash=?');
             $q->execute([$tokenHash]); $existingUid=$q->fetchColumn();
             if ($existingUid !== false) {
                 if (!hash_equals((string)$existingUid,$uid)) { $pdo->rollBack(); json_out(['error'=>'این رسید قبلاً به نصب دیگری متصل شده است.'],409); }
-                $read=$pdo->prepare("SELECT uid,coins,DATE_FORMAT(last_daily_date,'%Y-%m-%d') AS lastDailyDate,ads_watched,nonce,recent_ad_claims,claimed_social_missions,version FROM refigho_wallets WHERE uid=?");
+                $read=$pdo->prepare("SELECT uid,coins,date(last_daily_date) AS lastDailyDate,ads_watched,nonce,recent_ad_claims,claimed_social_missions,version FROM refigho_wallets WHERE uid=?");
                 $read->execute([$uid]); $r=$read->fetch();
                 if (!$r) { $pdo->rollBack(); json_out(['error'=>'سابقه خرید موجود است اما کیف پول پیدا نشد.'],409); }
                 $pdo->commit();
@@ -1199,21 +1233,21 @@ try {
                     'version'=>(int)$r['version']
                 ]]);
             }
-            $q=$pdo->prepare('SELECT coins,version FROM refigho_wallets WHERE uid=? FOR UPDATE');
+            $q=$pdo->prepare('SELECT coins,version FROM refigho_wallets WHERE uid=?');
             $q->execute([$uid]); $wallet=$q->fetch();
             if (!$wallet) { $pdo->rollBack(); json_out(['error'=>'کیف پول هنوز به سرور داخلی منتقل نشده است.'],409); }
             $oldCoins=(int)$wallet['coins']; $newCoins=min(100000000,$oldCoins+$coins); $delta=$newCoins-$oldCoins;
             $id=bin2hex(random_bytes(16));
-            $pdo->prepare('INSERT INTO myket_coin_purchases(id,uid,sku,purchase_token_hash,myket_order_id,coins,purchase_time,receipt_sha256,credited_at,created_at) VALUES(?,?,?,?,?,?,?,?,NOW(),NOW())')
+            $pdo->prepare('INSERT INTO myket_coin_purchases(id,uid,sku,purchase_token_hash,myket_order_id,coins,purchase_time,receipt_sha256,credited_at,created_at) VALUES(?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)')
                 ->execute([$id,$uid,$sku,$tokenHash,$orderId,$coins,$purchaseTime,$receiptHash]);
             if ($delta>0) {
-                $pdo->prepare("INSERT INTO refigho_wallet_ledger(uid,source_type,source_id,delta_coins,balance_after,metadata,created_at) VALUES(?,'myket_coin_purchase',?,?,?, ?,NOW())")
+                $pdo->prepare("INSERT INTO refigho_wallet_ledger(uid,source_type,source_id,delta_coins,balance_after,metadata,created_at) VALUES(?,'myket_coin_purchase',?,?,?, ?,CURRENT_TIMESTAMP)")
                     ->execute([$uid,$tokenHash,$delta,$newCoins,json_encode(['sku'=>$sku,'purchaseTime'=>$purchaseTime])]);
             }
-            $pdo->prepare('UPDATE refigho_wallets SET coins=?,nonce=?,version=version+1,updated_at=NOW() WHERE uid=?')
+            $pdo->prepare('UPDATE refigho_wallets SET coins=?,nonce=?,version=version+1,updated_at=CURRENT_TIMESTAMP WHERE uid=?')
                 ->execute([$newCoins,bin2hex(random_bytes(12)),$uid]);
             $pdo->commit();
-            $read=$pdo->prepare("SELECT uid,coins,DATE_FORMAT(last_daily_date,'%Y-%m-%d') AS lastDailyDate,ads_watched,nonce,recent_ad_claims,claimed_social_missions,version FROM refigho_wallets WHERE uid=?");
+            $read=$pdo->prepare("SELECT uid,coins,date(last_daily_date) AS lastDailyDate,ads_watched,nonce,recent_ad_claims,claimed_social_missions,version FROM refigho_wallets WHERE uid=?");
             $read->execute([$uid]); $r=$read->fetch();
             json_out(['ok'=>true,'alreadyCredited'=>false,'wallet'=>[
                 'uid'=>$r['uid'],'coins'=>(int)$r['coins'],'lastDailyDate'=>$r['lastDailyDate'],
@@ -1254,7 +1288,7 @@ try {
         $pdo=db();
         $pdo->beginTransaction();
         try {
-            $q=$pdo->prepare('SELECT id,uid FROM myket_campaign_orders WHERE purchase_token_hash=? FOR UPDATE');
+            $q=$pdo->prepare('SELECT id,uid FROM myket_campaign_orders WHERE purchase_token_hash=?');
             $q->execute([$tokenHash]); $existing=$q->fetch();
             if ($existing) {
                 if (!hash_equals((string)$existing['uid'],$uid)) {
@@ -1264,7 +1298,7 @@ try {
             }
             $sql='INSERT INTO myket_campaign_orders
                 (id,orderId,uid,sku,campaignId,title,priceLabel,durationDays,packageTier,brandName,adTitle,description,targetUrl,imageUrl,contactName,contactPhone,status,purchase_token_hash,receipt_sha256,created_at,updated_at)
-                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NOW())';
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP)';
             $pdo->prepare($sql)->execute([
                 $id,$id,$uid,$sku,$campaignId,$title,$priceLabel,$durationDays,$packageTier,$brandName,$adTitle,
                 $description,$targetUrl,$imageUrl,$contactName,$contactPhone,'awaiting_admin_review',$tokenHash,$receiptHash,date('Y-m-d H:i:s')
@@ -1294,7 +1328,9 @@ try {
         $now=time();
         if (!is_array($attempts) || ($attempts['resetAt']??0) <= $now) $attempts=['count'=>0,'resetAt'=>$now+900];
         if ($attempts['count'] >= 10) json_out(['error'=>'تلاش‌های ورود بیش از حد مجاز است؛ ۱۵ دقیقه دیگر تلاش کنید.'],429);
-        if (!$hash || !password_verify((string)($in['password'] ?? ''),$hash)) {
+        $plain = envv('REF_ADS_ADMIN_PASSWORD');
+        $okLogin = ($hash && password_verify((string)($in['password'] ?? ''),$hash)) || ($plain && hash_equals($plain,(string)($in['password'] ?? '')));
+        if (!$okLogin) {
             $attempts['count']++;
             @file_put_contents($attemptFile,json_encode($attempts),LOCK_EX);
             usleep(350000); json_out(['error'=>'رمز عبور صحیح نیست.'],401);
@@ -1309,13 +1345,17 @@ try {
     }
     if ($path==='/ads' && $method==='GET') json_out(['ads'=>public_ads()]);
     if ($path==='/ads/placements' && $method==='GET') {
-        $rows=db()->query("SELECT * FROM sponsor_ads WHERE active=1 AND rewarded=0 AND (expiresAt=0 OR expiresAt>=UNIX_TIMESTAMP(CURRENT_TIMESTAMP(3))*1000) ORDER BY updated_at DESC");
+        $rows=db()->query("SELECT * FROM sponsor_ads WHERE active=1 AND rewarded=0 AND (expiresAt=0 OR expiresAt>=CAST(strftime('%s','now') AS INTEGER)*1000) ORDER BY updated_at DESC");
         json_out(['ads'=>array_map('ad_row',$rows->fetchAll())]);
     }
     // Public read-only pricing endpoint used by the sponsor tariff screen.
     // Writes remain restricted to /admin/pricing and require an admin session + CSRF.
     if ($path==='/pricing' && $method==='GET') {
-        $rows=db()->query("SELECT tier,price,durationDays,displayTitle FROM sponsor_pricing ORDER BY FIELD(tier,'starter','standard','featured','exclusive')")->fetchAll();
+        if ((int)db()->query("SELECT COUNT(*) FROM sponsor_pricing")->fetchColumn() === 0) {
+            $seed=db()->prepare("INSERT OR IGNORE INTO sponsor_pricing(tier,price,durationDays,displayTitle,updated_at) VALUES(?,?,?,?,CURRENT_TIMESTAMP)");
+            foreach ([['starter',149000,1,'طرح شروع'],['standard',590000,7,'طرح استاندارد'],['featured',990000,14,'طرح ویژه'],['exclusive',1790000,30,'اسپانسر انحصاری']] as $r) $seed->execute($r);
+        }
+        $rows=db()->query("SELECT tier,price,durationDays,displayTitle FROM sponsor_pricing ORDER BY CASE tier WHEN 'starter' THEN 1 WHEN 'standard' THEN 2 WHEN 'featured' THEN 3 ELSE 4 END")->fetchAll();
         json_out(['pricing'=>$rows]);
     }
     if ($path==='/settings' && $method==='GET') {
@@ -1364,7 +1404,7 @@ try {
     }
     if ($path==='/admin/ads' && $method==='POST') {
         $in=ad_input(body_json(),true); $id='ad-'.bin2hex(random_bytes(10));
-        $cols=array_keys($in); $sql='INSERT INTO sponsor_ads(id,'.implode(',',$cols).',impressions,clicks,created_at,updated_at) VALUES('.implode(',',array_fill(0,count($cols)+3,'?')).',NOW(),NOW())';
+        $cols=array_keys($in); $sql='INSERT INTO sponsor_ads(id,'.implode(',',$cols).',impressions,clicks,created_at,updated_at) VALUES('.implode(',',array_fill(0,count($cols)+3,'?')).',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)';
         db()->prepare($sql)->execute([$id,...array_values($in),0,0]);
         admin_audit('create',$id); json_out(['ok'=>true,'id'=>$id],201);
     }
@@ -1384,7 +1424,7 @@ try {
             'bannerWidth'=>int_range($in['bannerWidth']??100,65,100,100),
             'bannerHeight'=>int_range($in['bannerHeight']??176,80,260,176)
         ];
-        db()->prepare("INSERT INTO sponsor_settings(setting_key,setting_value,updated_at) VALUES('placements',?,NOW()) ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value),updated_at=NOW()")
+        db()->prepare("INSERT INTO sponsor_settings(setting_key,setting_value,updated_at) VALUES('placements',?,CURRENT_TIMESTAMP) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_at=CURRENT_TIMESTAMP")
             ->execute([json_encode($value,JSON_UNESCAPED_UNICODE)]);
         admin_audit('settings_placements'); json_out(['ok'=>true,'settings'=>$value]);
     }
@@ -1396,7 +1436,7 @@ try {
         $in=body_json(); $items=$in['pricing']??[];
         if (!is_array($items)) json_out(['error'=>'ساختار تعرفه‌ها نامعتبر است.'],422);
         $defs=['starter'=>[149000,1,'طرح شروع'],'standard'=>[590000,7,'طرح استاندارد'],'featured'=>[990000,14,'طرح ویژه'],'exclusive'=>[1790000,30,'اسپانسر انحصاری']];
-        $stmt=db()->prepare('INSERT INTO sponsor_pricing(tier,price,durationDays,displayTitle,updated_at) VALUES(?,?,?,?,NOW()) ON DUPLICATE KEY UPDATE price=VALUES(price),durationDays=VALUES(durationDays),displayTitle=VALUES(displayTitle),updated_at=NOW()');
+        $stmt=db()->prepare('INSERT INTO sponsor_pricing(tier,price,durationDays,displayTitle,updated_at) VALUES(?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(tier) DO UPDATE SET price=excluded.price,durationDays=excluded.durationDays,displayTitle=excluded.displayTitle,updated_at=CURRENT_TIMESTAMP');
         foreach($defs as $t=>$d) {
             $v=$items[$t]??[];
             $price=int_range($v['price']??$d[0],1000,1000000000,$d[0]);
@@ -1413,7 +1453,7 @@ try {
     if (preg_match('#^/admin/orders/([A-Za-z0-9_-]{1,128})$#',$path,$m) && ($method==='PATCH' || $method==='PUT')) {
         $in=body_json(); $status=$in['status']??'';
         if (!in_array($status,['awaiting_admin_review','in_progress','completed','rejected'],true)) json_out(['error'=>'وضعیت سفارش نامعتبر است.'],422);
-        $q=db()->prepare('UPDATE myket_campaign_orders SET status=?,updated_at=NOW() WHERE id=?'); $q->execute([$status,$m[1]]);
+        $q=db()->prepare('UPDATE myket_campaign_orders SET status=?,updated_at=CURRENT_TIMESTAMP WHERE id=?'); $q->execute([$status,$m[1]]);
         if (!$q->rowCount()) json_out(['error'=>'سفارش پیدا نشد.'],404);
         admin_audit('order_status',$m[1]); json_out(['ok'=>true]);
     }
@@ -1427,10 +1467,10 @@ try {
         if ($last && strtotime((string)$last)>time()-10) json_out(['ok'=>true,'counted'=>false]);
         db()->beginTransaction();
         try {
-            db()->prepare('INSERT INTO sponsor_metric_cooldowns(ad_id,visitor_hash,metric_type,last_at) VALUES(?,?,?,NOW()) ON DUPLICATE KEY UPDATE last_at=NOW()')
+            db()->prepare('INSERT INTO sponsor_metric_cooldowns(ad_id,visitor_hash,metric_type,last_at) VALUES(?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(ad_id,visitor_hash,metric_type) DO UPDATE SET last_at=CURRENT_TIMESTAMP')
                 ->execute([$id,hash('sha256',$visitor),$kind]);
             $column=$kind==='click'?'clicks':'impressions';
-            db()->prepare("UPDATE sponsor_ads SET `$column`=`$column`+1,updated_at=NOW() WHERE id=?")->execute([$id]);
+            db()->prepare("UPDATE sponsor_ads SET `$column`=`$column`+1,updated_at=CURRENT_TIMESTAMP WHERE id=?")->execute([$id]);
             db()->commit();
         } catch(Throwable $e) { db()->rollBack(); throw $e; }
         json_out(['ok'=>true,'counted'=>true]);
