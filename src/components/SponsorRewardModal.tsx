@@ -108,6 +108,7 @@ export const SponsorRewardModal: React.FC<SponsorRewardModalProps> = ({
   const [sessionToken, setSessionToken] = useState<string | null>(null);
   const [sessionStarting, setSessionStarting] = useState(false);
   const [claiming, setClaiming] = useState(false);
+  const [claimSuccess, setClaimSuccess] = useState<{earnedCoins: number; coins: number} | null>(null);
   const [sessionError, setSessionError] = useState<string | null>(null);
   const [activeQuota, setActiveQuota] = useState<AdQuotaStatus | null>(adQuota ?? null);
   const [cooldownQuota, setCooldownQuota] = useState<AdQuotaStatus | null>(null);
@@ -151,6 +152,7 @@ export const SponsorRewardModal: React.FC<SponsorRewardModalProps> = ({
       setCooldownQuota(null);
       setCooldownRemainingMs(0);
       setClaiming(false);
+      setClaimSuccess(null);
       setSessionStarting(false);
       setSocialStates({
         instagram_tapnfc: {...INITIAL_SOCIAL_MISSION_STATE},
@@ -172,6 +174,7 @@ export const SponsorRewardModal: React.FC<SponsorRewardModalProps> = ({
     videoProgressQueueRef.current = Promise.resolve();
     setSessionToken(null);
     setSessionError(null);
+    setClaimSuccess(null);
     setCooldownQuota(null);
     setCooldownRemainingMs(0);
     setActiveQuota(adQuota ?? null);
@@ -220,7 +223,7 @@ export const SponsorRewardModal: React.FC<SponsorRewardModalProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [open, activeAd.id, fallbackTotalSeconds, fallbackRewardCoins, adQuota, previewOnly]);
+  }, [open, activeAd.id, fallbackTotalSeconds, fallbackRewardCoins, previewOnly]); // adQuota intentionally excluded: it changes after a successful claim and must not restart a session
 
   useEffect(() => {
     if (!open || !cooldownQuota) return;
@@ -326,6 +329,16 @@ export const SponsorRewardModal: React.FC<SponsorRewardModalProps> = ({
     setSessionError(null);
     try {
       const result = await claimSponsorAdSession(sessionToken);
+      setClaimSuccess({earnedCoins: result.earnedCoins, coins: result.wallet.coins});
+      setSessionToken(null);
+      setSessionError(null);
+      if (result.wallet.adQuota) {
+        setActiveQuota(result.wallet.adQuota);
+        if (result.wallet.adQuota.remainingMs > 0) {
+          setCooldownQuota(result.wallet.adQuota);
+          setCooldownRemainingMs(result.wallet.adQuota.remainingMs);
+        }
+      }
       onClaimReward({
         earnedCoins: result.earnedCoins,
         adId: activeAd.id,
@@ -480,6 +493,12 @@ export const SponsorRewardModal: React.FC<SponsorRewardModalProps> = ({
           ) : cooldownQuota ? (
             /* Cooldown active: Do NOT show ANY sponsor banner/ad/link — even if new ads exist */
             <div className="space-y-4">
+              {claimSuccess && (
+                <div className="rounded-2xl bg-emerald-500/15 border border-emerald-500/40 p-4 text-center space-y-1" role="status">
+                  <div className="text-base font-black text-emerald-800 dark:text-emerald-200">🎉 {toPersianDigits(claimSuccess.earnedCoins)} سکه به کیف پولت اضافه شد</div>
+                  <div className="text-xs font-bold text-slate-600 dark:text-slate-300">موجودی جدید: {toPersianDigits(claimSuccess.coins)} سکه</div>
+                </div>
+              )}
               <div className="rounded-2xl luxury-surface-subtle p-4 sm:p-5 text-center space-y-3 border border-amber-400/35">
                 <div className="w-12 h-12 mx-auto rounded-2xl bg-amber-500/15 text-amber-600 dark:text-amber-300 flex items-center justify-center">
                   <Clock className="w-6 h-6" />
@@ -498,6 +517,11 @@ export const SponsorRewardModal: React.FC<SponsorRewardModalProps> = ({
                   <span className="mt-1 text-xl font-mono-num font-black text-emerald-800 dark:text-amber-300" dir="ltr">
                     {formatCooldownDurationFa(cooldownRemainingMs)}
                   </span>
+                  {cooldownQuota.nextAvailableAt ? (
+                    <span className="mt-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                      نوبت بعدی: {new Date(cooldownQuota.nextAvailableAt).toLocaleString('fa-IR')}
+                    </span>
+                  ) : null}
                 </div>
               </div>
 

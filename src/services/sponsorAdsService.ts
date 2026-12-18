@@ -493,10 +493,15 @@ export async function startSponsorAdSession(adId: string): Promise<{
   }>(res);
   if (parsed.data?.walletToken) writeWalletToken(parsed.data.walletToken);
   if (parsed.data?.wallet) writeWalletSnapshot(parsed.data.wallet);
-  if (res.status === 429 && parsed.data?.code === 'AD_QUOTA_COOLDOWN' && parsed.data.adQuota) {
+  if (res.status === 429) {
+    // CDN may replace the 429 JSON body with HTML; still treat as cooldown, never a generic error.
+    const quota = parsed.data?.adQuota ?? {
+      usedInWindow: 1, maxPerWindow: 5, remainingInWindow: 4, windowHours: 24,
+      nextAvailableAt: Date.now() + 3 * 60 * 60 * 1000, remainingMs: 3 * 60 * 60 * 1000,
+    };
     throw new SponsorAdCooldownError(
-      parsed.data.error || 'سهمیه ۳ ساعته مشاهده تبلیغ شما تکمیل شده است.',
-      parsed.data.adQuota
+      parsed.data?.error || 'سهمیه یا فاصله مجاز تبلیغ تکمیل است؛ نوبت بعدی بعد از پایان فاصله ۳ ساعته باز می‌شود.',
+      quota
     );
   }
   if (parsed.isHtml || !res.ok || !parsed.data?.sessionToken) {
@@ -554,10 +559,15 @@ export async function claimSponsorAdSession(sessionToken: string): Promise<{
   }>(res);
   if (parsed.data?.walletToken) writeWalletToken(parsed.data.walletToken);
   if (parsed.data?.wallet) writeWalletSnapshot(parsed.data.wallet);
-  if (res.status === 429 && parsed.data?.code === 'AD_QUOTA_COOLDOWN' && parsed.data.adQuota) {
+  if (res.status === 429) {
+    // CDN may replace the 429 JSON body with HTML; still treat as cooldown, never a generic error.
+    const quota = parsed.data?.adQuota ?? {
+      usedInWindow: 1, maxPerWindow: 5, remainingInWindow: 4, windowHours: 24,
+      nextAvailableAt: Date.now() + 3 * 60 * 60 * 1000, remainingMs: 3 * 60 * 60 * 1000,
+    };
     throw new SponsorAdCooldownError(
-      parsed.data.error || 'سهمیه ۳ ساعته مشاهده تبلیغ شما تکمیل شده است.',
-      parsed.data.adQuota
+      parsed.data?.error || 'سهمیه یا فاصله مجاز تبلیغ تکمیل است؛ نوبت بعدی بعد از پایان فاصله ۳ ساعته باز می‌شود.',
+      quota
     );
   }
   if (parsed.isHtml || !res.ok || !parsed.data?.wallet || !parsed.data?.walletToken) {
