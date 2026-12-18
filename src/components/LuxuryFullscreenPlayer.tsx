@@ -85,7 +85,7 @@ export const LuxuryFullscreenPlayer: React.FC<LuxuryFullscreenPlayerProps> = ({
       aria-label={mode === 'radio' ? 'پخش‌کننده تمام‌صفحه رادیو' : 'پخش‌کننده تمام‌صفحه موسیقی'}
       dir="rtl"
     >
-      <div className="mx-auto flex min-h-full w-full max-w-xl flex-col items-center px-6 pb-10 pt-5">
+      <div className="rf-full-sun" aria-hidden="true" /><div className="rf-full-arch" aria-hidden="true" /><div className="relative mx-auto flex min-h-full w-full max-w-xl flex-col items-center px-6 pb-10 pt-5">
         <div className="flex w-full items-center justify-between">
           <button
             type="button"
@@ -110,7 +110,7 @@ export const LuxuryFullscreenPlayer: React.FC<LuxuryFullscreenPlayerProps> = ({
           <span className="w-12" aria-hidden="true" />
         </div>
 
-        <div className="rf-full-cover mt-8">
+        <div className="rf-full-cover rf-full-cover-v9 mt-8">
           {item.artworkUrl && !artFailed ? (
             <img
               src={item.artworkUrl}

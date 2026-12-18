@@ -485,3 +485,97 @@ html,body,.app-shell,.luxury-card,.luxury-header,.luxury-dock{transition:backgro
   .rf4-mouth-talk{ transform:scaleY(0) !important; }
   .rf4.mood-speaking .rf4-mouth-smile{ opacity:1 !important; }
 }
+
+/* ===== Shell v9: luxury detail pass, floating player, scroll jump ===== */
+.app-shell{background-attachment:fixed}
+.luxury-card{position:relative;box-shadow:0 34px 64px -34px rgba(0,0,0,.68),inset 0 1px 0 color-mix(in srgb,var(--luxury-text) 12%,transparent),inset 0 -18px 34px -24px color-mix(in srgb,var(--rf-accent) 55%,transparent)}
+.luxury-card::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:linear-gradient(135deg,color-mix(in srgb,var(--luxury-text) 7%,transparent),transparent 34%,transparent 72%,color-mix(in srgb,var(--rf-gold) 9%,transparent))}
+.app-shell h1{text-shadow:0 2px 18px color-mix(in srgb,var(--rf-accent) 35%,transparent)}
+.app-shell button:hover{filter:brightness(1.07)}
+.rf-shell-header{box-shadow:0 30px 56px -30px rgba(0,0,0,.72),0 0 44px -22px color-mix(in srgb,var(--rf-gold) 70%,transparent),inset 0 1px 0 color-mix(in srgb,var(--luxury-text) 14%,transparent)}
+.rf-shell-dock{box-shadow:0 36px 64px -28px rgba(0,0,0,.8),0 0 44px -24px color-mix(in srgb,var(--rf-accent-2) 65%,transparent),inset 0 1px 0 color-mix(in srgb,var(--luxury-text) 14%,transparent)}
+.rf-mini-v9{box-shadow:0 38px 80px -24px rgba(0,0,0,.78),0 0 52px -18px color-mix(in srgb,var(--rf-gold) 62%,transparent),inset 0 1px 0 rgba(255,255,255,.16)}
+.rf-scroll-jump{position:fixed;left:10px;bottom:calc(196px + env(safe-area-inset-bottom,0px));z-index:65;display:flex;flex-direction:column;gap:6px}
+.rf-scroll-jump button{width:38px;height:38px;min-height:38px;display:flex;align-items:center;justify-content:center;border-radius:14px 5px 14px 5px;color:var(--luxury-text);background:color-mix(in srgb,var(--luxury-surface) 72%,transparent);border:1px solid var(--luxury-border);backdrop-filter:blur(12px);opacity:.72;box-shadow:0 14px 30px -14px rgba(0,0,0,.6)}
+.rf-scroll-jump button:hover,.rf-scroll-jump button:active{opacity:1}
+.rf-full-player{background:
+  radial-gradient(circle 46vw at 50% 30%,color-mix(in srgb,var(--rf-gold) 42%,transparent),transparent 66%),
+  radial-gradient(ellipse 90% 52% at 88% -8%,color-mix(in srgb,var(--rf-gold) 30%,transparent),transparent 62%),
+  radial-gradient(ellipse 78% 48% at 2% 104%,color-mix(in srgb,var(--rf-accent-2) 34%,transparent),transparent 64%),
+  linear-gradient(172deg,color-mix(in srgb,var(--rf-player-base) 80%,#000),var(--rf-player-base) 48%,color-mix(in srgb,var(--rf-player-base) 76%,var(--rf-accent)))}
+.rf-full-sun{position:absolute;left:50%;top:9%;width:min(78vw,430px);aspect-ratio:1;transform:translateX(-50%);border-radius:50%;pointer-events:none;
+  background:radial-gradient(circle,color-mix(in srgb,var(--rf-gold) 58%,#fff 8%) 0%,color-mix(in srgb,var(--rf-gold) 34%,transparent) 42%,transparent 70%);filter:blur(6px);opacity:.8}
+.rf-full-player.is-playing .rf-full-sun{animation:rf-halo-breathe 3.4s ease-in-out infinite}
+.rf-full-arch{position:absolute;left:50%;top:6%;width:min(88vw,500px);height:62%;transform:translateX(-50%);pointer-events:none;
+  border:1.5px solid color-mix(in srgb,var(--rf-accent-2) 38%,transparent);border-bottom:none;border-radius:250px 250px 0 0;
+  box-shadow:inset 0 0 60px color-mix(in srgb,var(--rf-accent-2) 16%,transparent)}
+.rf-full-cover-v9{border-radius:170px 170px 34px 12px;border-width:2.5px}
+.rf-full-cover-v9 img{border-radius:inherit}
+@media (prefers-reduced-motion:reduce){.rf-full-sun{animation:none !important}}
+
+/* ===== Shell v10: deep-space AI ===== */
+.app-shell{
+  background:
+    radial-gradient(ellipse 70% 42% at 85% -6%,color-mix(in srgb,var(--rf-accent-2) 30%,transparent),transparent 62%),
+    radial-gradient(ellipse 60% 38% at 6% 10%,color-mix(in srgb,var(--rf-gold) 22%,transparent),transparent 60%),
+    radial-gradient(ellipse 80% 46% at 50% 114%,color-mix(in srgb,var(--rf-accent) 26%,transparent),transparent 66%),
+    linear-gradient(180deg,#04060F 0%,color-mix(in srgb,var(--luxury-bg) 72%,#04060F) 42%,#05070F 100%);
+}
+.app-shell::before{
+  opacity:.9;
+  background-image:
+    radial-gradient(1.6px 1.6px at 18px 26px,rgba(255,255,255,.95),transparent 60%),
+    radial-gradient(1.2px 1.2px at 74px 88px,rgba(255,255,255,.7),transparent 60%),
+    radial-gradient(1px 1px at 132px 44px,color-mix(in srgb,var(--rf-accent-2) 85%,#fff),transparent 60%),
+    radial-gradient(1.4px 1.4px at 196px 118px,rgba(255,255,255,.8),transparent 60%),
+    radial-gradient(1px 1px at 248px 66px,color-mix(in srgb,var(--rf-gold) 85%,#fff),transparent 60%),
+    radial-gradient(1.2px 1.2px at 310px 150px,rgba(255,255,255,.6),transparent 60%),
+    radial-gradient(1px 1px at 356px 30px,rgba(255,255,255,.75),transparent 60%),
+    radial-gradient(1.5px 1.5px at 410px 104px,rgba(255,255,255,.9),transparent 60%);
+  background-size:440px 190px;
+  mask-image:none;-webkit-mask-image:none;
+  animation:rf-stars-twinkle 5.5s ease-in-out infinite;
+}
+@keyframes rf-stars-twinkle{0%,100%{opacity:.75}50%{opacity:1}}
+.luxury-card{
+  background:linear-gradient(158deg,color-mix(in srgb,var(--luxury-surface) 62%,transparent),color-mix(in srgb,var(--luxury-surface) 82%,transparent) 58%,color-mix(in srgb,var(--luxury-surface) 74%,var(--rf-accent)));
+  border:1px solid color-mix(in srgb,var(--rf-accent-2) 34%,transparent);
+  backdrop-filter:blur(16px) saturate(1.35);-webkit-backdrop-filter:blur(16px) saturate(1.35);
+  box-shadow:0 34px 70px -34px rgba(0,0,0,.82),0 0 40px -22px color-mix(in srgb,var(--rf-accent-2) 80%,transparent),inset 0 1px 0 rgba(255,255,255,.14);
+}
+.rf-shell-header,.rf-shell-dock{
+  background:linear-gradient(180deg,color-mix(in srgb,var(--luxury-header) 78%,transparent),color-mix(in srgb,var(--luxury-header) 62%,transparent));
+  border:1px solid color-mix(in srgb,var(--rf-accent-2) 36%,transparent);
+  box-shadow:0 32px 62px -30px rgba(0,0,0,.85),0 0 48px -24px color-mix(in srgb,var(--rf-accent-2) 85%,transparent),inset 0 1px 0 rgba(255,255,255,.15);
+}
+.rf-shell-header::after{background:linear-gradient(90deg,transparent,var(--rf-accent-2),#fff,var(--rf-gold),transparent);box-shadow:0 0 14px color-mix(in srgb,var(--rf-accent-2) 80%,transparent)}
+.app-shell button.bg-emerald-600,.app-shell button.bg-emerald-700,.app-shell button.bg-emerald-800{
+  box-shadow:0 18px 40px -14px color-mix(in srgb,var(--rf-gold) 85%,transparent),0 0 30px -10px color-mix(in srgb,var(--rf-gold) 75%,transparent),inset 0 1px 0 rgba(255,255,255,.45);
+}
+.rf-player,.rf-mini-player{
+  border:1px solid color-mix(in srgb,var(--rf-accent-2) 48%,transparent);
+  background:
+    radial-gradient(ellipse 80% 60% at 88% -10%,color-mix(in srgb,var(--rf-gold) 30%,transparent),transparent 60%),
+    radial-gradient(ellipse 70% 55% at 4% 108%,color-mix(in srgb,var(--rf-accent-2) 34%,transparent),transparent 62%),
+    linear-gradient(162deg,rgba(8,12,28,.88),color-mix(in srgb,var(--rf-player-base) 86%,transparent) 52%,rgba(5,8,20,.92));
+  box-shadow:0 40px 84px -26px rgba(0,0,0,.85),0 0 56px -20px color-mix(in srgb,var(--rf-accent-2) 85%,transparent),inset 0 1px 0 rgba(255,255,255,.16);
+}
+.rf-full-player{
+  background:
+    radial-gradient(1.6px 1.6px at 40px 70px,rgba(255,255,255,.95),transparent 60%),
+    radial-gradient(1.2px 1.2px at 150px 180px,rgba(255,255,255,.7),transparent 60%),
+    radial-gradient(1px 1px at 260px 90px,color-mix(in srgb,var(--rf-accent-2) 85%,#fff),transparent 60%),
+    radial-gradient(1.4px 1.4px at 340px 220px,rgba(255,255,255,.85),transparent 60%),
+    radial-gradient(circle 52vw at 50% 28%,color-mix(in srgb,var(--rf-accent-2) 34%,transparent),transparent 68%),
+    radial-gradient(ellipse 90% 52% at 88% -8%,color-mix(in srgb,var(--rf-gold) 26%,transparent),transparent 62%),
+    linear-gradient(180deg,#03050D,color-mix(in srgb,var(--rf-player-base) 78%,#03050D) 52%,#04060F);
+  background-size:420px 300px,420px 300px,420px 300px,420px 300px,auto,auto,auto;
+}
+.rf-full-arch{border-color:color-mix(in srgb,var(--rf-accent-2) 52%,transparent);box-shadow:inset 0 0 70px color-mix(in srgb,var(--rf-accent-2) 22%,transparent),0 0 34px -12px color-mix(in srgb,var(--rf-accent-2) 70%,transparent)}
+.rf-scroll-jump button{background:rgba(10,16,34,.66);border-color:color-mix(in srgb,var(--rf-accent-2) 42%,transparent);color:#F5EFE4;box-shadow:0 14px 32px -12px rgba(0,0,0,.75),0 0 22px -10px color-mix(in srgb,var(--rf-accent-2) 80%,transparent)}
+:root[data-theme="espresso-sand"] .app-shell{background:
+  radial-gradient(ellipse 70% 42% at 85% -6%,rgba(234,88,12,.18),transparent 62%),
+  radial-gradient(ellipse 60% 38% at 6% 10%,rgba(101,163,13,.16),transparent 60%),
+  linear-gradient(180deg,#FDF8EE,#FAF3E7 48%,#F6EBD8)}
+:root[data-theme="espresso-sand"] .app-shell::before{opacity:.35}
+@media (prefers-reduced-motion:reduce){.app-shell::before{animation:none}}

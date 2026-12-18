@@ -11,6 +11,7 @@ import {advanceDateKey} from './components/LifeToolsView';
 import {NightAndMessagesView} from './components/NightAndMessagesView';
 import {OnboardingGuideModal} from './components/OnboardingGuideModal';
 import {PersistentMiniPlayer} from './components/PersistentMiniPlayer';
+import {ScrollJumpButtons} from './components/ScrollJumpButtons';
 import {SponsorTariffView} from './components/SponsorTariffView';
 import {SponsorRewardModal} from './components/SponsorRewardModal';
 import {SyncSettingsView} from './components/SyncSettingsView';
@@ -3515,9 +3516,10 @@ export default function App() {
         </div>
       </footer>
 
+      <ScrollJumpButtons />
       <PersistentMiniPlayer
         player={mediaPlayer}
-        visible={activeTab !== 'night'}
+        visible
         onOpenMediaTab={() => setActiveTab('night')}
       />
 

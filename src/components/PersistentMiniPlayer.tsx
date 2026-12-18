@@ -72,7 +72,7 @@ export const PersistentMiniPlayer: React.FC<PersistentMiniPlayerProps> = ({
   };
   const floatingStyle: React.CSSProperties = position
     ? {left: position.left, top: position.top, bottom: 'auto', right: 'auto'}
-    : {left: 12, bottom: 76, right: 'auto'};
+    : {left: 12, right: 12, bottom: 'calc(92px + env(safe-area-inset-bottom, 0px))'};
 
   if (!visible || dismissed) return null;
   if (!activeItem || (!isPlaying && !isLoading && currentIndex < 0)) return null;
@@ -132,7 +132,7 @@ export const PersistentMiniPlayer: React.FC<PersistentMiniPlayerProps> = ({
   return (
     <section
       style={floatingStyle}
-      className={`rf-mini-player rf-player-in fixed w-[calc(100vw-24px)] max-w-[430px] z-[60] overflow-hidden rounded-[28px] backdrop-blur-2xl ${isPlaying ? 'is-playing' : ''}`}
+      className={`rf-mini-player rf-mini-v9 rf-player-in fixed mx-auto w-[calc(100vw-24px)] max-w-[520px] z-[70] overflow-hidden rounded-[28px] backdrop-blur-2xl ${isPlaying ? 'is-playing' : ''}`}
       role="region"
       aria-label="پخش‌کننده پیوسته رفیقو"
       dir="rtl"
