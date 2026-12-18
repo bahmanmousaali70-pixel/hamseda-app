@@ -1227,34 +1227,62 @@ export default function App() {
     refreshClips();
   }, [refreshClips]);
 
+  const speechQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const speechGenerationRef = useRef(0);
+  const speechPendingRef = useRef(0);
+
   const handleSpeakText = useCallback(
-    async (text: string, title: string, category: AudioLibraryEntry['category']) => {
-      setIsSpeaking(true);
-      setSpeechSourceLabel('در حال آماده‌سازی صدای روان فارسی...');
-      await speakFluentPersian({
-        text,
-        title,
-        category,
-        voiceName: settings.defaultVoice,
-        rate: settings.speechRate,
-        onLoading: () => setSpeechSourceLabel('در حال اتصال به جریان صدای روان فارسی...'),
-        onStart: (src) => {
-          if (src === 'cache') setSpeechSourceLabel('پخش فوری از کتابخانه آفلاین');
-          else if (src === 'gemini') setSpeechSourceLabel('پخش زنده صدای روان فارسی (ذخیره برای آفلاین)');
-          else if (src === 'neural-fallback')
-            setSpeechSourceLabel('صدای کمکی موقت (سهمیه استودیویی امروز پر شده)');
-          else setSpeechSourceLabel('پخش با موتور گفتار آفلاین');
-        },
-        onEnd: () => {
-          setIsSpeaking(false);
-          refreshClips();
-        },
-        onError: (msg) => {
-          setIsSpeaking(false);
-          setSpeechSourceLabel('');
-          showToast(msg);
-        },
-      });
+    (
+      text: string,
+      title: string,
+      category: AudioLibraryEntry['category'],
+      options?: {queue?: boolean; replace?: boolean; requireComplete?: boolean}
+    ): Promise<void> => {
+      if (options?.replace) {
+        speechGenerationRef.current += 1;
+        speechQueueRef.current = Promise.resolve();
+        stopAllSpeech();
+      }
+      const generation = speechGenerationRef.current;
+      speechPendingRef.current += 1;
+      const run = async () => {
+        try {
+          if (generation !== speechGenerationRef.current) return;
+          setIsSpeaking(true);
+          setSpeechSourceLabel('در حال آماده‌سازی صدای روان فارسی...');
+          await speakFluentPersian({
+            text,
+            title,
+            category,
+            voiceName: settings.defaultVoice,
+            rate: settings.speechRate,
+            requireComplete: options?.requireComplete,
+            onLoading: () => setSpeechSourceLabel('در حال اتصال به جریان صدای روان فارسی...'),
+            onStart: (src) => {
+              if (src === 'cache') setSpeechSourceLabel('پخش فوری از کتابخانه آفلاین');
+              else if (src === 'gemini') setSpeechSourceLabel('پخش زنده صدای روان فارسی (ذخیره برای آفلاین)');
+              else if (src === 'neural-fallback')
+                setSpeechSourceLabel('صدای کمکی موقت (سهمیه استودیویی امروز پر شده)');
+              else setSpeechSourceLabel('پخش با موتور گفتار آفلاین');
+            },
+            onEnd: () => {
+              refreshClips();
+            },
+            onError: (msg) => {
+              setSpeechSourceLabel('');
+              showToast(msg);
+            },
+          });
+        } finally {
+          speechPendingRef.current = Math.max(0, speechPendingRef.current - 1);
+          if (speechPendingRef.current === 0) setIsSpeaking(false);
+        }
+      };
+      // Serialize speech by default: acknowledgement, answer and scheduled
+      // announcements can never cut one another off mid-sentence.
+      const task = options?.queue === false ? run() : speechQueueRef.current.then(run, run);
+      speechQueueRef.current = task.catch(() => {});
+      return task;
     },
     [settings.defaultVoice, settings.speechRate, refreshClips, showToast]
   );
@@ -1332,6 +1360,8 @@ export default function App() {
   }, [handleSpeakText, showToast]);
 
   const handleStopSpeech = useCallback(() => {
+    speechGenerationRef.current += 1;
+    speechQueueRef.current = Promise.resolve();
     stopAllSpeech();
     setIsSpeaking(false);
   }, []);

@@ -183,6 +183,13 @@ CREATE TABLE IF NOT EXISTS sponsor_settings (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
 SQL,
         <<<'SQL'
+CREATE TABLE IF NOT EXISTS weather_cache (
+  cache_key VARCHAR(160) NOT NULL PRIMARY KEY,
+  payload TEXT NOT NULL,
+  expires_at BIGINT UNSIGNED NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+SQL,
+        <<<'SQL'
 CREATE TABLE IF NOT EXISTS sponsor_pricing (
   tier ENUM('starter','standard','featured','exclusive') PRIMARY KEY,
   price BIGINT UNSIGNED NOT NULL,
@@ -753,7 +760,7 @@ function http_fetch(string $url,string $method='GET',?string $body=null,array $h
     $headers[]='User-Agent: Refigho/2.0';
     if(function_exists('curl_init')){
         $ch=curl_init($url);
-        curl_setopt_array($ch,[CURLOPT_RETURNTRANSFER=>true,CURLOPT_TIMEOUT=>$timeout,
+        curl_setopt_array($ch,[CURLOPT_RETURNTRANSFER=>true,CURLOPT_TIMEOUT=>$timeout,CURLOPT_CONNECTTIMEOUT=>min(3,$timeout),
             CURLOPT_FOLLOWLOCATION=>true,CURLOPT_MAXREDIRS=>3,CURLOPT_HTTPHEADER=>$headers,
             CURLOPT_CUSTOMREQUEST=>$method,CURLOPT_HEADER=>true]);
         if($body!==null&&$body!=='')curl_setopt($ch,CURLOPT_POSTFIELDS,$body);
@@ -780,11 +787,28 @@ function http_fetch(string $url,string $method='GET',?string $body=null,array $h
     }
     return ['status'=>$status,'body'=>$data,'contentType'=>$ct,'headers'=>$hdrs];
 }
+function http_fetch_retry(string $url,int $timeout=5,int $attempts=2): ?array {
+    $last=null;
+    for($i=0;$i<$attempts;$i++){
+        $last=http_fetch($url,'GET',null,[],$timeout);
+        if($last&&$last['status']>=200&&$last['status']<300)return $last;
+        if($i+1<$attempts)usleep(250000);
+    }
+    return $last;
+}
+function clean_spoken_text(string $text): string {
+    $text=preg_replace('/\[([^\]]+)\]\((?:https?:\/\/|www\.)[^)]+\)/iu','$1',$text) ?? $text;
+    $text=preg_replace('#(?:https?://|www\.)\S+#iu','',$text) ?? $text;
+    $text=preg_replace('/[*_#>`]+/u','',$text) ?? $text;
+    $text=preg_replace('/[ \t]+/u',' ',$text) ?? $text;
+    $text=preg_replace('/\n{3,}/u',"\n\n",$text) ?? $text;
+    return trim($text);
+}
 function gemini_key(): ?string { $k=envv('GEMINI_API_KEY'); return ($k&&$k!=='MY_GEMINI_API_KEY')?$k:null; }
-function gemini_generate(string $prompt,bool $grounding=false,int $timeout=25): ?array {
+function gemini_generate(string $prompt,bool $grounding=false,int $timeout=14,int $maxModels=2): ?array {
     $key=gemini_key(); if(!$key) return null;
     $models=array_filter([envv('GEMINI_MODEL'),'gemini-2.5-flash','gemini-2.0-flash']);
-    foreach(array_unique($models) as $model){
+    foreach(array_slice(array_unique($models),0,max(1,$maxModels)) as $model){
         $payload=['contents'=>[['parts'=>[['text'=>$prompt]]]],
             'generationConfig'=>['temperature'=>0.7,'maxOutputTokens'=>2048]];
         if($grounding)$payload['tools']=[['google_search'=>new stdClass()]];
@@ -797,13 +821,41 @@ function gemini_generate(string $prompt,bool $grounding=false,int $timeout=25): 
         foreach(($d['candidates'][0]['groundingMetadata']['groundingChunks']??[]) as $chunk){
             $w=$chunk['web']??null; if($w&&!empty($w['uri']))$links[]=['title'=>(string)($w['title']??$w['uri']),'url'=>(string)$w['uri']];
         }
-        if(trim($text)!=='') return ['text'=>trim($text),'links'=>$links];
+        if(trim($text)!=='') return ['text'=>clean_spoken_text($text),'links'=>$links];
     }
     return null;
 }
+function clean_search_query(string $q): string {
+    $q=preg_replace('/^(?:در|توی|تو)\s+(?:اینترنت|وب|گوگل)\s+(?:جستجو|جست‌وجو|سرچ|پیدا|بگرد)\s*(?:کن|بکن)?\s*(?:درباره|راجع به|در مورد)?\s*/u','',trim($q)) ?? $q;
+    $q=preg_replace('/^(?:جستجو|جست‌وجو|سرچ|پیدا)\s*(?:کن|بکن)?\s*(?:در|توی|تو)?\s*(?:اینترنت|وب|گوگل)?\s*(?:درباره|راجع به|در مورد)?\s*/u','',trim($q)) ?? $q;
+    return trim($q);
+}
 function web_search(string $q,int $limit=6): array {
+    $q=clean_search_query($q);
+    $urls=[
+        'ddg'=>'https://html.duckduckgo.com/html/?q='.urlencode($q),
+        'wiki'=>'https://fa.wikipedia.org/w/api.php?action=opensearch&limit=5&namespace=0&format=json&search='.urlencode($q),
+    ];
+    $responses=[];
+    if(function_exists('curl_multi_init')){
+        $mh=curl_multi_init();$handles=[];
+        foreach($urls as $key=>$url){
+            $ch=curl_init($url);
+            curl_setopt_array($ch,[CURLOPT_RETURNTRANSFER=>true,CURLOPT_TIMEOUT=>5,CURLOPT_CONNECTTIMEOUT=>3,
+                CURLOPT_FOLLOWLOCATION=>true,CURLOPT_MAXREDIRS=>3,CURLOPT_HTTPHEADER=>['User-Agent: Refigho/2.0']]);
+            curl_multi_add_handle($mh,$ch);$handles[$key]=$ch;
+        }
+        do{$status=curl_multi_exec($mh,$active);if($active)curl_multi_select($mh,0.15);}while($active&&$status===CURLM_OK);
+        foreach($handles as $key=>$ch){
+            $responses[$key]=['status'=>curl_getinfo($ch,CURLINFO_RESPONSE_CODE),'body'=>(string)curl_multi_getcontent($ch)];
+            curl_multi_remove_handle($mh,$ch);curl_close($ch);
+        }
+        curl_multi_close($mh);
+    }else{
+        foreach($urls as $key=>$url)$responses[$key]=http_fetch($url,'GET',null,[],5);
+    }
     $out=[];
-    $r=http_fetch('https://html.duckduckgo.com/html/?q='.urlencode($q),'GET',null,[],8);
+    $r=$responses['ddg']??null;
     if($r&&$r['status']===200){
         if(preg_match_all('/<a[^>]+class="result__a"[^>]+href="([^"]+)"[^>]*>(.*?)<\/a>/s',$r['body'],$m,PREG_SET_ORDER)){
             foreach(array_slice($m,0,$limit) as $hit){
@@ -817,11 +869,39 @@ function web_search(string $q,int $limit=6): array {
         }
     }
     if(!$out){
-        $r=http_fetch('https://fa.wikipedia.org/w/api.php?action=opensearch&limit=5&namespace=0&format=json&search='.urlencode($q),'GET',null,[],8);
+        $r=$responses['wiki']??null;
         if($r&&$r['status']===200){$d=json_decode($r['body'],true);
             if(is_array($d)&&isset($d[1]))foreach($d[1] as $i=>$t)$out[]=['title'=>$t,'url'=>$d[3][$i]??'','snippet'=>$d[2][$i]??''];}
     }
+    $out=array_values(array_filter($out,fn($x)=>str_starts_with($x['url'],'http')));
+    if($out)return $out;
+    // Some Iranian/CDN routes dislike parallel requests; one bounded retry.
+    $r=http_fetch_retry('https://fa.wikipedia.org/w/api.php?action=opensearch&limit=5&namespace=0&format=json&search='.urlencode($q),4,2);
+    if($r&&$r['status']===200){$d=json_decode($r['body'],true);
+        if(is_array($d)&&isset($d[1]))foreach($d[1] as $i=>$t)$out[]=['title'=>$t,'url'=>$d[3][$i]??'','snippet'=>$d[2][$i]??''];}
     return array_values(array_filter($out,fn($x)=>str_starts_with($x['url'],'http')));
+}
+function search_answer_text(array $results): string {
+    $parts=[];$seen=[];
+    foreach($results as $res){
+        $snippet=clean_spoken_text(preg_replace('/\[[0-9۰-۹]+\]/u','',(string)($res['snippet']??'')) ?? '');
+        if($snippet===''||mb_strlen($snippet)<25)continue;
+        $key=mb_substr($snippet,0,80);
+        if(isset($seen[$key]))continue;
+        $seen[$key]=1;
+        $sentences=preg_split('/(?<=[.!؟])\s+/u',$snippet)?:[];
+        foreach($sentences as $sentence){
+            $sentence=trim($sentence);
+            if($sentence!==''&&mb_strlen($sentence)>=20&&preg_match('/[\x{0600}-\x{06FF}]/u',$sentence)&&!preg_match('/[A-Za-z]{4,}/',$sentence))$parts[]=$sentence;
+            if(count($parts)>=3)break 2;
+        }
+    }
+    if($parts)return clean_spoken_text(implode(' ',$parts));
+    foreach($results as $res){
+        $title=clean_spoken_text((string)($res['title']??''));
+        if($title!=='')return $title;
+    }
+    return '';
 }
 function curated_radio(): array { return [
     // Only curated stations whose streamUrl answered a short curl probe are kept
@@ -1038,24 +1118,127 @@ function radio_stations(string $query): array {
     return ['stations'=>$list,
         'notice'=>$list?'':'در حال حاضر ایستگاه موسیقی سالم و مرتبطی پیدا نشد.'];
 }
-function weather_summary(string $city): ?array {
-    $r=http_fetch('https://geocoding-api.open-meteo.com/v1/search?name='.urlencode($city).'&count=1&language=fa&format=json','GET',null,[],7);
+function weather_condition_text(int $code): string {
+    if($code===0)return 'صاف و آفتابی';
+    if($code===1)return 'عمدتاً صاف';
+    if($code===2)return 'نیمه‌ابری';
+    if($code===3)return 'ابری';
+    if($code===45||$code===48)return 'مه‌آلود';
+    if($code>=51&&$code<=57)return 'بارش خفیف';
+    if($code>=61&&$code<=67)return 'بارانی';
+    if($code>=71&&$code<=77)return 'برفی';
+    if($code>=80&&$code<=82)return 'رگبار باران';
+    if($code===85||$code===86)return 'رگبار برف';
+    if($code>=95)return 'رعدوبرق و بارش';
+    return 'متغیر';
+}
+function fa_digits(string $text): string {
+    return strtr($text,['0'=>'۰','1'=>'۱','2'=>'۲','3'=>'۳','4'=>'۴','5'=>'۵','6'=>'۶','7'=>'۷','8'=>'۸','9'=>'۹','-'=>'منفی ','.'=>'٫']);
+}
+function weather_cache_get(string $key): ?array {
+    try{
+        $q=db()->prepare('SELECT payload,expires_at FROM weather_cache WHERE cache_key=?');
+        $q->execute([$key]);$row=$q->fetch();
+        if(!$row||(int)$row['expires_at']<time())return null;
+        $data=json_decode((string)$row['payload'],true);
+        return is_array($data)?$data:null;
+    }catch(Throwable $e){return null;}
+}
+function weather_cache_put(string $key,array $data,int $ttl=1800): void {
+    try{
+        db()->prepare('INSERT INTO weather_cache(cache_key,payload,expires_at) VALUES(?,?,?) ON CONFLICT(cache_key) DO UPDATE SET payload=excluded.payload,expires_at=excluded.expires_at')
+            ->execute([$key,json_encode($data,JSON_UNESCAPED_UNICODE),time()+$ttl]);
+    }catch(Throwable $e){}
+}
+function weather_forecast(string $city,array $days=[0,1,2]): ?array {
+    $city=trim($city); if($city==='')return null;
+    $days=array_values(array_unique(array_filter(array_map('intval',$days),fn($d)=>$d>=0&&$d<=2)));
+    sort($days); if(!$days)$days=[0];
+    $cacheKey='weather:v2:'.media_norm($city).':'.implode(',',$days);
+    $cached=weather_cache_get($cacheKey);
+    if($cached)return $cached;
+    $r=http_fetch_retry('https://geocoding-api.open-meteo.com/v1/search?name='.urlencode($city).'&count=5&language=fa&format=json',4,2);
     if(!$r||$r['status']!==200)return null;
-    $place=json_decode($r['body'],true)['results'][0]??null; if(!$place)return null;
+    $places=json_decode($r['body'],true)['results']??[];
+    if(!is_array($places)||!$places)return null;
+    $place=null;
+    foreach($places as $candidate){
+        if(($candidate['country_code']??'')==='IR'){ $place=$candidate; break; }
+    }
+    $place=$place??$places[0];
+    $tz=(string)($place['timezone']??'Asia/Tehran');
     $url='https://api.open-meteo.com/v1/forecast?latitude='.$place['latitude'].'&longitude='.$place['longitude']
-        .'&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m&timezone=auto';
-    $r=http_fetch($url,'GET',null,[],7); if(!$r||$r['status']!==200)return null;
-    $cur=json_decode($r['body'],true)['current']??null; if(!$cur||!isset($cur['temperature_2m']))return null;
-    $code=(int)($cur['weather_code']??-1);
-    $cond=$code===0?'صاف':($code<=3?'کمی تا نیمه‌ابری':($code<=48?'مه‌آلود':($code<=67?'بارانی':($code<=77?'برفی':($code<=82?'رگبار':($code<=86?'بارش برف':($code>=95?'رعدوبرق':'متغیر')))))));
-    $temp=(int)round($cur['temperature_2m']); $feels=(int)round($cur['apparent_temperature']??$temp);
-    $hum=isset($cur['relative_humidity_2m'])?(int)round($cur['relative_humidity_2m']):null;
-    $wind=isset($cur['wind_speed_10m'])?(int)round($cur['wind_speed_10m']):null;
-    $summary=$place['name'].(!empty($place['country'])?'، '.$place['country']:'').': '.$cond.' · دما '.$temp.'° · دمای احساسی '.$feels.'°'
-        .($hum===null?'':' · رطوبت '.$hum.'٪').($wind===null?'':' · سرعت باد '.$wind.' کیلومتر بر ساعت')
-        .(!empty($cur['time'])?' · زمان داده '.str_replace('T',' ',$cur['time']):'');
-    return ['summary'=>$summary,'city'=>$place['name'],'temperatureC'=>$temp,'feelsLikeC'=>$feels,
-        'humidityPercent'=>$hum,'windKph'=>$wind,'condition'=>$cond,'observedAt'=>$cur['time']??''];
+        .'&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m'
+        .'&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,wind_speed_10m_max'
+        .'&timezone='.urlencode($tz).'&forecast_days=3';
+    $r=http_fetch_retry($url,5,2);
+    if(!$r||$r['status']!==200)return null;
+    $data=json_decode($r['body'],true);
+    $daily=is_array($data['daily']??null)?$data['daily']:[];
+    $current=is_array($data['current']??null)?$data['current']:[];
+    if(empty($daily['time'])||!is_array($daily['time']))return null;
+    $labels=[0=>'امروز',1=>'فردا',2=>'پس‌فردا'];
+    $forecast=[];$sentences=[];
+    foreach($days as $day){
+        if(!isset($daily['time'][$day]))continue;
+        $code=(int)($daily['weather_code'][$day]??-1);
+        $condition=weather_condition_text($code);
+        $max=isset($daily['temperature_2m_max'][$day])?(int)round((float)$daily['temperature_2m_max'][$day]):null;
+        $min=isset($daily['temperature_2m_min'][$day])?(int)round((float)$daily['temperature_2m_min'][$day]):null;
+        $rainChance=isset($daily['precipitation_probability_max'][$day])?(int)round((float)$daily['precipitation_probability_max'][$day]):null;
+        $rainSum=isset($daily['precipitation_sum'][$day])?round((float)$daily['precipitation_sum'][$day],1):null;
+        $wind=isset($daily['wind_speed_10m_max'][$day])?(int)round((float)$daily['wind_speed_10m_max'][$day]):null;
+        $forecast[]=['dayOffset'=>$day,'label'=>$labels[$day],'date'=>(string)$daily['time'][$day],
+            'condition'=>$condition,'temperatureMaxC'=>$max,'temperatureMinC'=>$min,
+            'precipitationProbabilityPercent'=>$rainChance,'precipitationMm'=>$rainSum,'windMaxKph'=>$wind];
+        $sentence=$labels[$day].' '.$condition.' است';
+        if($max!==null&&$min!==null)$sentence.='؛ دما بین '.fa_digits((string)$min).' تا '.fa_digits((string)$max).' درجه';
+        if($day===0&&isset($current['temperature_2m']))
+            $sentence.=' و دمای الان '.fa_digits((string)(int)round((float)$current['temperature_2m'])).' درجه است';
+        if($rainChance!==null)$sentence.='؛ احتمال بارش '.fa_digits((string)$rainChance).' درصد';
+        if($rainSum!==null&&$rainSum>0)$sentence.=' با حدود '.fa_digits(rtrim(rtrim(number_format($rainSum,1,'.',''),'0'),'.')).' میلی‌متر بارش';
+        if($wind!==null)$sentence.=' و بیشینه سرعت باد '.fa_digits((string)$wind).' کیلومتر بر ساعت';
+        $sentences[]=$sentence.'.';
+    }
+    if(!$forecast)return null;
+    $cityName=(string)($place['name']??$city);
+    $reply='آب‌وهوای '.$cityName.': '.implode(' ',$sentences);
+    $temp=isset($current['temperature_2m'])?(int)round((float)$current['temperature_2m']):($forecast[0]['temperatureMaxC']??null);
+    $result=['summary'=>$reply,'replyText'=>$reply,'city'=>$cityName,
+        'country'=>(string)($place['country']??''),'temperatureC'=>$temp,
+        'feelsLikeC'=>isset($current['apparent_temperature'])?(int)round((float)$current['apparent_temperature']):$temp,
+        'humidityPercent'=>isset($current['relative_humidity_2m'])?(int)round((float)$current['relative_humidity_2m']):null,
+        'windKph'=>isset($current['wind_speed_10m'])?(int)round((float)$current['wind_speed_10m']):null,
+        'condition'=>$forecast[0]['condition'],'observedAt'=>(string)($current['time']??''),
+        'forecast'=>$forecast,'cached'=>false];
+    weather_cache_put($cacheKey,array_merge($result,['cached'=>true]),1800);
+    return $result;
+}
+function weather_summary(string $city): ?array {
+    return weather_forecast($city,[0,1]);
+}
+function parse_weather_request(string $utterance,string $defaultCity=''): ?array {
+    $norm=media_norm($utterance);
+    if(!preg_match('/(^| )(اب و هوا|هواشناسی|دمای هوا|وضعیت هوا|هوای|هوا)( |$)/u',$norm))return null;
+    $days=[];
+    if(str_contains($norm,'پس فردا')||str_contains($norm,'پسفردا'))$days[]=2;
+    $withoutDayAfter=str_replace(['پس فردا','پسفردا'],' ',$norm);
+    if(preg_match('/(^| )فردا( |$)/u',$withoutDayAfter))$days[]=1;
+    if(str_contains($norm,'امروز')||str_contains($norm,'الان')||str_contains($norm,'همین حالا'))$days[]=0;
+    if(!$days)$days=[0,1];
+    sort($days);
+    $known=['مشهد','تهران','گلبهار','شیراز','اصفهان','تبریز','کرج','قم','اهواز','کرمانشاه','رشت','زاهدان','همدان','کرمان','یزد','اردبیل','ارومیه','بندرعباس','ساری','گرگان','قزوین','زنجان','خرم آباد','سنندج','اراک','بوشهر','بیرجند','ایلام','یاسوج','شهرکرد','سمنان','بجنورد','نیشابور','سبزوار','کاشان','دزفول','آبادان','خرمشهر','کی‌ش','کیش','قشم','چابهار'];
+    $city='';
+    foreach($known as $candidate){
+        if(str_contains(' '.$norm.' ',' '.media_norm($candidate).' ')){$city=$candidate;break;}
+    }
+    if($city===''){
+        $clean=preg_replace('/(اب و هوا|هواشناسی|دمای هوا|وضعیت هوا|هوای|هوا|امروز|فردا|پس فردا|پسفردا|چطوره|چطور است|چگونه است|بگو|بهم بگو|برای|در|شرایط|را|رو|لطفا|میشه|می شود|چیست|چنده|چند است)/u',' ',$norm) ?? $norm;
+        $clean=trim(preg_replace('/\s+/u',' ',$clean) ?? $clean);
+        if($clean!==''&&mb_strlen($clean)<=30)$city=$clean;
+    }
+    if($city==='')$city=trim($defaultCity);
+    return ['city'=>$city,'days'=>array_values(array_unique($days))];
 }
 /**
  * Music search: only tracks that are clearly about the requested singer/song.
@@ -1280,7 +1463,7 @@ function podcast_search(string $q): array {
 function gemini_tts_pcm(string $text,string $voice,string $style): ?string {
     $key=gemini_key(); if(!$key)return null;
     $models=array_filter([envv('GEMINI_TTS_MODEL'),'gemini-2.5-flash-preview-tts']);
-    foreach(array_unique($models) as $model){
+    foreach(array_slice(array_unique($models),0,max(1,$maxModels)) as $model){
         $payload=['contents'=>[['parts'=>[['text'=>($style?$style."\n":'').$text]]]],
             'generationConfig'=>['responseModalities'=>['AUDIO'],
                 'speechConfig'=>['voiceConfig'=>['prebuiltVoiceConfig'=>['voiceName'=>$voice?:'Kore']]]]];
@@ -1607,7 +1790,9 @@ function public_api(string $path,string $method): void {
     if($path==='/api/quick-weather'&&$method==='GET'){
         $city=mb_substr(trim((string)($_GET['city']??'')),0,40);
         if($city==='')json_out(['summary'=>''],400);
-        $w=weather_summary($city);
+        $daysParam=trim((string)($_GET['days']??'0,1'));
+        $days=array_map('intval',array_filter(explode(',',$daysParam),fn($d)=>$d!==''));
+        $w=weather_forecast($city,$days?:[0,1]);
         if(!$w)json_out(['summary'=>''],502);
         json_out($w);
     }
@@ -1668,17 +1853,24 @@ function public_api(string $path,string $method): void {
         }
         $prompt="تو «".($in['assistantName']??'رفیقو')."» هستی، دستیار صوتی فارسی کاربر «".($in['selfName']??'')."». "
             ."تو از راه سرور رفیقو به اینترنت و جستجوی زنده وصلی؛ هرگز نگو «به اینترنت دسترسی ندارم» یا «آفلاین هستم». "
-            ."اگر جواب دقیق نیازمند اطلاعات به‌روز است بگو همین حالا جستجو می‌کنی. صادق باش و چیزی نساز. کوتاه، گرم و فارسی جواب بده.\n"
+            ."اگر جواب دقیق نیازمند اطلاعات به‌روز است بگو همین حالا جستجو می‌کنی. صادق باش و چیزی نساز. کوتاه، گرم و فارسی جواب بده و هیچ لینک یا نشانی اینترنتی در پاسخ نیاور.\n"
             .($history?"تاریخچه:\n".$history:'')."پیام کاربر: ".$msg;
-        $r=gemini_generate($prompt,false,20);
+        $r=gemini_generate($prompt,false,12,1);
         if(!$r)json_out(['error'=>$aiUnavailable],503);
-        json_out(['replyText'=>$r['text']]);
+        json_out(['replyText'=>clean_spoken_text($r['text'])]);
     }
     if($path==='/api/assistant-command'&&$method==='POST'){
         caller_uid($in); rate_limit('cmd:'.client_ip(),30,60);
         $utterance=mb_substr(trim((string)($in['utterance']??'')),0,2000);
         if($utterance==='')json_out(['error'=>'فرمان خالی است.'],400);
-        $timeSensitive=(bool)preg_match('/امروز|دیشب|الان|همین حالا|جدید|آخرین|قیمت|نتیجه|بازی|هوا|خبر|چند است|چقدر است|کی برگزار|برنده|جدول لیگ|جستجو|سرچ|اینترنت|گوگل/u',$utterance);
+        $weatherRequest=parse_weather_request($utterance,(string)($in['weatherCity']??''));
+        if($weatherRequest){
+            if($weatherRequest['city']==='')json_out(['action'=>'answer','replyText'=>'آب‌وهوای کدام شهر را بگویم؟']);
+            $weather=weather_forecast($weatherRequest['city'],$weatherRequest['days']);
+            if($weather)json_out(['action'=>'answer','replyText'=>$weather['replyText'],'weather'=>$weather]);
+            json_out(['action'=>'answer','replyText'=>'الان نتوانستم آب‌وهوای '.$weatherRequest['city'].' را دریافت کنم؛ چند لحظه دیگر دوباره بپرس.']);
+        }
+        $timeSensitive=(bool)preg_match('/امروز|دیشب|الان|همین حالا|جدید|آخرین|قیمت|نتیجه|بازی|خبر|چند است|چقدر است|کی برگزار|برنده|جدول لیگ|جستجو|سرچ|اینترنت|گوگل/u',$utterance);
         $contacts=[];
         foreach(array_slice(is_array($in['contacts']??null)?$in['contacts']:[],0,80) as $c)
             if(is_array($c)&&!empty($c['name']))$contacts[]=(string)$c['name'];
@@ -1686,31 +1878,28 @@ function public_api(string $path,string $method): void {
             ."قالب: {\"action\":\"answer|web_search|make_call|send_sms|ask_sms_body|open_app|set_alarm|set_timer\",\"replyText\":\"پاسخ فارسی کوتاه\",\"targetName\":\"\",\"smsBody\":\"\",\"query\":\"\"}\n"
             ."قوانین: برای تماس/پیامک فقط نام مخاطب را از فهرست مخاطبان انتخاب کن و هرگز شماره نساز. "
             ."برای پرسش نیازمند اطلاعات به‌روز action=web_search و query عبارت جستجو باشد. "
-            ."هرگز نگو به اینترنت دسترسی نداری. زمان محلی: ".($in['localTimeText']??'')." تاریخ: ".($in['jalaliDate']??'')."\n"
+            ."هرگز نگو به اینترنت دسترسی نداری و هیچ لینک یا نشانی اینترنتی در replyText نیاور. زمان محلی: ".($in['localTimeText']??'')." تاریخ: ".($in['jalaliDate']??'')."\n"
             ."مخاطبان: ".implode('، ',$contacts)."\nفرمان کاربر: ".$utterance;
-        $r=gemini_generate($prompt,false,25);
+        $r=gemini_generate($prompt,false,12,1);
         if($r){
             $json=trim(preg_replace('/^```(?:json)?|```$/m','',$r['text']));
             $cmd=json_decode($json,true);
             if(is_array($cmd)&&!empty($cmd['action'])){
                 if(($cmd['action']??'')==='web_search'||($timeSensitive&&($cmd['action']??'')==='answer')){
                     $q=trim((string)($cmd['query']??''))?:$utterance;
-                    $grounded=gemini_generate("با جستجوی زنده وب به این پرسش فارسی، کوتاه و دقیق جواب بده و اگر مطمئن نیستی صادقانه بگو: ".$q,true,25);
-                    if($grounded)json_out(['action'=>'web_search','query'=>$q,'replyText'=>$grounded['text'],
-                        'links'=>array_map(fn($l)=>['title'=>$l['title'],'url'=>$l['url']],$grounded['links'])]);
+                    $grounded=gemini_generate("با جستجوی زنده وب به این پرسش فارسی، کوتاه و دقیق جواب بده، هیچ لینک یا نشانی اینترنتی نیاور و اگر مطمئن نیستی صادقانه بگو: ".$q,true,15,1);
+                    if($grounded)json_out(['action'=>'web_search','query'=>$q,'replyText'=>clean_spoken_text($grounded['text'])]);
                     $results=web_search($q);
                     if($results){
-                        $summary=gemini_generate("بر اساس این نتایج جستجو، کوتاه و فارسی جواب بده؛ چیزی بیرون از نتایج نساز:\n"
-                            .json_encode($results,JSON_UNESCAPED_UNICODE)."\nپرسش: ".$q,false,20);
+                        $summary=gemini_generate("بر اساس این نتایج جستجو، کوتاه و فارسی جواب بده؛ چیزی بیرون از نتایج نساز و هیچ لینک یا نشانی اینترنتی نیاور:\n"
+                            .json_encode(array_map(fn($x)=>['title'=>$x['title'],'snippet'=>$x['snippet']],$results),JSON_UNESCAPED_UNICODE)."\nپرسش: ".$q,false,10,1);
                         json_out(['action'=>'web_search','query'=>$q,
-                            'replyText'=>$summary?$summary['text']:($results[0]['snippet']?:$results[0]['title']),
-                            'links'=>array_map(fn($l)=>['title'=>$l['title'],'url'=>$l['url']],$results)]);
+                            'replyText'=>$summary?clean_spoken_text($summary['text']):search_answer_text($results)]);
                     }
                     json_out(['action'=>'web_search','query'=>$q,
-                        'replyText'=>'جستجو کردم ولی نتیجه مطمئنی پیدا نشد؛ کمی بعد دوباره بپرسید.',
-                        'links'=>[['title'=>'جستجوی «'.$q.'» در گوگل','url'=>'https://www.google.com/search?q='.urlencode($q)]]]);
+                        'replyText'=>'جستجو کردم ولی نتیجه مطمئنی پیدا نشد؛ کمی بعد دوباره بپرس.']);
                 }
-                json_out(['action'=>(string)$cmd['action'],'replyText'=>(string)($cmd['replyText']??'انجام شد.'),
+                json_out(['action'=>(string)$cmd['action'],'replyText'=>clean_spoken_text((string)($cmd['replyText']??'انجام شد.')),
                     'targetName'=>(string)($cmd['targetName']??''),'smsBody'=>(string)($cmd['smsBody']??''),
                     'query'=>(string)($cmd['query']??'')]);
             }
@@ -1719,11 +1908,9 @@ function public_api(string $path,string $method): void {
         if($timeSensitive){
             $results=web_search($utterance);
             if($results)json_out(['action'=>'web_search','query'=>$utterance,
-                'replyText'=>$results[0]['snippet']?:$results[0]['title'],
-                'links'=>array_map(fn($l)=>['title'=>$l['title'],'url'=>$l['url']],$results)]);
+                'replyText'=>search_answer_text($results)]);
             json_out(['action'=>'web_search','query'=>$utterance,
-                'replyText'=>'سرویس هوشمند الان شلوغ است؛ لینک جستجوی مستقیم را آماده کردم.',
-                'links'=>[['title'=>'جستجوی «'.$utterance.'» در گوگل','url'=>'https://www.google.com/search?q='.urlencode($utterance)]]]);
+                'replyText'=>'الان نتیجه مطمئنی پیدا نکردم؛ چند لحظه دیگر دوباره بپرس.']);
         }
         json_out(['error'=>$aiUnavailable],503);
     }
@@ -1787,13 +1974,13 @@ function public_api(string $path,string $method): void {
                 'spokenSummary'=>$tracks?count($tracks).' قطعه برای '.$q.' پیدا شد.':'برای «'.$q.'» آهنگ مرتبط و قابل پخشی پیدا نشد.',
                 'links'=>[],'officialLinks'=>[],'tracks'=>$tracks,'fetchedAt'=>(int)(microtime(true)*1000)]);
         }
-        $r=gemini_generate("پیشنهاد فیلم و سریال دوبله فارسی با امتیاز بالا بده. سلیقه: ".$q." نوع: ".($in['mediaType']??'both')
-            ."\nفقط JSON: {\"title\":\"\",\"markdownText\":\"\",\"spokenSummary\":\"\"}",true,25);
+        $r=gemini_generate("پیشنهاد فیلم و سریال دوبله فارسی با امتیاز بالا بده و هیچ لینک یا نشانی اینترنتی نیاور. سلیقه: ".$q." نوع: ".($in['mediaType']??'both')
+            ."\nفقط JSON: {\"title\":\"\",\"markdownText\":\"\",\"spokenSummary\":\"\"}",true,15,1);
         $d=$r?json_decode(trim(preg_replace('/^```(?:json)?|```$/m','',$r['text'])),true):null;
         if(!is_array($d)||empty($d['spokenSummary']))json_out(['error'=>$aiUnavailable],503);
         json_out(['mode'=>'movies','title'=>(string)($d['title']??'پیشنهاد امشب'),
             'markdownText'=>(string)($d['markdownText']??''),'spokenSummary'=>(string)$d['spokenSummary'],
-            'links'=>array_map(fn($l)=>['title'=>$l['title'],'url'=>$l['url']],$r['links']??[]),
+            'links'=>[],
             'tracks'=>[],'fetchedAt'=>(int)(microtime(true)*1000)]);
     }
     // --- TTS ---

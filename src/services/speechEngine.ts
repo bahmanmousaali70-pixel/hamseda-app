@@ -153,6 +153,7 @@ export interface SpeakOptions {
   rate?: number;
   clipId?: string;
   forceOnlineRefresh?: boolean;
+  requireComplete?: boolean;
   onLoading?: () => void;
   onStart?: (source: 'cache' | 'gemini' | 'neural-fallback' | 'offline-speech') => void;
   onEnd?: () => void;
@@ -465,12 +466,14 @@ export function speakOfflineBilingual(
         if (seg.lang === 'en-US' && enVoice) utter.voice = enVoice;
 
         let settled = false;
+        // Do not advance while a long Persian sentence is still being read;
+        // the old short timer could make the next reply cut this one off.
         const safetyTimer = window.setTimeout(() => {
           if (!settled) {
             settled = true;
             speakNext();
           }
-        }, Math.max(4000, seg.text.length * 140));
+        }, Math.max(15000, seg.text.length * 280));
 
         utter.onstart = () => {
           anyStarted = true;
@@ -682,6 +685,7 @@ async function streamAndCacheGeminiSpeech(params: {
   clipId: string;
   forceRefresh?: boolean;
   hasCachedStudioWav?: boolean;
+  bufferOnly?: boolean;
   token: number;
   onStart?: (source: 'cache' | 'gemini' | 'neural-fallback' | 'offline-speech') => void;
 }): Promise<{played: true; source: 'gemini' | 'neural-fallback'} | {played: false; reason: string}> {
@@ -690,7 +694,7 @@ async function streamAndCacheGeminiSpeech(params: {
 
   const controller = new AbortController();
   activeStreamController = controller;
-  const firstChunkTimeout = window.setTimeout(() => controller.abort(), 11000);
+  const firstChunkTimeout = window.setTimeout(() => controller.abort(), params.bufferOnly ? 8000 : 11000);
   let totalTimeout = 0;
 
   let res: Response;
@@ -738,6 +742,9 @@ async function streamAndCacheGeminiSpeech(params: {
   const safeRate = Math.max(0.5, Math.min(2.0, Number(params.rate) || 1));
 
   const schedulePcmChunk = async (chunkBytes: Uint8Array, sampleRate: number): Promise<void> => {
+    // Complete-reply mode buffers the whole stream first, so a network gap
+    // cannot cut the sentence or make playback jump.
+    if (params.bufferOnly) return;
     if (!ctx || params.token !== playbackToken) return;
     if (ctx.state === 'suspended') {
       await ctx.resume().catch(() => {});
@@ -796,7 +803,7 @@ async function streamAndCacheGeminiSpeech(params: {
   };
 
   try {
-    totalTimeout = window.setTimeout(() => controller.abort(), 30000);
+    totalTimeout = window.setTimeout(() => controller.abort(), Math.min(90000, Math.max(30000, params.text.length * 180)));
     while (true) {
       if (params.token !== playbackToken) {
         controller.abort();
@@ -904,6 +911,10 @@ async function streamAndCacheGeminiSpeech(params: {
     return {played: true, source: 'gemini'};
   }
 
+  if (params.bufferOnly && isPartial) {
+    return {played: false, reason: 'partial-stream'};
+  }
+
   if (pcmChunks.length > 0) {
     const fullWav = buildWavFromPcmChunks(pcmChunks, lastSampleRate);
     if (!isPartial) {
@@ -935,8 +946,16 @@ async function streamAndCacheGeminiSpeech(params: {
 }
 
 export async function speakFluentPersian(
-  options: SpeakOptions
+  inputOptions: SpeakOptions
 ): Promise<'cache' | 'gemini' | 'neural-fallback' | 'offline-speech'> {
+  const options: SpeakOptions = {
+    ...inputOptions,
+    text: inputOptions.text
+      .replace(/\[([^\]]+)\]\((?:https?:\/\/|www\.)[^)]+\)/gi, '$1')
+      .replace(/(?:https?:\/\/|www\.)\S+/gi, '')
+      .replace(/[ \t]+/g, ' ')
+      .trim(),
+  };
   stopAllSpeech();
   unlockAudioPlayback();
   const token = playbackToken;
@@ -982,6 +1001,7 @@ export async function speakFluentPersian(
             clipId,
             forceRefresh: Boolean(options.forceOnlineRefresh),
             hasCachedStudioWav: cachedIsTrueStudioWav,
+            bufferOnly: Boolean(options.requireComplete),
             token,
             onStart: options.onStart,
           });

@@ -91,21 +91,29 @@ export async function safeReadJsonResponse<T = Record<string, unknown>>(
   }
 }
 
-export async function fetchWithRetry(url: string, init: RequestInit = {}, attempts = 3): Promise<Response> {
+export async function fetchWithRetry(
+  url: string,
+  init: RequestInit = {},
+  attempts = 3,
+  timeoutMs = 15000
+): Promise<Response> {
   let lastError: unknown = null;
   for (let i = 0; i < attempts; i++) {
     try {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 15000);
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      let response: Response;
       try {
-        return await fetch(url, {...init, signal: controller.signal});
+        response = await fetch(url, {...init, signal: controller.signal});
       } finally {
         clearTimeout(timer);
       }
+      if (![502, 503, 504].includes(response.status) || i === attempts - 1) return response;
+      lastError = new Error(`HTTP ${response.status}`);
     } catch (error) {
       lastError = error;
-      if (i < attempts - 1) await new Promise((r) => setTimeout(r, 700 * (i + 1)));
     }
+    if (i < attempts - 1) await new Promise((r) => setTimeout(r, 450 * (i + 1)));
   }
   throw lastError instanceof Error ? lastError : new Error('Failed to fetch');
 }

@@ -16,9 +16,9 @@ import {
   getSelfName,
   normalizeAssistantText,
 } from '../utils/deviceIdentity';
-import {apiUrl, safeReadJsonResponse} from './apiConfig';
+import {apiUrl, fetchWithRetry, safeReadJsonResponse} from './apiConfig';
 import {isNativeAndroid, searchWebNative} from './nativeAndroidBridge';
-import {getAuthenticatedHeaders, getCoinProtectedHeaders} from './sponsorAdsService';
+import {getCoinProtectedHeaders} from './sponsorAdsService';
 
 export interface PendingAssistantIntent {
   type:
@@ -48,6 +48,16 @@ function persianDigitsToAscii(input: string): string {
   return input
     .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
     .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+}
+
+export function cleanAssistantReply(text: string): string {
+  return text
+    .replace(/\[([^\]]+)\]\((?:https?:\/\/|www\.)[^)]+\)/gi, '$1')
+    .replace(/(?:https?:\/\/|www\.)\S+/gi, '')
+    .replace(/[*_#>`]+/g, '')
+    .replace(/[ \t]+/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
 }
 
 function normalizePhoneDigits(raw: string): string {
@@ -1113,28 +1123,26 @@ export async function processAssistantUtterance(
 
   const {timeStr, dateStr} = getCurrentPersianTimeAndDate();
   try {
-    const commandController = new AbortController();
-    const commandTimer = setTimeout(() => commandController.abort(), 35000);
-    let res: Response;
-    try {
-      res = await fetch(apiUrl('/api/assistant-command'), {
+    const res = await fetchWithRetry(
+      apiUrl('/api/assistant-command'),
+      {
         method: 'POST',
         headers: await getCoinProtectedHeaders('ai_assistant_online'),
-        signal: commandController.signal,
         body: JSON.stringify({
           utterance: effectiveUtterance,
           assistantName,
           deviceOwner: ctx.deviceOwner,
           myName: ctx.settings.myName,
           partnerName: ctx.settings.partnerName,
+          weatherCity: ctx.settings.weatherCity,
           localTimeText: timeStr,
           jalaliDate: dateStr,
           contacts: ctx.syncedContacts.slice(0, 80),
         }),
-      });
-    } finally {
-      clearTimeout(commandTimer);
-    }
+      },
+      2,
+      14000
+    );
 
     const parsed = await safeReadJsonResponse<AssistantCommandResult & {error?: string}>(res);
     if (parsed.isHtml || !parsed.data || !res.ok) {
@@ -1179,34 +1187,10 @@ export async function processAssistantUtterance(
       };
     }
 
-    const alreadySearched = Boolean(
-      (result as {links?: unknown[]}).links?.length ||
-      /جستجو|منبع|https?:\/\//.test(result.replyText || '')
-    );
-    if (result.action === 'answer' && !alreadySearched) {
-      const chatController = new AbortController();
-      const chatTimer = setTimeout(() => chatController.abort(), 18000);
-      try {
-        const chatRes = await fetch(apiUrl('/api/assistant-chat'), {
-          method: 'POST',
-          headers: await getAuthenticatedHeaders(),
-          signal: chatController.signal,
-          body: JSON.stringify({
-            assistantName,
-            selfName,
-            partnerName: getPartnerNameForDevice(ctx.settings, ctx.deviceOwner),
-            userMessage: cleanedUtterance || rawTranscript.trim(),
-            history: (ctx.conversationHistory || []).slice(-12),
-          }),
-        });
-        const chatParsed = await safeReadJsonResponse<{replyText?: string; error?: string}>(chatRes);
-        const conversationalReply = chatParsed.data?.replyText?.trim();
-        if (chatRes.ok && conversationalReply) result.replyText = conversationalReply;
-      } catch (chatError) {
-        console.warn('Conversation engine unavailable; keeping command-router reply.', chatError);
-      } finally {
-        clearTimeout(chatTimer);
-      }
+    result.replyText = cleanAssistantReply(result.replyText || '');
+    delete result.links;
+    if (!result.replyText) {
+      result.replyText = 'الان پاسخ مطمئنی پیدا نکردم؛ چند لحظه دیگر دوباره بپرس.';
     }
 
     return result;
@@ -1243,21 +1227,14 @@ export async function processAssistantUtterance(
         return {
           action: 'web_search',
           query: nativeSearch.query || fallbackText,
-          replyText: nativeSearch.replyText,
-          links: nativeSearch.links && nativeSearch.links.length > 0 ? nativeSearch.links : undefined,
+          replyText: cleanAssistantReply(nativeSearch.replyText),
         };
       }
       if (isExplicitWebOrInfoQuery) {
         return {
           action: 'web_search',
           query: fallbackText,
-          replyText: `لینک جستجوی مستقیم «${fallbackText}» در گوگل آماده شد؛ برای دیدن نتایج روی لینک زیر بزنید.`,
-          links: [
-            {
-              title: `جستجوی «${fallbackText}» در گوگل`,
-              url: `https://www.google.com/search?q=${encodeURIComponent(fallbackText)}`,
-            },
-          ],
+          replyText: 'الان نتیجه مطمئنی پیدا نکردم؛ چند لحظه دیگر دوباره بپرس.',
         };
       }
     }
@@ -1269,13 +1246,7 @@ export async function processAssistantUtterance(
       return {
         action: 'web_search',
         query: fallbackText,
-        replyText: `در حال حاضر امکان دریافت پاسخ هوشمند سرور برقرار نشد${reason}؛ می‌توانید نتایج «${fallbackText}» را مستقیم در لینک گوگل زیر ببینید.`,
-        links: [
-          {
-            title: `جستجوی «${fallbackText}» در گوگل`,
-            url: `https://www.google.com/search?q=${encodeURIComponent(fallbackText)}`,
-          },
-        ],
+        replyText: `الان نتوانستم پاسخ مطمئنی بگیرم${reason}؛ چند لحظه دیگر دوباره بپرس.`,
       };
     }
     return {

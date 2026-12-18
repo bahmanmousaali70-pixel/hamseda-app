@@ -60,7 +60,6 @@ public final class NativeWebSearchHelper {
                 String weatherText = fetchWeatherAnswer(query);
                 if (weatherText != null && !weatherText.isEmpty()) {
                     answerBuilder.append(weatherText);
-                    addLink(links, seenUrls, "پیش‌بینی هوا در Open-Meteo", "https://open-meteo.com/");
                 }
             }
 
@@ -69,33 +68,31 @@ public final class NativeWebSearchHelper {
                 JSONObject wikiFa = queryWikipedia("fa", query);
                 if (wikiFa != null) {
                     answerBuilder.append(wikiFa.optString("summary", ""));
-                    addLink(links, seenUrls, wikiFa.optString("title", "ویکی‌پدیا فارسی"), wikiFa.optString("url", ""));
+                    
                 } else {
                     JSONObject wikiEn = queryWikipedia("en", query);
                     if (wikiEn != null) {
                         answerBuilder.append(wikiEn.optString("summary", ""));
-                        addLink(links, seenUrls, wikiEn.optString("title", "Wikipedia"), wikiEn.optString("url", ""));
+                        
                     }
                 }
             }
 
-            // 3. DuckDuckGo Instant Answer + HTML results (provides clickable links and snippets)
-            fetchDuckDuckGo(query, answerBuilder, links, seenUrls);
-
-            // Always ensure Google search link is included for one-tap browser view
-            String googleUrl = "https://www.google.com/search?q=" + URLEncoder.encode(query, "UTF-8");
-            addLink(links, seenUrls, "مشاهده نتایج کامل در گوگل: " + query, googleUrl);
+            // 3. Only search further when weather/Wikipedia did not answer.
+            if (answerBuilder.length() == 0) {
+                fetchDuckDuckGo(query, answerBuilder, links, seenUrls);
+            }
 
             String finalText = answerBuilder.toString().trim();
             if (finalText.isEmpty()) {
-                finalText = "نتایج جستجوی اینترنتی برای «" + query + "» در لینک‌های زیر آماده شد. می‌توانید روی هر لینک بزنید تا باز شود.";
+                finalText = "الان نتیجه مطمئنی پیدا نکردم؛ چند لحظه دیگر دوباره بپرس.";
             }
 
             out.put("ok", true);
             out.put("offline", false);
             out.put("query", query);
             out.put("replyText", finalText);
-            out.put("linksJson", links.toString());
+            out.put("linksJson", "[]");
             return out;
         } catch (Exception e) {
             try {
@@ -132,15 +129,15 @@ public final class NativeWebSearchHelper {
 
     private static String fetchWeatherAnswer(String q) {
         try {
-            String city = q.replaceAll("(آب و هوای|آب و هوا|اب و هوا|آب‌وهوا|هواشناسی|وضعیت هوای|وضعیت هوا|دمای هوای|دمای هوا|هوای|امروز|الان|شهر)", " ")
-                    .replaceAll("\\s+", " ")
+            String city = q.replaceAll("(شرایط|آب و هوای|آب و هوا|اب و هوا|آب‌وهوا|هواشناسی|وضعیت هوای|وضعیت هوا|دمای هوای|دمای هوا|هوای|امروز|فردا|پس‌فردا|پس فردا|الان|شهر|برای|در|را|رو|بهم بگو|بگو|چطوره|چطور است)", " ")
+                    .replaceAll("\\s+و\\s+", " ").replaceAll("\\s+", " ")
                     .trim();
             if (city.isEmpty()) city = "تهران";
 
             String geoUrl = "https://geocoding-api.open-meteo.com/v1/search?name="
                     + URLEncoder.encode(city, "UTF-8")
                     + "&count=1&language=fa&format=json";
-            String geoRaw = httpGet(geoUrl, 7000);
+            String geoRaw = httpGet(geoUrl, 4000);
             JSONObject geoJson = (geoRaw != null && !geoRaw.isEmpty()) ? new JSONObject(geoRaw) : null;
             JSONArray results = geoJson != null ? geoJson.optJSONArray("results") : null;
             if (results == null || results.length() == 0) {
@@ -148,7 +145,7 @@ public final class NativeWebSearchHelper {
                 geoUrl = "https://geocoding-api.open-meteo.com/v1/search?name="
                         + URLEncoder.encode(mappedCity, "UTF-8")
                         + "&count=1&format=json";
-                geoRaw = httpGet(geoUrl, 7000);
+                geoRaw = httpGet(geoUrl, 4000);
                 geoJson = (geoRaw != null && !geoRaw.isEmpty()) ? new JSONObject(geoRaw) : null;
                 results = geoJson != null ? geoJson.optJSONArray("results") : null;
             }
@@ -161,10 +158,10 @@ public final class NativeWebSearchHelper {
 
             String forecastUrl = String.format(
                     Locale.US,
-                    "https://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f&current_weather=true&daily=temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=1",
+                    "https://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f&current_weather=true&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max&timezone=auto&forecast_days=3",
                     lat, lon
             );
-            String forecastRaw = httpGet(forecastUrl, 7000);
+            String forecastRaw = httpGet(forecastUrl, 5000);
             if (forecastRaw == null || forecastRaw.isEmpty()) return null;
 
             JSONObject forecast = new JSONObject(forecastRaw);
@@ -176,18 +173,49 @@ public final class NativeWebSearchHelper {
             int code = current.optInt("weathercode", 0);
             String cond = describeWmoCode(code);
 
-            String rangeText = "";
+            boolean wantsDayAfter = q.contains("پس‌فردا") || q.contains("پس فردا");
+            String withoutDayAfter = q.replace("پس‌فردا", " ").replace("پس فردا", " ");
+            boolean wantsTomorrow = withoutDayAfter.contains("فردا");
+            boolean wantsToday = q.contains("امروز") || q.contains("الان") || (!wantsTomorrow && !wantsDayAfter);
+            StringBuilder result = new StringBuilder("آب‌وهوای ").append(resolvedName).append(": ");
             JSONObject daily = forecast.optJSONObject("daily");
+            String[] labels = {"امروز", "فردا", "پس‌فردا"};
+            boolean[] wanted = {wantsToday, wantsTomorrow, wantsDayAfter};
+            boolean first = true;
             if (daily != null) {
+                JSONArray codes = daily.optJSONArray("weather_code");
                 JSONArray maxArr = daily.optJSONArray("temperature_2m_max");
                 JSONArray minArr = daily.optJSONArray("temperature_2m_min");
-                if (maxArr != null && minArr != null && maxArr.length() > 0 && minArr.length() > 0) {
-                    rangeText = " (کمینه " + Math.round(minArr.getDouble(0)) + " تا بیشینه " + Math.round(maxArr.getDouble(0)) + " درجه)";
+                JSONArray rainArr = daily.optJSONArray("precipitation_probability_max");
+                JSONArray windArr = daily.optJSONArray("wind_speed_10m_max");
+                for (int day = 0; day < 3; day++) {
+                    if (!wanted[day] || codes == null || day >= codes.length()) continue;
+                    if (!first) result.append(" ");
+                    first = false;
+                    result.append(labels[day]).append(" ")
+                            .append(describeWmoCode(codes.optInt(day, 0))).append(" است");
+                    if (maxArr != null && minArr != null && day < maxArr.length() && day < minArr.length()) {
+                        result.append("؛ دما بین ").append(Math.round(minArr.optDouble(day)))
+                                .append(" تا ").append(Math.round(maxArr.optDouble(day))).append(" درجه");
+                    }
+                    if (day == 0) {
+                        result.append(" و دمای الان ").append(Math.round(temp)).append(" درجه است");
+                    }
+                    if (rainArr != null && day < rainArr.length() && !rainArr.isNull(day)) {
+                        result.append("؛ احتمال بارش ").append(Math.round(rainArr.optDouble(day))).append(" درصد");
+                    }
+                    if (windArr != null && day < windArr.length()) {
+                        result.append(" و بیشینه سرعت باد ").append(Math.round(windArr.optDouble(day)))
+                                .append(" کیلومتر بر ساعت");
+                    }
+                    result.append(".");
                 }
             }
-
-            return "هوای فعلی " + resolvedName + ": " + cond + "، دمای " + Math.round(temp) + " درجه سانتی‌گراد"
-                    + rangeText + " با سرعت باد " + Math.round(wind) + " کیلومتر در ساعت.";
+            if (first) {
+                result.append(cond).append("، دمای ").append(Math.round(temp))
+                        .append(" درجه با سرعت باد ").append(Math.round(wind)).append(" کیلومتر در ساعت.");
+            }
+            return result.toString();
         } catch (Exception ignored) {
             return null;
         }
@@ -236,7 +264,7 @@ public final class NativeWebSearchHelper {
             String searchUrl = "https://" + lang + ".wikipedia.org/w/api.php?action=query&list=search&srsearch="
                     + URLEncoder.encode(query, "UTF-8")
                     + "&srlimit=2&utf8=1&format=json";
-            String raw = httpGet(searchUrl, 7000);
+            String raw = httpGet(searchUrl, 4000);
             if (raw == null || raw.isEmpty()) return null;
 
             JSONObject json = new JSONObject(raw);
@@ -251,7 +279,7 @@ public final class NativeWebSearchHelper {
             String extractUrl = "https://" + lang + ".wikipedia.org/w/api.php?action=query&prop=extracts&exintro=1&explaintext=1&exsentences=3&titles="
                     + URLEncoder.encode(topTitle, "UTF-8")
                     + "&utf8=1&format=json";
-            String extRaw = httpGet(extractUrl, 7000);
+            String extRaw = httpGet(extractUrl, 4000);
             if (extRaw == null || extRaw.isEmpty()) return null;
 
             JSONObject extJson = new JSONObject(extRaw);
@@ -277,7 +305,7 @@ public final class NativeWebSearchHelper {
     private static void fetchDuckDuckGo(String query, StringBuilder answerBuilder, JSONArray links, Set<String> seenUrls) {
         try {
             String htmlUrl = "https://html.duckduckgo.com/html/?q=" + URLEncoder.encode(query, "UTF-8");
-            String html = httpGet(htmlUrl, 7500);
+            String html = httpGet(htmlUrl, 5000);
             if (html != null && !html.isEmpty()) {
                 Pattern itemPattern = Pattern.compile(
                         "<a[^>]*class=\"result__a\"[^>]*href=\"([^\"]+)\"[^>]*>(.*?)</a>",
@@ -321,7 +349,7 @@ public final class NativeWebSearchHelper {
             try {
                 String apiUrl = "https://api.duckduckgo.com/?q=" + URLEncoder.encode(query, "UTF-8")
                         + "&format=json&no_html=1&skip_disambig=1";
-                String raw = httpGet(apiUrl, 6000);
+                String raw = httpGet(apiUrl, 4000);
                 if (raw != null && raw.startsWith("{")) {
                     JSONObject ddg = new JSONObject(raw);
                     String abs = ddg.optString("AbstractText", "").trim();

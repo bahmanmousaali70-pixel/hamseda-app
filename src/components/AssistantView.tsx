@@ -107,7 +107,7 @@ interface AssistantViewProps {
   onChangePreferOfflineSpeech: (enabled: boolean) => void;
   onChangePreferredOfflineEngine: (id: OfflineEngineId) => void;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
-  onSpeakText: (text: string, title: string, category: 'custom' | 'morning' | 'energy' | 'gratitude') => void;
+  onSpeakText: (text: string, title: string, category: 'custom' | 'morning' | 'energy' | 'gratitude', options?: {queue?: boolean; replace?: boolean; requireComplete?: boolean}) => Promise<void>;
   onStopSpeech: () => void;
   onOpenTab: (tab: AppTab) => void;
   onOpenTodaySection: (section: TodaySubSection) => void;
@@ -419,6 +419,31 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
 
       appendMessage('user', cleaned);
 
+      // Never leave silence while a cloud answer is being prepared. Local
+      // instant commands skip the acknowledgement so they stay instant.
+      let acknowledgement: Promise<void> | null = null;
+      try {
+        const localPreview = parseOfflineAssistantCommand(cleaned, {
+          settings,
+          deviceOwner,
+          isOnline,
+          syncedContacts,
+          callers,
+          morningMessage,
+          pendingIntent,
+        });
+        if (!localPreview && speakReply && autoSpeakReplies) {
+          acknowledgement = onSpeakText(
+            'بذار چک کنم، چند لحظه صبر کن',
+            `پاسخ ${assistantName}`,
+            'custom',
+            {queue: true, requireComplete: true}
+          ).catch(() => {});
+        }
+      } catch {
+        acknowledgement = null;
+      }
+
       try {
         const result = await processAssistantUtterance(cleaned, {
           settings,
@@ -578,7 +603,6 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
 
         appendMessage('assistant', finalReply, {
           action: result.action,
-          links: result.links,
           downloadUrl: result.downloadUrl,
           downloadTitle: result.downloadTitle,
         });
@@ -591,11 +615,18 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
           result.action !== 'stop_audio' &&
           result.action !== 'daily_english'
         ) {
-          // Replace unfinished speech so two replies are never played together.
-          onStopSpeech();
-          onSpeakText(finalReply, `پاسخ ${assistantName}`, 'custom');
+          // One queued, complete reply: the acknowledgement finishes first,
+          // then this answer plays once without another reply cutting it.
+          await Promise.race([
+            onSpeakText(finalReply, `پاسخ ${assistantName}`, 'custom', {
+              queue: true,
+              requireComplete: true,
+            }),
+            new Promise<void>((resolve) => window.setTimeout(resolve, 75000)),
+          ]);
         }
       } finally {
+        if (acknowledgement) await acknowledgement.catch(() => {});
         setIsBusy(false);
         processingRef.current = false;
         const nextUtterance = utteranceQueueRef.current.shift();
@@ -768,7 +799,7 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
           if (resolvedPhones.size > 1) {
             const reply = 'دو برداشت متفاوت از نام مخاطب شنیدم. برای اینکه با شخص اشتباهی تماس نگیرم، لطفاً فقط نام مخاطب را دوباره و شمرده بگو.';
             appendMessage('assistant', reply);
-            if (autoSpeakReplies) onSpeakText(reply, `پاسخ ${assistantName}`, 'custom');
+            if (autoSpeakReplies) void onSpeakText(reply, `پاسخ ${assistantName}`, 'custom', {queue: true, requireComplete: true});
           } else if (resolvedCalls.length > 0) {
             await executeUtterance(resolvedCalls[0].transcript, true);
           } else {
@@ -931,7 +962,7 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
               با صدای خودت یا تایپ فرمان بگو: ساعت چنده، به {partnerOtherName} پیامک بده، تماس بگیر یا قطع کن، عکس و فیلم بگیر، صدا ضبط کن، سایلنت/ویبره بگذار یا هر سوالی بپرس.
             </p>
             <p className="mt-2 text-xs font-bold text-emerald-700 dark:text-emerald-300" aria-live="polite">
-              {isListeningOnce ? 'دارم گوش می‌دم…' : isSpeaking ? 'دارم جواب می‌دم…' : isBusy ? 'یه لحظه فکر کنم…' : 'منتظر فرمان توام رفیق'}
+              {isListeningOnce ? 'دارم گوش می‌دم…' : isSpeaking ? 'دارم جواب می‌دم…' : isBusy ? 'بذار چک کنم، چند لحظه صبر کن…' : 'منتظر فرمان توام رفیق'}
             </p>
             </div>
           </div>
@@ -1276,60 +1307,6 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
                     </div>
                   )}
 
-                  {msg.links && msg.links.length > 0 && (
-                    <div className="mt-2.5 pt-2.5 border-t border-slate-200/70 dark:border-emerald-950/60 space-y-1.5">
-                      <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                        نتایج و لینک‌های یافت‌شده از اینترنت:
-                      </div>
-                      {msg.links.map((lk) => (
-                        <div
-                          key={lk.url}
-                          className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white dark:bg-[#121E1C] border border-slate-200/70 dark:border-emerald-950/60 px-2.5 py-1.5 text-xs"
-                        >
-                          <a
-                            href={lk.url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            onClick={(e) => {
-                              if (isNativeAndroid()) {
-                                e.preventDefault();
-                                void openExternalUrlNative(lk.url);
-                              }
-                            }}
-                            className="text-emerald-700 dark:text-emerald-400 font-medium hover:underline truncate max-w-[200px] sm:max-w-[260px]"
-                          >
-                            {lk.title}
-                          </a>
-                          <div className="flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => handleDownloadLink(lk.url, lk.title)}
-                              className="px-2 py-1 rounded-lg bg-slate-900 dark:bg-emerald-800 text-white text-[11px] font-medium flex items-center gap-1 cursor-pointer"
-                            >
-                              <Download className="w-3 h-3" />
-                              <span>دانلود</span>
-                            </button>
-                            <a
-                              href={lk.url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              onClick={(e) => {
-                                if (isNativeAndroid()) {
-                                  e.preventDefault();
-                                  void openExternalUrlNative(lk.url);
-                                }
-                              }}
-                              className="px-2 py-1 rounded-lg border border-slate-200 dark:border-emerald-900 text-[11px] text-slate-700 dark:text-slate-200 flex items-center gap-1"
-                            >
-                              <ExternalLink className="w-3 h-3" />
-                              <span>مشاهده</span>
-                            </a>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-
                   <div
                     className={`mt-1.5 flex items-center justify-between gap-3 text-[11px] ${
                       msg.sender === 'user' ? 'text-emerald-100' : 'text-slate-400 dark:text-slate-500'
@@ -1340,7 +1317,7 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
                       {msg.sender === 'assistant' && (
                         <button
                           type="button"
-                          onClick={() => onSpeakText(msg.text, `پاسخ ${assistantName}`, 'custom')}
+                          onClick={() => void onSpeakText(msg.text, `پاسخ ${assistantName}`, 'custom', {replace: true, requireComplete: true})}
                           title="خواندن دستی این پاسخ با صدای فارسی"
                           className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border border-slate-200 dark:border-emerald-900 bg-white dark:bg-[#121E1C] text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 cursor-pointer"
                         >
