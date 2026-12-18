@@ -37,17 +37,15 @@ public class RefighoUpdaterPlugin extends Plugin {
     @PluginMethod
     public void fetchReleases(PluginCall call) {
         new Thread(() -> {
-            // Query both sources on every check. The Refigho proxy may be served
-            // from an older CDN/Cloud Run cache, so it must never hide a newer
-            // GitHub release. GitHub's direct response wins for duplicate tags.
+            // github.com DNS is unreliable on Iranian networks, so the TapNFC
+            // proxy is the primary source and GitHub only a fallback. Asset
+            // download URLs are always rewritten to the proxy.
             String stamp = String.valueOf(System.currentTimeMillis());
             String[] endpoints = new String[] {
-                "https://api.github.com/repos/bahmanmousaali70-pixel/hamseda-app/releases?per_page=100&page=1&refigho_refresh=" + stamp,
-                "https://tapnfc.ir/refigho-api/api/updates/releases?refigho_refresh=" + stamp
+                "https://tapnfc.ir/refigho-api/api/updates/releases?refigho_refresh=" + stamp,
+                "https://api.github.com/repos/bahmanmousaali70-pixel/hamseda-app/releases?per_page=100&page=1&refigho_refresh=" + stamp
             };
-            LinkedHashMap<String, JSONObject> merged = new LinkedHashMap<>();
             Exception lastError = null;
-            int successfulSources = 0;
             for (String endpoint : endpoints) {
                 HttpURLConnection connection = null;
                 try {
@@ -59,7 +57,7 @@ public class RefighoUpdaterPlugin extends Plugin {
                     connection.setRequestProperty("Accept", "application/vnd.github+json");
                     connection.setRequestProperty("Cache-Control", "no-cache, no-store, max-age=0");
                     connection.setRequestProperty("Pragma", "no-cache");
-                    connection.setRequestProperty("User-Agent", "Refigho-Android-Updater/1.2");
+                    connection.setRequestProperty("User-Agent", "Refigho-Android-Updater/1.3");
                     connection.setRequestProperty("X-GitHub-Api-Version", "2022-11-28");
                     int status = connection.getResponseCode();
                     InputStream stream = status >= 200 && status < 300 ? connection.getInputStream() : connection.getErrorStream();
@@ -76,32 +74,31 @@ public class RefighoUpdaterPlugin extends Plugin {
                     }
                     if (status < 200 || status >= 300) throw new IOException("Update metadata HTTP " + status);
                     JSONArray releases = new JSONArray(output.toString("UTF-8"));
-                    successfulSources++;
+                    if (releases.length() == 0) throw new IOException("Release metadata is empty");
                     for (int i = 0; i < releases.length(); i++) {
-                        JSONObject release = releases.getJSONObject(i);
-                        String tag = release.optString("tag_name", "");
-                        if (tag.isEmpty()) continue;
-                        // First source is GitHub direct; proxy entries only fill gaps.
-                        if (!merged.containsKey(tag)) merged.put(tag, release);
+                        JSONArray assets = releases.getJSONObject(i).optJSONArray("assets");
+                        if (assets == null) continue;
+                        for (int j = 0; j < assets.length(); j++) {
+                            JSONObject asset = assets.getJSONObject(j);
+                            long assetId = asset.optLong("id", 0);
+                            if (assetId > 0) asset.put("browser_download_url",
+                                    "https://tapnfc.ir/refigho-api/api/updates/assets/" + assetId);
+                        }
                     }
+                    com.getcapacitor.JSObject result = new com.getcapacitor.JSObject();
+                    result.put("json", releases.toString());
+                    result.put("source", endpoint.contains("tapnfc.ir") ? "tapnfc" : "github-fallback");
+                    call.resolve(result);
+                    return;
                 } catch (Exception error) {
                     lastError = error;
                 } finally {
                     if (connection != null) connection.disconnect();
                 }
             }
-            if (successfulSources == 0 || merged.isEmpty()) {
-                call.reject("بررسی نسخه جدید از هر دو مسیر رفیقو و گیت‌هاب ناموفق بود: " +
-                        (lastError == null || lastError.getMessage() == null ? "خطای شبکه" : lastError.getMessage()),
-                        "RELEASE_FETCH_FAILED", lastError);
-                return;
-            }
-            JSONArray resultReleases = new JSONArray();
-            for (JSONObject release : merged.values()) resultReleases.put(release);
-            com.getcapacitor.JSObject result = new com.getcapacitor.JSObject();
-            result.put("json", resultReleases.toString());
-            result.put("source", successfulSources == 2 ? "github+refigho" : "single-source");
-            call.resolve(result);
+            call.reject("بررسی نسخه جدید از هر دو مسیر رفیقو و گیت‌هاب ناموفق بود: " +
+                    (lastError == null || lastError.getMessage() == null ? "خطای شبکه" : lastError.getMessage()),
+                    "RELEASE_FETCH_FAILED", lastError);
         }, "RefighoReleaseCheck").start();
     }
 

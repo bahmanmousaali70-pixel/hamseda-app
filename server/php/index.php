@@ -2004,19 +2004,52 @@ function public_api(string $path,string $method): void {
         echo json_encode(['type'=>'done'])."\n"; exit;
     }
     // --- updates (direct build) ---
+    // github.com DNS is unreliable on Iranian networks, so the app downloads
+    // release metadata, manifest, patch and APK through this proxy first.
     if($path==='/api/updates/releases'&&$method==='GET'){
         $r=http_fetch('https://api.github.com/repos/bahmanmousaali70-pixel/hamseda-app/releases?per_page=100&page=1',
             'GET',null,['Accept: application/vnd.github+json'],20);
         if(!$r||$r['status']!==200)json_out(['error'=>'update_metadata_unavailable'],502);
         $releases=json_decode($r['body'],true);
-        if(is_array($releases))foreach($releases as &$rel)foreach(($rel['assets']??[]) as &$asset)
-            if(!empty($asset['id']))$asset['browser_download_url']='https://tapnfc.ir/refigho-api/api/updates/assets/'.$asset['id'];
-        header('Content-Type: application/json; charset=utf-8'); echo json_encode($releases,JSON_UNESCAPED_SLASHES); exit;
+        if(is_array($releases))foreach($releases as $ri=>$rel)foreach(($rel['assets']??[]) as $ai=>$asset)
+            if(!empty($asset['id']))$releases[$ri]['assets'][$ai]['browser_download_url']='https://tapnfc.ir/refigho-api/api/updates/assets/'.$asset['id'];
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: no-store');
+        echo json_encode($releases,JSON_UNESCAPED_SLASHES); exit;
     }
     if(preg_match('#^/api/updates/assets/(\d{1,20})$#',$path,$m)&&$method==='GET'){
-        $headers=['Accept: application/octet-stream'];
+        // Stream the asset (the full APK is ~160MB; never buffer it in memory).
+        $url='https://api.github.com/repos/bahmanmousaali70-pixel/hamseda-app/releases/assets/'.$m[1];
+        $headers=['Accept: application/octet-stream','User-Agent: Refigho/2.0'];
         if(!empty($_SERVER['HTTP_RANGE']))$headers[]='Range: '.$_SERVER['HTTP_RANGE'];
-        $r=http_fetch('https://api.github.com/repos/bahmanmousaali70-pixel/hamseda-app/releases/assets/'.$m[1],'GET',null,$headers,60);
+        if(function_exists('curl_init')){
+            $sent=false;
+            $ch=curl_init($url);
+            curl_setopt_array($ch,[CURLOPT_TIMEOUT=>900,CURLOPT_CONNECTTIMEOUT=>10,
+                CURLOPT_FOLLOWLOCATION=>true,CURLOPT_MAXREDIRS=>3,CURLOPT_HTTPHEADER=>$headers,
+                CURLOPT_HEADERFUNCTION=>function($ch,$line)use(&$sent){
+                    $len=strlen($line);
+                    if(preg_match('#^HTTP/\S+\s+(\d{3})#',$line,$mm)){
+                        if(in_array((int)$mm[1],[200,206],true))http_response_code((int)$mm[1]);
+                        return $len;
+                    }
+                    if(stripos($line,'Content-Type:')===0||stripos($line,'Content-Length:')===0||
+                       stripos($line,'Content-Range:')===0)header(trim($line));
+                    return $len;
+                },
+                CURLOPT_WRITEFUNCTION=>function($ch,$chunk)use(&$sent){
+                    if(!$sent){header('Accept-Ranges: bytes');header('Cache-Control: no-store');$sent=true;}
+                    echo $chunk; flush();
+                    return strlen($chunk);
+                }]);
+            $ok=curl_exec($ch);
+            $status=curl_getinfo($ch,CURLINFO_RESPONSE_CODE); curl_close($ch);
+            if($ok===false||!in_array($status,[200,206],true)){
+                if(!$sent)json_out(['error'=>'update_asset_unavailable'],502);
+            }
+            exit;
+        }
+        $r=http_fetch($url,'GET',null,$headers,900);
         if(!$r||!in_array($r['status'],[200,206],true))json_out(['error'=>'update_asset_unavailable'],502);
         http_response_code($r['status']);
         header('Content-Type: '.($r['contentType']?:'application/octet-stream'));

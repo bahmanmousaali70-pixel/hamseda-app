@@ -40,6 +40,20 @@ public class GithubUpdateWorker extends Worker {
         try {
             Context context = getApplicationContext();
             JSONArray releases = fetchReleases();
+            // Downloads must go through the TapNFC proxy first (github.com DNS
+            // is unreliable in Iran); GitHub URLs stay only as download fallback.
+            for(int i=0;i<releases.length();i++){
+                JSONArray relAssets=releases.getJSONObject(i).optJSONArray("assets");
+                if(relAssets==null) continue;
+                for(int j=0;j<relAssets.length();j++){
+                    JSONObject asset=relAssets.getJSONObject(j);
+                    long assetId=asset.optLong("id",0);
+                    if(assetId>0){
+                        asset.put("github_download_url",asset.optString("browser_download_url",""));
+                        asset.put("browser_download_url","https://tapnfc.ir/refigho-api/api/updates/assets/"+assetId);
+                    }
+                }
+            }
             JSONObject selected = null;
             String selectedVersion = "0.0.0";
             for(int i=0;i<releases.length();i++){
@@ -65,7 +79,7 @@ public class GithubUpdateWorker extends Worker {
             work=new File(context.getCacheDir(),"apk-update-"+System.currentTimeMillis());
             if(!work.mkdirs()) throw new IOException("Cannot create update cache");
             File manifestFile=new File(work,"update-manifest.json");
-            download(manifestAsset.optString("browser_download_url",""),manifestFile,2*1024*1024);
+            downloadWithFallback(manifestAsset,manifestFile,2*1024*1024);
             JSONObject manifest=new JSONObject(readText(new FileInputStream(manifestFile),2*1024*1024));
             if(!"refigho-apk-delta-v1".equals(manifest.optString("format","")) ||
                !context.getPackageName().equals(manifest.optString("packageName","")) ||
@@ -90,7 +104,7 @@ public class GithubUpdateWorker extends Worker {
                     JSONObject patchAsset=findAsset(assets,manifest.optString("patchAsset","refigho.apk.patch"));
                     if(patchAsset==null) throw new IOException("Patch asset missing");
                     File patch=new File(work,"update.patch");
-                    download(patchAsset.optString("browser_download_url",""),patch,MAX_APK_BYTES);
+                    downloadWithFallback(patchAsset,patch,MAX_APK_BYTES);
                     if(!sha256(patch).equalsIgnoreCase(manifest.optString("patchSha256",""))) throw new IOException("Patch hash mismatch");
                     File reconstructed=new File(work,"refigho-reconstructed.apk");
                     ApkDeltaPatcher.apply(base,patch,reconstructed);
@@ -102,7 +116,7 @@ public class GithubUpdateWorker extends Worker {
             }
             if(readyApk==null){
                 File full=new File(work,"refigho-full.apk");
-                download(fullAsset.optString("browser_download_url",""),full,MAX_APK_BYTES);
+                downloadWithFallback(fullAsset,full,MAX_APK_BYTES);
                 verifyTarget(context,full,manifest);
                 readyApk=full;
             }
@@ -184,6 +198,16 @@ public class GithubUpdateWorker extends Worker {
         if(assets==null)return null;
         for(int i=0;i<assets.length();i++){JSONObject a=assets.getJSONObject(i);if(name.equals(a.optString("name","")))return a;}
         return null;
+    }
+    private void downloadWithFallback(JSONObject asset,File target,long max)throws Exception{
+        String primary=asset.optString("browser_download_url","");
+        String fallback=asset.optString("github_download_url","");
+        try{ download(primary,target,max); }
+        catch(Exception primaryError){
+            if(fallback.isEmpty() || fallback.equals(primary)) throw primaryError;
+            android.util.Log.w("RefighoUpdater","TapNFC update proxy failed; trying GitHub",primaryError);
+            download(fallback,target,max);
+        }
     }
     private void download(String source,File target,long max)throws Exception{
         File partial=new File(target.getAbsolutePath()+".part");

@@ -4,7 +4,19 @@ import {Bell, CheckCircle2, Download, RefreshCw, ShieldCheck} from 'lucide-react
 import {IS_MYKET_BUILD, MYKET_APP_INTENT_URL, MYKET_APP_URL} from '../services/distribution';
 import {addRefighoDownloadProgressListener, fetchRefighoReleases, getRefighoInstalledVersion, installRefighoApkUpdate, installRefighoWebUpdate, isNativeUpdaterAvailable, type RefighoDownloadProgress, type WebUpdateMode} from '../services/nativeUpdater';
 
-type ReleaseAsset = {name: string; browser_download_url: string; size: number};
+type ReleaseAsset = {id?: number; name: string; browser_download_url: string; size: number};
+const TAP_UPDATE_BASE = 'https://tapnfc.ir/refigho-api/api/updates';
+// github.com DNS is unreliable on Iranian networks: always download through
+// the TapNFC proxy first, GitHub only as a fallback.
+function proxiedAssetUrl(asset?: ReleaseAsset): string {
+  if (!asset) return '';
+  return asset.id ? TAP_UPDATE_BASE + '/assets/' + asset.id : asset.browser_download_url;
+}
+function withProxiedAssets(releases: Release[]): Release[] {
+  for (const release of releases) for (const asset of release.assets || [])
+    if (asset.id) asset.browser_download_url = TAP_UPDATE_BASE + '/assets/' + asset.id;
+  return releases;
+}
 type Release = {tag_name: string; html_url: string; body?: string; assets?: ReleaseAsset[]; prerelease: boolean; created_at: string};
 const REPO = 'bahmanmousaali70-pixel/hamseda-app';
 
@@ -53,16 +65,26 @@ const DirectUpdateCenter: React.FC = () => {
         const installed = await getRefighoInstalledVersion();
         setInstalledNativeVersion(installed.version);
       }
-      const releases: Release[] = native
+      const releases: Release[] = withProxiedAssets(native
         ? await fetchRefighoReleases() as Release[]
         : await (async () => {
-            const response = await fetch('https://api.github.com/repos/' + REPO + '/releases?per_page=100&page=1', {
-              headers: {Accept: 'application/vnd.github+json'},
-              cache: 'no-store',
-            });
-            if (!response.ok) throw new Error('دریافت اطلاعات نسخه جدید از سرور ممکن نشد (HTTP ' + response.status + ').');
-            return await response.json() as Release[];
-          })();
+            const sources = [
+              TAP_UPDATE_BASE + '/releases',
+              'https://api.github.com/repos/' + REPO + '/releases?per_page=100&page=1',
+            ];
+            let lastError: unknown = null;
+            for (const source of sources) {
+              try {
+                const response = await fetch(source, {
+                  headers: {Accept: 'application/vnd.github+json'},
+                  cache: 'no-store',
+                });
+                if (!response.ok) throw new Error('دریافت اطلاعات نسخه جدید از سرور ممکن نشد (HTTP ' + response.status + ').');
+                return await response.json() as Release[];
+              } catch (cause) { lastError = cause; }
+            }
+            throw lastError instanceof Error ? lastError : new Error('دریافت اطلاعات نسخه جدید ممکن نشد.');
+          })());
       const candidates = releases
         .filter(item =>
           item.prerelease && item.tag_name.startsWith('dev-v') &&
@@ -128,9 +150,9 @@ const DirectUpdateCenter: React.FC = () => {
     setInstalling(true); setError(''); setNotice(''); setDownloadProgress(null);
     try {
       const result = await installRefighoApkUpdate({
-        manifestUrl: apkManifest.browser_download_url,
-        patchUrl: apkPatch?.browser_download_url,
-        fullUrl: apkFull.browser_download_url,
+        manifestUrl: proxiedAssetUrl(apkManifest),
+        patchUrl: apkPatch ? proxiedAssetUrl(apkPatch) : undefined,
+        fullUrl: proxiedAssetUrl(apkFull),
       });
       const mb = (result.size / (1024 * 1024)).toFixed(1);
       setNotice('نسخه ' + result.version + ' آماده نصب است (' + (result.mode === 'delta' ? 'دلتا' : 'بسته کامل') + '، ' + mb + ' مگابایت). پنجره نصب اندروید باز شد.');
