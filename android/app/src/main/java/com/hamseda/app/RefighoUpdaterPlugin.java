@@ -43,7 +43,7 @@ public class RefighoUpdaterPlugin extends Plugin {
             String stamp = String.valueOf(System.currentTimeMillis());
             String[] endpoints = new String[] {
                 "https://api.github.com/repos/bahmanmousaali70-pixel/hamseda-app/releases?per_page=100&page=1&refigho_refresh=" + stamp,
-                "https://refigho.ai.studio/api/updates/releases?refigho_refresh=" + stamp
+                "https://tapnfc.ir/refigho-api/api-proxy/api/updates/releases?refigho_refresh=" + stamp
             };
             LinkedHashMap<String, JSONObject> merged = new LinkedHashMap<>();
             Exception lastError = null;
@@ -396,7 +396,7 @@ public class RefighoUpdaterPlugin extends Plugin {
             URL u = new URL(value);
             String h = u.getHost().toLowerCase(Locale.ROOT);
             return "https".equalsIgnoreCase(u.getProtocol()) &&
-                (h.equals("refigho.ai.studio") || h.equals("github.com") || h.equals("objects.githubusercontent.com") ||
+                (h.equals("tapnfc.ir") || h.equals("refigho.ai.studio") || h.equals("github.com") || h.equals("objects.githubusercontent.com") ||
                  h.equals("release-assets.githubusercontent.com") || h.equals("github-releases.githubusercontent.com"));
         } catch (Exception e) { return false; }
     }

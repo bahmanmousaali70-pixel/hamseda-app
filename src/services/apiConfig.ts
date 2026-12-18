@@ -1,8 +1,9 @@
 import {Capacitor} from '@capacitor/core';
 
 const SERVER_URL_KEY = 'rmz_cloud_api_base_v1';
-const DEFAULT_NATIVE_API_BASE = 'https://refigho.ai.studio';
+const DEFAULT_NATIVE_API_BASE = 'https://tapnfc.ir/refigho-api/api-proxy';
 const LEGACY_API_BASES = new Set([
+  'https://refigho.ai.studio',
   'https://hamseda-app.ai.studio',
   'https://hamseda-app-518643423697.europe-west2.run.app',
   'https://roozhaye-manozari-7.ai.studio',

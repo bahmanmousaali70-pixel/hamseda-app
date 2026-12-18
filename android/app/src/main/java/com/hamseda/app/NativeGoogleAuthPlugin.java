@@ -31,7 +31,7 @@ import org.json.JSONObject;
 
 @CapacitorPlugin(name = "NativeGoogleAuth")
 public class NativeGoogleAuthPlugin extends Plugin {
-    private static final String DEFAULT_API_BASE_URL = "https://refigho.ai.studio";
+    private static final String DEFAULT_API_BASE_URL = "https://tapnfc.ir/refigho-api/api-proxy";
     private static final String CALLBACK_SCHEME = "com.refigho.app";
     private static final String CALLBACK_HOST = "auth-callback";
     private static final String PREFS_NAME = "refigho_oauth_pending";
@@ -424,10 +424,11 @@ public class NativeGoogleAuthPlugin extends Plugin {
             Uri uri = Uri.parse(raw.trim());
             if (!"https".equalsIgnoreCase(uri.getScheme())) return null;
             String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase(Locale.ROOT);
-            if (!"refigho.ai.studio".equals(host) && !host.endsWith(".refigho.ai.studio") && !host.endsWith(".run.app")) {
+            if (!"tapnfc.ir".equals(host) && !"refigho.ai.studio".equals(host) && !host.endsWith(".refigho.ai.studio") && !host.endsWith(".run.app")) {
                 return null;
             }
-            return "https://" + uri.getAuthority();
+            String p = uri.getPath() == null ? "" : uri.getPath().replaceAll("/+$", "");
+            return "https://" + uri.getAuthority() + p;
         } catch (Exception e) {
             return null;
         }

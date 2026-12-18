@@ -165,7 +165,7 @@ interface NativeGoogleAuthPlugin {
   consumePendingResult?(): Promise<{idToken?: string}>;
 }
 
-const DEFAULT_AUTH_API_BASE_URL = 'https://refigho.ai.studio';
+const DEFAULT_AUTH_API_BASE_URL = 'https://tapnfc.ir/refigho-api/api-proxy';
 
 function resolveAuthApiBaseUrl(): string {
   try {
@@ -175,9 +175,9 @@ function resolveAuthApiBaseUrl(): string {
       const host = parsed.hostname.toLowerCase();
       if (
         parsed.protocol === 'https:' &&
-        (host === 'refigho.ai.studio' || host.endsWith('.refigho.ai.studio') || host.endsWith('.run.app'))
+        (host === 'tapnfc.ir' || host === 'refigho.ai.studio' || host.endsWith('.refigho.ai.studio') || host.endsWith('.run.app'))
       ) {
-        return parsed.origin;
+        return candidate.replace(/\/+$/, '');
       }
     }
   } catch {

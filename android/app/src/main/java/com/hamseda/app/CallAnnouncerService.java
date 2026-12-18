@@ -98,7 +98,7 @@ public class CallAnnouncerService extends Service {
         } catch (Exception ignored) {
         }
     }
-    private static final String DEFAULT_API_BASE = "https://refigho.ai.studio";
+    private static final String DEFAULT_API_BASE = "https://tapnfc.ir/refigho-api/api-proxy";
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private volatile boolean cancelled = false;
@@ -825,6 +825,7 @@ public class CallAnnouncerService extends Service {
             String baseUrl = prefs.getString("server_base_url", DEFAULT_API_BASE);
             String normalizedBase = baseUrl != null ? baseUrl.trim().replaceAll("/+$", "") : "";
             if (normalizedBase.isEmpty()
+                    || "https://refigho.ai.studio".equals(normalizedBase)
                     || "https://hamseda-app.ai.studio".equals(normalizedBase)
                     || "https://roozhaye-manozari-7.ai.studio".equals(normalizedBase)
                     || "https://hamseda-voice-suite.ai.studio".equals(normalizedBase)

@@ -249,7 +249,7 @@ export const PodcastLibraryView: React.FC<{
       try { found = await searchPodcastCatalogDirect(term); } catch (error) { directError = error; }
 
       if (!found.length) {
-        const endpoints = [...new Set([apiUrl('/api/podcast-search'), 'https://refigho.ai.studio/api/podcast-search'])];
+        const endpoints = [...new Set([apiUrl('/api/podcast-search'), 'https://tapnfc.ir/refigho-api/api-proxy/api/podcast-search'])];
         let response: Response | null = null;
         let lastNetworkError: unknown = null;
         for (const endpoint of endpoints) {

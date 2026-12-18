@@ -119,7 +119,7 @@ public class GithubUpdateWorker extends Worker {
     private JSONArray fetchReleases() throws Exception {
         // Prefer Refigho's own API host; retain GitHub as a fallback for older deployments.
         try {
-            HttpURLConnection proxy = (HttpURLConnection)new URL("https://refigho.ai.studio/api/updates/releases").openConnection();
+            HttpURLConnection proxy = (HttpURLConnection)new URL("https://tapnfc.ir/refigho-api/api-proxy/api/updates/releases").openConnection();
             proxy.setConnectTimeout(12000);
             proxy.setReadTimeout(25000);
             proxy.setRequestProperty("Accept", "application/json");
@@ -193,7 +193,7 @@ public class GithubUpdateWorker extends Worker {
             try{
                 for(int hop=0;hop<8;hop++){
                     URL u=new URL(current);String host=u.getHost().toLowerCase(Locale.ROOT);
-                    if(!"https".equalsIgnoreCase(u.getProtocol()) || !(host.equals("refigho.ai.studio")||host.equals("github.com")||host.endsWith(".githubusercontent.com")))throw new IOException("Untrusted update host");
+                    if(!"https".equalsIgnoreCase(u.getProtocol()) || !(host.equals("tapnfc.ir")||host.equals("refigho.ai.studio")||host.equals("github.com")||host.endsWith(".githubusercontent.com")))throw new IOException("Untrusted update host");
                     HttpURLConnection c=(HttpURLConnection)u.openConnection();c.setInstanceFollowRedirects(false);c.setConnectTimeout(15000);c.setReadTimeout(120000);c.setRequestProperty("User-Agent","Refigho-APK-Delta-Updater/1.1");
                     long offset=partial.isFile()?partial.length():0L;
                     if(offset>0)c.setRequestProperty("Range","bytes="+offset+"-");

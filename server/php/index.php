@@ -9,7 +9,7 @@ declare(strict_types=1);
  * Never place passwords or database credentials in this file or in Git.
  */
 
-const API_VERSION = '1.8.4';
+const API_VERSION = '1.9.0';
 
 /**
  * Cross-origin access for the Refigho web app and Capacitor Android app.
@@ -37,7 +37,7 @@ function apply_cors(): void {
         header('Access-Control-Allow-Origin: ' . $origin);
         header('Access-Control-Allow-Credentials: true');
         header('Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS');
-        header('Access-Control-Allow-Headers: Content-Type, X-CSRF-Token, Accept');
+        header('Access-Control-Allow-Headers: Content-Type, X-CSRF-Token, Accept, Authorization, X-Wallet-Token, X-Coin-Receipt');
         header('Access-Control-Max-Age: 86400');
     }
 
@@ -633,6 +633,41 @@ function csrf(): string {
 $method=method(); $path=path_info();
 
 try {
+    if (str_starts_with($path,'/api-proxy/') || $path==='/api-proxy') {
+        // refigho.ai.studio (Google) returns 403 for Iranian IPs, so the app
+        // reaches the foreign API through this relay on tapnfc.ir.
+        // Only /api/* paths on the fixed upstream host are forwarded (no SSRF).
+        $upstreamPath=substr($path,strlen('/api-proxy'));
+        if (!str_starts_with($upstreamPath,'/api/')) json_out(['error'=>'مسیر پروکسی مجاز نیست.'],403);
+        if (!in_array($method,['GET','POST'],true)) json_out(['error'=>'روش درخواست مجاز نیست.'],405);
+        $query=(string)($_SERVER['QUERY_STRING'] ?? '');
+        $target='https://refigho.ai.studio'.$upstreamPath.($query!==''?'?'.$query:'');
+        $headers=[];
+        foreach (['Content-Type'=>'CONTENT_TYPE','Authorization'=>'HTTP_AUTHORIZATION','X-Wallet-Token'=>'HTTP_X_WALLET_TOKEN','X-Coin-Receipt'=>'HTTP_X_COIN_RECEIPT'] as $name=>$key) {
+            $v=trim((string)($_SERVER[$key] ?? ''));
+            if ($v!=='') $headers[]=$name.': '.$v;
+        }
+        $headers[]='User-Agent: Refigho-Proxy/1.9';
+        $ctx=stream_context_create(['http'=>[
+            'method'=>$method,'timeout'=>30,'follow_location'=>0,'ignore_errors'=>true,
+            'header'=>implode("\r\n",$headers),
+            'content'=>$method==='POST'?raw_body():'',
+        ]]);
+        $body=@file_get_contents($target,false,$ctx);
+        if ($body===false || empty($http_response_header)) {
+            json_out(['error'=>'سرور اصلی رفیقو در دسترس نیست؛ کمی بعد دوباره تلاش کنید.'],502);
+        }
+        $status=502; $contentType='application/json; charset=utf-8';
+        foreach ($http_response_header as $line) {
+            if (preg_match('#^HTTP/\S+\s+(\d{3})#',$line,$m)) $status=(int)$m[1];
+            if (stripos($line,'Content-Type:')===0) $contentType=trim(substr($line,13));
+        }
+        http_response_code($status);
+        header('Content-Type: '.$contentType);
+        header('Cache-Control: no-store');
+        echo $body;
+        exit;
+    }
     if ($path==='/health' && $method==='GET') json_out(['ok'=>true,'service'=>'refigho-sponsor-api','version'=>API_VERSION]);
     if ($path==='/radio-proxy' && $method==='GET') {
         // IRIB (iranseda) streams are unreachable from the foreign server and
