@@ -127,6 +127,7 @@ interface AssistantViewProps {
   onBuildDailyBriefing: (mode: 'morning' | 'evening') => Promise<string>;
   onSpeakDailyEnglish?: () => void;
   onOpenDriveMode: () => void;
+  onOpenUpdateCenter: (autoStart: boolean) => void;
   pendingAssistantQuery?: {text: string; nonce: number} | null;
   onConsumeCoinsForAi?: (feature: CoinGatedFeatureKey) => Promise<boolean>;
   onStatusToast: (msg: string) => void;
@@ -198,6 +199,7 @@ const ACTION_LABELS: Partial<Record<AssistantActionType, string>> = {
   daily_briefing: 'گزارش هوشمند ۳۰ ثانیه‌ای',
   daily_english: 'مرور ۵ عبارت انگلیسی',
   open_drive_mode: 'حالت ایمن رانندگی',
+  open_update_center: 'به‌روزرسانی رفیقو',
 };
 
 const NATIVE_DEVICE_ACTIONS = new Set<AssistantActionType>([
@@ -276,6 +278,7 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
   onBuildDailyBriefing,
   onSpeakDailyEnglish,
   onOpenDriveMode,
+  onOpenUpdateCenter,
   pendingAssistantQuery,
   onConsumeCoinsForAi,
   onStatusToast,
@@ -509,6 +512,7 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
         }
 
         let finalReply = result.replyText;
+        let spokeBeforeLaunch = false;
 
         if (result.action === 'send_sms' && pendingIntent?.type !== 'awaiting_sms_confirmation') {
           finalReply = `پیامک برای ${result.targetName} به شماره ${result.targetPhone} با متن «${result.smsBody}» آماده است. اگر نام، شماره و متن درست است بگو تأیید؛ برای انصراف بگو لغو کن.`;
@@ -525,6 +529,15 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
           if (!shouldSkipAutoDownloadIfSearch) {
             if (result.action === 'record_audio_start') {
               await stopListeningNative();
+            }
+            // Opening another app takes Refigho off screen, so the
+            // «باشه … جان، الان … رو برات باز می‌کنم» must be spoken first.
+            if (result.action === 'open_app' && speakReply && autoSpeakReplies) {
+              spokeBeforeLaunch = true;
+              await Promise.race([
+                onSpeakText(finalReply, `پاسخ ${assistantName}`, 'custom', {queue: true, requireComplete: true}).catch(() => {}),
+                new Promise<void>((resolve) => window.setTimeout(resolve, 20000)),
+              ]);
             }
             const nativeRes = await executeDeviceActionNative({
               action: result.action,
@@ -550,7 +563,9 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
 
 
             if (!nativeRes.ok) {
-              finalReply = nativeRes.message || finalReply;
+              finalReply = result.action === 'open_app'
+                ? `${selfName} جان، ${result.targetName || 'این برنامه'} روی گوشی‌ت نصب نیست؛ اگه نصبش کنی، دفعه بعد با صدا برات بازش می‌کنم.`
+                : nativeRes.message || finalReply;
               if (nativeRes.needsPolicyAccess) {
                 onStatusToast('لطفاً در صفحه بازشده، دسترسی «مزاحم نشوید / سایلنت» را برای برنامه فعال کنید.');
               } else if (nativeRes.needsWriteSettings) {
@@ -637,6 +652,8 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
           onSpeakDailyEnglish?.();
         } else if (result.action === 'open_drive_mode') {
           onOpenDriveMode();
+        } else if (result.action === 'open_update_center') {
+          onOpenUpdateCenter(result.updateAutoStart === true);
         }
 
         appendMessage('assistant', finalReply, {
@@ -650,6 +667,7 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
           speakReply &&
           autoSpeakReplies &&
           result.action !== 'record_audio_start' &&
+          !(result.action === 'open_app' && spokeBeforeLaunch && finalReply === result.replyText) &&
           result.action !== 'stop_audio' &&
           result.action !== 'daily_english'
         ) {
@@ -685,6 +703,7 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
       onAddShoppingItems,
       onBuildDailyBriefing,
       onOpenDriveMode,
+      onOpenUpdateCenter,
       onOpenTab,
       onOpenTodaySection,
       onSpeakDailyEnglish,

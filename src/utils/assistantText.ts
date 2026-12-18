@@ -14,6 +14,53 @@ export function extractRadioStationQuery(raw: string): string {
   return q;
 }
 
+export type SelfUpdateIntent = 'update' | 'open_center';
+
+/**
+ * Detect a command asking Refigho to update ITSELF («رفیقو رو آپدیت کن»,
+ * «خودت رو به‌روزرسانی کن», «آپدیتت رو بگیر», «مرکز به‌روزرسانی رو باز کن»).
+ * Matching is deliberately anchored to the whole utterance with an explicit
+ * self-reference (or the update center itself), so «اخبار رو آپدیت کن»,
+ * «آپدیت هوا چیه» or «تلگرام رو آپدیت کن» can never trigger a self-update.
+ * Common speech mishearings are tolerated: اپدیت/اپ دیت for آپدیت and
+ * به روز رسانی/به روزرسانی/بروزرسانی for به‌روزرسانی (آ already folds to ا
+ * and ZWNJ to a space in normalizeAssistantText).
+ */
+export function detectSelfUpdateCommand(raw: string): SelfUpdateIntent | null {
+  let text = normalizeAssistantText(raw)
+    .replace(/^(لطفا|میشه|الان|زود)\s+/, '')
+    .replace(/\s+(لطفا|مرسی|ممنون)$/, '')
+    .trim();
+  if (!text) return null;
+  // Wake word in front of a command («رفیقو آپدیتت رو بگیر»), but not when
+  // رفیقو is the object («رفیقو رو آپدیت کن» is matched whole below).
+  text = text.replace(/^(رفیقو|همصدا)\s+(?=(اپدیتت|به روز رسانیت|مرکز|خودت|اپدیت کن|به روز رسانی کن|بروزرسانی کن))/, '');
+
+  const U = '(?:اپدیت|اپ دیت|اپدییت|به روز رسانی|به روزرسانی|بروزرسانی)';
+  const SELF = '(?:رفیقو|همصدا|خودت|خودتو|برنامه|اپلیکیشن|اپ)';
+  const CENTER = `(?:مرکز\\s+${U}(?:\\s+رفیقو)?)`;
+
+  // Open / check the update center without auto-installing.
+  if (new RegExp(`^(?:برو به\\s+|باز کن\\s+)?${CENTER}(?:\\s+(?:رو|را))?(?:\\s+(?:باز کن|بازش کن|بیار|نشون بده|نشان بده))?$`).test(text)) {
+    return 'open_center';
+  }
+  if (/^(?:چک کن ببین|چک کن|ببین|بررسی کن)?\s*(?:اپدیت|نسخه جدید|به روز رسانی|بروزرسانی)\s+(?:داری|اومده|امده|هست)$/.test(text)) {
+    return 'open_center';
+  }
+
+  // Update yourself: self-reference + update word + imperative.
+  if (new RegExp(`^${SELF}(?:\\s+(?:رو|را))?\\s+${U}(?:ش)?\\s+(?:کن|بکن|شو)$`).test(text)) return 'update';
+  if (new RegExp(`^${SELF}(?:\\s+(?:رو|را))?\\s+به روز\\s+(?:کن|شو)$`).test(text)) return 'update';
+  if (new RegExp(`^(?:اپدیتت|به روز رسانیت|به روزرسانیت|بروزرسانیت|نسخه جدیدت)(?:\\s+(?:رو|را))?\\s+(?:بگیر|نصب کن|دانلود کن|بیار|چک کن)$`).test(text)) return 'update';
+  if (new RegExp(`^${U}\\s+${SELF}(?:\\s+(?:رو|را))?\\s+(?:بگیر|نصب کن|دانلود کن|چک کن)$`).test(text)) return 'update';
+  if (/^نسخه جدید رفیقو(?:\s+(?:رو|را))?\s+(?:بگیر|نصب کن|دانلود کن)$/.test(text)) return 'update';
+  if (new RegExp(`^${U}(?:ش)?\\s+کن\\s+${SELF}(?:\\s+(?:رو|را))?$`).test(text)) return 'update';
+  // Bare imperative in assistant context («آپدیت کن») can only mean itself;
+  // anything with another object («اخبار رو آپدیت کن») fails the anchor.
+  if (new RegExp(`^${U}(?:ش)?\\s+کن$`).test(text)) return 'update';
+  return null;
+}
+
 /** True when a heard transcript is just the assistant's own voice echoed back. */
 export function isEchoOfAssistant(heard: string, recentAssistantTexts: string[]): boolean {
   const h = normalizeAssistantText(heard).replace(/[^\u0600-\u06FFa-z0-9 ]/gi, ' ').replace(/\s+/g, ' ').trim();
@@ -35,3 +82,122 @@ export function isEchoOfAssistant(heard: string, recentAssistantTexts: string[])
   return false;
 }
 
+
+export interface OpenAppIntent {
+  /** Name handed to the native launcher lookup (label/package search). */
+  query: string;
+  /** Pretty Persian name spoken back to the user. */
+  displayName: string;
+}
+
+/**
+ * Common Iranian apps: spoken aliases (Persian + English + mishearings,
+ * already in normalized form: آ->ا, ZWNJ->space, lowercase) mapped to the
+ * display name and the lookup query for the native side.
+ */
+const KNOWN_APPS: {aliases: string[]; displayName: string; query: string}[] = [
+  {aliases: ['اینستاگرام', 'اینستا', 'instagram', 'insta'], displayName: 'اینستاگرام', query: 'اینستاگرام'},
+  {aliases: ['تلگرام', 'telegram'], displayName: 'تلگرام', query: 'تلگرام'},
+  {aliases: ['واتساپ', 'واتس اپ', 'واتس', 'whatsapp'], displayName: 'واتساپ', query: 'واتساپ'},
+  {aliases: ['روبیکا', 'rubika'], displayName: 'روبیکا', query: 'روبیکا'},
+  {aliases: ['ایتا', 'eitaa'], displayName: 'ایتا', query: 'ایتا'},
+  {aliases: ['بله', 'bale'], displayName: 'بله', query: 'بله'},
+  {aliases: ['سروش', 'soroush'], displayName: 'سروش', query: 'سروش'},
+  {aliases: ['گپ', 'gap'], displayName: 'گپ', query: 'گپ'},
+  {aliases: ['ای گپ', 'ایگپ', 'igap'], displayName: 'آی‌گپ', query: 'igap'},
+  {aliases: ['اپارات', 'aparat'], displayName: 'آپارات', query: 'آپارات'},
+  {aliases: ['فیلیمو', 'filimo'], displayName: 'فیلیمو', query: 'فیلیمو'},
+  {aliases: ['نماوا', 'namava'], displayName: 'نماوا', query: 'نماوا'},
+  {aliases: ['یوتیوب', 'youtube'], displayName: 'یوتیوب', query: 'یوتیوب'},
+  {aliases: ['دیوار', 'divar'], displayName: 'دیوار', query: 'دیوار'},
+  {aliases: ['شیپور', 'sheypoor'], displayName: 'شیپور', query: 'شیپور'},
+  {aliases: ['اسنپ فود', 'snappfood'], displayName: 'اسنپ‌فود', query: 'اسنپ فود'},
+  {aliases: ['اسنپ مارکت'], displayName: 'اسنپ‌مارکت', query: 'اسنپ مارکت'},
+  {aliases: ['اسنپ پی'], displayName: 'اسنپ‌پی', query: 'اسنپ پی'},
+  {aliases: ['اسنپ', 'snapp'], displayName: 'اسنپ', query: 'اسنپ'},
+  {aliases: ['تپسی', 'tapsi'], displayName: 'تپسی', query: 'تپسی'},
+  {aliases: ['دیجی کالا', 'دیجیکالا', 'digikala'], displayName: 'دیجی‌کالا', query: 'دیجی کالا'},
+  {aliases: ['دیجی پی', 'digipay'], displayName: 'دیجی‌پی', query: 'دیجی پی'},
+  {aliases: ['ترب', 'torob'], displayName: 'ترب', query: 'ترب'},
+  {aliases: ['کافه بازار', 'بازار', 'bazaar'], displayName: 'کافه‌بازار', query: 'کافه بازار'},
+  {aliases: ['مایکت', 'myket'], displayName: 'مایکت', query: 'مایکت'},
+  {aliases: ['اپ', 'اپلیکیشن اپ'], displayName: 'آپ', query: 'آپ'},
+  {aliases: ['همراه اول', 'my mci'], displayName: 'همراه اول', query: 'همراه اول'},
+  {aliases: ['من ایرانسل', 'ایرانسل', 'myirancell'], displayName: 'ایرانسل', query: 'ایرانسل'},
+  {aliases: ['نشان', 'neshan'], displayName: 'نشان', query: 'نشان'},
+  {aliases: ['بلد', 'balad'], displayName: 'بلد', query: 'بلد'},
+  {aliases: ['گوگل مپ', 'گوگل مپس', 'google maps'], displayName: 'گوگل‌مپ', query: 'گوگل مپ'},
+  {aliases: ['کروم', 'chrome'], displayName: 'کروم', query: 'کروم'},
+  {aliases: ['علی بابا', 'alibaba'], displayName: 'علی‌بابا', query: 'علی بابا'},
+  {aliases: ['جاباما', 'jabama'], displayName: 'جاباما', query: 'جاباما'},
+  // Mobile banking: «همراه بانک ملت», «بام», «بلو»...
+  {aliases: ['بام', 'همراه بانک ملی', 'بانک ملی', 'bam'], displayName: 'بام (همراه بانک ملی)', query: 'بام'},
+  {aliases: ['همراه بانک ملت', 'بانک ملت', 'mellat'], displayName: 'همراه بانک ملت', query: 'بانک ملت'},
+  {aliases: ['همراه بانک صادرات', 'بانک صادرات'], displayName: 'همراه بانک صادرات', query: 'بانک صادرات'},
+  {aliases: ['همراه بانک تجارت', 'بانک تجارت'], displayName: 'همراه بانک تجارت', query: 'بانک تجارت'},
+  {aliases: ['همراه بانک سپه', 'بانک سپه'], displayName: 'همراه بانک سپه', query: 'بانک سپه'},
+  {aliases: ['همراه بانک مسکن', 'بانک مسکن'], displayName: 'همراه بانک مسکن', query: 'بانک مسکن'},
+  {aliases: ['همراه بانک کشاورزی', 'بانک کشاورزی'], displayName: 'همراه بانک کشاورزی', query: 'بانک کشاورزی'},
+  {aliases: ['همراه بانک پارسیان', 'بانک پارسیان'], displayName: 'همراه بانک پارسیان', query: 'بانک پارسیان'},
+  {aliases: ['همراه بانک پاسارگاد', 'بانک پاسارگاد'], displayName: 'همراه بانک پاسارگاد', query: 'بانک پاسارگاد'},
+  {aliases: ['همراه بانک سامان', 'بانک سامان'], displayName: 'همراه بانک سامان', query: 'بانک سامان'},
+  {aliases: ['همراه بانک شهر', 'بانک شهر'], displayName: 'همراه بانک شهر', query: 'بانک شهر'},
+  {aliases: ['همراه بانک اینده', 'بانک اینده'], displayName: 'همراه بانک آینده', query: 'بانک آینده'},
+  {aliases: ['همراه بانک رسالت', 'بانک رسالت'], displayName: 'همراه بانک رسالت', query: 'بانک رسالت'},
+  {aliases: ['بلو بانک', 'بلوبانک', 'بلو', 'blu'], displayName: 'بلوبانک', query: 'بلو'},
+  {aliases: ['ویپاد', 'wepod'], displayName: 'ویپاد', query: 'ویپاد'},
+  {aliases: ['724', 'هفتصد و بیست و چهار'], displayName: '۷۲۴', query: '724'},
+  {aliases: ['تاپ', 'top'], displayName: 'تاپ', query: 'تاپ'},
+  {aliases: ['ایوا', 'iva'], displayName: 'ایوا', query: 'ایوا'},
+  // Everyday system apps
+  {aliases: ['دوربین', 'camera'], displayName: 'دوربین', query: 'دوربین'},
+  {aliases: ['گالری', 'gallery'], displayName: 'گالری', query: 'گالری'},
+  {aliases: ['ماشین حساب', 'calculator'], displayName: 'ماشین حساب', query: 'ماشین حساب'},
+  {aliases: ['تنظیمات', 'settings'], displayName: 'تنظیمات', query: 'تنظیمات'},
+  {aliases: ['ساعت', 'clock'], displayName: 'ساعت', query: 'ساعت'},
+];
+
+/** Things that are Refigho-internal or another command, never an app launch. */
+const NOT_AN_APP = /^(رو|را|رفیقو|رفیق|همصدا|برنامه|اپلیکیشن|اپ|اون|این|ان|ان را|رادیو.*|موزیک.*|موسیقی.*|اهنگ.*|پادکست.*|بخش.*|تب.*|مرکز.*|حالت رانندگی|لیست خرید|سبد خرید|یاداوری.*|دارو.*|قبض.*|هدف.*|پیام.*|تماس.*|مخاطب.*|در|درو|پنجره|چراغ.*|صدا.*|حساب.*|گزارش.*|خلاصه.*|زبان.*|وای فای|بلوتوث|اینترنت|موقعیت|جی پی اس)$/;
+
+/**
+ * Detect «اینستاگرام رو باز کن» / «رفیق تلگرام رو باز کن» / «برنامه دیوار رو
+ * اجرا کن» / «باز کن واتساپ» and any other installed app named in Persian or
+ * English («برنامه X رو باز کن», «X رو باز کن»). Anchored to the whole
+ * utterance so «یادم بنداز اینستاگرام رو باز کنم» or «رادیو جوان رو باز کن»
+ * never launch an app. Plain launch intent only — no Accessibility, no
+ * dangerous permission; the native side just fires the launcher Intent.
+ */
+export function detectOpenAppCommand(raw: string): OpenAppIntent | null {
+  let text = normalizeAssistantText(raw)
+    .replace(/^(لطفا|میشه|الان|زود)\s+/, '')
+    .replace(/\s+(لطفا|مرسی|ممنون)$/, '')
+    .trim();
+  if (!text) return null;
+  // Wake word («رفیق اینستاگرام رو باز کن») — but keep it when رفیقو itself is
+  // the object, which NOT_AN_APP then rejects.
+  text = text.replace(/^(رفیقو|رفیق|همصدا)\s+(?=(?:برنامه|اپلیکیشن)\s+|[\u0600-\u06FFa-z0-9].*(?:رو|را)\s+(?:باز کن|اجرا کن|بیار بالا|روشن کن)$)/, '');
+
+  const VERB = '(?:باز کن|بازش کن|اجرا کن|اجراش کن|بیار بالا|بیارش بالا|بیار|روشن کن|برو تو|برو داخل|برو توی)';
+  let name = '';
+  let m = text.match(new RegExp(`^(?:برنامه|اپلیکیشن|اپ)\\s+(.+?)(?:\\s+(?:رو|را))?\\s+${VERB}$`));
+  if (m) name = m[1];
+  if (!name) {
+    m = text.match(new RegExp(`^(.+?)\\s+(?:رو|را)\\s+${VERB}$`));
+    if (m) name = m[1];
+  }
+  if (!name) {
+    m = text.match(new RegExp(`^${VERB}\\s+(?:برنامه\\s+|اپلیکیشن\\s+)?(.+)$`));
+    if (m) name = m[1].replace(/\s+(رو|را)$/, '');
+  }
+  name = name.trim();
+  if (!name) return null;
+  for (const app of KNOWN_APPS) {
+    if (app.aliases.includes(name)) return {query: app.query, displayName: app.displayName};
+  }
+  if (NOT_AN_APP.test(name)) return null;
+  // A generic name must look like an app name, not a sentence fragment.
+  if (name.split(' ').length > 4) return null;
+  // Any other installed app by its Persian/English label.
+  return {query: name, displayName: name};
+}

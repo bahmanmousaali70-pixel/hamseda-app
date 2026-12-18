@@ -1409,6 +1409,12 @@ public class RoozhayeNativePlugin extends Plugin {
         }
     }
 
+    private static String normalizeAppName(String raw) {
+        return raw == null ? "" : raw.toLowerCase()
+                .replace("ي", "ی").replace("ك", "ک").replace("آ", "ا")
+                .replace("\u200c", " ").replaceAll("\\s+", " ").trim();
+    }
+
     private boolean launchInstalledAppByQuery(Context ctx, String rawQuery) {
         if (rawQuery == null || rawQuery.trim().isEmpty()) return false;
         String q = rawQuery.trim().toLowerCase()
@@ -1442,6 +1448,8 @@ public class RoozhayeNativePlugin extends Plugin {
         } else if (q.contains("بله") || q.contains("bale")) {
             keywords.add("bale");
             preferredPackages.add("ir.nasim");
+        } else if (q.contains("اسنپ فود") || q.contains("اسنپ مارکت") || q.contains("اسنپ پی")) {
+            keywords.add(q);
         } else if (q.contains("اسنپ") || q.contains("snapp")) {
             keywords.add("snapp");
             preferredPackages.add("cab.snapp.passenger");
@@ -1485,6 +1493,26 @@ public class RoozhayeNativePlugin extends Plugin {
         } else if (q.contains("مایکت") || q.contains("myket")) {
             keywords.add("myket");
             preferredPackages.add("ir.mservices.market");
+        } else if (q.contains("آپارات") || q.contains("aparat")) {
+            keywords.add("aparat");
+            preferredPackages.add("com.aparat");
+        } else if (q.contains("فیلیمو") || q.contains("filimo")) {
+            keywords.add("filimo");
+            preferredPackages.add("com.filimo.android");
+        } else if (q.contains("نماوا") || q.contains("namava")) {
+            keywords.add("namava");
+            preferredPackages.add("com.namava");
+        } else if (q.contains("سروش") || q.contains("soroush")) {
+            keywords.add("soroush");
+            preferredPackages.add("mobi.mmdt.ott");
+        } else if (q.contains("شیپور") || q.contains("sheypoor")) {
+            keywords.add("sheypoor");
+        } else if (q.contains("تپسی") || q.contains("tapsi")) {
+            keywords.add("tapsi");
+        } else if (q.contains("بانک") || q.contains("بام") || q.contains("بلو") || q.contains("ویپاد")) {
+            // Mobile-banking labels vary per bank; label matching below
+            // (exact label first) finds the installed one by its real name.
+            keywords.add(q.replace("همراه ", "").trim());
         } else if (q.contains("ساعت") || q.contains("clock") || q.contains("آلارم")) {
             keywords.add("clock");
             preferredPackages.add("com.android.deskclock");
@@ -1503,19 +1531,34 @@ public class RoozhayeNativePlugin extends Plugin {
         Intent mainIntent = new Intent(Intent.ACTION_MAIN, null);
         mainIntent.addCategory(Intent.CATEGORY_LAUNCHER);
         List<ResolveInfo> apps = pm.queryIntentActivities(mainIntent, 0);
+        String bestPkg = null;
+        int bestScore = 0;
         for (ResolveInfo ri : apps) {
             String pkg = ri.activityInfo != null ? ri.activityInfo.packageName : "";
+            if (pkg.isEmpty() || pkg.equals(ctx.getPackageName())) continue;
             CharSequence labelCs = ri.loadLabel(pm);
-            String label = labelCs != null ? labelCs.toString().toLowerCase().replace("ي", "ی").replace("ك", "ک") : "";
+            String label = normalizeAppName(labelCs != null ? labelCs.toString() : "");
+            String pkgNorm = pkg.toLowerCase();
             for (String kw : keywords) {
-                if ((!label.isEmpty() && label.contains(kw)) || (!pkg.isEmpty() && pkg.toLowerCase().contains(kw))) {
-                    Intent launch = pm.getLaunchIntentForPackage(pkg);
-                    if (launch != null) {
-                        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                        ctx.startActivity(launch);
-                        return true;
-                    }
+                String k = normalizeAppName(kw);
+                if (k.isEmpty()) continue;
+                int score = 0;
+                if (!label.isEmpty() && label.equals(k)) score = 100;
+                else if (!label.isEmpty() && label.startsWith(k)) score = 80;
+                else if (!label.isEmpty() && k.length() >= 3 && label.contains(k)) score = 60;
+                else if (k.length() >= 3 && pkgNorm.contains(k.replace(" ", ""))) score = 40;
+                if (score > bestScore) {
+                    bestScore = score;
+                    bestPkg = pkg;
                 }
+            }
+        }
+        if (bestPkg != null) {
+            Intent launch = pm.getLaunchIntentForPackage(bestPkg);
+            if (launch != null) {
+                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                ctx.startActivity(launch);
+                return true;
             }
         }
         return false;

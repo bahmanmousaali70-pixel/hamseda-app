@@ -417,6 +417,7 @@ export type AssistantActionType =
   | 'add_meal_plan'
   | 'daily_briefing'
   | 'open_drive_mode'
+  | 'open_update_center'
   | 'daily_english';
 
 export interface AssistantReminderRequest {
@@ -467,6 +468,9 @@ export interface AssistantCommandResult {
   mealType?: 'lunch' | 'dinner' | 'ingredients';
   mealText?: string;
   briefingMode?: 'morning' | 'evening';
+  /** Voice self-update: true = check and start the download automatically
+   * (direct build only); false/absent = just open the update center. */
+  updateAutoStart?: boolean;
   downloadUrl?: string;
   downloadTitle?: string;
   alarmHour?: number;

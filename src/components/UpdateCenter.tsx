@@ -44,7 +44,18 @@ function releaseSummary(body: string): string {
     .trim();
 }
 
-const DirectUpdateCenter: React.FC = () => {
+const consumedUpdateRequests = new Set<number>();
+const scrolledUpdateRequests = new Set<number>();
+
+export interface UpdateCenterProps {
+  /** Incremented on each voice request to open this center. */
+  requestNonce?: number;
+  /** Voice «رفیقو رو آپدیت کن»: after the check, start the download by
+   * itself (direct build only; the Myket center ignores this entirely). */
+  autoStart?: boolean;
+}
+
+const DirectUpdateCenter: React.FC<UpdateCenterProps> = ({requestNonce = 0, autoStart = false}) => {
   const [release, setRelease] = useState<Release | null>(null);
   const [busy, setBusy] = useState(false);
   const [installing, setInstalling] = useState(false);
@@ -199,8 +210,30 @@ const DirectUpdateCenter: React.FC = () => {
     }
   };
 
+  // Voice self-update: once the check finishes, start the same download the
+  // button would start (delta APK preferred, web bundle otherwise), exactly
+  // once per voice request. Verification and Android's system installer
+  // window stay exactly as in the manual flow. Consumed nonces live at
+  // module level so remounting this center later in the session can never
+  // re-trigger a stale voice request.
+  useEffect(() => {
+    if (!autoStart || requestNonce === 0 || consumedUpdateRequests.has(requestNonce)) return;
+    if (busy || installing || !checked || !native) return;
+    consumedUpdateRequests.add(requestNonce);
+    if (apkUpdateAvailable) void installApk();
+    else if (update) void install();
+    // install/installApk are re-created each render; the consumed set is the guard.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoStart, requestNonce, busy, installing, checked, native, apkUpdateAvailable, update]);
+
+  useEffect(() => {
+    if (requestNonce === 0 || scrolledUpdateRequests.has(requestNonce)) return;
+    scrolledUpdateRequests.add(requestNonce);
+    document.getElementById('refigho-update-center')?.scrollIntoView({behavior: 'smooth', block: 'start'});
+  }, [requestNonce]);
+
   return (
-    <section className="rounded-2xl border border-emerald-200 dark:border-emerald-900 bg-emerald-50/70 dark:bg-emerald-950/30 p-4 space-y-3" dir="rtl">
+    <section id="refigho-update-center" className="rounded-2xl border border-emerald-200 dark:border-emerald-900 bg-emerald-50/70 dark:bg-emerald-950/30 p-4 space-y-3" dir="rtl">
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <Bell className="w-5 h-5 text-emerald-800 dark:text-amber-300"/>
@@ -264,10 +297,17 @@ const DirectUpdateCenter: React.FC = () => {
 };
 
 
-const MyketUpdateCenter: React.FC = () => {
+const MyketUpdateCenter: React.FC<UpdateCenterProps> = ({requestNonce = 0}) => {
   const current = document.querySelector('meta[name="app-version"]')?.getAttribute('content') || '0.0.0';
+  // Voice requests only bring the user here; updating stays on Myket's page
+  // behind the button below. No self-download in the Myket build, ever.
+  useEffect(() => {
+    if (requestNonce === 0 || scrolledUpdateRequests.has(requestNonce)) return;
+    scrolledUpdateRequests.add(requestNonce);
+    document.getElementById('refigho-update-center')?.scrollIntoView({behavior: 'smooth', block: 'start'});
+  }, [requestNonce]);
   return (
-    <section className="rounded-2xl border border-emerald-200 dark:border-emerald-900 bg-emerald-50/70 dark:bg-emerald-950/30 p-4 space-y-3" dir="rtl">
+    <section id="refigho-update-center" className="rounded-2xl border border-emerald-200 dark:border-emerald-900 bg-emerald-50/70 dark:bg-emerald-950/30 p-4 space-y-3" dir="rtl">
       <div className="flex items-center gap-2">
         <Bell className="w-5 h-5 text-emerald-800 dark:text-amber-300"/>
         <div><b className="text-sm">به‌روزرسانی رفیقو</b><p className="text-[11px] text-slate-500">نسخه فعلی: {current}</p></div>
@@ -290,4 +330,4 @@ const MyketUpdateCenter: React.FC = () => {
   );
 };
 
-export const UpdateCenter: React.FC = () => (IS_MYKET_BUILD ? <MyketUpdateCenter /> : <DirectUpdateCenter />);
+export const UpdateCenter: React.FC<UpdateCenterProps> = (props) => (IS_MYKET_BUILD ? <MyketUpdateCenter {...props} /> : <DirectUpdateCenter {...props} />);

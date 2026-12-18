@@ -18,8 +18,9 @@ import {
 } from '../utils/deviceIdentity';
 import {apiUrl, fetchWithRetry, safeReadJsonResponse} from './apiConfig';
 import {isNativeAndroid, searchWebNative} from './nativeAndroidBridge';
-import {extractRadioStationQuery, isEchoOfAssistant} from '../utils/assistantText';
-export {extractRadioStationQuery, isEchoOfAssistant};
+import {detectOpenAppCommand, detectSelfUpdateCommand, extractRadioStationQuery, isEchoOfAssistant} from '../utils/assistantText';
+export {detectOpenAppCommand, detectSelfUpdateCommand, extractRadioStationQuery, isEchoOfAssistant};
+import {IS_MYKET_BUILD} from './distribution';
 import {getCoinProtectedHeaders} from './sponsorAdsService';
 
 export interface PendingAssistantIntent {
@@ -432,6 +433,30 @@ export function parseOfflineAssistantCommand(
     };
   }
 
+  // Self-update («رفیقو رو آپدیت کن»): go to the update center and check.
+  // Direct build: also start the delta download automatically when a newer
+  // release exists; the final install stays with Android's system installer
+  // window. Myket build: never self-download — only guide to the Myket page
+  // through the existing MyketUpdateCenter.
+  const selfUpdate = detectSelfUpdateCommand(commandRaw);
+  if (selfUpdate) {
+    if (IS_MYKET_BUILD) {
+      return {
+        action: 'open_update_center',
+        updateAutoStart: false,
+        replyText: `باشه ${selfName} جان، بخش به‌روزرسانی رو باز می‌کنم؛ نسخه جدید رفیقو از صفحه رسمی برنامه در مایکت نصب می‌شه، دکمه «مشاهده در مایکت» رو بزن تا بری اونجا.`,
+      };
+    }
+    const autoStart = selfUpdate === 'update' && isNativeAndroid();
+    return {
+      action: 'open_update_center',
+      updateAutoStart: autoStart,
+      replyText: autoStart
+        ? `باشه ${selfName} جان، الان آپدیتم رو چک می‌کنم؛ اگه نسخه جدیدی باشه خودم دانلودش می‌کنم و پنجره نصب اندروید رو برات باز می‌کنم.`
+        : `باشه ${selfName} جان، مرکز به‌روزرسانی رو باز می‌کنم و نسخه جدید رو چک می‌کنم.`,
+    };
+  }
+
   // Timed reminder(s): one or several requests in a single utterance.
   // Runs before medication/alarm/bare-reminder branches so every clause
   // («ساعت هفت بیدارم کن، هفت و نیم نون، هشت دارو») is registered.
@@ -604,45 +629,20 @@ export function parseOfflineAssistantCommand(
     }
   }
 
-  // 4h. Open or leave an installed app using everyday speech.
-  const knownApps = [
-    'دوربین',
-    'تلگرام',
-    'واتساپ',
-    'واتس‌اپ',
-    'اینستاگرام',
-    'اینستا',
-    'روبیکا',
-    'ایتا',
-    'بله',
-    'اسنپ',
-    'نشان',
-    'بلد',
-    'گوگل مپ',
-    'دیوار',
-    'دیجی کالا',
-    'دیجیکالا',
-    'یوتیوب',
-    'کروم',
-    'ماشین حساب',
-    'گالری',
-    'تنظیمات',
-    'کافه بازار',
-    'بازار',
-    'مایکت',
-    'ساعت',
-  ];
-  const matchedApp = knownApps.find((a) => norm.includes(normalizeAssistantText(a))) || '';
-  if (matchedApp && /(ببند|بندش|خارج شو|بیا بیرون|برو بیرون|جمعش کن|ازش بیا بیرون|ازش خارج شو)/.test(norm)) {
-    return {action: 'close_app', targetName: matchedApp, query: matchedApp,
-      replyText: `از ${matchedApp} خارج می‌شوم و به صفحه اصلی برمی‌گردم.`};
+  // 4h. Open an installed app by voice («رفیق اینستاگرام رو باز کن»,
+  // «تلگرام رو باز کن», banks, any installed app by Persian/English name).
+  // Plain launcher Intent on the native side — no Accessibility and no
+  // dangerous permission, so the Myket build is equally safe. The reply is
+  // spoken BEFORE the launch (AssistantView) so the user hears it.
+  const openApp = detectOpenAppCommand(commandRaw);
+  if (openApp && !/(تب |بخش )/.test(norm)) {
+    return {
+      action: openApp.query === 'دوربین' ? 'take_photo' : 'open_app',
+      targetName: openApp.displayName,
+      query: openApp.query,
+      replyText: `باشه ${selfName} جان، الان ${openApp.displayName} رو برات باز می‌کنم.`,
+    };
   }
-  if (matchedApp && /(باز کن|بازش کن|اجرا کن|بیار بالا|برو تو|برو داخل|بزن تو|برو توی|برو داخلش|بیارش بالا)/.test(norm) && !/(تب |بخش )/.test(norm)) {
-    return {action: matchedApp === 'دوربین' ? 'take_photo' : 'open_app',
-      targetName: matchedApp, query: matchedApp,
-      replyText: matchedApp === 'دوربین' ? 'دوربین را باز می‌کنم.' : `در حال باز کردن «${matchedApp}» هستم.`};
-  }
-
 
   // 5. Ringer / Silent / Vibrate / Normal
   if (/(سایلنت|حالت سکوت|گوشی رو بی صدا|گوشی را بی صدا|ساکت کن گوشی)/.test(norm)) {

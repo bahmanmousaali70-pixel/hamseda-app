@@ -351,6 +351,9 @@ export default function App() {
     return 'today';
   });
   const [todaySubSection, setTodaySubSection] = useState<TodaySubSection>('planner');
+  // Voice self-update request («رفیقو رو آپدیت کن»): nonce per request so the
+  // update center scrolls into view and (direct build) auto-starts once.
+  const [updateCenterRequest, setUpdateCenterRequest] = useState<{nonce: number; autoStart: boolean}>({nonce: 0, autoStart: false});
   
   useEffect(() => {
     const handleWidgetAction = (event: Event | string) => {
@@ -3243,6 +3246,10 @@ export default function App() {
             onBuildDailyBriefing={handleBuildDailyBriefing}
             onSpeakDailyEnglish={handleSpeakDailyEnglish}
             onOpenDriveMode={() => setDriveModeOpen(true)}
+            onOpenUpdateCenter={(autoStart) => {
+              setUpdateCenterRequest({nonce: Date.now(), autoStart});
+              setActiveTab('sync');
+            }}
             pendingAssistantQuery={pendingAssistantQuery}
             onConsumeCoinsForAi={consumeCoinsForFeature}
             onStatusToast={showToast}
@@ -3463,7 +3470,7 @@ export default function App() {
             onStatusToast={showToast}
           />
           <div className="mt-4">
-            <UpdateCenter />
+            <UpdateCenter requestNonce={updateCenterRequest.nonce} autoStart={updateCenterRequest.autoStart} />
           </div>
           </>
         )}
