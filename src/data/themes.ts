@@ -12,11 +12,11 @@ export interface ThemeMeta {
 }
 
 export const APP_THEMES: ThemeMeta[] = [
-  {id:'emerald-pearl',label:'زمردی طلایی',hint:'پیش‌فرض · زمرد عمیق و طلای لوکس',isDark:true,accentColor:'#10B981',secondaryColor:'#D4AF37',bgPreview:'#04150F',themeColorMeta:'#04150F'},
-  {id:'velvet-night',label:'مشکی طلایی',hint:'مشکی مات و طلای براق',isDark:true,accentColor:'#D4AF37',secondaryColor:'#8A6D1F',bgPreview:'#070707',themeColorMeta:'#070707'},
-  {id:'plum-noir',label:'بنفش شب',hint:'بنفش عمیق و ارغوانی لوکس',isDark:true,accentColor:'#A855F7',secondaryColor:'#F472B6',bgPreview:'#12081F',themeColorMeta:'#12081F'},
-  {id:'nordic-linen',label:'آبی اقیانوسی',hint:'سرمه‌ای اقیانوسی و فیروزه‌ای',isDark:true,accentColor:'#0EA5E9',secondaryColor:'#22D3EE',bgPreview:'#04121F',themeColorMeta:'#04121F'},
-  {id:'espresso-sand',label:'روشن مینیمال',hint:'روشن، ساده و خوانا برای روز',isDark:false,accentColor:'#0B6B53',secondaryColor:'#B48A3E',bgPreview:'#F7F7F4',themeColorMeta:'#F7F7F4'},
+  {id:'emerald-pearl',label:'فیروزه و غروب',hint:'پیش‌فرض · جوهر عمیق، فیروزه کاشی و مرجان زعفرانی',isDark:true,accentColor:'#19B8A6',secondaryColor:'#FF7A59',bgPreview:'#0A0F1E',themeColorMeta:'#0A0F1E'},
+  {id:'velvet-night',label:'یاقوت شب',hint:'شرابی عمیق، یاقوت و کهربا',isDark:true,accentColor:'#F43F5E',secondaryColor:'#FFB25E',bgPreview:'#160A12',themeColorMeta:'#160A12'},
+  {id:'plum-noir',label:'بنفش و نعنایی',hint:'بنفش مخملی با نعنایی تازه',isDark:true,accentColor:'#8B5CF6',secondaryColor:'#6EE7B7',bgPreview:'#100B24',themeColorMeta:'#100B24'},
+  {id:'nordic-linen',label:'آبی کاشی',hint:'کبالت کاشی ایرانی و مرجان',isDark:true,accentColor:'#38BDF8',secondaryColor:'#FB7185',bgPreview:'#06182E',themeColorMeta:'#06182E'},
+  {id:'espresso-sand',label:'عاج و خاک‌رس',hint:'روشن گرم، خاک‌رس و زیتونی',isDark:false,accentColor:'#C2410C',secondaryColor:'#65A30D',bgPreview:'#FAF3E7',themeColorMeta:'#FAF3E7'},
 ];
 
 export const DARK_THEME_IDS: ReadonlySet<string> = new Set(

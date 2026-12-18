@@ -253,11 +253,11 @@ interface RfThemeOption {
   themeColorMeta: string;
 }
 const RF_THEME_OPTIONS: RfThemeOption[] = [
-  {id: 'emerald-pearl', label: 'زمردی طلایی', hint: 'پیش‌فرض · زمرد عمیق و طلای لوکس', isDark: true, swatch: ['#04150F', '#10B981', '#D4AF37'], themeColorMeta: '#04150F'},
-  {id: 'velvet-night', label: 'مشکی طلایی', hint: 'مشکی مات و طلای براق', isDark: true, swatch: ['#070707', '#D4AF37', '#8A6D1F'], themeColorMeta: '#070707'},
-  {id: 'plum-noir', label: 'بنفش شب', hint: 'بنفش تیره و ارغوانی ملایم', isDark: true, swatch: ['#12081F', '#A855F7', '#F0ABFC'], themeColorMeta: '#12081F'},
-  {id: 'nordic-linen', label: 'آبی اقیانوسی', hint: 'سرمه‌ای اقیانوسی و فیروزه‌ای', isDark: true, swatch: ['#04121F', '#0EA5E9', '#22D3EE'], themeColorMeta: '#04121F'},
-  {id: 'espresso-sand', label: 'روشن مینیمال', hint: 'روشن، ساده و خوانا برای روز', isDark: false, swatch: ['#F7F7F4', '#0B6B53', '#B48A3E'], themeColorMeta: '#F7F7F4'},
+  {id: 'emerald-pearl', label: 'فیروزه و غروب', hint: 'پیش‌فرض · جوهر عمیق، فیروزه کاشی و مرجان زعفرانی', isDark: true, swatch: ['#0A0F1E', '#19B8A6', '#FF7A59'], themeColorMeta: '#0A0F1E'},
+  {id: 'velvet-night', label: 'یاقوت شب', hint: 'شرابی عمیق، یاقوت و کهربا', isDark: true, swatch: ['#160A12', '#F43F5E', '#FFB25E'], themeColorMeta: '#160A12'},
+  {id: 'plum-noir', label: 'بنفش و نعنایی', hint: 'بنفش مخملی با نعنایی تازه', isDark: true, swatch: ['#100B24', '#8B5CF6', '#6EE7B7'], themeColorMeta: '#100B24'},
+  {id: 'nordic-linen', label: 'آبی کاشی', hint: 'کبالت کاشی ایرانی و مرجان', isDark: true, swatch: ['#06182E', '#38BDF8', '#FB7185'], themeColorMeta: '#06182E'},
+  {id: 'espresso-sand', label: 'عاج و خاک‌رس', hint: 'روشن گرم، خاک‌رس و زیتونی', isDark: false, swatch: ['#FAF3E7', '#C2410C', '#65A30D'], themeColorMeta: '#FAF3E7'},
 ];
 const RF_DARK_THEME_IDS: ReadonlySet<string> = new Set([
   ...RF_THEME_OPTIONS.filter((t) => t.isDark).map((t) => t.id),
@@ -3298,7 +3298,7 @@ export default function App() {
                     }}
                     className={`group overflow-hidden rounded-2xl border text-right transition hover:-translate-y-0.5 ${
                       selected
-                        ? 'border-amber-400 ring-2 ring-amber-400/60 shadow-[0_14px_34px_-16px_rgba(212,175,55,0.65)]'
+                        ? 'border-amber-400 ring-2 ring-amber-400/60 shadow-[0_14px_34px_-16px_rgba(255,122,89,0.65)]'
                         : 'border-[var(--luxury-border)] hover:border-amber-400/50'
                     }`}
                   >
