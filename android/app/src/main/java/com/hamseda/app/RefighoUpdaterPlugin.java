@@ -43,7 +43,7 @@ public class RefighoUpdaterPlugin extends Plugin {
             String stamp = String.valueOf(System.currentTimeMillis());
             String[] endpoints = new String[] {
                 "https://api.github.com/repos/bahmanmousaali70-pixel/hamseda-app/releases?per_page=100&page=1&refigho_refresh=" + stamp,
-                "https://tapnfc.ir/refigho-api/api-proxy/api/updates/releases?refigho_refresh=" + stamp
+                "https://tapnfc.ir/refigho-api/api/updates/releases?refigho_refresh=" + stamp
             };
             LinkedHashMap<String, JSONObject> merged = new LinkedHashMap<>();
             Exception lastError = null;

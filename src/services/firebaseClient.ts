@@ -165,7 +165,7 @@ interface NativeGoogleAuthPlugin {
   consumePendingResult?(): Promise<{idToken?: string}>;
 }
 
-const DEFAULT_AUTH_API_BASE_URL = 'https://tapnfc.ir/refigho-api/api-proxy';
+const DEFAULT_AUTH_API_BASE_URL = 'https://tapnfc.ir/refigho-api';
 
 function resolveAuthApiBaseUrl(): string {
   try {

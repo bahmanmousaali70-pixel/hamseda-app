@@ -119,7 +119,7 @@ public class GithubUpdateWorker extends Worker {
     private JSONArray fetchReleases() throws Exception {
         // Prefer Refigho's own API host; retain GitHub as a fallback for older deployments.
         try {
-            HttpURLConnection proxy = (HttpURLConnection)new URL("https://tapnfc.ir/refigho-api/api-proxy/api/updates/releases").openConnection();
+            HttpURLConnection proxy = (HttpURLConnection)new URL("https://tapnfc.ir/refigho-api/api/updates/releases").openConnection();
             proxy.setConnectTimeout(12000);
             proxy.setReadTimeout(25000);
             proxy.setRequestProperty("Accept", "application/json");

@@ -133,7 +133,7 @@ public class IncomingCallReceiver extends BroadcastReceiver {
 
     private String checkOnlineReputation(String number) {
         try {
-            java.net.URL url = new java.net.URL("https://tapnfc.ir/refigho-api/api-proxy/api/call-reputation");
+            java.net.URL url = new java.net.URL("https://tapnfc.ir/refigho-api/api/call-reputation");
             java.net.HttpURLConnection conn = (java.net.HttpURLConnection) url.openConnection();
             conn.setConnectTimeout(2000);
             conn.setReadTimeout(3000);

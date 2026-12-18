@@ -31,7 +31,7 @@ import org.json.JSONObject;
 
 @CapacitorPlugin(name = "NativeGoogleAuth")
 public class NativeGoogleAuthPlugin extends Plugin {
-    private static final String DEFAULT_API_BASE_URL = "https://tapnfc.ir/refigho-api/api-proxy";
+    private static final String DEFAULT_API_BASE_URL = "https://tapnfc.ir/refigho-api";
     private static final String CALLBACK_SCHEME = "com.refigho.app";
     private static final String CALLBACK_HOST = "auth-callback";
     private static final String PREFS_NAME = "refigho_oauth_pending";

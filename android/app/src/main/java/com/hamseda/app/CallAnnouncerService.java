@@ -98,7 +98,7 @@ public class CallAnnouncerService extends Service {
         } catch (Exception ignored) {
         }
     }
-    private static final String DEFAULT_API_BASE = "https://tapnfc.ir/refigho-api/api-proxy";
+    private static final String DEFAULT_API_BASE = "https://tapnfc.ir/refigho-api";
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private volatile boolean cancelled = false;

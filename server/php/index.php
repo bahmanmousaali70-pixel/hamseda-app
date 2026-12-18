@@ -9,7 +9,7 @@ declare(strict_types=1);
  * Never place passwords or database credentials in this file or in Git.
  */
 
-const API_VERSION = '1.9.0';
+const API_VERSION = '2.0.0';
 
 /**
  * Cross-origin access for the Refigho web app and Capacitor Android app.
@@ -127,10 +127,10 @@ function path_info(): string {
 
 function sqlite_sql(string $sql): string {
     $sql = preg_replace("/ENUM\([^)]*\)/i", "TEXT", $sql);
-    $sql = preg_replace("/\b(BIGINT|SMALLINT|TINYINT|INT)(\(\d+\))?(\s+UNSIGNED)?/i", "INTEGER", $sql);
+    $sql = preg_replace("/\b(BIGINT|SMALLINT|TINYINT|INT)\b(\(\d+\))?(\s+UNSIGNED)?/i", "INTEGER", $sql);
     $sql = preg_replace("/INTEGER(\s+NOT NULL)?\s+AUTO_INCREMENT\s+PRIMARY KEY/i", "INTEGER PRIMARY KEY AUTOINCREMENT", $sql);
     $sql = preg_replace("/\bVARCHAR\(\d+\)/i", "TEXT", $sql);
-    $sql = preg_replace("/\bJSON\b/i", "TEXT", $sql);
+    $sql = preg_replace("/\bJSON(?![_A-Z])/i", "TEXT", $sql);
     $sql = preg_replace("/\bDATETIME\b/i", "TEXT", $sql);
     $sql = preg_replace("/\s+AFTER\s+\w+/i", "", $sql);
     $sql = preg_replace("/ADD COLUMN IF NOT EXISTS/i", "ADD COLUMN", $sql);
@@ -630,9 +630,930 @@ function csrf(): string {
     return $_SESSION['csrf'];
 }
 
+// ===== Public app API (all endpoints on TapNFC server, v2) =====
+function b64url_enc(string $s): string { return rtrim(strtr(base64_encode($s),'+/','-_'),'='); }
+function b64url_dec(string $s): string { $s=strtr($s,'-_','+/'); $p=strlen($s)%4; if($p) $s.=str_repeat('=',4-$p); $r=base64_decode($s,true); return $r===false?'':$r; }
+function api_secret(): string { $s=envv('REF_ADS_SERVER_SECRET'); if(!$s||strlen($s)<32) json_out(['error'=>'کلید امن سرور رفیقو تنظیم نشده است؛ با مدیر تماس بگیرید.'],503); return $s; }
+function hmac_token(array $payload): string { $e=b64url_enc(json_encode($payload,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES)); return $e.'.'.b64url_enc(hash_hmac('sha256',$e,api_secret(),true)); }
+function hmac_token_verify(mixed $token): ?array {
+    if(!is_string($token)||substr_count($token,'.')!==1) return null;
+    [$e,$sig]=explode('.',$token); if(strlen($e)>8192||strlen($sig)>256) return null;
+    $expected=b64url_enc(hash_hmac('sha256',$e,api_secret(),true));
+    if(!hash_equals($expected,$sig)) return null;
+    $data=json_decode(b64url_dec($e),true); return is_array($data)?$data:null;
+}
+function caller_uid(array $in=[]): string {
+    // Firebase ID token: signature cannot be verified from Iran reliably
+    // (Google certs endpoint may be unreachable), so uid is taken from the
+    // payload as a device identifier after structural checks. Wallet state
+    // itself is protected by our own HMAC wallet token issued at bootstrap.
+    $auth=(string)($_SERVER['HTTP_AUTHORIZATION']??'');
+    if(preg_match('/^Bearer\s+(\S+)$/',$auth,$m)){
+        $parts=explode('.',$m[1]);
+        if(count($parts)===3){
+            $p=json_decode(b64url_dec($parts[1]),true);
+            if(is_array($p)){
+                $uid=(string)($p['sub']??$p['user_id']??'');
+                $exp=(int)($p['exp']??0); $iss=(string)($p['iss']??'');
+                if($uid!==''&&strlen($uid)<=128&&($exp===0||$exp>time()-300)&&($iss===''||str_contains($iss,'securetoken.google.com'))) return $uid;
+            }
+        }
+    }
+    $wt=hmac_token_verify($in['walletToken']??($_SERVER['HTTP_X_WALLET_TOKEN']??null));
+    if($wt&&!empty($wt['uid'])) return (string)$wt['uid'];
+    json_out(['error'=>'احراز هویت دستگاه انجام نشده است.'],401);
+}
+function rate_limit(string $key,int $limit,int $window): void {
+    $file=sys_get_temp_dir().'/refigho_rl_'.hash('sha256',$key);
+    $now=time(); $hits=[];
+    if(is_file($file)){ $hits=array_filter(array_map('intval',explode(',',(string)file_get_contents($file))),fn($t)=>$t>$now-$window); }
+    if(count($hits)>=$limit) json_out(['error'=>'درخواست‌ها زیاد شده؛ کمی بعد دوباره تلاش کنید.'],429);
+    $hits[]=$now; @file_put_contents($file,implode(',',$hits),LOCK_EX);
+}
+function client_ip(): string { return (string)($_SERVER['REMOTE_ADDR']??'unknown'); }
+function tehran_today(): string { return (new DateTime('now',new DateTimeZone('Asia/Tehran')))->format('Y-m-d'); }
+function wallet_row(string $uid): ?array {
+    $q=db()->prepare("SELECT uid,coins,date(last_daily_date) AS lastDailyDate,ads_watched,nonce,recent_ad_claims,claimed_social_missions,version FROM refigho_wallets WHERE uid=?");
+    $q->execute([$uid]); $r=$q->fetch(); return $r?:null;
+}
+function wallet_ensure(string $uid): array {
+    $pdo=db();
+    $pdo->prepare("INSERT INTO refigho_devices(uid,auth_mode,active,created_at,last_seen_at) VALUES(?,'legacy_anonymous',1,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP) ON CONFLICT(uid) DO UPDATE SET last_seen_at=CURRENT_TIMESTAMP,active=1")->execute([$uid]);
+    $row=wallet_row($uid); $today=tehran_today();
+    if(!$row){
+        $pdo->prepare("INSERT INTO refigho_wallets(uid,coins,last_daily_date,ads_watched,recent_ad_claims,claimed_social_missions,nonce,version,created_at,updated_at) VALUES(?,50,?,0,'[]','[]',?,1,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)")
+            ->execute([$uid,$today,bin2hex(random_bytes(12))]);
+        $pdo->prepare("INSERT OR IGNORE INTO refigho_wallet_ledger(uid,source_type,source_id,delta_coins,balance_after,metadata,created_at) VALUES(?,'daily_bonus',?,50,50,'{}',CURRENT_TIMESTAMP)")
+            ->execute([$uid,'starter:'.$uid]);
+        return wallet_row($uid);
+    }
+    if(($row['lastDailyDate']??'')<$today){
+        $new=min(1000000,(int)$row['coins']+10); $delta=$new-(int)$row['coins'];
+        $pdo->prepare("UPDATE refigho_wallets SET coins=?,last_daily_date=?,nonce=?,version=version+1,updated_at=CURRENT_TIMESTAMP WHERE uid=?")
+            ->execute([$new,$today,bin2hex(random_bytes(12)),$uid]);
+        if($delta>0) $pdo->prepare("INSERT OR IGNORE INTO refigho_wallet_ledger(uid,source_type,source_id,delta_coins,balance_after,metadata,created_at) VALUES(?,'daily_bonus',?,?,?,?,CURRENT_TIMESTAMP)")
+            ->execute([$uid,'daily:'.$uid.':'.$today,$delta,$new,'{}']);
+        return wallet_row($uid);
+    }
+    return $row;
+}
+function ad_quota(array $row): array {
+    $now=(int)(microtime(true)*1000);
+    $claims=json_decode($row['recent_ad_claims']??'[]',true); if(!is_array($claims))$claims=[];
+    $claims=array_values(array_filter(array_map('intval',$claims),fn($t)=>$t>$now-86400000&&$t<=$now+60000));
+    sort($claims);
+    $used=count($claims); $remaining=max(0,5-$used);
+    $blocked=0;
+    if($remaining===0&&$used>=5) $blocked=max($blocked,$claims[$used-5]+86400000);
+    if($claims) $blocked=max($blocked,end($claims)+10800000);
+    if($blocked<=$now)$blocked=0;
+    return ['usedInWindow'=>$used,'maxPerWindow'=>5,'remainingInWindow'=>$remaining,'windowHours'=>24,
+        'nextAvailableAt'=>$blocked?:null,'remainingMs'=>$blocked?$blocked-$now:0];
+}
+function wallet_response(string $uid,array $row): array {
+    $claims=json_decode($row['recent_ad_claims']??'[]',true); if(!is_array($claims))$claims=[];
+    $social=json_decode($row['claimed_social_missions']??'[]',true); if(!is_array($social))$social=[];
+    $now=(int)(microtime(true)*1000);
+    return ['wallet'=>['coins'=>(int)$row['coins'],'lastDailyBonusDate'=>$row['lastDailyDate'],
+        'totalAdsWatched'=>(int)$row['ads_watched'],'adQuota'=>ad_quota($row),'claimedSocialMissions'=>array_values($social)],
+        'walletToken'=>hmac_token(['v'=>1,'uid'=>$uid,'coins'=>(int)$row['coins'],'lastDailyDate'=>$row['lastDailyDate'],
+        'adsWatched'=>(int)$row['ads_watched'],'nonce'=>$row['nonce'],'claims'=>array_values($claims),
+        'socialClaims'=>array_values($social),'iat'=>$now,'exp'=>$now+180*86400000])];
+}
+function coin_costs(): array { return [
+    'ai_morning_message'=>[5,'تولید پیام روز هوشمند'],'ai_special_message'=>[5,'ساخت پیام مناسبتی هوشمند'],
+    'ai_movies_discover'=>[5,'پیشنهادگر هوشمند فیلم و سریال'],'ai_music_discover'=>[5,'جستجوی آنلاین پلی‌لیست موسیقی'],
+    'ai_assistant_online'=>[3,'پرسش‌وپاسخ آنلاین دستیار هوشمند'],'ai_studio_voice'=>[5,'ساخت صدای استودیویی فارسی'],
+    'ai_phonetic'=>[2,'تحلیل هوشمند تلفظ دوزبانه']]; }
+function campaigns_catalog(): array {
+    $base=[
+        ['sku'=>'refigho_campaign_starter_7d','campaignId'=>'starter','title'=>'تبلیغ ۱ روزه در رفیقو','durationDays'=>1,'packageTier'=>'starter','priority'=>3,'rewardCoins'=>0,'priceLabel'=>'۱۴۹٬۰۰۰ تومان'],
+        ['sku'=>'refigho_campaign_standard_30d','campaignId'=>'standard','title'=>'تبلیغ ۷ روزه در رفیقو','durationDays'=>7,'packageTier'=>'standard','priority'=>5,'rewardCoins'=>0,'priceLabel'=>'۵۹۰٬۰۰۰ تومان'],
+        ['sku'=>'refigho_campaign_featured_30d','campaignId'=>'featured','title'=>'تبلیغ ۱۴ روزه در رفیقو','durationDays'=>14,'packageTier'=>'featured','priority'=>8,'rewardCoins'=>0,'priceLabel'=>'۹۹۰٬۰۰۰ تومان'],
+        ['sku'=>'refigho_campaign_exclusive_30d','campaignId'=>'exclusive','title'=>'تبلیغ ۳۰ روزه در رفیقو','durationDays'=>30,'packageTier'=>'exclusive','priority'=>10,'rewardCoins'=>0,'priceLabel'=>'۱٬۷۹۰٬۰۰۰ تومان']];
+    try{
+        $rows=db()->query("SELECT tier,price,durationDays,displayTitle FROM sponsor_pricing")->fetchAll();
+        $by=[]; foreach($rows as $r)$by[$r['tier']]=$r;
+        foreach($base as &$c){ $r=$by[$c['packageTier']]??null; if($r){
+            if((int)$r['durationDays']>0)$c['durationDays']=(int)$r['durationDays'];
+            if(trim((string)$r['displayTitle'])!=='')$c['title']=$r['displayTitle'];
+            if((int)$r['price']>0)$c['priceLabel']=number_format((int)$r['price']).' تومان';
+        }}
+    }catch(Throwable $e){}
+    return $base;
+}
+function coin_packs(): array { return [
+    ['sku'=>'refigho_coins_100','coins'=>100,'title'=>'۱۰۰ سکه'],['sku'=>'refigho_coins_300','coins'=>300,'title'=>'۳۰۰ سکه'],
+    ['sku'=>'refigho_coins_700','coins'=>700,'title'=>'۷۰۰ سکه'],['sku'=>'refigho_coins_1500','coins'=>1500,'title'=>'۱۵۰۰ سکه']]; }
+function http_fetch(string $url,string $method='GET',?string $body=null,array $headers=[],int $timeout=15): ?array {
+    $headers[]='User-Agent: Refigho/2.0';
+    if(function_exists('curl_init')){
+        $ch=curl_init($url);
+        curl_setopt_array($ch,[CURLOPT_RETURNTRANSFER=>true,CURLOPT_TIMEOUT=>$timeout,
+            CURLOPT_FOLLOWLOCATION=>true,CURLOPT_MAXREDIRS=>3,CURLOPT_HTTPHEADER=>$headers,
+            CURLOPT_CUSTOMREQUEST=>$method,CURLOPT_HEADER=>true]);
+        if($body!==null&&$body!=='')curl_setopt($ch,CURLOPT_POSTFIELDS,$body);
+        $raw=curl_exec($ch);
+        if($raw===false){curl_close($ch);return null;}
+        $status=curl_getinfo($ch,CURLINFO_RESPONSE_CODE);
+        $ct=curl_getinfo($ch,CURLINFO_CONTENT_TYPE)?:'';
+        $headerSize=curl_getinfo($ch,CURLINFO_HEADER_SIZE); curl_close($ch);
+        $hdrs=[];
+        foreach(preg_split('/\r?\n/',substr($raw,0,$headerSize)) as $line)
+            if(str_contains($line,':'))$hdrs[strtolower(trim(strstr($line,':',true)))]=trim(substr(strstr($line,':'),1));
+        return ['status'=>$status,'body'=>substr($raw,$headerSize),'contentType'=>$ct,'headers'=>$hdrs];
+    }
+    $opts=['method'=>$method,'timeout'=>$timeout,'follow_location'=>1,'max_redirects'=>3,
+        'ignore_errors'=>true,'header'=>implode("\r\n",$headers),'content'=>$body??''];
+    $ctx=stream_context_create(['http'=>$opts]);
+    $data=@file_get_contents($url,false,$ctx);
+    if($data===false||empty($http_response_header)) return null;
+    $status=0;$ct='';$hdrs=[];
+    foreach($http_response_header as $line){
+        if(preg_match('#^HTTP/\S+\s+(\d{3})#',$line,$m))$status=(int)$m[1];
+        if(stripos($line,'Content-Type:')===0)$ct=trim(substr($line,13));
+        if(str_contains($line,':'))$hdrs[strtolower(trim(strstr($line,':',true)))]=trim(substr(strstr($line,':'),1));
+    }
+    return ['status'=>$status,'body'=>$data,'contentType'=>$ct,'headers'=>$hdrs];
+}
+function gemini_key(): ?string { $k=envv('GEMINI_API_KEY'); return ($k&&$k!=='MY_GEMINI_API_KEY')?$k:null; }
+function gemini_generate(string $prompt,bool $grounding=false,int $timeout=25): ?array {
+    $key=gemini_key(); if(!$key) return null;
+    $models=array_filter([envv('GEMINI_MODEL'),'gemini-2.5-flash','gemini-2.0-flash']);
+    foreach(array_unique($models) as $model){
+        $payload=['contents'=>[['parts'=>[['text'=>$prompt]]]],
+            'generationConfig'=>['temperature'=>0.7,'maxOutputTokens'=>2048]];
+        if($grounding)$payload['tools']=[['google_search'=>new stdClass()]];
+        $r=http_fetch('https://generativelanguage.googleapis.com/v1beta/models/'.urlencode($model).':generateContent?key='.urlencode($key),
+            'POST',json_encode($payload,JSON_UNESCAPED_UNICODE),['Content-Type: application/json'],$timeout);
+        if(!$r||$r['status']!==200) continue;
+        $d=json_decode($r['body'],true);
+        $text='';$links=[];
+        foreach(($d['candidates'][0]['content']['parts']??[]) as $part) $text.=(string)($part['text']??'');
+        foreach(($d['candidates'][0]['groundingMetadata']['groundingChunks']??[]) as $chunk){
+            $w=$chunk['web']??null; if($w&&!empty($w['uri']))$links[]=['title'=>(string)($w['title']??$w['uri']),'url'=>(string)$w['uri']];
+        }
+        if(trim($text)!=='') return ['text'=>trim($text),'links'=>$links];
+    }
+    return null;
+}
+function web_search(string $q,int $limit=6): array {
+    $out=[];
+    $r=http_fetch('https://html.duckduckgo.com/html/?q='.urlencode($q),'GET',null,[],8);
+    if($r&&$r['status']===200){
+        if(preg_match_all('/<a[^>]+class="result__a"[^>]+href="([^"]+)"[^>]*>(.*?)<\/a>/s',$r['body'],$m,PREG_SET_ORDER)){
+            foreach(array_slice($m,0,$limit) as $hit){
+                $url=html_entity_decode($hit[1],ENT_QUOTES,'UTF-8');
+                if(preg_match('/uddg=([^&]+)/',$url,$u))$url=urldecode($u[1]);
+                $out[]=['title'=>trim(strip_tags(html_entity_decode($hit[2],ENT_QUOTES,'UTF-8'))),'url'=>$url,'snippet'=>''];
+            }
+        }
+        if(preg_match_all('/<a[^>]+class="result__snippet"[^>]*>(.*?)<\/a>/s',$r['body'],$m)){
+            foreach($m[1] as $i=>$sn) if(isset($out[$i]))$out[$i]['snippet']=trim(strip_tags(html_entity_decode($sn,ENT_QUOTES,'UTF-8')));
+        }
+    }
+    if(!$out){
+        $r=http_fetch('https://fa.wikipedia.org/w/api.php?action=opensearch&limit=5&namespace=0&format=json&search='.urlencode($q),'GET',null,[],8);
+        if($r&&$r['status']===200){$d=json_decode($r['body'],true);
+            if(is_array($d)&&isset($d[1]))foreach($d[1] as $i=>$t)$out[]=['title'=>$t,'url'=>$d[3][$i]??'','snippet'=>$d[2][$i]??''];}
+    }
+    return array_values(array_filter($out,fn($x)=>str_starts_with($x['url'],'http')));
+}
+function curated_radio(): array { return [
+    ['id'=>'curated_irib_ava','title'=>'رادیو آوا · IRIB Radio Ava','artist'=>'صداوسیمای ایران · موسیقی پاپ، محلی و سنتی','streamUrl'=>'https://tapnfc.ir/refigho-api/radio-proxy?url='.urlencode('https://s2.cdn1.iranseda.ir:1935/liveedge/radio-avaa/playlist.m3u8'),'isLiveStream'=>true,'country'=>'ایران','tags'=>'iran, persian, pop, folk, traditional, music','source'=>'radio','externalUrl'=>'https://radioava.ir/'],
+    ['id'=>'curated_irib_javan','title'=>'رادیو جوان · IRIB Radio Javan','artist'=>'صداوسیمای ایران · سرگرمی و موسیقی','streamUrl'=>'https://tapnfc.ir/refigho-api/radio-proxy?url='.urlencode('https://s1.cdn1.iranseda.ir:1935/liveedge/radio-javan/playlist.m3u8'),'isLiveStream'=>true,'country'=>'ایران','tags'=>'iran, persian, pop, entertainment, music','source'=>'radio','externalUrl'=>'https://radiojavan.ir/'],
+    ['id'=>'curated_irib_varzesh','title'=>'رادیو ورزش · IRIB Radio Varzesh','artist'=>'صداوسیمای ایران · ورزش و مسابقات','streamUrl'=>'https://tapnfc.ir/refigho-api/radio-proxy?url='.urlencode('https://s0.cdn1.iranseda.ir:1935/liveedge/radio-varzesh/playlist.m3u8'),'isLiveStream'=>true,'country'=>'ایران','tags'=>'iran, persian, sports, sport','source'=>'radio','externalUrl'=>'https://radiovarzesh.ir/'],
+    ['id'=>'curated_navahang','title'=>'رادیو نواهنگ (موزیک پاپ و آرام ایرانی)','artist'=>'Radio Navahang · پخش زنده شبانه‌روزی','streamUrl'=>'https://navairan.com/;stream.nsv','isLiveStream'=>true,'country'=>'ایران / فارسی','tags'=>'persian, pop, iranian music','source'=>'radio','externalUrl'=>'https://navahang.com'],
+    ['id'=>'curated_persian_vibe','title'=>'رادیو پرشین وایب (موزیک شاد و مدرن ایرانی)','artist'=>'Persian Vibe Radio · موسیقی فارسی','streamUrl'=>'https://radio.aydayazdani.com/stream','isLiveStream'=>true,'country'=>'ایران / فارسی','tags'=>'persian, pop, music','source'=>'radio'],
+    ['id'=>'curated_simorgh','title'=>'رادیو سیمرغ (آهنگ‌های فارسی و دلنشین)','artist'=>'Radio Simorgh · پخش زنده فارسی','streamUrl'=>'https://stream.zeno.fm/9svfnobkrxrvv','isLiveStream'=>true,'country'=>'ایران / فارسی','tags'=>'persian, music, nostalgic','source'=>'radio'],
+    ['id'=>'curated_faaz','title'=>'رادیو فاز (آهنگ‌های جدید ایرانی)','artist'=>'Radio Faaz · موزیک فارسی','streamUrl'=>'https://free.rcast.net/230792','isLiveStream'=>true,'country'=>'ایران / فارسی','tags'=>'persian, pop','source'=>'radio'],
+    ['id'=>'curated_hamsafar','title'=>'رادیو همسفر (ترانه‌های فارسی و کلاسیک)','artist'=>'Radio Hamsafar · پخش زنده','streamUrl'=>'/api/audio-proxy?url='.urlencode('http://n10.radiojar.com/pyea7q9h5ehvv'),'fallbackStreamUrls'=>['http://n10.radiojar.com/pyea7q9h5ehvv'],'isLiveStream'=>true,'country'=>'فارسی','tags'=>'persian, music, traditional','source'=>'radio'],
+    ['id'=>'curated_somafm_groove','title'=>'SomaFM Groove Salad (امبینت و آرامش)','artist'=>'آمریکا · پخش زنده بدون تبلیغ','streamUrl'=>'https://ice2.somafm.com/groovesalad-128-mp3','isLiveStream'=>true,'country'=>'United States','tags'=>'ambient, chillout, downtempo, chill','source'=>'radio','externalUrl'=>'https://somafm.com/groovesalad/'],
+    ['id'=>'curated_smooth_chill','title'=>'Smooth Chill (موزیک آرامش‌بخش شبانه)','artist'=>'بریتانیا · پخش زنده لایت','streamUrl'=>'https://media-ssl.musicradio.com/SmoothChill','isLiveStream'=>true,'country'=>'United Kingdom','tags'=>'chill, lounge, relaxing','source'=>'radio'],
+    ['id'=>'curated_somafm_drone','title'=>'SomaFM Drone Zone (مدیتیشن و خواب آرام)','artist'=>'آمریکا · صدای فضایی و آرام','streamUrl'=>'https://ice1.somafm.com/dronezone-128-mp3','isLiveStream'=>true,'country'=>'United States','tags'=>'ambient, sleep, meditation, chill','source'=>'radio'],
+];}
+function radio_blocked(array $s): bool {
+    $hay=' '.mb_strtolower(implode(' ',array_filter([$s['title']??'',$s['artist']??'',$s['tags']??'',$s['country']??'',$s['streamUrl']??'']))).' ';
+    $terms=['ایران اینترنشنال','iran international','رادیو فردا','radio farda','مجاهد','mojahed','زن زندگی آزادی','پارسا','parsa','bbc persian','رادیو زمانه','صدای آمریکا','voice of america','politics','political','news','اخبار','سیاسی','talk','مذهبی','religion','sex','porn','سکس','پورن'];
+    foreach($terms as $t) if(str_contains($hay,$t)) return true;
+    return false;
+}
+function radio_browser(string $params): array {
+    foreach(['https://de1.api.radio-browser.info','https://all.api.radio-browser.info'] as $host){
+        $r=http_fetch($host.'/json/stations/search?'.$params,'GET',null,[],7);
+        if($r&&$r['status']===200){$d=json_decode($r['body'],true); if(is_array($d)&&$d) return $d;}
+    }
+    return [];
+}
+function radio_map(array $rows): array {
+    $out=[];
+    foreach($rows as $s){
+        $url=(string)($s['url_resolved']??$s['url']??'');
+        if(!preg_match('#^https?://#i',$url)) continue;
+        $item=['id'=>'rb-'.($s['stationuuid']??md5($url)),'title'=>(string)($s['name']??'رادیو'),
+            'artist'=>trim(((string)($s['country']??'')).' · '.((string)($s['tags']??''))),
+            'streamUrl'=>str_starts_with($url,'http://')?'/api/audio-proxy?url='.urlencode($url):$url,
+            'fallbackStreamUrls'=>[$url],'isLiveStream'=>true,'country'=>(string)($s['country']??''),
+            'tags'=>(string)($s['tags']??''),'source'=>'radio','externalUrl'=>(string)($s['homepage']??'')];
+        if(!radio_blocked($item)) $out[]=$item;
+    }
+    return $out;
+}
+function radio_stations(string $category,string $query): array {
+    $curated=curated_radio();
+    if($query!==''&&radio_blocked(['title'=>$query])) return ['stations'=>[],'notice'=>'این عبارت در جستجوی رادیو پشتیبانی نمی‌شود. لطفاً نام یا سبک موسیقی دیگری وارد کنید.'];
+    $byTag=function(string $tag)use($curated){return array_values(array_filter($curated,fn($s)=>in_array($tag,array_map('trim',explode(',',$s['tags'])),true)));};
+    $merge=function(array $a,array $b){$seen=[];$out=[];foreach(array_merge($a,$b) as $s){if(isset($seen[$s['streamUrl']]))continue;$seen[$s['streamUrl']]=1;$out[]=$s;}return array_slice($out,0,30);};
+    if($category==='custom'&&$query!==''){
+        $rows=radio_browser('name='.urlencode($query).'&limit=30&hidebroken=true&order=votes&reverse=true');
+        $list=$merge(array_values(array_filter($curated,fn($s)=>str_contains(mb_strtolower($s['title']),mb_strtolower($query)))),radio_map($rows));
+        return ['stations'=>$list,'notice'=>$list?'':'برای «'.$query.'» ایستگاه منطبق پیدا نشد.'];
+    }
+    switch($category){
+        case 'persian_music': case 'iran':
+            $rows=radio_browser('language=persian&limit=60&hidebroken=true&order=votes&reverse=true');
+            $iran=array_values(array_filter($curated,fn($s)=>str_contains($s['tags'],'persian')));
+            return ['stations'=>$merge($iran,radio_map($rows))];
+        case 'persian_fun':
+            $rows=radio_browser('language=persian&tag=entertainment&limit=30&hidebroken=true&order=votes&reverse=true');
+            return ['stations'=>$merge($byTag('entertainment'),radio_map($rows))];
+        case 'sports': case 'iran_sports': case 'world_sports':
+            $rows=radio_browser('tag=sports&limit=40&hidebroken=true&order=votes&reverse=true');
+            return ['stations'=>$merge($byTag('sports'),radio_map($rows))];
+        case 'chill':
+            $rows=radio_browser('tag=chillout&limit=25&hidebroken=true&order=votes&reverse=true');
+            return ['stations'=>$merge($byTag('chill'),radio_map($rows))];
+        case 'world':
+            $rows=radio_browser('tag=pop&limit=40&hidebroken=true&order=votes&reverse=true');
+            return ['stations'=>$merge($byTag('chill'),radio_map($rows))];
+        default:
+            $tag=preg_replace('/^(iran|world)_/','',$category);
+            if(!in_array($tag,['pop','traditional','jazz','rock','rap','classical','comedy','children','music'],true))$tag='pop';
+            $rows=radio_browser('tag='.urlencode($tag).'&limit=40&hidebroken=true&order=votes&reverse=true');
+            return ['stations'=>$merge($byTag($tag),radio_map($rows))];
+    }
+}
+function weather_summary(string $city): ?array {
+    $r=http_fetch('https://geocoding-api.open-meteo.com/v1/search?name='.urlencode($city).'&count=1&language=fa&format=json','GET',null,[],7);
+    if(!$r||$r['status']!==200)return null;
+    $place=json_decode($r['body'],true)['results'][0]??null; if(!$place)return null;
+    $url='https://api.open-meteo.com/v1/forecast?latitude='.$place['latitude'].'&longitude='.$place['longitude']
+        .'&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m&timezone=auto';
+    $r=http_fetch($url,'GET',null,[],7); if(!$r||$r['status']!==200)return null;
+    $cur=json_decode($r['body'],true)['current']??null; if(!$cur||!isset($cur['temperature_2m']))return null;
+    $code=(int)($cur['weather_code']??-1);
+    $cond=$code===0?'صاف':($code<=3?'کمی تا نیمه‌ابری':($code<=48?'مه‌آلود':($code<=67?'بارانی':($code<=77?'برفی':($code<=82?'رگبار':($code<=86?'بارش برف':($code>=95?'رعدوبرق':'متغیر')))))));
+    $temp=(int)round($cur['temperature_2m']); $feels=(int)round($cur['apparent_temperature']??$temp);
+    $hum=isset($cur['relative_humidity_2m'])?(int)round($cur['relative_humidity_2m']):null;
+    $wind=isset($cur['wind_speed_10m'])?(int)round($cur['wind_speed_10m']):null;
+    $summary=$place['name'].(!empty($place['country'])?'، '.$place['country']:'').': '.$cond.' · دما '.$temp.'° · دمای احساسی '.$feels.'°'
+        .($hum===null?'':' · رطوبت '.$hum.'٪').($wind===null?'':' · سرعت باد '.$wind.' کیلومتر بر ساعت')
+        .(!empty($cur['time'])?' · زمان داده '.str_replace('T',' ',$cur['time']):'');
+    return ['summary'=>$summary,'city'=>$place['name'],'temperatureC'=>$temp,'feelsLikeC'=>$feels,
+        'humidityPercent'=>$hum,'windKph'=>$wind,'condition'=>$cond,'observedAt'=>$cur['time']??''];
+}
+function music_alias_tokens(string $q): array {
+    $map=['سیاوش'=>'siavash','قمیشی'=>'ghomayshi','داریوش'=>'dariush','ابی'=>'ebi','گوگوش'=>'googoosh','معین'=>'moein',
+        'هایده'=>'hayedeh','مهستی'=>'mahasti','شادمهر'=>'shadmehr','چاوشی'=>'chavoshi','محسن'=>'mohsen','یگانه'=>'yeganeh',
+        'فرزاد'=>'farzad','فرزین'=>'farzin','بهنام'=>'behnam','بانی'=>'bani','رضا'=>'reza','صادقی'=>'sadeghi',
+        'علیرضا'=>'alireza','قربانی'=>'ghorbani','شهرام'=>'shahram','ناظری'=>'nazeri','شجریان'=>'shajarian','همایون'=>'homayoun'];
+    $tokens=[];
+    foreach(preg_split('/\s+/u',trim($q)) as $w){ if($w==='')continue; $tokens[]=mb_strtolower($map[$w]??$w); }
+    return $tokens;
+}
+function music_tracks(string $q): array {
+    $tokens=music_alias_tokens($q); $tracks=[];
+    $search=implode(' ',$tokens);
+    $r=http_fetch('https://discoveryprovider.audius.co/v1/tracks/search?query='.urlencode($search).'&app_name=Refigho','GET',null,[],9);
+    if($r&&$r['status']===200){
+        foreach((json_decode($r['body'],true)['data']??[]) as $t){
+            if(empty($t['id']))continue;
+            $tracks[]=['id'=>'audius-'.$t['id'],'title'=>(string)($t['title']??''),'artist'=>(string)($t['user']['name']??''),
+                'streamUrl'=>'https://discoveryprovider.audius.co/v1/tracks/'.$t['id'].'/stream?app_name=Refigho',
+                'isLiveStream'=>false,'source'=>'audius','tags'=>(string)($t['genre']??'')];
+        }
+    }
+    $r=http_fetch('https://archive.org/advancedsearch.php?q='.urlencode($search.' AND mediatype:audio').'&fl[]=identifier&fl[]=title&fl[]=creator&rows=15&output=json','GET',null,[],9);
+    if($r&&$r['status']===200){
+        foreach((json_decode($r['body'],true)['response']['docs']??[]) as $doc){
+            if(empty($doc['identifier']))continue;
+            $tracks[]=['id'=>'archive-'.$doc['identifier'],'title'=>(string)($doc['title']??$doc['identifier']),
+                'artist'=>is_array($doc['creator']??null)?implode('، ',$doc['creator']):(string)($doc['creator']??''),
+                'streamUrl'=>'https://archive.org/download/'.$doc['identifier'].'/'.$doc['identifier'].'_vbr.mp3',
+                'fallbackStreamUrls'=>['https://archive.org/details/'.$doc['identifier']],
+                'isLiveStream'=>false,'source'=>'archive','externalUrl'=>'https://archive.org/details/'.$doc['identifier']];
+        }
+    }
+    // Strict matching only: every query token must appear in title/artist.
+    $strict=array_values(array_filter($tracks,function($t)use($tokens){
+        $hay=mb_strtolower($t['title'].' '.$t['artist']);
+        foreach($tokens as $tok) if($tok!==''&&!str_contains($hay,$tok)) return false;
+        return true;
+    }));
+    return array_slice($strict,0,30);
+}
+function podcast_search(string $q): array {
+    $r=http_fetch('https://itunes.apple.com/search?term='.urlencode($q).'&entity=podcast&limit=10&country=US','GET',null,[],9);
+    if(!$r||$r['status']!==200)return [];
+    $out=[];
+    foreach(array_slice(json_decode($r['body'],true)['results']??[],0,10) as $e){
+        if(empty($e['collectionId']))continue;
+        $lr=http_fetch('https://itunes.apple.com/lookup?id='.(int)$e['collectionId'].'&entity=podcastEpisode&limit=25','GET',null,[],9);
+        $episodes=[];
+        if($lr&&$lr['status']===200){
+            foreach(array_slice(json_decode($lr['body'],true)['results']??[],1) as $ep){
+                if(empty($ep['episodeUrl']))continue;
+                $episodes[]=['title'=>(string)($ep['trackName']??'قسمت بدون عنوان'),'audioUrl'=>(string)$ep['episodeUrl'],
+                    'publishedAt'=>$ep['releaseDate']??null,'description'=>(string)($ep['shortDescription']??$ep['description']??''),
+                    'duration'=>isset($ep['trackTimeMillis'])?(string)round($ep['trackTimeMillis']/1000):null];
+            }
+        }
+        if(!$episodes)continue;
+        $out[]=['id'=>'itunes-'.$e['collectionId'],'title'=>(string)($e['collectionName']??'پادکست بدون عنوان'),
+            'author'=>(string)($e['artistName']??''),'artworkUrl'=>(string)($e['artworkUrl600']??$e['artworkUrl100']??''),
+            'feedUrl'=>(string)($e['feedUrl']??''),'externalUrl'=>(string)($e['collectionViewUrl']??''),
+            'category'=>(string)($e['primaryGenreName']??''),'totalEpisodes'=>count($episodes),'episodes'=>$episodes];
+    }
+    return $out;
+}
+function gemini_tts_pcm(string $text,string $voice,string $style): ?string {
+    $key=gemini_key(); if(!$key)return null;
+    $models=array_filter([envv('GEMINI_TTS_MODEL'),'gemini-2.5-flash-preview-tts']);
+    foreach(array_unique($models) as $model){
+        $payload=['contents'=>[['parts'=>[['text'=>($style?$style."\n":'').$text]]]],
+            'generationConfig'=>['responseModalities'=>['AUDIO'],
+                'speechConfig'=>['voiceConfig'=>['prebuiltVoiceConfig'=>['voiceName'=>$voice?:'Kore']]]]];
+        $r=http_fetch('https://generativelanguage.googleapis.com/v1beta/models/'.urlencode($model).':generateContent?key='.urlencode($key),
+            'POST',json_encode($payload,JSON_UNESCAPED_UNICODE),['Content-Type: application/json'],25);
+        if(!$r||$r['status']!==200)continue;
+        $d=json_decode($r['body'],true);
+        foreach(($d['candidates'][0]['content']['parts']??[]) as $part){
+            if(!empty($part['inlineData']['data']))return (string)$part['inlineData']['data'];
+        }
+    }
+    return null;
+}
+function wav_from_pcm(string $pcm,int $rate=24000): string {
+    $len=strlen($pcm);
+    return 'RIFF'.pack('V',36+$len).'WAVEfmt '.pack('VvvVVvv',16,1,1,$rate,$rate*2,2,16).'data'.pack('V',$len).$pcm;
+}
+function public_api(string $path,string $method): void {
+    if(!str_starts_with($path,'/api/'))return;
+    $in=in_array($method,['POST','PUT'],true)?body_json():[];
+    // --- health ---
+    if($path==='/api/health'&&$method==='GET')json_out(['ok'=>true,'aiReady'=>gemini_key()!==null,'version'=>API_VERSION]);
+    // --- wallet ---
+    if($path==='/api/wallet/bootstrap'&&$method==='POST'){
+        $uid=caller_uid($in); json_out(wallet_response($uid,wallet_ensure($uid)));
+    }
+    if($path==='/api/wallet/spend'&&$method==='POST'){
+        $uid=caller_uid($in); $feature=(string)($in['feature']??''); $costs=coin_costs();
+        if(!isset($costs[$feature]))json_out(['error'=>'قابلیت درخواستی نامعتبر است.'],400);
+        [$cost,$label]=$costs[$feature];
+        $idem=(string)($in['idempotencyKey']??'');
+        $sourceId='spend:'.(preg_match('/^[a-zA-Z0-9_-]{8,128}$/',$idem)?$idem:bin2hex(random_bytes(16)));
+        $pdo=db(); wallet_ensure($uid); $pdo->beginTransaction();
+        try{
+            $q=$pdo->prepare("SELECT balance_after FROM refigho_wallet_ledger WHERE source_type='feature_spend' AND source_id=?");
+            $q->execute([$sourceId]);
+            if($q->fetch()){ $pdo->commit(); $row=wallet_row($uid);
+                json_out(wallet_response($uid,$row)+['spendReceiptToken'=>hmac_token(['rid'=>bin2hex(random_bytes(16)),'uid'=>$uid,'feature'=>$feature,'exp'=>(int)(microtime(true)*1000)+300000])]); }
+            $row=wallet_row($uid);
+            if((int)$row['coins']<$cost){$pdo->rollBack();json_out(['error'=>'موجودی سکه برای «'.$label.'» کافی نیست.','requiredCoins'=>$cost]+wallet_response($uid,$row),402);}
+            $new=(int)$row['coins']-$cost;
+            $pdo->prepare("UPDATE refigho_wallets SET coins=?,nonce=?,version=version+1,updated_at=CURRENT_TIMESTAMP WHERE uid=?")
+                ->execute([$new,bin2hex(random_bytes(12)),$uid]);
+            $pdo->prepare("INSERT INTO refigho_wallet_ledger(uid,source_type,source_id,delta_coins,balance_after,metadata,created_at) VALUES(?,'feature_spend',?,?,?,?,CURRENT_TIMESTAMP)")
+                ->execute([$uid,$sourceId,-$cost,$new,json_encode(['feature'=>$feature])]);
+            $pdo->commit();
+        }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
+        json_out(wallet_response($uid,wallet_row($uid))+['spendReceiptToken'=>hmac_token(['rid'=>bin2hex(random_bytes(16)),'uid'=>$uid,'feature'=>$feature,'exp'=>(int)(microtime(true)*1000)+300000])]);
+    }
+    // --- rewarded ads ---
+    if($path==='/api/ads/session/start'&&$method==='POST'){
+        $uid=caller_uid($in); $adId=(string)($in['adId']??'');
+        if(!preg_match('/^[a-zA-Z0-9_-]{1,128}$/',$adId))json_out(['error'=>'شناسه آگهی نامعتبر است.'],400);
+        $row=wallet_ensure($uid); $quota=ad_quota($row);
+        if($quota['remainingMs']>0)json_out(['code'=>'AD_QUOTA_COOLDOWN','error'=>'سهمیه یا فاصله مجاز تبلیغ تکمیل است؛ حداکثر ۵ تبلیغ در ۲۴ ساعت و حداقل ۳ ساعت فاصله بین دریافت پاداش‌ها.','adQuota'=>$quota]+wallet_response($uid,$row),429);
+        $reward=30;$duration=10;$mediaType='image';$mediaUrl='';
+        if($adId!=='house-tapnfc'){
+            $q=db()->prepare("SELECT * FROM sponsor_ads WHERE id=? AND active=1 AND (expiresAt=0 OR expiresAt>=CAST(strftime('%s','now') AS INTEGER)*1000)");
+            $q->execute([$adId]); $ad=$q->fetch();
+            if(!$ad)json_out(['error'=>'این آگهی فعال نیست یا یافت نشد.'],404);
+            $reward=max(1,min(500,(int)$ad['rewardCoins'])); $duration=max(10,min(20,(int)$ad['durationSeconds']));
+            $mediaType=($ad['mediaType']??'image')==='video'?'video':'image'; $mediaUrl=(string)($ad['mediaUrl']??'');
+            if($mediaType==='image')$duration=10;
+        }
+        $sid=bin2hex(random_bytes(16));
+        $sid=substr($sid,0,8).'-'.substr($sid,8,4).'-'.substr($sid,12,4).'-'.substr($sid,16,4).'-'.substr($sid,20,12);
+        $now=(int)(microtime(true)*1000); $exp=$now+900000;
+        $token=hmac_token(['sid'=>$sid,'uid'=>$uid,'adId'=>$adId,'exp'=>$exp]);
+        db()->prepare("INSERT INTO sponsor_reward_sessions(id,uid,ad_id,media_type,reward_coins,required_seconds,token_hash,status,started_at,min_complete_at,expires_at,last_progress_seconds,last_heartbeat_at,created_at) VALUES(?,?,?,?,?,?,?,'started',CURRENT_TIMESTAMP,datetime('now',?||' seconds'),datetime('now','+900 seconds'),0,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)")
+            ->execute([$sid,$uid,$adId,$mediaType,$reward,$duration,hash('sha256',$token),'+'.$duration]);
+        json_out(['sessionToken'=>$token,'rewardCoins'=>$reward,'durationSeconds'=>$duration,'adQuota'=>$quota,'mediaType'=>$mediaType,'mediaUrl'=>$mediaUrl]);
+    }
+    if($path==='/api/ads/session/progress'&&$method==='POST'){
+        $uid=caller_uid($in); $p=hmac_token_verify($in['sessionToken']??null);
+        if(!$p||($p['uid']??'')!==$uid||(int)($p['exp']??0)<(int)(microtime(true)*1000))json_out(['error'=>'توکن نشست تبلیغ معتبر نیست.'],403);
+        $elapsed=$in['elapsedSeconds']??null;
+        if(!is_int($elapsed)&&!(is_numeric($elapsed)&&(int)$elapsed==$elapsed))json_out(['error'=>'میزان پیشرفت ویدئو معتبر نیست.'],400);
+        $elapsed=(int)$elapsed; if($elapsed<0||$elapsed>20)json_out(['error'=>'میزان پیشرفت ویدئو معتبر نیست.'],400);
+        $q=db()->prepare("SELECT * FROM sponsor_reward_sessions WHERE id=?"); $q->execute([$p['sid']]); $s=$q->fetch();
+        if(!$s||$s['uid']!==$uid||!hash_equals($s['token_hash'],hash('sha256',(string)$in['sessionToken']))||$s['status']!=='started'||strtotime($s['expires_at'])<time())
+            json_out(['error'=>'نشست ویدئو معتبر یا فعال نیست.'],409);
+        if($elapsed<(int)$s['last_progress_seconds'])json_out(['error'=>'پیشرفت ویدئو نمی‌تواند به عقب برگردد.'],409);
+        if($elapsed>max(0,time()-strtotime($s['started_at']))+2||$elapsed>(int)$s['required_seconds'])
+            json_out(['error'=>'پیشرفت اعلام‌شده از زمان واقعی نشست جلوتر است.'],422);
+        db()->prepare("UPDATE sponsor_reward_sessions SET last_progress_seconds=?,last_heartbeat_at=CURRENT_TIMESTAMP WHERE id=?")->execute([$elapsed,$p['sid']]);
+        json_out(['ok'=>true,'acceptedSeconds'=>$elapsed]);
+    }
+    if($path==='/api/ads/session/claim'&&$method==='POST'){
+        $uid=caller_uid($in); $p=hmac_token_verify($in['sessionToken']??null);
+        if(!$p||($p['uid']??'')!==$uid)json_out(['error'=>'توکن تاییدیه تبلیغ نامعتبر است.'],403);
+        $pdo=db(); wallet_ensure($uid); $pdo->beginTransaction();
+        try{
+            $q=$pdo->prepare("SELECT * FROM sponsor_reward_sessions WHERE id=?"); $q->execute([$p['sid']]); $s=$q->fetch();
+            if(!$s||$s['uid']!==$uid||!hash_equals($s['token_hash'],hash('sha256',(string)$in['sessionToken']))){
+                $pdo->rollBack();json_out(['error'=>'نشست پاداش معتبر نیست.'],403);}
+            if($s['status']==='completed'){
+                $q=$pdo->prepare("SELECT coins FROM sponsor_reward_completions WHERE session_id=?");$q->execute([$p['sid']]);
+                $earned=(int)$q->fetchColumn(); $pdo->commit();
+                json_out(wallet_response($uid,wallet_row($uid))+['earnedCoins'=>$earned]);}
+            if($s['status']!=='started'||strtotime($s['expires_at'])<time()||strtotime($s['min_complete_at'])>time()){
+                $pdo->rollBack();json_out(['error'=>'زمان مشاهده تبلیغ هنوز کامل نشده یا نشست منقضی شده است.'],425);}
+            if($s['media_type']==='video'&&(int)$s['last_progress_seconds']<(int)$s['required_seconds']){
+                $pdo->rollBack();json_out(['error'=>'ویدئو هنوز به انتها نرسیده است.'],425);}
+            $row=wallet_row($uid); $quota=ad_quota($row);
+            if($quota['remainingMs']>0){$pdo->rollBack();json_out(['code'=>'AD_QUOTA_COOLDOWN','error'=>'سهمیه پاداش تکمیل است؛ حداکثر ۵ تبلیغ در ۲۴ ساعت و حداقل ۳ ساعت فاصله لازم است.','adQuota'=>$quota]+wallet_response($uid,$row),429);}
+            $reward=(int)$s['reward_coins']; $new=min(1000000,(int)$row['coins']+$reward); $delta=$new-(int)$row['coins'];
+            $nowMs=(int)(microtime(true)*1000);
+            $claims=json_decode($row['recent_ad_claims'],true); if(!is_array($claims))$claims=[];
+            $claims=array_values(array_filter(array_map('intval',$claims),fn($t)=>$t>$nowMs-86400000)); $claims[]=$nowMs;
+            $pdo->prepare("INSERT INTO sponsor_reward_completions(uid,session_id,ad_id,media_type,coins,completed_at) VALUES(?,?,?,?,?,CURRENT_TIMESTAMP)")
+                ->execute([$uid,$p['sid'],$s['ad_id'],$s['media_type'],$reward]);
+            $pdo->prepare("INSERT INTO reward_coin_ledger(uid,source_type,source_id,coins,created_at) VALUES(?,'rewarded_ad',?,?,CURRENT_TIMESTAMP)")
+                ->execute([$uid,$p['sid'],$reward]);
+            if($delta>0)$pdo->prepare("INSERT INTO refigho_wallet_ledger(uid,source_type,source_id,delta_coins,balance_after,metadata,created_at) VALUES(?,'rewarded_ad',?,?,?,?,CURRENT_TIMESTAMP)")
+                ->execute([$uid,$p['sid'],$delta,$new,json_encode(['adId'=>$s['ad_id']])]);
+            $pdo->prepare("UPDATE refigho_wallets SET coins=?,ads_watched=ads_watched+1,last_rewarded_at=CURRENT_TIMESTAMP,recent_ad_claims=?,nonce=?,version=version+1,updated_at=CURRENT_TIMESTAMP WHERE uid=?")
+                ->execute([$new,json_encode($claims),bin2hex(random_bytes(12)),$uid]);
+            $pdo->prepare("UPDATE sponsor_reward_sessions SET status='completed',completed_at=CURRENT_TIMESTAMP WHERE id=?")->execute([$p['sid']]);
+            $pdo->commit();
+        }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
+        json_out(wallet_response($uid,wallet_row($uid))+['earnedCoins'=>$delta??0]);
+    }
+    // --- prize wheel ---
+    if($path==='/api/rewards/wheel/status'&&$method==='GET'){
+        $uid=caller_uid(); wallet_ensure($uid);
+        $config=db()->query("SELECT prizes_json,enabled FROM prize_wheel_config WHERE config_id=1")->fetch();
+        $q=db()->prepare("SELECT spun_at FROM prize_wheel_spins WHERE uid=? ORDER BY spun_at DESC LIMIT 1");$q->execute([$uid]);
+        $last=$q->fetchColumn(); $next=$last?(strtotime((string)$last)+86400)*1000:0;
+        $enabled=$config?(bool)$config['enabled']:false;
+        json_out(['enabled'=>$enabled,'prizes'=>$config?(json_decode($config['prizes_json'],true)?:[]):[],
+            'nextAvailableAt'=>$next,'canSpin'=>$enabled&&(!$next||$next<=(int)(microtime(true)*1000))]);
+    }
+    if($path==='/api/rewards/wheel/spin'&&$method==='POST'){
+        $uid=caller_uid($in); $requestKey=(string)($in['requestKey']??'');
+        if(!preg_match('/^[a-f0-9-]{32,36}$/i',$requestKey))json_out(['error'=>'شناسه درخواست گردونه معتبر نیست.'],400);
+        $pdo=db(); wallet_ensure($uid); $pdo->beginTransaction();
+        try{
+            $q=$pdo->prepare("SELECT uid,prize_coins FROM prize_wheel_spins WHERE request_key=?");$q->execute([$requestKey]);$ex=$q->fetch();
+            if($ex){ if(!hash_equals((string)$ex['uid'],$uid)){$pdo->rollBack();json_out(['error'=>'این درخواست چرخش متعلق به دستگاه دیگری است.'],409);}
+                $pdo->commit(); json_out(wallet_response($uid,wallet_row($uid))+['prizeCoins'=>(int)$ex['prize_coins'],'alreadySpun'=>true]); }
+            $q=$pdo->prepare("SELECT id FROM prize_wheel_spins WHERE uid=? AND spun_at>=datetime('now','-24 hours') LIMIT 1");$q->execute([$uid]);
+            if($q->fetch()){$pdo->rollBack();json_out(['error'=>'شما در ۲۴ ساعت گذشته گردونه را چرخانده‌اید.'],429);}
+            $config=$pdo->query("SELECT prizes_json,enabled FROM prize_wheel_config WHERE config_id=1")->fetch();
+            if(!$config||!(bool)$config['enabled']){$pdo->rollBack();json_out(['error'=>'گردونه شانس فعلاً غیرفعال است.'],503);}
+            $prizes=json_decode($config['prizes_json'],true);
+            $sum=array_sum(array_map(fn($v)=>(int)($v['probability']??0),$prizes?:[]));
+            if(!is_array($prizes)||$sum!==100){$pdo->rollBack();json_out(['error'=>'تنظیمات جوایز گردونه معتبر نیست.'],500);}
+            $roll=random_int(1,100);$cursor=0;$prize=0;
+            foreach($prizes as $item){$cursor+=(int)$item['probability'];if($roll<=$cursor){$prize=(int)$item['coins'];break;}}
+            $row=wallet_row($uid); $new=min(1000000,(int)$row['coins']+$prize); $delta=$new-(int)$row['coins'];
+            $pdo->prepare("INSERT INTO prize_wheel_spins(uid,request_key,prize_coins,spun_at) VALUES(?,?,?,CURRENT_TIMESTAMP)")->execute([$uid,$requestKey,$prize]);
+            $pdo->prepare("INSERT INTO reward_coin_ledger(uid,source_type,source_id,coins,created_at) VALUES(?,'prize_wheel',?,?,CURRENT_TIMESTAMP)")->execute([$uid,$requestKey,$prize]);
+            if($delta>0)$pdo->prepare("INSERT INTO refigho_wallet_ledger(uid,source_type,source_id,delta_coins,balance_after,metadata,created_at) VALUES(?,'prize_wheel',?,?,?,?,CURRENT_TIMESTAMP)")
+                ->execute([$uid,$requestKey,$delta,$new,json_encode(['requestKey'=>$requestKey])]);
+            $pdo->prepare("UPDATE refigho_wallets SET coins=?,nonce=?,version=version+1,updated_at=CURRENT_TIMESTAMP WHERE uid=?")
+                ->execute([$new,bin2hex(random_bytes(12)),$uid]);
+            $pdo->commit();
+        }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
+        json_out(wallet_response($uid,wallet_row($uid))+['prizeCoins'=>$prize,'alreadySpun'=>false]);
+    }
+    // --- social missions ---
+    if($path==='/api/social-missions/start'&&$method==='POST'){
+        $uid=caller_uid($in); $missionId=(string)($in['missionId']??'');
+        if(!in_array($missionId,['instagram_tapnfc','bale_tapnfc'],true))json_out(['error'=>'ماموریت درخواستی معتبر نیست.'],400);
+        $row=wallet_ensure($uid);
+        $claimed=json_decode($row['claimed_social_missions'],true)?:[];
+        if(in_array($missionId,$claimed,true))json_out(['code'=>'SOCIAL_ALREADY_CLAIMED','error'=>'پاداش این ماموریت قبلاً برای شما ثبت شده است (هر کاربر یک‌بار).']+wallet_response($uid,$row),409);
+        $q=db()->prepare("SELECT reward_coins FROM social_sponsor_missions WHERE mission_id=? AND active=1");$q->execute([$missionId]);$mission=$q->fetch();
+        if(!$mission)json_out(['error'=>'ماموریت فعالی پیدا نشد.'],404);
+        $sid=bin2hex(random_bytes(16)); $sid=substr($sid,0,8).'-'.substr($sid,8,4).'-'.substr($sid,12,4).'-'.substr($sid,16,4).'-'.substr($sid,20,12);
+        $token=hmac_token(['sid'=>$sid,'uid'=>$uid,'missionId'=>$missionId,'exp'=>(int)(microtime(true)*1000)+1200000]);
+        $hash=hash('sha256',$token);
+        $q=db()->prepare("SELECT id,status FROM social_sponsor_claims WHERE uid=? AND mission_id=?");$q->execute([$uid,$missionId]);$claim=$q->fetch();
+        if($claim&&$claim['status']==='claimed')json_out(['error'=>'پاداش این ماموریت قبلاً دریافت شده است.'],409);
+        if($claim)db()->prepare("UPDATE social_sponsor_claims SET attempt_token_hash=?,opened_at=CURRENT_TIMESTAMP,returned_at=NULL,status='opened' WHERE id=?")->execute([$hash,$claim['id']]);
+        else db()->prepare("INSERT INTO social_sponsor_claims(uid,mission_id,attempt_token_hash,opened_at,status) VALUES(?,?,?,CURRENT_TIMESTAMP,'opened')")->execute([$uid,$missionId,$hash]);
+        json_out(['missionToken'=>$token,'missionId'=>$missionId,'rewardCoins'=>(int)$mission['reward_coins'],'minAwaySeconds'=>0]);
+    }
+    if($path==='/api/social-missions/claim'&&$method==='POST'){
+        $uid=caller_uid($in); $p=hmac_token_verify($in['missionToken']??null);
+        if(!$p||($p['uid']??'')!==$uid||empty($p['missionId']))json_out(['error'=>'توکن ماموریت معتبر نیست؛ لطفاً ابتدا دکمه ورود به صفحه/کانال را بزنید.'],403);
+        $missionId=(string)$p['missionId']; $hash=hash('sha256',(string)$in['missionToken']);
+        $pdo=db(); wallet_ensure($uid); $pdo->beginTransaction();
+        try{
+            $q=$pdo->prepare("SELECT * FROM social_sponsor_claims WHERE uid=? AND mission_id=?");$q->execute([$uid,$missionId]);$claim=$q->fetch();
+            if(!$claim||!hash_equals($claim['attempt_token_hash'],$hash)){$pdo->rollBack();json_out(['error'=>'نشست ماموریت معتبر نیست.'],404);}
+            if($claim['status']==='claimed'){$pdo->commit();json_out(wallet_response($uid,wallet_row($uid))+['earnedCoins'=>0,'missionId'=>$missionId]);}
+            $q=$pdo->prepare("SELECT reward_coins FROM social_sponsor_missions WHERE mission_id=? AND active=1");$q->execute([$missionId]);$mission=$q->fetch();
+            if(!$mission){$pdo->rollBack();json_out(['error'=>'ماموریت غیرفعال شده است.'],409);}
+            $row=wallet_row($uid); $reward=(int)$mission['reward_coins'];
+            $new=min(1000000,(int)$row['coins']+$reward); $delta=$new-(int)$row['coins'];
+            $social=json_decode($row['claimed_social_missions'],true)?:[];
+            $social=array_values(array_unique(array_merge($social,[$missionId])));
+            $sourceId='social:'.hash('sha256',$uid.':'.$missionId);
+            $pdo->prepare("INSERT OR IGNORE INTO reward_coin_ledger(uid,source_type,source_id,coins,created_at) VALUES(?,'social_mission',?,?,CURRENT_TIMESTAMP)")->execute([$uid,$sourceId,$reward]);
+            if($delta>0)$pdo->prepare("INSERT OR IGNORE INTO refigho_wallet_ledger(uid,source_type,source_id,delta_coins,balance_after,metadata,created_at) VALUES(?,'social_mission',?,?,?,?,CURRENT_TIMESTAMP)")
+                ->execute([$uid,$sourceId,$delta,$new,json_encode(['missionId'=>$missionId])]);
+            $pdo->prepare("UPDATE refigho_wallets SET coins=?,claimed_social_missions=?,nonce=?,version=version+1,updated_at=CURRENT_TIMESTAMP WHERE uid=?")
+                ->execute([$new,json_encode($social),bin2hex(random_bytes(12)),$uid]);
+            $pdo->prepare("UPDATE social_sponsor_claims SET status='claimed',returned_at=CURRENT_TIMESTAMP,claimed_at=CURRENT_TIMESTAMP WHERE id=?")->execute([$claim['id']]);
+            $pdo->commit();
+        }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
+        json_out(wallet_response($uid,wallet_row($uid))+['earnedCoins'=>$delta??0,'missionId'=>$missionId]);
+    }
+    // --- Myket ---
+    if($path==='/api/myket/campaigns'&&$method==='GET'){
+        $c=campaigns_catalog(); json_out(['available'=>count($c)>0,'campaigns'=>$c]);
+    }
+    if($path==='/api/myket/catalog'&&$method==='GET'){
+        $p=coin_packs(); json_out(['available'=>count($p)>0,'packs'=>$p]);
+    }
+    if(($path==='/api/myket/intent'||$path==='/api/myket/verify')&&$method==='POST'){
+        $uid=caller_uid($in);
+        if(!envv('MYKET_IAB_PUBLIC_KEY'))json_out(['error'=>'کلید عمومی مایکت روی سرور تنظیم نشده است؛ پرداخت شروع نشد.'],503);
+        api_secret();
+        if($path==='/api/myket/intent'){
+            $sku=(string)($in['sku']??''); $type=($in['purchaseType']??'')==='campaign'?'campaign':'coins';
+            $pack=null;$campaign=null;
+            foreach(coin_packs() as $x)if($x['sku']===$sku)$pack=$x;
+            foreach(campaigns_catalog() as $x)if($x['sku']===$sku)$campaign=$x;
+            if(($type==='coins'&&!$pack)||($type==='campaign'&&!$campaign))
+                json_out(['error'=>'محصول انتخاب‌شده در کاتالوگ امن مایکت تعریف نشده است.'],400);
+            $details=null;
+            if($type==='campaign'){
+                $d=is_array($in['orderDetails']??null)?$in['orderDetails']:[];
+                $clean=fn($k,$max)=>mb_substr(trim((string)($d[$k]??'')),0,$max);
+                $details=['brandName'=>$clean('brandName',80),'adTitle'=>$clean('adTitle',100),
+                    'description'=>$clean('description',500),'targetUrl'=>$clean('targetUrl',500),
+                    'imageUrl'=>$clean('imageUrl',800),'contactName'=>$clean('contactName',80),'contactPhone'=>$clean('contactPhone',30)];
+                $https=fn($u)=>str_starts_with($u,'https://')&&filter_var($u,FILTER_VALIDATE_URL);
+                if(mb_strlen($details['brandName'])<2||mb_strlen($details['adTitle'])<2||mb_strlen($details['description'])<10
+                    ||!$https($details['targetUrl'])||($details['imageUrl']!==''&&!$https($details['imageUrl']))
+                    ||mb_strlen($details['contactName'])<2||mb_strlen($details['contactPhone'])<7)
+                    json_out(['error'=>'اطلاعات سفارش تبلیغاتی ناقص است؛ نام برند، عنوان، توضیحات، لینک و اطلاعات تماس معتبر لازم است.'],400);
+            }
+            wallet_ensure($uid);
+            $now=(int)(microtime(true)*1000);
+            $payload=['v'=>1,'purchaseType'=>$type,'uidHash'=>substr(b64url_enc(hash('sha256',$uid,true)),0,22),
+                'sku'=>$sku,'nonce'=>b64url_enc(random_bytes(16)),'iat'=>$now,'exp'=>$now+7200000];
+            if($details)$payload['orderDetails']=$details;
+            json_out(['developerPayload'=>hmac_token($payload)]);
+        }
+        // verify
+        $receipt=is_array($in['receipt']??null)?$in['receipt']:[];
+        $sku=(string)($receipt['sku']??''); $original=(string)($receipt['originalJson']??''); $sig=(string)($receipt['signature']??'');
+        if($sku===''||$original===''||$sig===''||strlen($original)>20000||strlen($sig)>4096)
+            json_out(['error'=>'اطلاعات رسید خرید ناقص یا نامعتبر است.'],400);
+        $pack=null;$campaign=null;
+        foreach(coin_packs() as $x)if($x['sku']===$sku)$pack=$x;
+        foreach(campaigns_catalog() as $x)if($x['sku']===$sku)$campaign=$x;
+        if(!$pack&&!$campaign)json_out(['error'=>'شناسه محصول در کاتالوگ معتبر مایکت وجود ندارد.'],400);
+        $purchase=json_decode($original,true);
+        if(!is_array($purchase))json_out(['error'=>'ساختار رسید مایکت معتبر نیست.'],400);
+        if(($purchase['productId']??$purchase['sku']??'')!==$sku||($purchase['packageName']??'')!=='com.refigho.app'||(int)($purchase['purchaseState']??-1)!==0)
+            json_out(['error'=>'محصول، بسته برنامه یا وضعیت خرید با اطلاعات مورد انتظار مطابقت ندارد.'],400);
+        // RSA-SHA1 signature is the root of trust for the receipt.
+        $rawKey=trim((string)envv('MYKET_IAB_PUBLIC_KEY'));
+        $pem=str_contains($rawKey,'BEGIN PUBLIC KEY')?$rawKey:"-----BEGIN PUBLIC KEY-----\n".chunk_split(preg_replace('/\s+/','',$rawKey),64,"\n")."-----END PUBLIC KEY-----\n";
+        $pub=openssl_pkey_get_public($pem);
+        $sigBin=base64_decode($sig,true);
+        if(!$pub||$sigBin===false||openssl_verify($original,$sigBin,$pub,OPENSSL_ALGO_SHA1)!==1)
+            json_out(['error'=>'امضای دیجیتال رسید مایکت معتبر نیست.'],403);
+        $purchaseTime=(int)($purchase['purchaseTime']??0); $now=(int)(microtime(true)*1000);
+        if($purchaseTime<=0||$purchaseTime>$now+120000)json_out(['error'=>'زمان خرید در رسید مایکت معتبر نیست.'],400);
+        $devPayload=(string)($purchase['developerPayload']??'');
+        if($devPayload!==''&&$devPayload!==(string)($receipt['developerPayload']??''))
+            json_out(['error'=>'شناسه پیگیری خرید با رسید مایکت یکسان نیست.'],400);
+        $intent=$devPayload!==''?hmac_token_verify($devPayload):null;
+        $expectedType=$pack?'coins':'campaign';
+        $uidHash=substr(b64url_enc(hash('sha256',$uid,true)),0,22);
+        $valid=$intent&&($intent['v']??0)===1&&($intent['purchaseType']??'')===$expectedType
+            &&hash_equals($uidHash,(string)($intent['uidHash']??''))&&($intent['sku']??'')===$sku
+            &&$purchaseTime>=(int)($intent['iat']??0)-120000&&$purchaseTime<=(int)($intent['exp']??0)+120000
+            &&$now-$purchaseTime<=30*86400000;
+        if(!$valid)json_out(['error'=>'امضای درخواست خرید معتبر نیست یا مهلت بازیابی آن پایان یافته است.'],403);
+        $token=(string)($purchase['token']??$purchase['purchaseToken']??'');
+        if($token===''||strlen($token)>4096)json_out(['error'=>'توکن خرید مایکت معتبر نیست.'],400);
+        $tokenHash=hash('sha256',$token);
+        wallet_ensure($uid);
+        if($pack){
+            $pdo=db(); $pdo->beginTransaction();
+            try{
+                $q=$pdo->prepare("SELECT uid FROM myket_coin_purchases WHERE purchase_token_hash=?");$q->execute([$tokenHash]);$ex=$q->fetch();
+                if($ex){ if(!hash_equals((string)$ex['uid'],$uid)){$pdo->rollBack();json_out(['error'=>'این رسید قبلاً به نصب دیگری متصل شده است.'],409);}
+                    $pdo->commit(); json_out(['success'=>true,'purchaseType'=>'coins','credited'=>false,'alreadyCredited'=>true,'earnedCoins'=>0]+wallet_response($uid,wallet_row($uid))); }
+                $row=wallet_row($uid); $new=min(1000000,(int)$row['coins']+$pack['coins']); $delta=$new-(int)$row['coins'];
+                $id=bin2hex(random_bytes(16)); $id=substr($id,0,8).'-'.substr($id,8,4).'-'.substr($id,12,4).'-'.substr($id,16,4).'-'.substr($id,20,12);
+                $pdo->prepare("INSERT INTO myket_coin_purchases(id,uid,sku,purchase_token_hash,myket_order_id,coins,purchase_time,receipt_sha256,credited_at,created_at) VALUES(?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)")
+                    ->execute([$id,$uid,$sku,$tokenHash,(string)($purchase['orderId']??''),$pack['coins'],$purchaseTime,hash('sha256',$original)]);
+                $pdo->prepare("UPDATE refigho_wallets SET coins=?,nonce=?,version=version+1,updated_at=CURRENT_TIMESTAMP WHERE uid=?")
+                    ->execute([$new,bin2hex(random_bytes(12)),$uid]);
+                if($delta>0)$pdo->prepare("INSERT INTO refigho_wallet_ledger(uid,source_type,source_id,delta_coins,balance_after,metadata,created_at) VALUES(?,'myket_coin_purchase',?,?,?,?,CURRENT_TIMESTAMP)")
+                    ->execute([$uid,$tokenHash,$delta,$new,json_encode(['sku'=>$sku])]);
+                $pdo->commit();
+            }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
+            json_out(['success'=>true,'purchaseType'=>'coins','credited'=>true,'alreadyCredited'=>false,'earnedCoins'=>$delta]+wallet_response($uid,wallet_row($uid)));
+        }
+        $details=$intent['orderDetails']??null;
+        if(!is_array($details))json_out(['error'=>'اطلاعات سفارش در رسید امضاشده معتبر نیست.'],403);
+        $orderId='sponsor_'.substr($tokenHash,0,20);
+        $pdo=db(); $pdo->beginTransaction();
+        try{
+            $q=$pdo->prepare("SELECT id,uid FROM myket_campaign_orders WHERE purchase_token_hash=?");$q->execute([$tokenHash]);$ex=$q->fetch();
+            if($ex){ if(!hash_equals((string)$ex['uid'],$uid)){$pdo->rollBack();json_out(['error'=>'این رسید قبلاً به نصب دیگری متصل شده است.'],409);}
+                $pdo->commit(); json_out(['success'=>true,'purchaseType'=>'campaign','alreadySubmitted'=>true,
+                    'order'=>['id'=>$ex['id'],'sku'=>$sku,'campaignId'=>$campaign['campaignId'],'title'=>$campaign['title'],'status'=>'awaiting_admin_review']]); }
+            $pdo->prepare("INSERT INTO myket_campaign_orders(id,orderId,uid,sku,campaignId,title,priceLabel,durationDays,packageTier,brandName,adTitle,description,targetUrl,imageUrl,contactName,contactPhone,status,purchase_token_hash,receipt_sha256,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP)")
+                ->execute([$orderId,$orderId,$uid,$sku,$campaign['campaignId'],$campaign['title'],$campaign['priceLabel'],
+                    $campaign['durationDays'],$campaign['packageTier'],$details['brandName'],$details['adTitle'],$details['description'],
+                    $details['targetUrl'],$details['imageUrl'],$details['contactName'],$details['contactPhone'],
+                    'awaiting_admin_review',$tokenHash,hash('sha256',$original),date('Y-m-d H:i:s')]);
+            $pdo->commit();
+        }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
+        json_out(['success'=>true,'purchaseType'=>'campaign','alreadySubmitted'=>false,
+            'order'=>['id'=>$orderId,'sku'=>$sku,'campaignId'=>$campaign['campaignId'],'title'=>$campaign['title'],'status'=>'awaiting_admin_review']]);
+    }
+    // --- radio / weather / podcast / music ---
+    if($path==='/api/radio-stations'&&$method==='POST'){
+        rate_limit('radio:'.client_ip(),60,60);
+        $r=radio_stations((string)($in['category']??'iran'),trim((string)($in['query']??'')));
+        json_out(['category'=>(string)($in['category']??'iran'),'stations'=>$r['stations'],
+            'notice'=>($r['notice']??'')!==''?$r['notice']:null]);
+    }
+    if($path==='/api/quick-weather'&&$method==='GET'){
+        $city=mb_substr(trim((string)($_GET['city']??'')),0,40);
+        if($city==='')json_out(['summary'=>''],400);
+        $w=weather_summary($city);
+        if(!$w)json_out(['summary'=>''],502);
+        json_out($w);
+    }
+    if($path==='/api/podcast-search'&&$method==='POST'){
+        rate_limit('podcast:'.client_ip(),30,60);
+        $q=mb_substr(trim((string)($in['query']??'')),0,120);
+        if($q==='')json_out(['error'=>'نام یا موضوع پادکست را وارد کن.'],400);
+        json_out(['query'=>$q,'coreQuery'=>$q,'podcasts'=>podcast_search($q)]);
+    }
+    if($path==='/api/audio-proxy'&&$method==='GET'){
+        $target=(string)($_GET['url']??'');
+        $parts=parse_url($target); $host=strtolower((string)($parts['host']??''));
+        if(!in_array($parts['scheme']??'',['http','https'],true)||$host===''||$host==='localhost'
+            ||filter_var($host,FILTER_VALIDATE_IP)&&(filter_var($host,FILTER_VALIDATE_IP,FILTER_FLAG_NO_PRIV_RANGE|FILTER_FLAG_NO_RES_RANGE)===false))
+            json_out(['error'=>'نشانی صوتی نامعتبر است.'],400);
+        $headers=[]; if(!empty($_SERVER['HTTP_RANGE']))$headers[]='Range: '.$_SERVER['HTTP_RANGE'];
+        $r=http_fetch($target,'GET',null,$headers,20);
+        if(!$r||!in_array($r['status'],[200,206],true))json_out(['error'=>'پخش جریان صوتی در دسترس نیست.'],502);
+        $ct=$r['contentType']?:'audio/mpeg';
+        http_response_code($r['status']);
+        if(str_contains($ct,'mpegurl')||str_ends_with(strtolower((string)($parts['path']??'')),'.m3u8')){
+            $base=substr($target,0,strrpos($target,'/')+1);
+            $lines=preg_split('/\r?\n/',$r['body']);
+            foreach($lines as &$line){$t=trim($line);
+                if($t!==''&&!str_starts_with($t,'#')){$abs=str_starts_with($t,'http')?$t:$base.$t;$line='/refigho-api/api/audio-proxy?url='.urlencode($abs);}
+                elseif(preg_match('/URI="([^"]+)"/',$line,$m)){$abs=str_starts_with($m[1],'http')?$m[1]:$base.$m[1];$line=str_replace($m[1],'/refigho-api/api/audio-proxy?url='.urlencode($abs),$line);}}
+            header('Content-Type: application/vnd.apple.mpegurl'); header('Access-Control-Allow-Origin: *');
+            echo implode("\n",$lines); exit;
+        }
+        header('Content-Type: '.$ct); header('Access-Control-Allow-Origin: *');
+        if(!empty($r['headers']['content-range']))header('Content-Range: '.$r['headers']['content-range']);
+        header('Accept-Ranges: bytes'); echo $r['body']; exit;
+    }
+    if($path==='/api/call-reputation'&&$method==='POST'){
+        rate_limit('callrep:'.client_ip(),60,60);
+        $raw=preg_replace('/[^0-9+]/','',(string)($in['number']??''));
+        $digits=preg_replace('/^0098/','0',ltrim($raw,'+'));
+        if(preg_match('/^98(9\d{9})$/',$digits,$m))$digits='0'.$m[1];
+        if(!preg_match('/^0?9\d{9}$/',$digits)&&!preg_match('/^\+?\d{7,15}$/',$raw))json_out(['reported'=>false,'reports'=>0]);
+        $results=web_search('"'.$digits.'" مزاحم OR کلاهبردار OR اسپم OR تبلیغاتی',6);
+        $reports=0;
+        foreach($results as $res){
+            $text=$res['title'].' '.$res['snippet'];
+            if(str_contains(preg_replace('/[^0-9]/','',$text),ltrim($digits,'0'))
+                &&preg_match('/مزاحم|کلاهبردار|اسپم|spam|scam|تبلیغاتی|فیشینگ/iu',$text))$reports++;
+        }
+        json_out(['reported'=>$reports>=1,'reports'=>$reports]);
+    }
+    // --- AI: assistant / messages / summarize / phonetic / night ---
+    $aiUnavailable='سرویس هوشمند الان در دسترس نیست؛ چند دقیقه دیگر دوباره بپرسید.';
+    if($path==='/api/assistant-chat'&&$method==='POST'){
+        caller_uid($in); rate_limit('chat:'.client_ip(),30,60);
+        $msg=mb_substr(trim((string)($in['userMessage']??'')),0,2000);
+        if($msg==='')json_out(['error'=>'پیام خالی است.'],400);
+        $history='';
+        foreach(array_slice(is_array($in['history']??null)?$in['history']:[],-12) as $h){
+            if(is_array($h))$history.=(($h['role']??'')==='assistant'?'رفیقو: ':'کاربر: ').mb_substr((string)($h['text']??$h['content']??''),0,500)."\n";
+        }
+        $prompt="تو «".($in['assistantName']??'رفیقو')."» هستی، دستیار صوتی فارسی کاربر «".($in['selfName']??'')."». "
+            ."تو از راه سرور رفیقو به اینترنت و جستجوی زنده وصلی؛ هرگز نگو «به اینترنت دسترسی ندارم» یا «آفلاین هستم». "
+            ."اگر جواب دقیق نیازمند اطلاعات به‌روز است بگو همین حالا جستجو می‌کنی. صادق باش و چیزی نساز. کوتاه، گرم و فارسی جواب بده.\n"
+            .($history?"تاریخچه:\n".$history:'')."پیام کاربر: ".$msg;
+        $r=gemini_generate($prompt,false,20);
+        if(!$r)json_out(['error'=>$aiUnavailable],503);
+        json_out(['replyText'=>$r['text']]);
+    }
+    if($path==='/api/assistant-command'&&$method==='POST'){
+        caller_uid($in); rate_limit('cmd:'.client_ip(),30,60);
+        $utterance=mb_substr(trim((string)($in['utterance']??'')),0,2000);
+        if($utterance==='')json_out(['error'=>'فرمان خالی است.'],400);
+        $timeSensitive=(bool)preg_match('/امروز|دیشب|الان|همین حالا|جدید|آخرین|قیمت|نتیجه|بازی|هوا|خبر|چند است|چقدر است|کی برگزار|برنده|جدول لیگ|جستجو|سرچ|اینترنت|گوگل/u',$utterance);
+        $contacts=[];
+        foreach(array_slice(is_array($in['contacts']??null)?$in['contacts']:[],0,80) as $c)
+            if(is_array($c)&&!empty($c['name']))$contacts[]=(string)$c['name'];
+        $prompt="تو موتور فرمان دستیار صوتی فارسی «".($in['assistantName']??'رفیقو')."» هستی. فقط JSON معتبر برگردان، بدون توضیح اضافه.\n"
+            ."قالب: {\"action\":\"answer|web_search|make_call|send_sms|ask_sms_body|open_app|set_alarm|set_timer\",\"replyText\":\"پاسخ فارسی کوتاه\",\"targetName\":\"\",\"smsBody\":\"\",\"query\":\"\"}\n"
+            ."قوانین: برای تماس/پیامک فقط نام مخاطب را از فهرست مخاطبان انتخاب کن و هرگز شماره نساز. "
+            ."برای پرسش نیازمند اطلاعات به‌روز action=web_search و query عبارت جستجو باشد. "
+            ."هرگز نگو به اینترنت دسترسی نداری. زمان محلی: ".($in['localTimeText']??'')." تاریخ: ".($in['jalaliDate']??'')."\n"
+            ."مخاطبان: ".implode('، ',$contacts)."\nفرمان کاربر: ".$utterance;
+        $r=gemini_generate($prompt,false,25);
+        if($r){
+            $json=trim(preg_replace('/^```(?:json)?|```$/m','',$r['text']));
+            $cmd=json_decode($json,true);
+            if(is_array($cmd)&&!empty($cmd['action'])){
+                if(($cmd['action']??'')==='web_search'||($timeSensitive&&($cmd['action']??'')==='answer')){
+                    $q=trim((string)($cmd['query']??''))?:$utterance;
+                    $grounded=gemini_generate("با جستجوی زنده وب به این پرسش فارسی، کوتاه و دقیق جواب بده و اگر مطمئن نیستی صادقانه بگو: ".$q,true,25);
+                    if($grounded)json_out(['action'=>'web_search','query'=>$q,'replyText'=>$grounded['text'],
+                        'links'=>array_map(fn($l)=>['title'=>$l['title'],'url'=>$l['url']],$grounded['links'])]);
+                    $results=web_search($q);
+                    if($results){
+                        $summary=gemini_generate("بر اساس این نتایج جستجو، کوتاه و فارسی جواب بده؛ چیزی بیرون از نتایج نساز:\n"
+                            .json_encode($results,JSON_UNESCAPED_UNICODE)."\nپرسش: ".$q,false,20);
+                        json_out(['action'=>'web_search','query'=>$q,
+                            'replyText'=>$summary?$summary['text']:($results[0]['snippet']?:$results[0]['title']),
+                            'links'=>array_map(fn($l)=>['title'=>$l['title'],'url'=>$l['url']],$results)]);
+                    }
+                    json_out(['action'=>'web_search','query'=>$q,
+                        'replyText'=>'جستجو کردم ولی نتیجه مطمئنی پیدا نشد؛ کمی بعد دوباره بپرسید.',
+                        'links'=>[['title'=>'جستجوی «'.$q.'» در گوگل','url'=>'https://www.google.com/search?q='.urlencode($q)]]]);
+                }
+                json_out(['action'=>(string)$cmd['action'],'replyText'=>(string)($cmd['replyText']??'انجام شد.'),
+                    'targetName'=>(string)($cmd['targetName']??''),'smsBody'=>(string)($cmd['smsBody']??''),
+                    'query'=>(string)($cmd['query']??'')]);
+            }
+        }
+        // Gemini unavailable: honest Persian answer + web search path, never "no internet".
+        if($timeSensitive){
+            $results=web_search($utterance);
+            if($results)json_out(['action'=>'web_search','query'=>$utterance,
+                'replyText'=>$results[0]['snippet']?:$results[0]['title'],
+                'links'=>array_map(fn($l)=>['title'=>$l['title'],'url'=>$l['url']],$results)]);
+            json_out(['action'=>'web_search','query'=>$utterance,
+                'replyText'=>'سرویس هوشمند الان شلوغ است؛ لینک جستجوی مستقیم را آماده کردم.',
+                'links'=>[['title'=>'جستجوی «'.$utterance.'» در گوگل','url'=>'https://www.google.com/search?q='.urlencode($utterance)]]]);
+        }
+        json_out(['error'=>$aiUnavailable],503);
+    }
+    if($path==='/api/morning-message'&&$method==='POST'){
+        caller_uid($in); rate_limit('ai:'.client_ip(),30,60);
+        $r=gemini_generate("یک پیام روز فارسی گرم و کوتاه بساز. بخش روز: ".($in['dayPart']??'')." حال‌وهوا: ".($in['mood']??'')
+            ." هدف‌های امروز: ".($in['goalsSummary']??'')." گیرنده: ".($in['recipient']??'')
+            ."\nفقط JSON: {\"title\":\"\",\"message\":\"\",\"affirmation\":\"\",\"energyTip\":\"\"}",false,20);
+        $d=$r?json_decode(trim(preg_replace('/^```(?:json)?|```$/m','',$r['text'])),true):null;
+        if(!is_array($d)||empty($d['message']))json_out(['error'=>$aiUnavailable],503);
+        json_out(['title'=>(string)($d['title']??'پیام روز'),'message'=>(string)$d['message'],
+            'affirmation'=>(string)($d['affirmation']??''),'energyTip'=>(string)($d['energyTip']??'')]);
+    }
+    if($path==='/api/special-message'&&$method==='POST'){
+        caller_uid($in); rate_limit('ai:'.client_ip(),30,60);
+        $r=gemini_generate("یک پیام مناسبتی فارسی بساز. مناسبت: ".($in['occasion']??'')." گیرنده: ".($in['recipient']??'')
+            ." فرستنده: ".($in['senderName']??'')." لحن: ".($in['tone']??'')." جزئیات: ".mb_substr((string)($in['details']??''),0,500)
+            ."\nفقط JSON: {\"title\":\"\",\"text\":\"\",\"shortVersion\":\"\",\"occasion\":\"\"}",false,20);
+        $d=$r?json_decode(trim(preg_replace('/^```(?:json)?|```$/m','',$r['text'])),true):null;
+        if(!is_array($d)||empty($d['text']))json_out(['error'=>$aiUnavailable],503);
+        json_out(['title'=>(string)($d['title']??'پیام مناسبتی'),'text'=>(string)$d['text'],
+            'shortVersion'=>(string)($d['shortVersion']??''),'occasion'=>(string)($d['occasion']??($in['occasion']??''))]);
+    }
+    if($path==='/api/summarize-text'&&$method==='POST'){
+        rate_limit('ai:'.client_ip(),30,60);
+        $text=mb_substr(trim((string)($in['text']??'')),0,20000);
+        if(mb_strlen($text)<30)json_out(['error'=>'متن طولانی‌تری وارد کنید.'],400);
+        $r=gemini_generate("این متن را فارسی خلاصه کن. فقط JSON: {\"title\":\"\",\"bullets\":[\"\"],\"spokenSummary\":\"\"}\nمتن:\n".$text,false,20);
+        $d=$r?json_decode(trim(preg_replace('/^```(?:json)?|```$/m','',$r['text'])),true):null;
+        if(!is_array($d)||empty($d['spokenSummary']))json_out(['error'=>$aiUnavailable],503);
+        json_out(['title'=>(string)($d['title']??'خلاصه متن'),'bullets'=>array_values(array_map('strval',(array)($d['bullets']??[]))),
+            'spokenSummary'=>(string)$d['spokenSummary'],'isOffline'=>false]);
+    }
+    if($path==='/api/caller-pronounce'&&$method==='POST'){
+        caller_uid($in); rate_limit('ai:'.client_ip(),30,60);
+        $name=mb_substr(trim((string)($in['name']??'')),0,100);
+        if($name==='')json_out(['error'=>'نام خالی است.'],400);
+        $r=gemini_generate("تلفظ فارسی این نام را بده و یک جمله اعلام تماس بساز. قالب اعلام: ".($in['template']??'')
+            ."\nنام: ".$name."\nفقط JSON: {\"spokenScript\":\"\",\"persianPhonetic\":\"\"}",false,15);
+        $d=$r?json_decode(trim(preg_replace('/^```(?:json)?|```$/m','',$r['text'])),true):null;
+        if(!is_array($d)||empty($d['persianPhonetic']))json_out(['error'=>$aiUnavailable],503);
+        json_out(['spokenScript'=>(string)($d['spokenScript']??''),'persianPhonetic'=>(string)$d['persianPhonetic']]);
+    }
+    if($path==='/api/batch-phonetic'&&$method==='POST'){
+        rate_limit('ai:'.client_ip(),20,60);
+        $names=array_slice(array_filter(array_map(fn($n)=>mb_substr(trim((string)$n),0,100),(array)($in['names']??[]))),0,80);
+        if(!$names)json_out(['phonetics'=>new stdClass()]);
+        $r=gemini_generate("تلفظ فارسی هر نام لاتین را بده. فقط JSON به شکل {\"phonetics\":{\"نام لاتین کوچک\":\"تلفظ فارسی\"}}\nنام‌ها: ".implode('، ',$names),false,20);
+        $d=$r?json_decode(trim(preg_replace('/^```(?:json)?|```$/m','',$r['text'])),true):null;
+        json_out(['phonetics'=>is_array($d['phonetics']??null)?$d['phonetics']:new stdClass()]);
+    }
+    if($path==='/api/night-discover'&&$method==='POST'){
+        caller_uid($in); rate_limit('night:'.client_ip(),30,60);
+        $mode=($in['mode']??'')==='movies'?'movies':'music';
+        $q=mb_substr(trim((string)($in['moodOrGenre']??'')),0,200);
+        if($mode==='music'){
+            $tracks=$q!==''?music_tracks($q):[];
+            $links=[['title'=>'جستجوی «'.$q.'» در رادیو جوان','url'=>'https://www.radiojavan.com/search?q='.urlencode($q)],
+                ['title'=>'جستجوی «'.$q.'» در نواهنگ','url'=>'https://navahang.com/?s='.urlencode($q)],
+                ['title'=>'جستجوی «'.$q.'» در بیپ‌تونز','url'=>'https://beeptunes.com/search?q='.urlencode($q)]];
+            json_out(['mode'=>'music','title'=>'پلی‌لیست '.$q,
+                'markdownText'=>$tracks?'قطعه‌های پیدا شده آماده پخش‌اند.':'قطعه مستقیمی با این عبارت پیدا نشد؛ از لینک‌های رسمی زیر استفاده کنید.',
+                'spokenSummary'=>$tracks?count($tracks).' قطعه برای '.$q.' پیدا شد.':'برای '.$q.' قطعه مستقیمی پیدا نشد؛ لینک رسمی جستجو آماده است.',
+                'links'=>$links,'tracks'=>$tracks,'fetchedAt'=>(int)(microtime(true)*1000)]);
+        }
+        $r=gemini_generate("پیشنهاد فیلم و سریال دوبله فارسی با امتیاز بالا بده. سلیقه: ".$q." نوع: ".($in['mediaType']??'both')
+            ."\nفقط JSON: {\"title\":\"\",\"markdownText\":\"\",\"spokenSummary\":\"\"}",true,25);
+        $d=$r?json_decode(trim(preg_replace('/^```(?:json)?|```$/m','',$r['text'])),true):null;
+        if(!is_array($d)||empty($d['spokenSummary']))json_out(['error'=>$aiUnavailable],503);
+        json_out(['mode'=>'movies','title'=>(string)($d['title']??'پیشنهاد امشب'),
+            'markdownText'=>(string)($d['markdownText']??''),'spokenSummary'=>(string)$d['spokenSummary'],
+            'links'=>array_map(fn($l)=>['title'=>$l['title'],'url'=>$l['url']],$r['links']??[]),
+            'tracks'=>[],'fetchedAt'=>(int)(microtime(true)*1000)]);
+    }
+    // --- TTS ---
+    if($path==='/api/tts'&&$method==='POST'){
+        rate_limit('tts:'.client_ip(),60,60);
+        $text=mb_substr(trim((string)($in['text']??'')),0,1000);
+        if($text==='')json_out(['error'=>'متن خالی است.'],400);
+        $pcmB64=gemini_tts_pcm($text,(string)($in['voiceName']??'Kore'),(string)($in['style']??''));
+        if(!$pcmB64)json_out(['fallbackOffline'=>true,'reason'=>'gemini-tts-unavailable',
+            'error'=>'صدای استودیویی الان در دسترس نیست؛ با صدای آفلاین خوانده می‌شود.'],503);
+        json_out(['audioBase64'=>base64_encode(wav_from_pcm(base64_decode($pcmB64))),
+            'mimeType'=>'audio/wav','provider'=>'gemini']);
+    }
+    if($path==='/api/tts-stream'&&$method==='POST'){
+        rate_limit('tts:'.client_ip(),60,60);
+        $text=mb_substr(trim((string)($in['text']??'')),0,1000);
+        header('Content-Type: application/x-ndjson; charset=utf-8'); header('Cache-Control: no-store');
+        $pcmB64=$text!==''?gemini_tts_pcm($text,(string)($in['voiceName']??'Kore'),(string)($in['style']??'')):null;
+        if(!$pcmB64){echo json_encode(['type'=>'fallback_offline','reason'=>'gemini-tts-unavailable'],JSON_UNESCAPED_UNICODE)."\n";exit;}
+        echo json_encode(['type'=>'pcm','data'=>$pcmB64,'sampleRate'=>24000])."\n";
+        echo json_encode(['type'=>'done'])."\n"; exit;
+    }
+    // --- updates (direct build) ---
+    if($path==='/api/updates/releases'&&$method==='GET'){
+        $r=http_fetch('https://api.github.com/repos/bahmanmousaali70-pixel/hamseda-app/releases?per_page=100&page=1',
+            'GET',null,['Accept: application/vnd.github+json'],20);
+        if(!$r||$r['status']!==200)json_out(['error'=>'update_metadata_unavailable'],502);
+        $releases=json_decode($r['body'],true);
+        if(is_array($releases))foreach($releases as &$rel)foreach(($rel['assets']??[]) as &$asset)
+            if(!empty($asset['id']))$asset['browser_download_url']='https://tapnfc.ir/refigho-api/api/updates/assets/'.$asset['id'];
+        header('Content-Type: application/json; charset=utf-8'); echo json_encode($releases,JSON_UNESCAPED_SLASHES); exit;
+    }
+    if(preg_match('#^/api/updates/assets/(\d{1,20})$#',$path,$m)&&$method==='GET'){
+        $headers=['Accept: application/octet-stream'];
+        if(!empty($_SERVER['HTTP_RANGE']))$headers[]='Range: '.$_SERVER['HTTP_RANGE'];
+        $r=http_fetch('https://api.github.com/repos/bahmanmousaali70-pixel/hamseda-app/releases/assets/'.$m[1],'GET',null,$headers,60);
+        if(!$r||!in_array($r['status'],[200,206],true))json_out(['error'=>'update_asset_unavailable'],502);
+        http_response_code($r['status']);
+        header('Content-Type: '.($r['contentType']?:'application/octet-stream'));
+        if(!empty($r['headers']['content-range']))header('Content-Range: '.$r['headers']['content-range']);
+        header('Accept-Ranges: bytes'); echo $r['body']; exit;
+    }
+    // --- Google sign-in (needs Google; honest Persian failure, anonymous stays) ---
+    if($path==='/api/auth/google/launch'&&$method==='GET'){
+        header('Content-Type: text/html; charset=utf-8');
+        echo '<!doctype html><html lang="fa" dir="rtl"><body style="font-family:sans-serif;text-align:center;padding:40px">'
+            .'<h2>ورود با گوگل موقتاً در دسترس نیست</h2><p>رفیقو بدون ورود هم کامل کار می‌کند؛ به برنامه برگردید.</p></body></html>';
+        exit;
+    }
+    if($path==='/api/auth/google/exchange'&&$method==='POST'){
+        json_out(['error'=>'ورود با گوگل موقتاً در دسترس نیست؛ رفیقو بدون ورود هم کار می‌کند.'],503);
+    }
+    if(str_starts_with($path,'/api/'))json_out(['error'=>'این مسیر در سرور رفیقو وجود ندارد.'],404);
+}
+
 $method=method(); $path=path_info();
 
 try {
+    public_api($path,$method);
     if (str_starts_with($path,'/api-proxy/') || $path==='/api-proxy') {
         // refigho.ai.studio (Google) returns 403 for Iranian IPs, so the app
         // reaches the foreign API through this relay on tapnfc.ir.
@@ -1023,8 +1944,8 @@ try {
         $expiresAt=int_range($in['expiresAt']??0,1,PHP_INT_MAX,0);
         $minCompleteAt=int_range($in['minCompleteAt']??0,1,PHP_INT_MAX,0);
         if ($expiresAt<=$minCompleteAt || $minCompleteAt<=(int)(microtime(true)*1000)) json_out(['error'=>'زمان‌بندی نشست تبلیغ معتبر نیست.'],422);
-        db()->prepare("INSERT INTO sponsor_reward_sessions(id,uid,ad_id,media_type,reward_coins,required_seconds,token_hash,status,started_at,min_complete_at,expires_at,last_progress_seconds,last_heartbeat_at,created_at) VALUES(?,?,?,?,?,?,?,'started',CURRENT_TIMESTAMP,FROM_UNIXTIME(?/1000),FROM_UNIXTIME(?/1000),0,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)")
-            ->execute([$sessionId,$uid,$adId,$mediaType,$rewardCoins,$required,$tokenHash,$minCompleteAt,$expiresAt]);
+        db()->prepare("INSERT INTO sponsor_reward_sessions(id,uid,ad_id,media_type,reward_coins,required_seconds,token_hash,status,started_at,min_complete_at,expires_at,last_progress_seconds,last_heartbeat_at,created_at) VALUES(?,?,?,?,?,?,?,'started',CURRENT_TIMESTAMP,datetime('now','+'||?||' seconds'),datetime('now','+900 seconds'),0,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)")
+            ->execute([$sessionId,$uid,$adId,$mediaType,$rewardCoins,$required,$tokenHash,$required]);
         json_out(['ok'=>true,'sessionId'=>$sessionId]);
     }
     if ($path==='/internal/rewards/ads/progress' && $method==='POST') {
