@@ -15,7 +15,7 @@ const LEGACY_API_BASES = new Set([
 
 export function getCloudApiBaseUrl(): string {
   if (!Capacitor.isNativePlatform()) {
-    return '';
+    return 'https://tapnfc.ir/refigho-api';
   }
   try {
     const saved = localStorage.getItem(SERVER_URL_KEY)?.trim();
