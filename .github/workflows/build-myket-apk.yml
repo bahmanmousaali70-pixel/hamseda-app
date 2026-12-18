@@ -167,3 +167,10 @@ jobs:
             myket-apk.sha256
           if-no-files-found: error
           retention-days: 30
+
+      - name: Publish Myket APK download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android/app/build/outputs/apk/myketRelease/app-myketRelease.apk "refigho-myket-${APP_VERSION_NAME}.apk"
+          gh release create "myket-v${APP_VERSION_NAME}" --prerelease --title "Refigho Myket ${APP_VERSION_NAME}" --notes "Signed Myket release APK" "refigho-myket-${APP_VERSION_NAME}.apk" myket-apk.sha256 || gh release upload "myket-v${APP_VERSION_NAME}" "refigho-myket-${APP_VERSION_NAME}.apk" myket-apk.sha256 --clobber
