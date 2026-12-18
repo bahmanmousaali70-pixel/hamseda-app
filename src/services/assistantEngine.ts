@@ -18,6 +18,8 @@ import {
 } from '../utils/deviceIdentity';
 import {apiUrl, fetchWithRetry, safeReadJsonResponse} from './apiConfig';
 import {isNativeAndroid, searchWebNative} from './nativeAndroidBridge';
+import {extractRadioStationQuery, isEchoOfAssistant} from '../utils/assistantText';
+export {extractRadioStationQuery, isEchoOfAssistant};
 import {getCoinProtectedHeaders} from './sponsorAdsService';
 
 export interface PendingAssistantIntent {
@@ -112,6 +114,7 @@ export function canonicalizeCommandText(normalized: string): string {
   for (const [pattern, replacement] of COMMAND_MISHEARINGS) out = out.replace(pattern, replacement);
   return out;
 }
+
 
 function getPartnerKeywords(): string[] {
   // Relationship words map to the configured partner; ordinary names such as
@@ -797,15 +800,12 @@ export function parseOfflineAssistantCommand(
     return {action: 'answer', replyText: 'چی رو پخش کنم؟ رادیو، موزیک یا یه برنامه خاص؟ اسمش رو بگو.'};
   }
 
-  if (norm.includes('رادیو') && /(بذار|بگذار|بزار|پخش|باز|گوش|روشن)/.test(norm)) {
-    let query = commandRaw.replace(/^(لطفا|لطفاً)\s+/,'').replace(/(رو|را)?\s*(پخش کن|بذار|بگذار|باز کن|گوش بده|پخش)$/,'').trim();
-    if (!query || /^(رادیو|رادیوها)$/.test(normalizeAssistantText(query))) query = 'iran';
-    else if (/(جهان|خارجی|بین المللی)/.test(norm)) query = 'world';
-    else if (/(ارام|لایت|پیانو)/.test(norm)) query = 'chill';
+  if (norm.includes('رادیو') && (/(بذار|بگذار|بزار|پخش|باز|گوش|روشن|بیار|بگیر)/.test(norm) || /^رادیو\s+\S+/.test(norm))) {
+    const query = extractRadioStationQuery(commandRaw);
     return {
       action: 'play_radio',
       query,
-      replyText: 'ایستگاه رادیویی را جستجو و آماده پخش می‌کنم.',
+      replyText: query === 'iran' ? 'رادیو رو برات می‌ذارم.' : `باشه، رادیو ${query} رو برات باز می‌کنم.`,
     };
   }
 

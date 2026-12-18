@@ -34,6 +34,7 @@ import {toPersianDigits, VOICE_PERSONAS} from '../data/persianLibrary';
 import {RefighoCharacter} from './RefighoCharacter';
 import {apiUrl, safeReadJsonResponse} from '../services/apiConfig';
 import {
+  isEchoOfAssistant,
   parseOfflineAssistantCommand,
   processAssistantUtterance,
   type PendingAssistantIntent,
@@ -301,6 +302,10 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
     modelReady: false,
   });
   const [isRecordingAudio, setIsRecordingAudio] = useState(false);
+  const [callActive, setCallActive] = useState(false);
+  const [callSeconds, setCallSeconds] = useState(0);
+  const callActiveRef = useRef(false);
+  const lastListenEndRef = useRef(0);
   const [pendingIntent, setPendingIntent] = useState<PendingAssistantIntent | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>(() => [
     {
@@ -413,6 +418,9 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
     async (rawUtterance: string, speakReply = true) => {
       const cleaned = rawUtterance.trim();
       if (!cleaned) return;
+      // Never execute our own voice echoed back through the microphone.
+      const recentAssistant = messages.filter(m => m.sender === 'assistant').slice(-4).map(m => m.text);
+      if (isEchoOfAssistant(cleaned, recentAssistant)) return;
       if (processingRef.current) {
         utteranceQueueRef.current.push({text: cleaned, speak: speakReply});
         return;
@@ -684,6 +692,7 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
       onStatusToast,
       onStopSpeech,
       onTriggerMedia,
+      messages,
       pendingIntent,
       settings,
       syncedContacts,
@@ -700,6 +709,26 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
       void executeUtterance(pendingAssistantQuery.text, true);
     }
   }, [pendingAssistantQuery, executeUtterance]);
+
+  // While the assistant itself is speaking (or a live call owns the mic),
+  // the wake listener must be off so it never hears its own voice.
+  useEffect(() => {
+    if (!isNativeAndroid() || !wakeLoopEnabled) return;
+    if (isSpeaking || isBusy || callActive) {
+      void stopNativeWakeWordService();
+      void stopListeningNative();
+    } else if (!isListeningOnce) {
+      const t = window.setTimeout(() => void startNativeWakeWordService(assistantName), 900);
+      return () => window.clearTimeout(t);
+    }
+  }, [isSpeaking, isBusy, callActive, isListeningOnce, wakeLoopEnabled, assistantName]);
+
+  // Live-call timer
+  useEffect(() => {
+    if (!callActive) { setCallSeconds(0); return; }
+    const t = window.setInterval(() => setCallSeconds(v => v + 1), 1000);
+    return () => window.clearInterval(t);
+  }, [callActive]);
 
   // Android owns the always-on wake-word lifecycle in a microphone foreground service.
   useEffect(() => {
@@ -775,7 +804,7 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
     };
   }, [wakeLoopEnabled, executeUtterance, isBusy, isListeningOnce, isRecordingAudio]);
 
-  const handleListenOnce = async () => {
+  const handleListenOnce = async (silent = false) => {
     if (isListeningOnce) {
       manualListenRef.current = false;
       await stopListeningNative();
@@ -856,14 +885,15 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
             }
           }
         } else if (res.error && res.errorCode !== 6 && res.errorCode !== 7) {
-          onStatusToast(res.error);
-        } else {
+          if (!silent) onStatusToast(res.error);
+        } else if (!silent) {
           onStatusToast('صدایی واضح دریافت نشد؛ دوباره دکمه صحبت را بزنید یا دستور را تایپ کنید.');
         }
       } catch {
         onStatusToast('ارتباط با میکروفون برقرار نشد؛ دوباره تلاش کن.');
       } finally {
         manualListenRef.current = false;
+        lastListenEndRef.current = Date.now();
         setIsListeningOnce(false);
         if (wakeLoopEnabled) window.setTimeout(() => void startNativeWakeWordService(assistantName), 1200);
       }
@@ -908,6 +938,38 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
       setIsListeningOnce(false);
       onStatusToast('امکان فعال‌سازی میکروفون مرورگر نبود.');
     }
+  };
+
+  // Live call: keep the conversation going turn by turn, like a phone call.
+  useEffect(() => {
+    if (!callActive || isBusy || isSpeaking || isListeningOnce) return;
+    const t = window.setTimeout(() => {
+      if (callActiveRef.current) void handleListenOnce(true);
+    }, Math.max(500, 1600 - (Date.now() - lastListenEndRef.current)));
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [callActive, isBusy, isSpeaking, isListeningOnce, messages]);
+
+  const startLiveCall = async () => {
+    callActiveRef.current = true;
+    setCallActive(true);
+    if (wakeLoopEnabled) await stopNativeWakeWordService();
+    const greet = `سلام ${selfName} جان، من ${assistantName}م، گوشم با توئه؛ بگو چی کار کنم برات؟`;
+    appendMessage('assistant', greet);
+    if (autoSpeakReplies) {
+      await onSpeakText(greet, `پاسخ ${assistantName}`, 'custom', {queue: true, requireComplete: true}).catch(() => {});
+    }
+  };
+
+  const endLiveCall = async () => {
+    callActiveRef.current = false;
+    setCallActive(false);
+    onStopSpeech();
+    await stopListeningNative().catch(() => {});
+    webRecRef.current?.stop();
+    setIsListeningOnce(false);
+    appendMessage('assistant', `تماس تموم شد ${selfName} جان، هر وقت خواستی دوباره زنگ بزن.`);
+    if (wakeLoopEnabled) window.setTimeout(() => void startNativeWakeWordService(assistantName), 1200);
   };
 
   const handleSaveAssistantName = (e: React.FormEvent) => {
@@ -1030,7 +1092,7 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
           <div className="flex flex-wrap items-center gap-3">
             <button
               type="button"
-              onClick={handleListenOnce}
+              onClick={() => void handleListenOnce()}
               disabled={isBusy}
               className={`min-h-[64px] w-full sm:w-auto justify-center px-8 py-4 rounded-2xl font-extrabold text-base flex items-center gap-3 shadow-lg transition-colors cursor-pointer ${
                 isListeningOnce
@@ -1050,6 +1112,15 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
                 <div className="h-full rounded-full bg-teal-500 transition-[width] duration-100" style={{width: (isListeningOnce ? Math.max(5, Math.round(speechRms * 100)) : isSpeaking ? 45 : 0) + '%'}} />
               </div>
             )}
+
+            <button
+              type="button"
+              onClick={() => void startLiveCall()}
+              className="min-h-[64px] w-full sm:w-auto justify-center px-8 py-4 rounded-2xl font-extrabold text-base flex items-center gap-3 shadow-lg bg-teal-600 hover:bg-teal-700 text-white cursor-pointer"
+            >
+              <Phone className="w-5 h-5" />
+              <span>تماس زنده با {assistantName}</span>
+            </button>
 
             {isSpeaking && (
               <button
@@ -1389,6 +1460,15 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
               className="flex-1 min-h-[46px] rounded-xl border border-slate-200 dark:border-emerald-950 bg-slate-50 dark:bg-[#0D1614] px-3.5 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-emerald-700"
             />
             <button
+              type="button"
+              onClick={() => void handleListenOnce()}
+              title="ویس بفرست؛ حرفت به متن تبدیل می‌شود"
+              className={`min-h-[46px] px-4 rounded-xl text-white text-sm font-semibold flex items-center gap-1.5 cursor-pointer shrink-0 ${isListeningOnce ? 'bg-amber-600' : 'bg-teal-600 hover:bg-teal-700'}`}
+            >
+              <Mic className="w-4 h-4" />
+              <span>ویس</span>
+            </button>
+            <button
               type="submit"
               disabled={isBusy || !textInput.trim()}
               className="min-h-[46px] px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white text-sm font-semibold flex items-center gap-1.5 cursor-pointer shrink-0"
@@ -1441,6 +1521,60 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
           </div>
         </section>
       </div>
+
+      {callActive && (
+        <div className="fixed inset-0 z-[90] flex flex-col items-center justify-between bg-[#04121f]/97 px-5 py-8 text-white" role="dialog" aria-label="تماس زنده با دستیار">
+          <div className="text-center">
+            <p className="text-sm text-teal-300 font-bold">{assistantName} · تماس زنده</p>
+            <p className="mt-1 text-xs text-slate-300">
+              {isListeningOnce ? 'دارم گوش می‌دم…' : isSpeaking ? 'دارم جواب می‌دم…' : isBusy ? 'بذار چک کنم، چند لحظه صبر کن…' : 'متصل شدیم، بگو رفیق'}
+              {' · '}{toPersianDigits(`${String(Math.floor(callSeconds / 60)).padStart(2, '0')}:${String(callSeconds % 60).padStart(2, '0')}`)}
+            </p>
+          </div>
+          <RefighoCharacter
+            name={assistantName}
+            mood={isListeningOnce ? 'listening' : isSpeaking ? 'speaking' : isBusy ? 'thinking' : 'idle'}
+            size={230}
+          />
+          <div className="w-full max-w-md space-y-2 max-h-[26vh] overflow-y-auto">
+            {messages.slice(-4).map((msg) => (
+              <div key={msg.id} className={`rounded-2xl px-4 py-2.5 text-sm leading-7 ${msg.sender === 'user' ? 'bg-teal-700/80 mr-8' : 'bg-white/10 ml-8'}`}>
+                <span className="block text-[11px] opacity-70">{msg.sender === 'user' ? selfName : assistantName}</span>
+                {msg.text}
+              </div>
+            ))}
+            <div ref={chatEndRef} />
+          </div>
+          <form onSubmit={handleTextSubmit} className="flex w-full max-w-md gap-2">
+            <input
+              type="text"
+              value={textInput}
+              onChange={(e) => setTextInput(e.target.value)}
+              placeholder="یا اینجا بنویس…"
+              className="flex-1 min-h-[48px] rounded-2xl border border-white/20 bg-white/10 px-4 text-sm text-white placeholder:text-slate-400 focus:outline-none"
+            />
+            <button type="submit" disabled={isBusy || !textInput.trim()} className="min-h-[48px] px-4 rounded-2xl bg-teal-600 disabled:opacity-50 text-white text-sm font-bold cursor-pointer">بفرست</button>
+          </form>
+          <div className="flex items-center gap-6">
+            <button
+              type="button"
+              onClick={() => void handleListenOnce()}
+              title="ویس بفرست"
+              className={`flex h-16 w-16 items-center justify-center rounded-full text-white shadow-lg cursor-pointer ${isListeningOnce ? 'bg-amber-500' : 'bg-teal-500'}`}
+            >
+              <Mic className="w-7 h-7" />
+            </button>
+            <button
+              type="button"
+              onClick={() => void endLiveCall()}
+              title="قطع تماس"
+              className="flex h-16 w-16 items-center justify-center rounded-full bg-rose-600 text-white shadow-lg cursor-pointer"
+            >
+              <PhoneOff className="w-7 h-7" />
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
