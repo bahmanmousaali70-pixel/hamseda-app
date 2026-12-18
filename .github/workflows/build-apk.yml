@@ -442,9 +442,16 @@ jobs:
             EXISTING=""
           fi
           if [ -z "${EXISTING}" ]; then
-            gh api --method POST "${API}/git/refs" -f ref="refs/tags/${TAG}" -f sha="${EXPECTED}"
+            gh api --method POST "${API}/git/refs" -f ref="refs/tags/${TAG}" -f sha="${EXPECTED}" || true
           fi
-          ACTUAL="$(gh api "${API}/git/ref/tags/${TAG}" --jq '.object.sha')"
+          ACTUAL=""
+          for attempt in 1 2 3 4 5 6; do
+            if ACTUAL="$(gh api "${API}/git/ref/tags/${TAG}" --jq '.object.sha' 2>/dev/null)" && [ -n "${ACTUAL}" ]; then
+              break
+            fi
+            echo "Tag ${TAG} not readable yet (attempt ${attempt}); retrying..."
+            sleep 5
+          done
           test "${ACTUAL}" = "${EXPECTED}" || { echo "Release tag does not point to this workflow commit"; exit 1; }
           echo "Verified ${TAG} -> ${ACTUAL}"
 

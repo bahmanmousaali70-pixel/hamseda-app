@@ -4,6 +4,7 @@ import android.app.AppOpsManager;
 import android.app.usage.UsageEvents;
 import android.app.usage.UsageStatsManager;
 import android.content.Context;
+import android.os.Build;
 import android.os.Process;
 
 import java.util.Arrays;
@@ -27,8 +28,11 @@ public final class ForegroundAppDetector {
         try {
             AppOpsManager ops = (AppOpsManager) context.getSystemService(Context.APP_OPS_SERVICE);
             if (ops == null) return false;
-            int mode = ops.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS,
-                    Process.myUid(), context.getPackageName());
+            int mode = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+                    ? ops.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS,
+                            Process.myUid(), context.getPackageName())
+                    : ops.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS,
+                            Process.myUid(), context.getPackageName());
             return mode == AppOpsManager.MODE_ALLOWED;
         } catch (Exception ignored) {
             return false;
@@ -47,7 +51,10 @@ public final class ForegroundAppDetector {
             long lastTime = 0L;
             while (events.hasNextEvent()) {
                 events.getNextEvent(event);
-                if (event.getEventType() == UsageEvents.Event.ACTIVITY_RESUMED
+                int resumedType = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+                        ? UsageEvents.Event.ACTIVITY_RESUMED
+                        : UsageEvents.Event.MOVE_TO_FOREGROUND;
+                if (event.getEventType() == resumedType
                         && event.getTimeStamp() >= lastTime) {
                     lastTime = event.getTimeStamp();
                     lastForeground = event.getPackageName();

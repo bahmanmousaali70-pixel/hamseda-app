@@ -3,14 +3,14 @@ name: Build Myket Release APK
 # Manual only. This is the ONLY workflow that produces the APK submitted to
 # Myket: store distribution flag in the web bundle, myketRelease build type
 # (no REQUEST_INSTALL_PACKAGES), explicit versionCode above the installed
-# 1.0.1604 baseline, and artifact-only output (no OTA/delta/GitHub release).
+# 1.0.1638 direct baseline, and artifact-only output (no OTA/delta/GitHub release).
 on:
   workflow_dispatch:
     inputs:
       version_code:
-        description: 'versionCode (must be > 1604 and greater than any version already submitted to Myket)'
+        description: 'versionCode (must be > 1638, above the latest direct build, and greater than any version already submitted to Myket)'
         required: true
-        default: '1605'
+        default: '1650'
         type: string
 
 permissions:
@@ -32,8 +32,8 @@ jobs:
       - name: Validate version input
         run: |
           case "$APP_VERSION_CODE" in ''|*[!0-9]*) echo "version_code must be a number"; exit 1;; esac
-          if [ "$APP_VERSION_CODE" -le 1604 ]; then
-            echo "version_code $APP_VERSION_CODE is not above the installed 1.0.1604 baseline"
+          if [ "$APP_VERSION_CODE" -le 1638 ]; then
+            echo "version_code $APP_VERSION_CODE is not above the latest direct 1.0.1638 baseline"
             exit 1
           fi
           echo "Building Refigho $APP_VERSION_NAME (versionCode $APP_VERSION_CODE) for Myket"
