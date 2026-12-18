@@ -849,15 +849,30 @@ function media_words(string $s): array {
     $n=media_norm($s);
     return $n===''?[]:array_values(array_unique(explode(' ',$n)));
 }
-function radio_blocked(array $s): bool {
+function radio_is_parsa(array $s): bool {
+    $hay=' '.media_norm(implode(' ',array_filter([
+        (string)($s['id']??''),(string)($s['title']??''),(string)($s['artist']??''),
+        (string)($s['externalUrl']??''),(string)($s['streamUrl']??''),
+    ]))).' ';
+    return str_contains($hay,' پارسا ')||str_contains($hay,' parsa ');
+}
+/** Radio Parsa appears ONLY when its exact full name is searched. */
+function radio_exact_parsa_query(string $query): bool {
+    return in_array(media_norm($query),['رادیو پارسا','radio parsa'],true);
+}
+function radio_blocked(array $s,bool $allowParsa=false): bool {
     $hay=' '.media_norm(implode(' ',array_filter([
         (string)($s['id']??''),(string)($s['title']??''),(string)($s['artist']??''),
         (string)($s['tags']??''),(string)($s['country']??''),(string)($s['language']??''),
         (string)($s['externalUrl']??''),(string)($s['streamUrl']??''),
     ]))).' ';
-    // No political / religious / news / talk radio at all (incl. Radio Parsa).
+    // Country name, not religious content: "Islamic Republic Of Iran".
+    $hay=str_replace(' islamic republic of iran ',' iran ',$hay);
+    // No political / religious / news / talk radio at all. Radio Parsa is
+    // hidden from every list/search except an exact full-name search.
+    if(!$allowParsa&&radio_is_parsa($s)) return true;
     $terms=[
-        'پارسا','parsa','رادیو فردا','radio farda','radiofarda','ایران اینترنشنال','iran international','iranintl',
+        'رادیو فردا','radio farda','radiofarda','ایران اینترنشنال','iran international','iranintl',
         'مجاهد','mojahed','mujahed','mujahideen','mojahedin','زن زندگی آزادی','zan zendegi azadi','woman life freedom','zza',
         'bbc persian','bbc farsi','رادیو زمانه','radio zamaneh','صدای آمریکا','voice of america','voa persian','voa farsi',
         'سیاسی','سیاست','politics','political','government','election','opposition','activist','activism','protest','regime change',
@@ -897,31 +912,18 @@ function radio_is_persian(array $s): bool {
     // Curated Persian stations carry an explicit persian tag/language.
     return str_starts_with((string)($s['id']??''),'curated_')&&radio_has_tag($s,['persian']);
 }
-/** Hard per-category relevance filter: a station must prove it belongs. */
-function radio_matches_category(array $s,string $category): bool {
+/**
+ * Public list = music stations only. A station must carry a music tag
+ * (or be a curated Persian music station) and pass every blocked filter.
+ */
+function radio_is_music_station(array $s): bool {
     if(radio_blocked($s)) return false;
     $stream=trim((string)($s['streamUrl']??''));
     if($stream===''||(!preg_match('#^https?://#i',$stream)&&!str_starts_with($stream,'/api/audio-proxy?url='))) return false;
-    switch($category){
-        case 'persian_music':
-            return radio_is_persian($s)
-                &&radio_has_tag($s,['music','pop','traditional','folk','classical','nostalgic','oldies','iranian music','persian music','entertainment']);
-        case 'pop':
-            return radio_has_tag($s,['pop','persian pop','iranian pop','top 40','hits']);
-        case 'traditional':
-            return radio_has_tag($s,['traditional','classical','folk','traditional music','folk music','classical music'])
-                &&!radio_has_tag($s,['pop']);
-        case 'chill':
-            return radio_has_tag($s,['chill','chillout','ambient','lounge','relaxing','instrumental','easy listening','downtempo','sleep','meditation','smooth jazz']);
-        case 'sports':
-            return radio_has_tag($s,['sports','sport','live sports','football','soccer','sports radio']);
-        case 'world':
-            return !radio_is_persian($s)
-                &&strtoupper((string)($s['countrycode']??''))!=='IR'
-                &&radio_has_tag($s,['music','pop','rock','jazz','classical','dance','electronic','oldies','hits','top 40','hip hop','r b','country','latin','world music']);
-        default:
-            return false;
-    }
+    return radio_has_tag($s,['music','pop','traditional','folk','classical','nostalgic','oldies',
+        'iranian music','persian music','persian pop','iranian pop','top 40','hits','rock','jazz',
+        'dance','electronic','chill','chillout','ambient','lounge','relaxing','instrumental',
+        'easy listening','downtempo','sleep','meditation','smooth jazz','hip hop','r b','country','latin','world music']);
 }
 function radio_browser(string $params): array {
     foreach(['https://de1.api.radio-browser.info','https://all.api.radio-browser.info'] as $host){
@@ -955,7 +957,7 @@ function radio_browser_multi(array $paramsList): array {
         if(!$results[$i])$results[$i]=radio_browser($params);
     return $results;
 }
-function radio_map(array $rows): array {
+function radio_map(array $rows,bool $allowParsa=false): array {
     $out=[];
     foreach($rows as $s){
         $url=(string)($s['url_resolved']??$s['url']??'');
@@ -966,34 +968,17 @@ function radio_map(array $rows): array {
             'fallbackStreamUrls'=>[$url],'isLiveStream'=>true,'country'=>(string)($s['country']??''),
             'countrycode'=>(string)($s['countrycode']??''),'language'=>(string)($s['language']??''),
             'tags'=>(string)($s['tags']??''),'source'=>'radio','externalUrl'=>(string)($s['homepage']??'')];
-        if(!radio_blocked($item)) $out[]=$item;
+        if(!radio_blocked($item,$allowParsa)) $out[]=$item;
     }
     return $out;
 }
-function radio_category_label(string $category): string {
-    return ['persian_music'=>'موسیقی فارسی','pop'=>'پاپ فارسی / پاپ','traditional'=>'سنتی',
-        'chill'=>'آرامش و بی‌کلام','sports'=>'ورزش','world'=>'بین‌المللی','custom'=>'جستجوی آزاد'][$category]??$category;
-}
-function radio_stations(string $category,string $query): array {
+function radio_stations(string $query): array {
     $curated=curated_radio();
     $query=trim($query);
-    if($query!==''&&radio_blocked(['title'=>$query]))
-        return ['category'=>'custom','stations'=>[],'notice'=>'این عبارت در جستجوی رادیو پشتیبانی نمی‌شود. لطفاً نام یا سبک موسیقی دیگری وارد کنید.'];
-    // Legacy categories from older clients map onto the six supported ones;
-    // anything else (jazz/rock/rap/culture/comedy/...) is no longer offered.
-    $legacy=['iran'=>'persian_music','music'=>'persian_music','persian_fun'=>'persian_music',
-        'iran_pop'=>'pop','world_pop'=>'pop','iran_traditional'=>'traditional','world_traditional'=>'traditional',
-        'iran_classical'=>'traditional','world_classical'=>'traditional','iran_sports'=>'sports','world_sports'=>'sports'];
-    if(isset($legacy[$category])) $category=$legacy[$category];
-    $allowed=['persian_music','pop','traditional','chill','sports','world','custom'];
-    if(!in_array($category,$allowed,true))
-        return ['category'=>$category,'stations'=>[],'notice'=>'این دسته‌بندی رادیو دیگر پشتیبانی نمی‌شود؛ یکی از دسته‌های موسیقی فارسی، پاپ، سنتی، آرامش و بی‌کلام، ورزش یا بین‌المللی را انتخاب کنید.'];
     $merge=function(array ...$lists){
         $seen=[];$seenTitles=[];$out=[];
         foreach($lists as $list)foreach($list as $s){
             $key=media_norm((string)($s['title']??'')).'|'.(string)($s['streamUrl']??'');
-            // Same station via curated + Radio Browser (title differs only by a
-            // parenthetical / quality suffix) should appear once.
             $titleKey=media_norm((string)preg_replace('/\(.*?\)/u','',(string)($s['title']??'')));
             $titleKey=trim(preg_replace('/\b(128k|192k|320k|mp3|aac|fm|radio)\b/',' ',$titleKey) ?? $titleKey);
             $titleKey=trim(preg_replace('/\s+/',' ',$titleKey) ?? $titleKey).'|'.strtoupper((string)($s['countrycode']??''));
@@ -1002,8 +987,25 @@ function radio_stations(string $category,string $query): array {
         }
         return array_slice($out,0,30);
     };
-    if($category==='custom'){
-        if($query==='') return ['category'=>'custom','stations'=>[],'notice'=>'نام رادیو یا سبک موسیقی را وارد کنید.'];
+    // Exact full-name search is the ONLY way Radio Parsa ever appears.
+    if(radio_exact_parsa_query($query)){
+        $rows=array_merge(
+            radio_browser('name='.urlencode('Radio Parsa').'&limit=20&hidebroken=true&order=votes&reverse=true'),
+            radio_browser('name='.urlencode('رادیو پارسا').'&limit=20&hidebroken=true&order=votes&reverse=true'),
+            // The station is registered in Radio Browser simply as "parsa".
+            radio_browser('name=parsa&limit=20&hidebroken=true&order=votes&reverse=true')
+        );
+        $list=array_values(array_filter(radio_map($rows,true),
+            fn($s)=>radio_is_parsa($s)&&!radio_blocked($s,true)));
+        $list=array_slice($merge($list),0,1);
+        return ['stations'=>$list,
+            'notice'=>$list?'':'برای «'.$query.'» ایستگاه سالم و مرتبطی پیدا نشد.'];
+    }
+    if($query!==''&&radio_blocked(['title'=>$query]))
+        return ['stations'=>[],'notice'=>'این عبارت در جستجوی رادیو پشتیبانی نمی‌شود. لطفاً نام یا سبک موسیقی دیگری وارد کنید.'];
+    if($query!==''){
+        // Manual search only: match every query word; blocked filters (incl.
+        // Radio Parsa in any general search) still apply.
         $qWords=media_words($query);
         $matchesQuery=function(array $s)use($qWords){
             $hay=' '.media_norm(($s['title']??'').' '.($s['artist']??'').' '.($s['tags']??'')).' ';
@@ -1019,33 +1021,22 @@ function radio_stations(string $category,string $query): array {
             $tagRows=radio_browser('tag='.urlencode(mb_strtolower($query)).'&limit=30&hidebroken=true&order=votes&reverse=true');
             $list=$merge($list,array_values(array_filter(radio_map($tagRows),$matchesQuery)));
         }
-        return ['category'=>'custom','stations'=>$list,
+        return ['stations'=>$list,
             'notice'=>$list?'':'برای «'.$query.'» ایستگاه سالم و مرتبطی پیدا نشد.'];
     }
-    // Radio Browser queries per category: hidebroken + relevant language/tag only.
-    $queries=[
-        'persian_music'=>['language=persian&limit=100','language=farsi&limit=50'],
-        'pop'=>['language=persian&tag=pop&limit=60','tag=pop&limit=60'],
-        'traditional'=>['language=persian&tag=traditional&limit=40','language=persian&tag=folk&limit=40',
-            'language=persian&tag=classical&limit=40','tag=traditional&limit=60','tag=folk&limit=40','tag=classical&limit=40'],
-        'chill'=>['tag=chillout&limit=50','tag=ambient&limit=40','tag=instrumental&limit=40','tag=lounge&limit=40'],
-        'sports'=>['language=persian&tag=sports&limit=40','tag=sports&limit=80','tag=football&limit=40'],
-        'world'=>['tag=pop&limit=60','tag=music&limit=60','tag=dance&limit=40'],
-    ][$category];
-    $curatedInCategory=array_values(array_filter($curated,fn($s)=>radio_matches_category($s,$category)));
+    // No categories: one public list of music stations, Persian first.
+    $queries=['language=persian&limit=100','language=farsi&limit=50',
+        'tag=pop&limit=60','tag=chillout&limit=40','tag=traditional&limit=40','tag=music&limit=60'];
     $remote=[];
     $fullQueries=array_map(fn($params)=>$params.'&hidebroken=true&order=votes&reverse=true',$queries);
     foreach(radio_browser_multi($fullQueries) as $rows){
         foreach(radio_map($rows) as $station)
-            if(radio_matches_category($station,$category)) $remote[]=$station;
+            if(radio_is_music_station($station)) $remote[]=$station;
     }
-    // Persian stations first where the category prefers them.
-    if(in_array($category,['pop','traditional','sports'],true)){
-        usort($remote,fn($a,$b)=>(radio_is_persian($b)?1:0)<=>(radio_is_persian($a)?1:0));
-    }
-    $list=$merge($curatedInCategory,$remote);
-    return ['category'=>$category,'stations'=>$list,
-        'notice'=>$list?'':'برای دسته «'.radio_category_label($category).'» در حال حاضر ایستگاه سالم و مرتبطی پیدا نشد.'];
+    usort($remote,fn($a,$b)=>(radio_is_persian($b)?1:0)<=> (radio_is_persian($a)?1:0));
+    $list=$merge(array_values(array_filter($curated,'radio_is_music_station')),$remote);
+    return ['stations'=>$list,
+        'notice'=>$list?'':'در حال حاضر ایستگاه موسیقی سالم و مرتبطی پیدا نشد.'];
 }
 function weather_summary(string $city): ?array {
     $r=http_fetch('https://geocoding-api.open-meteo.com/v1/search?name='.urlencode($city).'&count=1&language=fa&format=json','GET',null,[],7);
@@ -1609,8 +1600,8 @@ function public_api(string $path,string $method): void {
     // --- radio / weather / podcast / music ---
     if($path==='/api/radio-stations'&&$method==='POST'){
         rate_limit('radio:'.client_ip(),60,60);
-        $r=radio_stations((string)($in['category']??'persian_music'),trim((string)($in['query']??'')));
-        json_out(['category'=>$r['category']??'persian_music','stations'=>$r['stations'],
+        $r=radio_stations(trim((string)($in['query']??'')));
+        json_out(['stations'=>$r['stations'],
             'notice'=>($r['notice']??'')!==''?$r['notice']:null]);
     }
     if($path==='/api/quick-weather'&&$method==='GET'){

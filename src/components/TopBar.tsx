@@ -114,7 +114,7 @@ export const TopBar: React.FC<TopBarProps> = ({
 
   return (
     <>
-      <header className="sticky top-0 z-30 border-b luxury-header backdrop-blur-xl">
+      <header className="rf-shell-header sticky top-0 z-30 border-b luxury-header backdrop-blur-xl">
         <div className="relative w-full max-w-7xl mx-auto px-3 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
           <div className="flex items-center gap-2.5 min-w-0 shrink-0">
             <button
@@ -128,7 +128,7 @@ export const TopBar: React.FC<TopBarProps> = ({
               <img
                 src={assetUrl('refigho-icon.png')}
                 alt="لوگوی رفیقو"
-                className="w-8 h-8 rounded-xl object-cover shrink-0 shadow-xs"
+                className="rf-shell-logo w-10 h-10 rounded-2xl object-cover shrink-0"
               />
               <span>رفیقو</span>
             </button>
@@ -296,7 +296,7 @@ export const TopBar: React.FC<TopBarProps> = ({
 
       {/* Mobile Clear 5-Slot Thumb Dock */}
       <nav
-        className="lg:hidden fixed bottom-0 left-0 right-0 z-40 luxury-dock backdrop-blur-xl border-t shadow-[0_-10px_30px_rgba(0,0,0,0.08)] pb-safe"
+        className="rf-shell-dock lg:hidden fixed bottom-0 left-0 right-0 z-40 luxury-dock backdrop-blur-xl border-t pb-safe"
         aria-label="ناوبری پایین"
       >
         <div className="grid grid-cols-6 items-stretch h-[68px] w-full min-w-0 px-0">

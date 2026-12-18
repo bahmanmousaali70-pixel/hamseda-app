@@ -3,8 +3,6 @@ import {toPersianDigits} from '../data/persianLibrary';
 import {apiUrl, safeReadJsonResponse} from '../services/apiConfig';
 import type {MusicTrack} from '../types/app';
 
-export type RadioCategory = 'persian_music' | 'pop' | 'traditional' | 'chill' | 'sports' | 'world' | 'custom';
-
 const RADIO_STORAGE_KEY = 'rmz_radio_stations_v1';
 
 type HlsInstance = {
@@ -70,7 +68,29 @@ function resolveDirectMediaUrl(url: string): string {
   return url.startsWith('/api/') ? apiUrl(url) : url;
 }
 
-function isRestrictedRadioStation(station: Partial<MusicTrack> & {name?: string; description?: string; homepage?: string; website?: string; url?: string; url_resolved?: string; stationuuid?: string; language?: string; countrycode?: string}): boolean {
+function normalizeRadioText(value: string): string {
+  return value.toLocaleLowerCase('fa')
+    .replace(/[يى]/g, 'ی').replace(/ك/g, 'ک').replace(/آ/g, 'ا')
+    .replace(/[\u064B-\u065F\u0670\u0640\u200C\u200D]/g, ' ')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replace(/\s+/g, ' ');
+}
+
+/** Radio Parsa appears ONLY when its exact full name is searched. */
+export function isExactParsaQuery(query: string): boolean {
+  const q = normalizeRadioText(query);
+  return q === 'رادیو پارسا' || q === 'radio parsa';
+}
+
+export function isParsaStation(station: Partial<MusicTrack> & {name?: string; homepage?: string; website?: string; url?: string; url_resolved?: string}): boolean {
+  const hay = ' ' + normalizeRadioText([
+    station.id, station.title, station.name, station.artist,
+    station.homepage, station.website, station.url, station.url_resolved, station.streamUrl,
+  ].filter((v) => typeof v === 'string').join(' ')) + ' ';
+  return hay.includes(' پارسا ') || hay.includes(' parsa ');
+}
+
+function isRestrictedRadioStation(station: Partial<MusicTrack> & {name?: string; description?: string; homepage?: string; website?: string; url?: string; url_resolved?: string; stationuuid?: string; language?: string; countrycode?: string}, allowParsa = false): boolean {
+  if (!allowParsa && isParsaStation(station)) return true;
   const normalized = [
     station.id, station.title, station.name, station.artist, station.tags,
     station.description, station.homepage, station.website, station.url,
@@ -96,8 +116,8 @@ function isRestrictedRadioStation(station: Partial<MusicTrack> & {name?: string;
     'current affairs', 'radio politics', 'politics radio', 'politics', 'political', 'government', 'election', 'opposition', 'activist', 'activism', 'protest', 'regime change', 'news talk',
     'سیاست', 'سیاسی', 'دولت', 'حکومت', 'انتخابات', 'اپوزیسیون', 'فعال سیاسی', 'اعتراض', 'اعتراضات', 'اخبار سیاسی', 'گفتگوی سیاسی', 'گفت و گوی سیاسی', 'بحث سیاسی', 'تحلیل سیاسی', 'رادیو سیاسی',
     'زن زندگی آزادی', 'zan zendegi azadi', 'radio zza',
-    // No religious / talk radio either (incl. Radio Parsa, always blocked).
-    'پارسا', 'parsa',
+    // No religious / talk radio either. Radio Parsa is handled above:
+    // hidden everywhere except an exact full-name search.
     'quran', 'koran', 'islam', 'islamic', 'muslim', 'christian', 'christianity', 'church', 'mosque', 'masjed',
     'gospel', 'bible', 'religion', 'religious', 'worship', 'sermon', 'preach', 'preaching',
     'catholic', 'protestant', 'evangelical', 'synagogue', 'christmas', 'xmas', 'کریسمس',
@@ -105,7 +125,6 @@ function isRestrictedRadioStation(station: Partial<MusicTrack> & {name?: string;
     'talk', 'talk radio', 'talk show', 'sport talk', 'sports talk', 'talk sport', 'talk sports',
     'گفتگو', 'گفت و گو', 'مصاحبه', 'مناظره',
   ];
-  if (words.has('پارسا') || words.has('parsa')) return true;
   if (words.has('zza') || (words.has('زن') && words.has('زندگی') && words.has('آزادی')) ||
       (words.has('woman') && words.has('life') && words.has('freedom')) ||
       (words.has('zan') && words.has('zendegi') && words.has('azadi'))) return true;
@@ -122,7 +141,6 @@ export interface PersistentMediaPlayer {
   radioAudioRef: React.RefObject<HTMLAudioElement | null>;
   tracks: MusicTrack[];
   radioStations: MusicTrack[];
-  radioCategory: RadioCategory;
   radioNotice: string;
   radioBusy: boolean;
   currentMusicIndex: number;
@@ -154,7 +172,7 @@ export interface PersistentMediaPlayer {
   handleNextRadio: () => void;
   handleSeekMusic: (seconds: number) => void;
   handleDeleteRadioStation: (stationId: string) => void;
-  handleFetchRadio: (category: RadioCategory, customQueryText?: string) => Promise<void>;
+  handleFetchRadio: (query?: string) => Promise<void>;
   audioEventHandlers: {
     music: {
       onTimeUpdate: () => void;
@@ -181,7 +199,6 @@ export function useMediaPlayer(opts: {
 }): PersistentMediaPlayer {
   const {rawMusicTracks, isOnline, onStatusToast} = opts;
 
-  const [radioCategory, setRadioCategory] = useState<RadioCategory>('persian_music');
   const [radioNotice, setRadioNotice] = useState('');
   const [radioBusy, setRadioBusy] = useState(false);
   const [radioStations, setRadioStations] = useState<MusicTrack[]>(() => {
@@ -249,7 +266,7 @@ export function useMediaPlayer(opts: {
   // Persist radio stations locally
   useEffect(() => {
     try {
-      localStorage.setItem(RADIO_STORAGE_KEY, JSON.stringify(radioStations));
+      localStorage.setItem(RADIO_STORAGE_KEY, JSON.stringify(radioStations.filter((station) => !isParsaStation(station))));
     } catch {
       // ignore quota issues
     }
@@ -684,56 +701,42 @@ export function useMediaPlayer(opts: {
   );
 
   const handleFetchRadio = useCallback(
-    async (requestedCategory: RadioCategory, customQueryText = '') => {
+    async (queryText = '') => {
       if (!isOnline) {
         onStatusToast('اتصال به ایستگاه‌های رادیویی زنده نیازمند اینترنت است.');
         return;
       }
-      // Only the six supported categories (+ custom) exist; map any legacy value.
-      const legacyCategoryMap: Record<string, RadioCategory> = {
-        iran: 'persian_music', music: 'persian_music', persian_fun: 'persian_music',
-        iran_pop: 'pop', world_pop: 'pop',
-        iran_traditional: 'traditional', world_traditional: 'traditional',
-        iran_classical: 'traditional', world_classical: 'traditional',
-        iran_sports: 'sports', world_sports: 'sports',
-      };
-      const category: RadioCategory =
-        legacyCategoryMap[requestedCategory as string] ??
-        (['persian_music', 'pop', 'traditional', 'chill', 'sports', 'world', 'custom'].includes(requestedCategory)
-          ? requestedCategory
-          : 'persian_music');
-      const categoryLabels: Record<RadioCategory, string> = {
-        persian_music: 'موسیقی فارسی', pop: 'پاپ فارسی / پاپ', traditional: 'سنتی',
-        chill: 'آرامش و بی‌کلام', sports: 'ورزش', world: 'بین‌المللی', custom: 'جستجوی آزاد',
-      };
-      setRadioCategory(category);
+      // No categories: empty query = public music list, otherwise manual
+      // search. Radio Parsa only via its exact full name.
+      const query = queryText.trim();
+      const allowParsa = isExactParsaQuery(query);
       setRadioBusy(true);
       setRadioNotice('');
       try {
-        // Keep the original single-catalog flow: one request, one unified station list.
         const res = await fetch(apiUrl('/api/radio-stations'), {
           method: 'POST',
           headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({category, query: customQueryText}),
+          body: JSON.stringify({query}),
         });
         const parsed = await safeReadJsonResponse<{stations?: MusicTrack[]; notice?: string; error?: string}>(res);
         if (parsed.isHtml || !parsed.data) {
           throw new Error('سرور رادیو موقتاً پاسخ نامعتبر داد؛ لطفاً دوباره امتحان کنید.');
         }
         if (!res.ok) throw new Error(parsed.data.error || 'خطا در دریافت رادیوها');
-        // Blocked (political/religious/news/talk/Parsa) and unplayable stations never show.
+        // Blocked (political/religious/news/talk) and unplayable stations
+        // never show; Parsa only on exact full-name search, and then alone.
         const seenStreamUrls = new Set<string>();
-        const list = (Array.isArray(parsed.data.stations) ? parsed.data.stations : []).filter((station) => {
-          if (isRestrictedRadioStation(station) || directMediaCandidates(station).length === 0) return false;
+        let list = (Array.isArray(parsed.data.stations) ? parsed.data.stations : []).filter((station) => {
+          if (isRestrictedRadioStation(station, allowParsa) || directMediaCandidates(station).length === 0) return false;
           const key = station.streamUrl || station.id;
           if (seenStreamUrls.has(key)) return false;
           seenStreamUrls.add(key);
           return true;
         });
-        const emptyNotice =
-          category === 'custom' && customQueryText.trim()
-            ? `برای «${customQueryText.trim()}» ایستگاه سالم و مرتبطی پیدا نشد.`
-            : `برای دسته «${categoryLabels[category]}» در حال حاضر ایستگاه سالم و مرتبطی پیدا نشد.`;
+        if (allowParsa) list = list.filter((station) => isParsaStation(station)).slice(0, 1);
+        const emptyNotice = query
+          ? `برای «${query}» ایستگاه سالم و مرتبطی پیدا نشد.`
+          : 'در حال حاضر ایستگاه موسیقی سالم و مرتبطی پیدا نشد.';
         const notice = parsed.data.notice || (list.length === 0 ? emptyNotice : '');
         stopRadioPlayback();
         setCurrentRadioIndex(-1);
@@ -927,7 +930,6 @@ export function useMediaPlayer(opts: {
     radioAudioRef,
     tracks,
     radioStations,
-    radioCategory,
     radioNotice,
     radioBusy,
     currentMusicIndex,

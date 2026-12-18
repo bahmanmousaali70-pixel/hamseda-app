@@ -929,3 +929,234 @@ html,body,.app-shell,.luxury-card,.luxury-header,.luxury-dock{
   .rf-eq i{ transform:scaleY(.45); }
   html,body,.app-shell,.luxury-card,.luxury-header,.luxury-dock{ transition:none; }
 }
+
+/* =====================================================================
+   Design layer v6 — REAL themes + main theme rebuilt from scratch.
+   Root cause of "themes don't change": components use fixed Tailwind
+   palettes (emerald/amber/slate/teal = ~3,400 classes) and arbitrary
+   hex surfaces; v5 only remapped emerald for some themes and never
+   slate. v6 remaps EVERY palette in EVERY theme and re-skins the
+   arbitrary-hex surfaces/borders, so bg, cards, header, dock,
+   buttons and text all follow the selected theme.
+   ===================================================================== */
+:root[data-theme="emerald-pearl"]{--color-emerald-50:#ECFDF5;--color-emerald-100:#D1FAE5;--color-emerald-200:#A7F3D0;--color-emerald-300:#6EE7B7;--color-emerald-400:#34D399;--color-emerald-500:#10B981;--color-emerald-600:#059669;--color-emerald-700:#047857;--color-emerald-800:#065F46;--color-emerald-900:#064E3B;--color-emerald-950:#022C22;--color-amber-50:#FFFBEB;--color-amber-100:#FEF3C7;--color-amber-200:#FDE68A;--color-amber-300:#FCD34D;--color-amber-400:#FBBF24;--color-amber-500:#D4AF37;--color-amber-600:#B8912A;--color-amber-700:#97751F;--color-amber-800:#755A14;--color-amber-900:#57420D;--color-amber-950:#332603;--color-slate-50:#F2F7F4;--color-slate-100:#E4EFE8;--color-slate-200:#C9DCD1;--color-slate-300:#A3BFB0;--color-slate-400:#7A9B88;--color-slate-500:#5B7D6A;--color-slate-600:#476355;--color-slate-700:#394F44;--color-slate-800:#2B3D34;--color-slate-900:#1D2A23;--color-slate-950:#101A14;--color-teal-50:#F0FDF9;--color-teal-100:#CCFBF1;--color-teal-200:#99F6E4;--color-teal-300:#5EEAD4;--color-teal-400:#2DD4BF;--color-teal-500:#14B8A6;--color-teal-600:#0D9488;--color-teal-700:#0F766E;--color-teal-800:#115E59;--color-teal-900:#134E4A;--color-teal-950:#042F2E}
+:root[data-theme="velvet-night"]{--color-emerald-50:#FBF6E3;--color-emerald-100:#F5EAC4;--color-emerald-200:#EBD98F;--color-emerald-300:#E8CF7A;--color-emerald-400:#D4AF37;--color-emerald-500:#B8912A;--color-emerald-600:#8A6D1F;--color-emerald-700:#755A14;--color-emerald-800:#5C470F;--color-emerald-900:#423207;--color-emerald-950:#2A1F04;--color-amber-50:#FFFBEB;--color-amber-100:#FEF3C7;--color-amber-200:#FDE68A;--color-amber-300:#FCD34D;--color-amber-400:#FBBF24;--color-amber-500:#D4AF37;--color-amber-600:#B8912A;--color-amber-700:#97751F;--color-amber-800:#755A14;--color-amber-900:#57420D;--color-amber-950:#332603;--color-slate-50:#F7F4EC;--color-slate-100:#EDE8DA;--color-slate-200:#D8D0BA;--color-slate-300:#B8AE92;--color-slate-400:#968C70;--color-slate-500:#776F57;--color-slate-600:#5E5845;--color-slate-700:#484337;--color-slate-800:#363227;--color-slate-900:#24211A;--color-slate-950:#14120D;--color-teal-50:#FBF6E3;--color-teal-100:#F5EAC4;--color-teal-200:#EBD98F;--color-teal-300:#E8CF7A;--color-teal-400:#D4AF37;--color-teal-500:#B8912A;--color-teal-600:#8A6D1F;--color-teal-700:#755A14;--color-teal-800:#5C470F;--color-teal-900:#423207;--color-teal-950:#2A1F04}
+:root[data-theme="plum-noir"]{--color-emerald-50:#FAF5FF;--color-emerald-100:#F3E8FF;--color-emerald-200:#E9D5FF;--color-emerald-300:#D8B4FE;--color-emerald-400:#C084FC;--color-emerald-500:#A855F7;--color-emerald-600:#9333EA;--color-emerald-700:#7E22CE;--color-emerald-800:#6B21A8;--color-emerald-900:#581C87;--color-emerald-950:#2E1065;--color-amber-50:#FDF2F8;--color-amber-100:#FCE7F3;--color-amber-200:#FBCFE8;--color-amber-300:#F9A8D4;--color-amber-400:#F472B6;--color-amber-500:#EC4899;--color-amber-600:#DB2777;--color-amber-700:#BE185D;--color-amber-800:#9D174D;--color-amber-900:#831843;--color-amber-950:#500724;--color-slate-50:#F5F0FA;--color-slate-100:#E9E0F4;--color-slate-200:#D3C2E6;--color-slate-300:#B198CC;--color-slate-400:#8E72AC;--color-slate-500:#6F558C;--color-slate-600:#58436F;--color-slate-700:#433356;--color-slate-800:#322540;--color-slate-900:#21172C;--color-slate-950:#130B1C;--color-teal-50:#FAF5FF;--color-teal-100:#F3E8FF;--color-teal-200:#E9D5FF;--color-teal-300:#D8B4FE;--color-teal-400:#C084FC;--color-teal-500:#A855F7;--color-teal-600:#9333EA;--color-teal-700:#7E22CE;--color-teal-800:#6B21A8;--color-teal-900:#581C87;--color-teal-950:#2E1065}
+:root[data-theme="nordic-linen"]{--color-emerald-50:#EFF6FF;--color-emerald-100:#DBEAFE;--color-emerald-200:#BFDBFE;--color-emerald-300:#7DD3FC;--color-emerald-400:#38BDF8;--color-emerald-500:#0EA5E9;--color-emerald-600:#0369A1;--color-emerald-700:#075985;--color-emerald-800:#0C4A6E;--color-emerald-900:#082F49;--color-emerald-950:#041E33;--color-amber-50:#FFFBEB;--color-amber-100:#FEF3C7;--color-amber-200:#FDE68A;--color-amber-300:#FCD34D;--color-amber-400:#FBBF24;--color-amber-500:#D4AF37;--color-amber-600:#B8912A;--color-amber-700:#97751F;--color-amber-800:#755A14;--color-amber-900:#57420D;--color-amber-950:#332603;--color-slate-50:#EFF6FC;--color-slate-100:#DCEBF6;--color-slate-200:#BAD3E8;--color-slate-300:#8FB2D1;--color-slate-400:#648DB1;--color-slate-500:#4A6E90;--color-slate-600:#3A5873;--color-slate-700:#2C4459;--color-slate-800:#203344;--color-slate-900:#15222E;--color-slate-950:#0A141D;--color-teal-50:#ECFEFF;--color-teal-100:#CFFAFE;--color-teal-200:#A5F3FC;--color-teal-300:#67E8F9;--color-teal-400:#22D3EE;--color-teal-500:#06B6D4;--color-teal-600:#0891B2;--color-teal-700:#0E7490;--color-teal-800:#155E75;--color-teal-900:#164E63;--color-teal-950:#083344}
+:root[data-theme="espresso-sand"]{--color-emerald-50:#EFF6F2;--color-emerald-100:#DCEBE2;--color-emerald-200:#B9D6C6;--color-emerald-300:#8ABCA4;--color-emerald-400:#4E9A7E;--color-emerald-500:#1F7D63;--color-emerald-600:#0B6B53;--color-emerald-700:#095743;--color-emerald-800:#074233;--color-emerald-900:#053026;--color-emerald-950:#032019;--color-amber-50:#FFFBEB;--color-amber-100:#FEF3C7;--color-amber-200:#FDE68A;--color-amber-300:#FCD34D;--color-amber-400:#F59E0B;--color-amber-500:#B48A3E;--color-amber-600:#97751F;--color-amber-700:#7A5C17;--color-amber-800:#5C470F;--color-amber-900:#423207;--color-amber-950:#2A1F04;--color-slate-50:#F7F7F4;--color-slate-100:#EFEFEA;--color-slate-200:#DEDED4;--color-slate-300:#C2C2B4;--color-slate-400:#9C9C8C;--color-slate-500:#78786A;--color-slate-600:#5E5E52;--color-slate-700:#48483E;--color-slate-800:#36362E;--color-slate-900:#24241E;--color-slate-950:#141410;--color-teal-50:#F0FDF9;--color-teal-100:#CCFBF1;--color-teal-200:#99F6E4;--color-teal-300:#5EEAD4;--color-teal-400:#2DD4BF;--color-teal-500:#14B8A6;--color-teal-600:#0D9488;--color-teal-700:#0F766E;--color-teal-800:#115E59;--color-teal-900:#134E4A;--color-teal-950:#042F2E}
+
+/* Arbitrary-hex surfaces/borders follow the theme in every theme */
+:root[data-theme] .dark\:bg-\[\#0B1312\],:root[data-theme] .dark\:bg-\[\#0B1412\],
+:root[data-theme] .dark\:bg-\[\#0D1614\],:root[data-theme] .dark\:bg-\[\#0E1816\],
+:root[data-theme] .dark\:bg-\[\#0B1512\],:root[data-theme] .dark\:bg-\[\#0E1715\],
+:root[data-theme] .dark\:bg-\[\#09110F\],:root[data-theme] .dark\:bg-\[\#171512\],
+:root[data-theme] .dark\:bg-\[\#162724\],:root[data-theme] .dark\:bg-\[\#162623\],
+:root[data-theme] .dark\:bg-\[\#14231E\],:root[data-theme] .dark\:bg-\[\#14211f\],
+:root[data-theme] .dark\:bg-\[\#111E1B\],:root[data-theme] .dark\:bg-\[\#10201D\],
+:root[data-theme] .dark\:bg-\[\#0d0d0c\],:root[data-theme] .dark\:bg-\[\#0E1B18\],
+:root[data-theme] .dark\:bg-\[\#172724\],:root[data-theme] .dark\:bg-\[\#12201D\],
+:root[data-theme] .bg-\[\#162C28\],:root[data-theme] .bg-\[\#11221F\]{
+  background-color:var(--luxury-subtle);
+}
+:root[data-theme] .dark\:bg-\[\#121E1C\]{ background-color:var(--luxury-surface); }
+:root[data-theme] .bg-\[\#FAF9F6\],:root[data-theme] .bg-\[\#F7F6F2\],
+:root[data-theme] .bg-\[\#F0EEE8\],:root[data-theme] .bg-\[\#F6F8F7\]{
+  background-color:var(--luxury-bg);
+}
+:root[data-theme] .border-\[\#DFDBD0\],:root[data-theme] .border-\[\#E6E2D8\],
+:root[data-theme] .border-\[\#D9D4C8\]{ border-color:var(--luxury-border); }
+:root[data-theme] .bg-white{ background-color:var(--luxury-surface); }
+:root[data-theme] .text-slate-900,:root[data-theme] .text-slate-800{ color:var(--luxury-text); }
+:root[data-theme] .dark\:text-slate-100,:root[data-theme] .dark\:text-white{ color:var(--luxury-text); }
+
+/* ===== Main theme (زمردی طلایی) rebuilt from scratch; other themes
+   share the same system through their variables ===== */
+:root[data-theme="emerald-pearl"]{
+  --luxury-bg:#03120C; --luxury-surface:#0A2A1E; --luxury-subtle:#0E3527;
+  --luxury-border:rgba(212,175,55,.34);
+  --luxury-header:rgba(4,26,18,.88); --luxury-dock:rgba(4,26,18,.92);
+  --luxury-accent:#10B981; --luxury-gold:#D4AF37;
+  --luxury-text:#F4FAF6; --luxury-muted:#AEC6B8;
+}
+body{ font-size:16px; line-height:1.75; }
+.app-shell{
+  background:
+    radial-gradient(ellipse 90% 55% at 85% -10%,color-mix(in srgb,var(--rf-accent-2) 22%,transparent),transparent 60%),
+    radial-gradient(ellipse 80% 50% at 8% 0%,color-mix(in srgb,var(--rf-gold) 14%,transparent),transparent 58%),
+    radial-gradient(ellipse 70% 45% at 50% 115%,color-mix(in srgb,var(--rf-accent) 16%,transparent),transparent 62%),
+    linear-gradient(175deg,color-mix(in srgb,var(--luxury-bg) 82%,#000),var(--luxury-bg) 42%,color-mix(in srgb,var(--luxury-bg) 88%,var(--rf-accent)));
+  background-attachment:fixed;
+  color:var(--luxury-text);
+}
+.luxury-card{
+  background:linear-gradient(160deg,color-mix(in srgb,var(--luxury-surface) 88%,#fff 4%),color-mix(in srgb,var(--luxury-surface) 94%,transparent));
+  border:1px solid color-mix(in srgb,var(--rf-gold) 30%,var(--luxury-border));
+  border-radius:28px;
+  box-shadow:0 30px 60px -30px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.09),inset 0 0 0 1px rgba(255,255,255,.03);
+  backdrop-filter:blur(14px) saturate(1.25);
+  -webkit-backdrop-filter:blur(14px) saturate(1.25);
+}
+:root[data-theme="espresso-sand"] .luxury-card{
+  background:linear-gradient(160deg,#FFFFFF,#F4F4EE);
+  box-shadow:0 24px 48px -28px rgba(20,40,30,.28),inset 0 1px 0 #fff;
+}
+.luxury-surface-subtle{
+  background:color-mix(in srgb,var(--luxury-subtle) 86%,transparent);
+  border:1px solid color-mix(in srgb,var(--rf-gold) 20%,var(--luxury-border));
+  border-radius:20px;
+}
+.luxury-header{
+  background:linear-gradient(180deg,color-mix(in srgb,var(--luxury-header) 96%,transparent),color-mix(in srgb,var(--luxury-header) 84%,transparent));
+  border-bottom:1px solid color-mix(in srgb,var(--rf-gold) 34%,transparent);
+  box-shadow:0 18px 40px -24px rgba(0,0,0,.55);
+  backdrop-filter:blur(20px) saturate(1.35);
+  -webkit-backdrop-filter:blur(20px) saturate(1.35);
+}
+.luxury-dock{
+  background:linear-gradient(0deg,color-mix(in srgb,var(--luxury-dock) 97%,transparent),color-mix(in srgb,var(--luxury-dock) 86%,transparent));
+  border-top:1px solid color-mix(in srgb,var(--rf-gold) 36%,transparent);
+  box-shadow:0 -22px 48px -24px rgba(0,0,0,.6);
+  backdrop-filter:blur(22px) saturate(1.35);
+  -webkit-backdrop-filter:blur(22px) saturate(1.35);
+}
+.app-shell h1{ font-size:clamp(1.45rem,5.2vw,2rem); line-height:1.5; letter-spacing:-.01em; }
+.app-shell h2{ font-size:clamp(1.15rem,4.2vw,1.4rem); line-height:1.6; }
+.app-shell button{ font-weight:700; }
+.app-shell input,.app-shell select,.app-shell textarea{
+  background-color:color-mix(in srgb,var(--luxury-subtle) 82%,transparent);
+  border-color:color-mix(in srgb,var(--rf-gold) 22%,var(--luxury-border));
+  color:var(--luxury-text);
+  border-radius:16px;
+}
+.app-shell input::placeholder,.app-shell textarea::placeholder{ color:var(--luxury-muted); }
+
+/* ===== Fullscreen luxury player (new) + mini player harmony ===== */
+.rf-full-player{
+  position:fixed; inset:0; z-index:90; overflow-y:auto;
+  color:#fff;
+  background:
+    radial-gradient(ellipse 90% 55% at 85% -10%,color-mix(in srgb,var(--rf-accent-2) 30%,transparent),transparent 60%),
+    radial-gradient(ellipse 80% 50% at 8% 0%,color-mix(in srgb,var(--rf-gold) 20%,transparent),transparent 58%),
+    linear-gradient(175deg,color-mix(in srgb,var(--rf-player-base) 80%,#000),var(--rf-player-base) 45%,color-mix(in srgb,var(--rf-player-base) 82%,var(--rf-accent)));
+}
+.rf-full-cover{
+  width:min(78vw,340px); aspect-ratio:1; border-radius:36px; overflow:hidden; position:relative;
+  border:2px solid color-mix(in srgb,var(--rf-gold) 72%,transparent);
+  box-shadow:0 44px 90px -28px rgba(0,0,0,.75),0 0 0 6px rgba(255,255,255,.04),0 0 64px -12px color-mix(in srgb,var(--rf-gold) 55%,transparent);
+}
+.rf-full-player.is-playing .rf-full-cover{ animation:rf-cover-breathe 3.6s ease-in-out infinite; }
+@keyframes rf-cover-breathe{
+  0%,100%{ box-shadow:0 44px 90px -28px rgba(0,0,0,.75),0 0 0 6px rgba(255,255,255,.04),0 0 44px -14px color-mix(in srgb,var(--rf-gold) 45%,transparent); }
+  50%{ box-shadow:0 44px 90px -28px rgba(0,0,0,.75),0 0 0 6px rgba(255,255,255,.05),0 0 84px -10px color-mix(in srgb,var(--rf-gold) 70%,transparent); }
+}
+.rf-eq-xl{ display:flex; align-items:flex-end; justify-content:center; gap:3px; height:64px; }
+.rf-eq-xl i{
+  flex:1; max-width:7px; min-height:5px; border-radius:99px;
+  background:linear-gradient(to top,var(--rf-accent-2),var(--rf-gold));
+  transform-origin:bottom; transform:scaleY(.18); opacity:.85;
+}
+.rf-eq-xl.is-playing i{ animation:rf-eq-wave 1.15s ease-in-out infinite alternate; }
+.rf-eq-xl i:nth-child(3n){ animation-duration:.82s; }
+.rf-eq-xl i:nth-child(4n){ animation-duration:1.42s; }
+.rf-eq-xl i:nth-child(5n){ animation-delay:.18s; }
+.rf-eq-xl i:nth-child(7n){ animation-delay:.34s; }
+@keyframes rf-eq-wave{ from{ transform:scaleY(.14); } to{ transform:scaleY(1); } }
+.rf-live-badge{
+  display:inline-flex; align-items:center; gap:8px; padding:7px 16px; border-radius:999px;
+  border:1px solid color-mix(in srgb,var(--rf-gold) 50%,transparent);
+  background:rgba(0,0,0,.32); font-size:12px; font-weight:800; letter-spacing:.04em;
+}
+.rf-live-badge .dot{ width:9px; height:9px; border-radius:50%; background:#F87171; box-shadow:0 0 14px #F87171; }
+.rf-full-player.is-playing .rf-live-badge .dot{ animation:rf-live-pulse 1.4s ease-in-out infinite; }
+@keyframes rf-live-pulse{ 0%,100%{ transform:scale(1); opacity:1; } 50%{ transform:scale(1.45); opacity:.65; } }
+.rf-mini-player{
+  border:1px solid color-mix(in srgb,var(--rf-gold) 46%,transparent) !important;
+  box-shadow:0 26px 56px -20px rgba(0,0,0,.7),inset 0 1px 0 rgba(255,255,255,.12) !important;
+  backdrop-filter:blur(20px) saturate(1.35);
+  -webkit-backdrop-filter:blur(20px) saturate(1.35);
+}
+@media (prefers-reduced-motion:reduce){
+  .rf-full-player.is-playing .rf-full-cover,.rf-eq-xl.is-playing i,
+  .rf-full-player.is-playing .rf-live-badge .dot{ animation:none !important; }
+}
+
+
+/* =====================================================================
+   Design layer v7 — whole-app shell rebuilt from scratch.
+   One adult ultra-luxury system for header, navigation, cards, today,
+   assistant, media, settings and tariff. Appearance only; no logic.
+   Everything is driven by the theme variables, so all five themes
+   share this shell.
+   ===================================================================== */
+.rf-shell-header{
+  margin:10px 10px 0; border-radius:24px;
+  border:1px solid color-mix(in srgb,var(--rf-gold) 38%,transparent);
+  box-shadow:0 26px 52px -26px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.10);
+}
+.rf-shell-logo{
+  border:1.5px solid color-mix(in srgb,var(--rf-gold) 65%,transparent);
+  box-shadow:0 10px 24px -10px rgba(0,0,0,.6),0 0 22px -8px color-mix(in srgb,var(--rf-gold) 65%,transparent);
+}
+.rf-shell-dock{
+  margin:0 10px calc(10px + env(safe-area-inset-bottom,0px));
+  border-radius:26px;
+  border:1px solid color-mix(in srgb,var(--rf-gold) 38%,transparent);
+  box-shadow:0 30px 60px -24px rgba(0,0,0,.7),inset 0 1px 0 rgba(255,255,255,.10);
+  overflow:hidden;
+}
+.rf-shell-main{ display:flex; flex-direction:column; gap:1.25rem; }
+.rf-shell-main > *{ animation:rf-shell-in .45s ease both; }
+@keyframes rf-shell-in{ from{ opacity:0; transform:translateY(10px); } to{ opacity:1; transform:none; } }
+
+/* Cards everywhere (today / assistant / media / settings / tariff) */
+.app-shell .luxury-card{ padding:clamp(1.1rem,3.5vw,1.75rem); }
+.app-shell section.luxury-card > h1,.app-shell section.luxury-card > h2{
+  font-weight:900; color:var(--luxury-text);
+}
+.app-shell .luxury-card .luxury-card{
+  border-radius:22px;
+  background:color-mix(in srgb,var(--luxury-subtle) 78%,transparent);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.07);
+}
+
+/* Buttons: one luxury language */
+.app-shell button{ border-radius:16px; transition:transform .16s ease,filter .16s ease,box-shadow .16s ease; }
+.app-shell button:active{ transform:scale(.97); }
+.app-shell button.bg-emerald-700,.app-shell button.bg-emerald-800,.app-shell button.bg-emerald-600{
+  background:linear-gradient(150deg,color-mix(in srgb,var(--rf-accent) 88%,#fff 12%),var(--rf-accent) 55%,color-mix(in srgb,var(--rf-accent) 78%,#000));
+  border:1px solid color-mix(in srgb,var(--rf-gold) 45%,transparent);
+  box-shadow:0 16px 34px -16px color-mix(in srgb,var(--rf-accent) 75%,transparent),inset 0 1px 0 rgba(255,255,255,.25);
+  color:#fff;
+}
+.app-shell button.bg-emerald-700:hover,.app-shell button.bg-emerald-800:hover,.app-shell button.bg-emerald-600:hover{ filter:brightness(1.12); }
+.app-shell button.bg-amber-400,.app-shell button.bg-amber-500{
+  background:linear-gradient(150deg,#F6D98A,var(--rf-gold) 55%,#9A7B24);
+  border:1px solid color-mix(in srgb,var(--rf-gold) 70%,transparent);
+  box-shadow:0 16px 34px -16px color-mix(in srgb,var(--rf-gold) 80%,transparent),inset 0 1px 0 rgba(255,255,255,.5);
+}
+
+/* Inputs / selects / textareas */
+.app-shell input,.app-shell select,.app-shell textarea{
+  min-height:48px; padding-inline:1rem; font-size:15px; font-weight:600;
+  box-shadow:inset 0 2px 8px rgba(0,0,0,.16);
+}
+.app-shell input:focus,.app-shell select:focus,.app-shell textarea:focus{
+  outline:2px solid color-mix(in srgb,var(--rf-gold) 70%,transparent); outline-offset:1px;
+}
+
+/* Lists & rows inside cards */
+.app-shell .luxury-card li{ border-color:color-mix(in srgb,var(--rf-gold) 16%,var(--luxury-border)); }
+
+/* Tariff / pricing emphasis */
+.app-shell [class*="tabular-nums"]{ font-variant-numeric:tabular-nums; }
+
+/* Scrollbars */
+.app-shell ::-webkit-scrollbar{ width:8px; height:8px; }
+.app-shell ::-webkit-scrollbar-thumb{
+  background:linear-gradient(var(--rf-accent-2),var(--rf-gold)); border-radius:99px;
+}
+
+@media (prefers-reduced-motion:reduce){
+  .rf-shell-main > *{ animation:none !important; }
+  .app-shell button{ transition:none; }
+}

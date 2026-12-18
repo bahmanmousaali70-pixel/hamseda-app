@@ -12,6 +12,7 @@ import {
   LayoutGrid,
   List,
   Loader2,
+  Maximize2,
   MessageSquareHeart,
   Moon,
   Music2,
@@ -28,7 +29,7 @@ import {
   Volume2,
 } from 'lucide-react';
 import {toPersianDigits, VOICE_PERSONAS} from '../data/persianLibrary';
-import type {PersistentMediaPlayer, RadioCategory} from '../hooks/useMediaPlayer';
+import type {PersistentMediaPlayer} from '../hooks/useMediaPlayer';
 import {apiUrl, safeReadJsonResponse} from '../services/apiConfig';
 import {getCoinProtectedHeaders} from '../services/sponsorAdsService';
 import type {
@@ -43,6 +44,7 @@ import type {
 import {getPartnerNameForDevice, getSelfName} from '../utils/deviceIdentity';
 import {openBluetoothSettingsNative} from '../services/nativeAndroidBridge';
 import {SectionHelp} from './SectionHelp';
+import {LuxuryFullscreenPlayer} from './LuxuryFullscreenPlayer';
 import {PodcastLibraryView} from './PodcastLibraryView';
 import {SearchArtworkGrid, type SearchArtworkItem} from './SearchArtworkGrid';
 
@@ -144,15 +146,6 @@ const MUSIC_MOOD_PRESETS = [
   'موزیک لایت آرامش‌بخش',
 ];
 
-const RADIO_CATEGORY_PRESETS: {id: Exclude<RadioCategory, 'custom'>; label: string}[] = [
-  {id: 'persian_music', label: 'موسیقی فارسی'},
-  {id: 'pop', label: 'پاپ فارسی / پاپ'},
-  {id: 'traditional', label: 'سنتی'},
-  {id: 'chill', label: 'آرامش و بی‌کلام'},
-  {id: 'sports', label: 'ورزش'},
-  {id: 'world', label: 'بین‌المللی'},
-];
-
 function formatTrackClock(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds < 0) return '۰۰:۰۰';
   const total = Math.floor(seconds);
@@ -230,6 +223,7 @@ export const NightAndMessagesView: React.FC<NightAndMessagesViewProps> = ({
   const [musicBusy, setMusicBusy] = useState(false);
   const [musicEmptyNotice, setMusicEmptyNotice] = useState('');
   const [radioQuery, setRadioQuery] = useState('');
+  const [playerFullscreen, setPlayerFullscreen] = useState(false);
   const [failedArtIds, setFailedArtIds] = useState<Record<string, boolean>>({});
 
   // Movies Discovery state
@@ -240,7 +234,6 @@ export const NightAndMessagesView: React.FC<NightAndMessagesViewProps> = ({
   const {
     tracks,
     radioStations,
-    radioCategory,
     radioNotice,
     radioBusy,
     currentMusicIndex,
@@ -408,16 +401,8 @@ export const NightAndMessagesView: React.FC<NightAndMessagesViewProps> = ({
     }
     if (assistantMediaTrigger.tab === 'radio') {
       const requested = assistantMediaTrigger.query?.trim() || '';
-      const cat: RadioCategory =
-        requested === 'world' || requested === 'بین‌المللی' ? 'world'
-        : requested === 'chill' || requested === 'آرامش' ? 'chill'
-        : requested === 'pop' || requested === 'پاپ' ? 'pop'
-        : requested === 'traditional' || requested === 'سنتی' ? 'traditional'
-        : requested === 'sports' || requested === 'ورزش' ? 'sports'
-        : requested === 'persian_music' || requested === 'iran' || requested === 'ایران' || requested === 'ایرانی' || requested === 'موسیقی فارسی' ? 'persian_music'
-        : 'custom';
       if (isOnline) {
-        handleFetchRadio(cat, cat === 'custom' ? requested : '');
+        handleFetchRadio(requested);
       } else if (radioStations.length > 0) {
         startRadioAtIndex(0, radioStations);
       }
@@ -486,7 +471,7 @@ export const NightAndMessagesView: React.FC<NightAndMessagesViewProps> = ({
             onClick={() => {
               setMediaTab('radio');
               if (radioStations.length === 0 && !radioBusy && isOnline) {
-                handleFetchRadio('persian_music');
+                handleFetchRadio();
               }
             }}
             className={`min-h-[48px] px-3 py-2 rounded-xl border text-xs font-bold flex items-center justify-center gap-2 cursor-pointer transition-all ${
@@ -791,7 +776,7 @@ export const NightAndMessagesView: React.FC<NightAndMessagesViewProps> = ({
                 onClick={() => {
                   setMediaTab('radio');
                   if (radioStations.length === 0 && !radioBusy && isOnline) {
-                    handleFetchRadio('persian_music');
+                    handleFetchRadio();
                   }
                 }}
                 className={`min-h-[40px] rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
@@ -856,24 +841,7 @@ export const NightAndMessagesView: React.FC<NightAndMessagesViewProps> = ({
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
-                  const query = radioQuery.trim();
-                  if (!query) {
-                    handleFetchRadio(radioCategory);
-                  } else if (/^(iran|persian_music|ایران|ایرانی|موسیقی فارسی|فارسی)$/i.test(query)) {
-                    handleFetchRadio('persian_music');
-                  } else if (/^(pop|پاپ|پاپ فارسی)$/i.test(query)) {
-                    handleFetchRadio('pop');
-                  } else if (/^(traditional|سنتی)$/i.test(query)) {
-                    handleFetchRadio('traditional');
-                  } else if (/^(chill|آرامش|بی.?کلام|آرامش و بی.?کلام)$/i.test(query)) {
-                    handleFetchRadio('chill');
-                  } else if (/^(sports|sport|ورزش|ورزشی)$/i.test(query)) {
-                    handleFetchRadio('sports');
-                  } else if (/^(world|جهان|بین.?المللی)$/i.test(query)) {
-                    handleFetchRadio('world');
-                  } else {
-                    handleFetchRadio('custom', query);
-                  }
+                  handleFetchRadio(radioQuery.trim());
                 }}
                 className="flex gap-2"
               >
@@ -881,7 +849,7 @@ export const NightAndMessagesView: React.FC<NightAndMessagesViewProps> = ({
                   type="text"
                   value={radioQuery}
                   onChange={(e) => setRadioQuery(e.target.value)}
-                  placeholder="نام دقیق رادیو یا سبک؛ مثل نواهنگ، ورزش، پاپ فارسی، سنتی، آرامش..."
+                  placeholder="نام رادیو را جستجو کنید؛ مثل نواهنگ، سیمرغ، فاز..."
                   className="flex-1 min-h-[44px] px-3.5 rounded-xl border border-slate-200 dark:border-emerald-900 bg-slate-50/70 dark:bg-[#0B1312] text-xs sm:text-sm text-slate-900 dark:text-white"
                 />
                 <button
@@ -894,20 +862,6 @@ export const NightAndMessagesView: React.FC<NightAndMessagesViewProps> = ({
                 </button>
               </form>
 
-              <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_auto] gap-2 items-center">
-                <label className="sr-only" htmlFor="radio-category-select">دسته‌بندی رادیو</label>
-                <select
-                  id="radio-category-select"
-                  value={radioCategory}
-                  disabled={radioBusy}
-                  onChange={(e) => handleFetchRadio(e.target.value as RadioCategory)}
-                  className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 dark:border-emerald-900 bg-slate-50/70 dark:bg-[#0B1312] text-sm font-semibold text-slate-800 dark:text-white"
-                >
-                  <option value="custom">جستجوی آزاد</option>
-                  {RADIO_CATEGORY_PRESETS.map((cat) => <option key={cat.id} value={cat.id}>{cat.label}</option>)}
-                </select>
-                <span className="text-[11px] text-slate-500 dark:text-slate-400">۶ دسته‌بندی منتخب و بدون تکرار</span>
-              </div>
               {radioNotice && (
                 <div className="rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 px-3 py-2 text-xs text-amber-900 dark:text-amber-100">
                   {radioNotice}
@@ -927,9 +881,20 @@ export const NightAndMessagesView: React.FC<NightAndMessagesViewProps> = ({
                   <span className={`h-2 w-2 rounded-full ${currentTabIsPlaying ? 'bg-emerald-400 shadow-[0_0_12px_rgba(52,211,153,0.9)]' : currentTabIsLoading ? 'bg-amber-300 animate-pulse' : 'bg-slate-500'}`} />
                   <span>REFIGHO PLAYER</span>
                 </div>
+                <span className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPlayerFullscreen(true)}
+                  aria-label="پخش‌کننده تمام‌صفحه"
+                  title="تمام‌صفحه"
+                  className="rf-btn-lux h-11 w-11"
+                >
+                  <Maximize2 className="h-4 w-4" />
+                </button>
                 <span className="rf-player-pill inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[10px] font-semibold">
                   {mediaTab === 'radio' ? <Radio className="h-3 w-3" /> : <Music2 className="h-3 w-3" />}
                   {currentTabIsLoading ? 'در حال اتصال' : currentTabIsPlaying ? (mediaTab === 'radio' ? 'پخش زنده' : 'اکنون در حال پخش') : 'متوقف موقت'}
+                </span>
                 </span>
               </div>
 
@@ -1063,6 +1028,38 @@ export const NightAndMessagesView: React.FC<NightAndMessagesViewProps> = ({
             </section>
           )}
           </div>
+
+          {playerFullscreen && currentTabActiveItem && (mediaTab === 'radio' || mediaTab === 'tracks') && (
+            <LuxuryFullscreenPlayer
+              item={currentTabActiveItem}
+              mode={mediaTab}
+              isPlaying={currentTabIsPlaying}
+              isLoading={currentTabIsLoading}
+              timeSec={musicTimeSec}
+              durationSec={musicDurationSec}
+              sourceLabel={sourceLabel(currentTabActiveItem)}
+              onClose={() => setPlayerFullscreen(false)}
+              onToggle={() => togglePlayItem(
+                mediaTab === 'radio' ? currentRadioIndex : currentMusicIndex,
+                mediaTab === 'radio' ? 'radio' : 'tracks'
+              )}
+              onPrev={mediaTab === 'radio' ? handlePrevRadio : handlePrevMusic}
+              onNext={mediaTab === 'radio' ? handleNextRadio : handleNextMusic}
+              onStop={() => {
+                if (mediaTab === 'radio') stopRadioPlayback();
+                else stopMusicPlayback();
+                setPlayerFullscreen(false);
+              }}
+              onSeek={handleSeekMusic}
+              onBluetooth={() => {
+                void openBluetoothSettingsNative().then((ok) => {
+                  onStatusToast(ok
+                    ? 'تنظیمات بلوتوث باز شد؛ پس از اتصال، صدا از اسپیکر یا ضبط پخش می‌شود.'
+                    : 'اتصال بلوتوث از نسخه اندروید رفیقو در دسترس نیست.');
+                });
+              }}
+            />
+          )}
 
           <div className="lg:col-span-7">
           {/* Playable Tracklist or Radio Stations (Visual Cover Grid or Compact List) */}
@@ -1237,7 +1234,7 @@ export const NightAndMessagesView: React.FC<NightAndMessagesViewProps> = ({
           ) : (
             <div className="rounded-xl border border-dashed border-[#DFDBD0] dark:border-emerald-900/70 py-12 px-4 text-center text-xs sm:text-sm text-slate-500 dark:text-slate-400">
               {mediaTab === 'radio'
-                ? radioNotice || 'ایستگاهی در این دسته نیست؛ دسته دیگری را انتخاب کنید یا نام ایستگاه را جستجو کنید.'
+                ? radioNotice || 'ایستگاهی پیدا نشد؛ نام رادیو را جستجو کنید.'
                 : musicEmptyNotice || 'نام خواننده یا آهنگ دلخواه را بنویسید (یا یکی از دکمه‌های بالا را بزنید) تا فقط آهنگ‌های مرتبط و قابل پخش نمایش داده شوند.'}
             </div>
           )}
