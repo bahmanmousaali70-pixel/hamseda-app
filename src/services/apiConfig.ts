@@ -21,7 +21,7 @@ export function getCloudApiBaseUrl(): string {
     const saved = localStorage.getItem(SERVER_URL_KEY)?.trim();
     if (saved) {
       const normalizedSaved = saved.replace(/\/+$/, '');
-      if (LEGACY_API_BASES.has(normalizedSaved)) {
+      if (LEGACY_API_BASES.has(normalizedSaved) || !normalizedSaved.startsWith('https://tapnfc.ir/')) {
         localStorage.setItem(SERVER_URL_KEY, DEFAULT_NATIVE_API_BASE);
         return DEFAULT_NATIVE_API_BASE;
       }
@@ -89,4 +89,23 @@ export async function safeReadJsonResponse<T = Record<string, unknown>>(
   } catch {
     return {data: null, isHtml: false};
   }
+}
+
+export async function fetchWithRetry(url: string, init: RequestInit = {}, attempts = 3): Promise<Response> {
+  let lastError: unknown = null;
+  for (let i = 0; i < attempts; i++) {
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 15000);
+      try {
+        return await fetch(url, {...init, signal: controller.signal});
+      } finally {
+        clearTimeout(timer);
+      }
+    } catch (error) {
+      lastError = error;
+      if (i < attempts - 1) await new Promise((r) => setTimeout(r, 700 * (i + 1)));
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error('Failed to fetch');
 }

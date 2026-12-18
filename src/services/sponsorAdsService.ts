@@ -1,4 +1,4 @@
-import {apiUrl, safeReadJsonResponse} from './apiConfig';
+import {apiUrl, fetchWithRetry, safeReadJsonResponse} from './apiConfig';
 import {deviceAuthHeaders} from './deviceId';
 import {auth} from './firebaseClient';
 import type {CoinGatedFeatureKey, SponsorAdItem, SponsorPackageTier, SponsorAdPlacement} from '../types/app';
@@ -366,7 +366,7 @@ function writeWalletToken(token: string): void {
 
 export async function syncWalletWithServer(): Promise<WalletSnapshot | null> {
   try {
-    const res = await fetch(apiUrl('/api/wallet/bootstrap'), {
+    const res = await fetchWithRetry(apiUrl('/api/wallet/bootstrap'), {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -391,7 +391,7 @@ export async function spendCoinsOnServer(feature: CoinGatedFeatureKey): Promise<
   wallet?: WalletSnapshot;
   error?: string;
 }> {
-  const res = await fetch(apiUrl('/api/wallet/spend'), {
+  const res = await fetchWithRetry(apiUrl('/api/wallet/spend'), {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -468,7 +468,7 @@ export async function startSponsorAdSession(adId: string): Promise<{
   mediaUrl?: string;
   adQuota?: AdQuotaStatus;
 }> {
-  const res = await fetch(apiUrl('/api/ads/session/start'), {
+  const res = await fetchWithRetry(apiUrl('/api/ads/session/start'), {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -518,7 +518,7 @@ export async function startSponsorAdSession(adId: string): Promise<{
 }
 
 export async function reportSponsorAdProgress(sessionToken: string, elapsedSeconds: number): Promise<void> {
-  const res = await fetch(apiUrl('/api/ads/session/progress'), {
+  const res = await fetchWithRetry(apiUrl('/api/ads/session/progress'), {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -538,7 +538,7 @@ export async function claimSponsorAdSession(sessionToken: string): Promise<{
   wallet: WalletSnapshot;
   earnedCoins: number;
 }> {
-  const res = await fetch(apiUrl('/api/ads/session/claim'), {
+  const res = await fetchWithRetry(apiUrl('/api/ads/session/claim'), {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -585,7 +585,7 @@ export async function startSocialMissionSession(missionId: SocialSponsorMissionI
   rewardCoins: number;
   minAwaySeconds: number;
 }> {
-  const res = await fetch(apiUrl('/api/social-missions/start'), {
+  const res = await fetchWithRetry(apiUrl('/api/social-missions/start'), {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -624,7 +624,7 @@ export async function claimSocialMissionSession(missionToken: string): Promise<{
   earnedCoins: number;
   missionId: SocialSponsorMissionId;
 }> {
-  const res = await fetch(apiUrl('/api/social-missions/claim'), {
+  const res = await fetchWithRetry(apiUrl('/api/social-missions/claim'), {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -660,7 +660,7 @@ export async function getPrizeWheelStatus(): Promise<{
   nextAvailableAt: number;
   canSpin: boolean;
 }> {
-  const res = await fetch(apiUrl('/api/rewards/wheel/status'), {
+  const res = await fetchWithRetry(apiUrl('/api/rewards/wheel/status'), {
     method: 'GET',
     headers: {...deviceAuthHeaders()},
     cache: 'no-store',
@@ -688,7 +688,7 @@ export async function spinPrizeWheel(requestKey = crypto.randomUUID()): Promise<
   prizeCoins: number;
   alreadySpun: boolean;
 }> {
-  const res = await fetch(apiUrl('/api/rewards/wheel/spin'), {
+  const res = await fetchWithRetry(apiUrl('/api/rewards/wheel/spin'), {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',

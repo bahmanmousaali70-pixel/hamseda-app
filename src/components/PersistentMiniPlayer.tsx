@@ -74,7 +74,7 @@ export const PersistentMiniPlayer: React.FC<PersistentMiniPlayerProps> = ({
     : {left: 12, right: 12, bottom: 'calc(104px + env(safe-area-inset-bottom, 0px))'};
 
   if (!visible || dismissed) return null;
-  if (!activeItem || (!isPlaying && !isLoading && currentIndex < 0)) return null;
+  if (!activeItem) return null;
 
   if (collapsed) {
     return (
