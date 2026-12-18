@@ -71,6 +71,30 @@ const COMMAND_MISHEARINGS: [RegExp, string][] = [
   [/یادم بندازز/g, 'یادم بنداز'],
   [/هوا چطوره|هوا چطور است|هوا چه طوره/g, 'اب و هوا چطوره'],
   [/ساعت چند است|ساعت چند میشه/g, 'ساعت چنده'],
+  // Colloquial verbs people actually say (بزار for بذار, میخوام, نمیشه...)
+  [/بزار(م|ی|ه|ید|ن)?(?=\s|$)/g, 'بذار'],
+  [/میخوام|می خوام/g, 'می خواهم'],
+  [/نمیخوام|نمی خوام/g, 'نمی خواهم'],
+  [/چراغقوه|چراغ غوه|چراغ قوهه/g, 'چراغ قوه'],
+  [/سایلند|سایلنتت|بی صدا کن/g, 'سایلنت'],
+  [/ویبرهه|ویبر/g, 'ویبره'],
+  [/الارم|آلارم/g, 'الارم'],
+  [/تایمرر/g, 'تایمر'],
+  [/عکسس|عکص/g, 'عکس'],
+  [/رادیوو|رادییو/g, 'رادیو'],
+  [/اهنگ|آهنگ/g, 'اهنگ'],
+  [/زنگش بزن/g, 'زنگ بزن'],
+  [/پیام بده بهش|بهش پیام بده/g, 'پیامک بده'],
+  [/صداشو زیاد|صدا شو زیاد/g, 'صدا را زیاد'],
+  [/صداشو کم|صدا شو کم/g, 'صدا را کم'],
+  [/هوای امروز|هوا امروز/g, 'اب و هوا امروز'],
+  [/چندمه امروز|امروز چنده/g, 'امروز چندمه'],
+  [/یادم بنداز که/g, 'یادم بنداز'],
+  [/خاموشش کن/g, 'خاموش کن'],
+  [/روشنش کن/g, 'روشن کن'],
+  [/قطعش کن/g, 'قطع کن'],
+  [/بازش کن/g, 'باز کن'],
+  [/ببندش/g, 'ببند'],
 ];
 
 export function canonicalizeCommandText(normalized: string): string {
@@ -675,7 +699,7 @@ export function parseOfflineAssistantCommand(
     return {action: 'answer', replyText: 'چی رو پخش کنم؟ رادیو، موزیک یا یه برنامه خاص؟ اسمش رو بگو.'};
   }
 
-  if (norm.includes('رادیو') && /(بذار|بگذار|پخش|باز|گوش)/.test(norm)) {
+  if (norm.includes('رادیو') && /(بذار|بگذار|بزار|پخش|باز|گوش|روشن)/.test(norm)) {
     let query = commandRaw.replace(/^(لطفا|لطفاً)\s+/,'').replace(/(رو|را)?\s*(پخش کن|بذار|بگذار|باز کن|گوش بده|پخش)$/,'').trim();
     if (!query || /^(رادیو|رادیوها)$/.test(normalizeAssistantText(query))) query = 'iran';
     else if (/(جهان|خارجی|بین المللی)/.test(norm)) query = 'world';
@@ -687,7 +711,7 @@ export function parseOfflineAssistantCommand(
     };
   }
 
-  if ((norm.includes('موزیک') || norm.includes('اهنگ') || norm.includes('موسیقی')) && /(بذار|بگذار|پخش|گوش)/.test(norm)) {
+  if ((norm.includes('موزیک') || norm.includes('اهنگ') || norm.includes('موسیقی')) && /(بذار|بگذار|بزار|پخش|گوش|روشن)/.test(norm)) {
     return {
       action: 'play_music',
       query: commandRaw,
@@ -956,6 +980,34 @@ export function parseOfflineAssistantCommand(
         };
       }
     }
+  }
+
+  // 12b. Short colloquial / incomplete commands with a clear intent:
+  // execute immediately instead of asking again.
+  if (/^(رادیو|رادیو بذار|یه رادیو|رادیو رو بذار)$/.test(norm)) {
+    return {action: 'play_radio', query: 'iran', replyText: 'رادیو رو برات می‌ذارم.'};
+  }
+  if (/^(اهنگ|موزیک|موسیقی|یه اهنگ|یه موزیک|اهنگ بذار|موزیک بذار)$/.test(norm)) {
+    return {action: 'play_music', query: commandRaw, replyText: 'موزیک رو برات می‌ذارم.'};
+  }
+  if (/^(چراغ|چراغ قوه|فلش)$/.test(norm)) {
+    return {action: 'flashlight_on', replyText: 'چراغ قوه روشن شد.'};
+  }
+  if (/^(قطع کن|قطعش کن|بسه|تمومش کن)$/.test(norm)) {
+    return {action: 'stop_audio', replyText: 'قطعش کردم.'};
+  }
+  if (/^(بلندتر|صدا بلندتر|زیادش کن)$/.test(norm)) {
+    return {action: 'volume_up', replyText: 'صدا رو زیاد کردم.'};
+  }
+  if (/^(کمتر|ارومتر|آرومتر|کمش کن)$/.test(norm)) {
+    return {action: 'volume_down', replyText: 'صدا رو کم کردم.'};
+  }
+  if (/^(عکس|یه عکس)$/.test(norm)) {
+    return {action: 'take_photo', replyText: 'دوربین رو باز می‌کنم، لبخند بزن!'};
+  }
+  // Pronoun-only call/SMS is genuinely ambiguous: one short question.
+  if (/^(بهش زنگ بزن|زنگ بزن بهش|بهش تماس بگیر)$/.test(norm)) {
+    return {action: 'answer', replyText: 'به کی زنگ بزنم؟ اسمش رو بگو.'};
   }
 
   // 13. Simple Offline Greeting

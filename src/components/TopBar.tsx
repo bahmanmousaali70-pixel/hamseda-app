@@ -1,4 +1,3 @@
-import {assetUrl} from '../services/deviceId';
 import React, {useState} from 'react';
 import type {AppSettings} from '../types/app';
 import {
@@ -25,6 +24,7 @@ import {APP_THEMES, getThemeMeta} from '../data/themes';
 import {toPersianDigits} from '../data/persianLibrary';
 import type {AppTab, DeviceOwner} from '../types/app';
 import {usePWAInstall} from '../hooks/usePWAInstall';
+import {RefighoCharacter} from './RefighoCharacter';
 
 interface TopBarProps {
   activeTab: AppTab;
@@ -125,11 +125,7 @@ export const TopBar: React.FC<TopBarProps> = ({
               }}
               className="flex items-center gap-2 text-base md:text-lg font-extrabold tracking-tight text-slate-900 dark:text-slate-50 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-emerald-600 rounded-lg px-1"
             >
-              <img
-                src={assetUrl('refigho-icon.png')}
-                alt="لوگوی رفیقو"
-                className="rf-shell-logo w-10 h-10 rounded-2xl object-cover shrink-0"
-              />
+              <RefighoCharacter mood={activeTab === 'assistant' ? 'happy' : 'idle'} name={assistantName} size={44} />
               <span>رفیقو</span>
             </button>
             <button
