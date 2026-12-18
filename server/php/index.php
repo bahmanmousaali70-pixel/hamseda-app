@@ -824,23 +824,104 @@ function web_search(string $q,int $limit=6): array {
     return array_values(array_filter($out,fn($x)=>str_starts_with($x['url'],'http')));
 }
 function curated_radio(): array { return [
-    ['id'=>'curated_irib_ava','title'=>'رادیو آوا · IRIB Radio Ava','artist'=>'صداوسیمای ایران · موسیقی پاپ، محلی و سنتی','streamUrl'=>'https://tapnfc.ir/refigho-api/radio-proxy?url='.urlencode('https://s2.cdn1.iranseda.ir:1935/liveedge/radio-avaa/playlist.m3u8'),'isLiveStream'=>true,'country'=>'ایران','tags'=>'iran, persian, pop, folk, traditional, music','source'=>'radio','externalUrl'=>'https://radioava.ir/'],
-    ['id'=>'curated_irib_javan','title'=>'رادیو جوان · IRIB Radio Javan','artist'=>'صداوسیمای ایران · سرگرمی و موسیقی','streamUrl'=>'https://tapnfc.ir/refigho-api/radio-proxy?url='.urlencode('https://s1.cdn1.iranseda.ir:1935/liveedge/radio-javan/playlist.m3u8'),'isLiveStream'=>true,'country'=>'ایران','tags'=>'iran, persian, pop, entertainment, music','source'=>'radio','externalUrl'=>'https://radiojavan.ir/'],
-    ['id'=>'curated_irib_varzesh','title'=>'رادیو ورزش · IRIB Radio Varzesh','artist'=>'صداوسیمای ایران · ورزش و مسابقات','streamUrl'=>'https://tapnfc.ir/refigho-api/radio-proxy?url='.urlencode('https://s0.cdn1.iranseda.ir:1935/liveedge/radio-varzesh/playlist.m3u8'),'isLiveStream'=>true,'country'=>'ایران','tags'=>'iran, persian, sports, sport','source'=>'radio','externalUrl'=>'https://radiovarzesh.ir/'],
-    ['id'=>'curated_navahang','title'=>'رادیو نواهنگ (موزیک پاپ و آرام ایرانی)','artist'=>'Radio Navahang · پخش زنده شبانه‌روزی','streamUrl'=>'https://navairan.com/;stream.nsv','isLiveStream'=>true,'country'=>'ایران / فارسی','tags'=>'persian, pop, iranian music','source'=>'radio','externalUrl'=>'https://navahang.com'],
-    ['id'=>'curated_persian_vibe','title'=>'رادیو پرشین وایب (موزیک شاد و مدرن ایرانی)','artist'=>'Persian Vibe Radio · موسیقی فارسی','streamUrl'=>'https://radio.aydayazdani.com/stream','isLiveStream'=>true,'country'=>'ایران / فارسی','tags'=>'persian, pop, music','source'=>'radio'],
-    ['id'=>'curated_simorgh','title'=>'رادیو سیمرغ (آهنگ‌های فارسی و دلنشین)','artist'=>'Radio Simorgh · پخش زنده فارسی','streamUrl'=>'https://stream.zeno.fm/9svfnobkrxrvv','isLiveStream'=>true,'country'=>'ایران / فارسی','tags'=>'persian, music, nostalgic','source'=>'radio'],
-    ['id'=>'curated_faaz','title'=>'رادیو فاز (آهنگ‌های جدید ایرانی)','artist'=>'Radio Faaz · موزیک فارسی','streamUrl'=>'https://free.rcast.net/230792','isLiveStream'=>true,'country'=>'ایران / فارسی','tags'=>'persian, pop','source'=>'radio'],
-    ['id'=>'curated_hamsafar','title'=>'رادیو همسفر (ترانه‌های فارسی و کلاسیک)','artist'=>'Radio Hamsafar · پخش زنده','streamUrl'=>'/api/audio-proxy?url='.urlencode('http://n10.radiojar.com/pyea7q9h5ehvv'),'fallbackStreamUrls'=>['http://n10.radiojar.com/pyea7q9h5ehvv'],'isLiveStream'=>true,'country'=>'فارسی','tags'=>'persian, music, traditional','source'=>'radio'],
-    ['id'=>'curated_somafm_groove','title'=>'SomaFM Groove Salad (امبینت و آرامش)','artist'=>'آمریکا · پخش زنده بدون تبلیغ','streamUrl'=>'https://ice2.somafm.com/groovesalad-128-mp3','isLiveStream'=>true,'country'=>'United States','tags'=>'ambient, chillout, downtempo, chill','source'=>'radio','externalUrl'=>'https://somafm.com/groovesalad/'],
-    ['id'=>'curated_smooth_chill','title'=>'Smooth Chill (موزیک آرامش‌بخش شبانه)','artist'=>'بریتانیا · پخش زنده لایت','streamUrl'=>'https://media-ssl.musicradio.com/SmoothChill','isLiveStream'=>true,'country'=>'United Kingdom','tags'=>'chill, lounge, relaxing','source'=>'radio'],
-    ['id'=>'curated_somafm_drone','title'=>'SomaFM Drone Zone (مدیتیشن و خواب آرام)','artist'=>'آمریکا · صدای فضایی و آرام','streamUrl'=>'https://ice1.somafm.com/dronezone-128-mp3','isLiveStream'=>true,'country'=>'United States','tags'=>'ambient, sleep, meditation, chill','source'=>'radio'],
+    // Only curated stations whose streamUrl answered a short curl probe are kept
+    // (IRIB Ava/Javan/Varzesh and Radio Hamsafar did not respond and were removed).
+    ['id'=>'curated_navahang','title'=>'رادیو نواهنگ (موزیک پاپ و آرام ایرانی)','artist'=>'Radio Navahang · پخش زنده شبانه‌روزی','streamUrl'=>'https://navairan.com/;stream.nsv','isLiveStream'=>true,'country'=>'ایران / فارسی','countrycode'=>'IR','language'=>'persian','tags'=>'persian, pop, iranian music, music','source'=>'radio','externalUrl'=>'https://navahang.com'],
+    ['id'=>'curated_persian_vibe','title'=>'رادیو پرشین وایب (موزیک شاد و مدرن ایرانی)','artist'=>'Persian Vibe Radio · موسیقی فارسی','streamUrl'=>'https://radio.aydayazdani.com/stream','isLiveStream'=>true,'country'=>'ایران / فارسی','countrycode'=>'IR','language'=>'persian','tags'=>'persian, pop, music','source'=>'radio'],
+    ['id'=>'curated_simorgh','title'=>'رادیو سیمرغ (آهنگ‌های فارسی و دلنشین)','artist'=>'Radio Simorgh · پخش زنده فارسی','streamUrl'=>'https://stream.zeno.fm/9svfnobkrxrvv','isLiveStream'=>true,'country'=>'ایران / فارسی','countrycode'=>'IR','language'=>'persian','tags'=>'persian, music, nostalgic, oldies','source'=>'radio'],
+    ['id'=>'curated_faaz','title'=>'رادیو فاز (آهنگ‌های جدید ایرانی)','artist'=>'Radio Faaz · موزیک فارسی','streamUrl'=>'https://free.rcast.net/230792','isLiveStream'=>true,'country'=>'ایران / فارسی','countrycode'=>'IR','language'=>'persian','tags'=>'persian, pop, music','source'=>'radio'],
+    ['id'=>'curated_somafm_groove','title'=>'SomaFM Groove Salad (امبینت و آرامش)','artist'=>'آمریکا · پخش زنده بدون تبلیغ','streamUrl'=>'https://ice2.somafm.com/groovesalad-128-mp3','isLiveStream'=>true,'country'=>'United States','countrycode'=>'US','language'=>'english','tags'=>'ambient, chillout, downtempo, chill, instrumental','source'=>'radio','externalUrl'=>'https://somafm.com/groovesalad/'],
+    ['id'=>'curated_smooth_chill','title'=>'Smooth Chill (موزیک آرامش‌بخش شبانه)','artist'=>'بریتانیا · پخش زنده لایت','streamUrl'=>'https://media-ssl.musicradio.com/SmoothChill','isLiveStream'=>true,'country'=>'United Kingdom','countrycode'=>'GB','language'=>'english','tags'=>'chill, lounge, relaxing, easy listening','source'=>'radio'],
+    ['id'=>'curated_somafm_drone','title'=>'SomaFM Drone Zone (مدیتیشن و خواب آرام)','artist'=>'آمریکا · صدای فضایی و آرام','streamUrl'=>'https://ice1.somafm.com/dronezone-128-mp3','isLiveStream'=>true,'country'=>'United States','countrycode'=>'US','language'=>'english','tags'=>'ambient, sleep, meditation, chill, instrumental','source'=>'radio'],
 ];}
+/** Normalize Persian/Arabic + Latin text for strict radio/music matching. */
+function media_norm(string $s): string {
+    $s=mb_strtolower($s,'UTF-8');
+    $s=strtr($s,['ي'=>'ی','ى'=>'ی','ك'=>'ک','ة'=>'ه','ؤ'=>'و','إ'=>'ا','أ'=>'ا','آ'=>'ا','ۀ'=>'ه','ئ'=>'ی',
+        'à'=>'a','á'=>'a','â'=>'a','ã'=>'a','ä'=>'a','å'=>'a','è'=>'e','é'=>'e','ê'=>'e','ë'=>'e',
+        'ì'=>'i','í'=>'i','î'=>'i','ï'=>'i','ò'=>'o','ó'=>'o','ô'=>'o','õ'=>'o','ö'=>'o',
+        'ù'=>'u','ú'=>'u','û'=>'u','ü'=>'u','ý'=>'y','ÿ'=>'y','ñ'=>'n','ç'=>'c','ß'=>'ss','æ'=>'ae','œ'=>'oe']);
+    $s=preg_replace('/[\x{064B}-\x{065F}\x{0670}\x{0640}\x{200C}\x{200D}]/u',' ',$s) ?? $s;
+    $s=preg_replace('/[^\p{L}\p{N}]+/u',' ',$s) ?? $s;
+    return trim(preg_replace('/\s+/u',' ',$s) ?? $s);
+}
+function media_words(string $s): array {
+    $n=media_norm($s);
+    return $n===''?[]:array_values(array_unique(explode(' ',$n)));
+}
 function radio_blocked(array $s): bool {
-    $hay=' '.mb_strtolower(implode(' ',array_filter([$s['title']??'',$s['artist']??'',$s['tags']??'',$s['country']??'',$s['streamUrl']??'']))).' ';
-    $terms=['ایران اینترنشنال','iran international','رادیو فردا','radio farda','مجاهد','mojahed','زن زندگی آزادی','پارسا','parsa','bbc persian','رادیو زمانه','صدای آمریکا','voice of america','politics','political','news','اخبار','سیاسی','talk','مذهبی','religion','sex','porn','سکس','پورن'];
-    foreach($terms as $t) if(str_contains($hay,$t)) return true;
+    $hay=' '.media_norm(implode(' ',array_filter([
+        (string)($s['id']??''),(string)($s['title']??''),(string)($s['artist']??''),
+        (string)($s['tags']??''),(string)($s['country']??''),(string)($s['language']??''),
+        (string)($s['externalUrl']??''),(string)($s['streamUrl']??''),
+    ]))).' ';
+    // No political / religious / news / talk radio at all (incl. Radio Parsa).
+    $terms=[
+        'پارسا','parsa','رادیو فردا','radio farda','radiofarda','ایران اینترنشنال','iran international','iranintl',
+        'مجاهد','mojahed','mujahed','mujahideen','mojahedin','زن زندگی آزادی','zan zendegi azadi','woman life freedom','zza',
+        'bbc persian','bbc farsi','رادیو زمانه','radio zamaneh','صدای آمریکا','voice of america','voa persian','voa farsi',
+        'سیاسی','سیاست','politics','political','government','election','opposition','activist','activism','protest','regime change',
+        'دولت','حکومت','انتخابات','اپوزیسیون','اعتراض','اعتراضات',
+        'news','news radio','radio news','news talk','bulletin','headline','headlines','current affairs',
+        'خبر','اخبار','خبرگزاری','رادیو خبر',
+        'talk','talk radio','talk show','sport talk','sports talk','talk sport','talk sports','گفتگو','گفت و گو','مصاحبه','مناظره',
+        'quran','koran','islam','islamic','muslim','christian','christianity','church','mosque','masjed','gospel','bible',
+        'religion','religious','worship','sermon','preach','preaching','catholic','protestant','evangelical','synagogue',
+        'christmas','xmas','کریسمس',
+        'مذهبی','قرآن','قرآنی','اسلام','اسلامی','مسجد','کلیسا','مسیحی','اذان','نماز','مداحی','روضه','وعظ','دعا و نیایش',
+        'sex','porn','سکس','پورن',
+    ];
+    foreach($terms as $t){
+        $term=media_norm($t);
+        if($term!==''&&str_contains($hay,' '.$term.' ')) return true;
+    }
     return false;
+}
+function radio_tags(array $s): array {
+    $out=[];
+    foreach(explode(',',(string)($s['tags']??'')) as $tag){
+        $tag=media_norm($tag);
+        if($tag!=='') $out[]=$tag;
+    }
+    return array_values(array_unique($out));
+}
+function radio_has_tag(array $s,array $wanted): bool {
+    $tags=radio_tags($s);
+    foreach($wanted as $w) if(in_array(media_norm($w),$tags,true)) return true;
+    return false;
+}
+function radio_is_persian(array $s): bool {
+    // Persian must be the station's (first) language, not one of many listed.
+    $langs=array_values(array_filter(array_map('media_norm',explode(',',(string)($s['language']??'')))));
+    if($langs&&in_array($langs[0],['persian','farsi','dari'],true)) return true;
+    // Curated Persian stations carry an explicit persian tag/language.
+    return str_starts_with((string)($s['id']??''),'curated_')&&radio_has_tag($s,['persian']);
+}
+/** Hard per-category relevance filter: a station must prove it belongs. */
+function radio_matches_category(array $s,string $category): bool {
+    if(radio_blocked($s)) return false;
+    $stream=trim((string)($s['streamUrl']??''));
+    if($stream===''||(!preg_match('#^https?://#i',$stream)&&!str_starts_with($stream,'/api/audio-proxy?url='))) return false;
+    switch($category){
+        case 'persian_music':
+            return radio_is_persian($s)
+                &&radio_has_tag($s,['music','pop','traditional','folk','classical','nostalgic','oldies','iranian music','persian music','entertainment']);
+        case 'pop':
+            return radio_has_tag($s,['pop','persian pop','iranian pop','top 40','hits']);
+        case 'traditional':
+            return radio_has_tag($s,['traditional','classical','folk','traditional music','folk music','classical music'])
+                &&!radio_has_tag($s,['pop']);
+        case 'chill':
+            return radio_has_tag($s,['chill','chillout','ambient','lounge','relaxing','instrumental','easy listening','downtempo','sleep','meditation','smooth jazz']);
+        case 'sports':
+            return radio_has_tag($s,['sports','sport','live sports','football','soccer','sports radio']);
+        case 'world':
+            return !radio_is_persian($s)
+                &&strtoupper((string)($s['countrycode']??''))!=='IR'
+                &&radio_has_tag($s,['music','pop','rock','jazz','classical','dance','electronic','oldies','hits','top 40','hip hop','r b','country','latin','world music']);
+        default:
+            return false;
+    }
 }
 function radio_browser(string $params): array {
     foreach(['https://de1.api.radio-browser.info','https://all.api.radio-browser.info'] as $host){
@@ -848,6 +929,31 @@ function radio_browser(string $params): array {
         if($r&&$r['status']===200){$d=json_decode($r['body'],true); if(is_array($d)&&$d) return $d;}
     }
     return [];
+}
+function radio_browser_multi(array $paramsList): array {
+    $results=array_fill(0,count($paramsList),[]);
+    if(function_exists('curl_multi_init')&&count($paramsList)>1){
+        $mh=curl_multi_init();$handles=[];
+        foreach($paramsList as $i=>$params){
+            $ch=curl_init('https://de1.api.radio-browser.info/json/stations/search?'.$params);
+            curl_setopt_array($ch,[CURLOPT_RETURNTRANSFER=>true,CURLOPT_TIMEOUT=>7,
+                CURLOPT_FOLLOWLOCATION=>true,CURLOPT_MAXREDIRS=>3,
+                CURLOPT_HTTPHEADER=>['User-Agent: Refigho/2.0']]);
+            curl_multi_add_handle($mh,$ch);$handles[$i]=$ch;
+        }
+        do{$status=curl_multi_exec($mh,$active);if($active)curl_multi_select($mh,0.2);}while($active&&$status===CURLM_OK);
+        foreach($handles as $i=>$ch){
+            if(curl_getinfo($ch,CURLINFO_RESPONSE_CODE)===200){
+                $d=json_decode((string)curl_multi_getcontent($ch),true);
+                if(is_array($d))$results[$i]=$d;
+            }
+            curl_multi_remove_handle($mh,$ch);curl_close($ch);
+        }
+        curl_multi_close($mh);
+    }
+    foreach($paramsList as $i=>$params)
+        if(!$results[$i])$results[$i]=radio_browser($params);
+    return $results;
 }
 function radio_map(array $rows): array {
     $out=[];
@@ -858,44 +964,88 @@ function radio_map(array $rows): array {
             'artist'=>trim(((string)($s['country']??'')).' · '.((string)($s['tags']??''))),
             'streamUrl'=>str_starts_with($url,'http://')?'/api/audio-proxy?url='.urlencode($url):$url,
             'fallbackStreamUrls'=>[$url],'isLiveStream'=>true,'country'=>(string)($s['country']??''),
+            'countrycode'=>(string)($s['countrycode']??''),'language'=>(string)($s['language']??''),
             'tags'=>(string)($s['tags']??''),'source'=>'radio','externalUrl'=>(string)($s['homepage']??'')];
         if(!radio_blocked($item)) $out[]=$item;
     }
     return $out;
 }
+function radio_category_label(string $category): string {
+    return ['persian_music'=>'موسیقی فارسی','pop'=>'پاپ فارسی / پاپ','traditional'=>'سنتی',
+        'chill'=>'آرامش و بی‌کلام','sports'=>'ورزش','world'=>'بین‌المللی','custom'=>'جستجوی آزاد'][$category]??$category;
+}
 function radio_stations(string $category,string $query): array {
     $curated=curated_radio();
-    if($query!==''&&radio_blocked(['title'=>$query])) return ['stations'=>[],'notice'=>'این عبارت در جستجوی رادیو پشتیبانی نمی‌شود. لطفاً نام یا سبک موسیقی دیگری وارد کنید.'];
-    $byTag=function(string $tag)use($curated){return array_values(array_filter($curated,fn($s)=>in_array($tag,array_map('trim',explode(',',$s['tags'])),true)));};
-    $merge=function(array $a,array $b){$seen=[];$out=[];foreach(array_merge($a,$b) as $s){if(isset($seen[$s['streamUrl']]))continue;$seen[$s['streamUrl']]=1;$out[]=$s;}return array_slice($out,0,30);};
-    if($category==='custom'&&$query!==''){
-        $rows=radio_browser('name='.urlencode($query).'&limit=30&hidebroken=true&order=votes&reverse=true');
-        $list=$merge(array_values(array_filter($curated,fn($s)=>str_contains(mb_strtolower($s['title']),mb_strtolower($query)))),radio_map($rows));
-        return ['stations'=>$list,'notice'=>$list?'':'برای «'.$query.'» ایستگاه منطبق پیدا نشد.'];
+    $query=trim($query);
+    if($query!==''&&radio_blocked(['title'=>$query]))
+        return ['category'=>'custom','stations'=>[],'notice'=>'این عبارت در جستجوی رادیو پشتیبانی نمی‌شود. لطفاً نام یا سبک موسیقی دیگری وارد کنید.'];
+    // Legacy categories from older clients map onto the six supported ones;
+    // anything else (jazz/rock/rap/culture/comedy/...) is no longer offered.
+    $legacy=['iran'=>'persian_music','music'=>'persian_music','persian_fun'=>'persian_music',
+        'iran_pop'=>'pop','world_pop'=>'pop','iran_traditional'=>'traditional','world_traditional'=>'traditional',
+        'iran_classical'=>'traditional','world_classical'=>'traditional','iran_sports'=>'sports','world_sports'=>'sports'];
+    if(isset($legacy[$category])) $category=$legacy[$category];
+    $allowed=['persian_music','pop','traditional','chill','sports','world','custom'];
+    if(!in_array($category,$allowed,true))
+        return ['category'=>$category,'stations'=>[],'notice'=>'این دسته‌بندی رادیو دیگر پشتیبانی نمی‌شود؛ یکی از دسته‌های موسیقی فارسی، پاپ، سنتی، آرامش و بی‌کلام، ورزش یا بین‌المللی را انتخاب کنید.'];
+    $merge=function(array ...$lists){
+        $seen=[];$seenTitles=[];$out=[];
+        foreach($lists as $list)foreach($list as $s){
+            $key=media_norm((string)($s['title']??'')).'|'.(string)($s['streamUrl']??'');
+            // Same station via curated + Radio Browser (title differs only by a
+            // parenthetical / quality suffix) should appear once.
+            $titleKey=media_norm((string)preg_replace('/\(.*?\)/u','',(string)($s['title']??'')));
+            $titleKey=trim(preg_replace('/\b(128k|192k|320k|mp3|aac|fm|radio)\b/',' ',$titleKey) ?? $titleKey);
+            $titleKey=trim(preg_replace('/\s+/',' ',$titleKey) ?? $titleKey).'|'.strtoupper((string)($s['countrycode']??''));
+            if(isset($seen[$key])||($titleKey!=='|'&&isset($seenTitles[$titleKey])))continue;
+            $seen[$key]=1;$seenTitles[$titleKey]=1;$out[]=$s;
+        }
+        return array_slice($out,0,30);
+    };
+    if($category==='custom'){
+        if($query==='') return ['category'=>'custom','stations'=>[],'notice'=>'نام رادیو یا سبک موسیقی را وارد کنید.'];
+        $qWords=media_words($query);
+        $matchesQuery=function(array $s)use($qWords){
+            $hay=' '.media_norm(($s['title']??'').' '.($s['artist']??'').' '.($s['tags']??'')).' ';
+            foreach($qWords as $w) if(!str_contains($hay,' '.$w.' ')&&!str_contains($hay,$w)) return false;
+            return $qWords!==[];
+        };
+        $rows=radio_browser('name='.urlencode($query).'&limit=40&hidebroken=true&order=votes&reverse=true');
+        $list=$merge(
+            array_values(array_filter($curated,fn($s)=>$matchesQuery($s)&&!radio_blocked($s))),
+            array_values(array_filter(radio_map($rows),$matchesQuery))
+        );
+        if(count($list)<5&&preg_match('/^[a-z0-9 ]+$/i',$query)){
+            $tagRows=radio_browser('tag='.urlencode(mb_strtolower($query)).'&limit=30&hidebroken=true&order=votes&reverse=true');
+            $list=$merge($list,array_values(array_filter(radio_map($tagRows),$matchesQuery)));
+        }
+        return ['category'=>'custom','stations'=>$list,
+            'notice'=>$list?'':'برای «'.$query.'» ایستگاه سالم و مرتبطی پیدا نشد.'];
     }
-    switch($category){
-        case 'persian_music': case 'iran':
-            $rows=radio_browser('language=persian&limit=60&hidebroken=true&order=votes&reverse=true');
-            $iran=array_values(array_filter($curated,fn($s)=>str_contains($s['tags'],'persian')));
-            return ['stations'=>$merge($iran,radio_map($rows))];
-        case 'persian_fun':
-            $rows=radio_browser('language=persian&tag=entertainment&limit=30&hidebroken=true&order=votes&reverse=true');
-            return ['stations'=>$merge($byTag('entertainment'),radio_map($rows))];
-        case 'sports': case 'iran_sports': case 'world_sports':
-            $rows=radio_browser('tag=sports&limit=40&hidebroken=true&order=votes&reverse=true');
-            return ['stations'=>$merge($byTag('sports'),radio_map($rows))];
-        case 'chill':
-            $rows=radio_browser('tag=chillout&limit=25&hidebroken=true&order=votes&reverse=true');
-            return ['stations'=>$merge($byTag('chill'),radio_map($rows))];
-        case 'world':
-            $rows=radio_browser('tag=pop&limit=40&hidebroken=true&order=votes&reverse=true');
-            return ['stations'=>$merge($byTag('chill'),radio_map($rows))];
-        default:
-            $tag=preg_replace('/^(iran|world)_/','',$category);
-            if(!in_array($tag,['pop','traditional','jazz','rock','rap','classical','comedy','children','music'],true))$tag='pop';
-            $rows=radio_browser('tag='.urlencode($tag).'&limit=40&hidebroken=true&order=votes&reverse=true');
-            return ['stations'=>$merge($byTag($tag),radio_map($rows))];
+    // Radio Browser queries per category: hidebroken + relevant language/tag only.
+    $queries=[
+        'persian_music'=>['language=persian&limit=100','language=farsi&limit=50'],
+        'pop'=>['language=persian&tag=pop&limit=60','tag=pop&limit=60'],
+        'traditional'=>['language=persian&tag=traditional&limit=40','language=persian&tag=folk&limit=40',
+            'language=persian&tag=classical&limit=40','tag=traditional&limit=60','tag=folk&limit=40','tag=classical&limit=40'],
+        'chill'=>['tag=chillout&limit=50','tag=ambient&limit=40','tag=instrumental&limit=40','tag=lounge&limit=40'],
+        'sports'=>['language=persian&tag=sports&limit=40','tag=sports&limit=80','tag=football&limit=40'],
+        'world'=>['tag=pop&limit=60','tag=music&limit=60','tag=dance&limit=40'],
+    ][$category];
+    $curatedInCategory=array_values(array_filter($curated,fn($s)=>radio_matches_category($s,$category)));
+    $remote=[];
+    $fullQueries=array_map(fn($params)=>$params.'&hidebroken=true&order=votes&reverse=true',$queries);
+    foreach(radio_browser_multi($fullQueries) as $rows){
+        foreach(radio_map($rows) as $station)
+            if(radio_matches_category($station,$category)) $remote[]=$station;
     }
+    // Persian stations first where the category prefers them.
+    if(in_array($category,['pop','traditional','sports'],true)){
+        usort($remote,fn($a,$b)=>(radio_is_persian($b)?1:0)<=>(radio_is_persian($a)?1:0));
+    }
+    $list=$merge($curatedInCategory,$remote);
+    return ['category'=>$category,'stations'=>$list,
+        'notice'=>$list?'':'برای دسته «'.radio_category_label($category).'» در حال حاضر ایستگاه سالم و مرتبطی پیدا نشد.'];
 }
 function weather_summary(string $city): ?array {
     $r=http_fetch('https://geocoding-api.open-meteo.com/v1/search?name='.urlencode($city).'&count=1&language=fa&format=json','GET',null,[],7);
@@ -916,45 +1066,201 @@ function weather_summary(string $city): ?array {
     return ['summary'=>$summary,'city'=>$place['name'],'temperatureC'=>$temp,'feelsLikeC'=>$feels,
         'humidityPercent'=>$hum,'windKph'=>$wind,'condition'=>$cond,'observedAt'=>$cur['time']??''];
 }
-function music_alias_tokens(string $q): array {
-    $map=['سیاوش'=>'siavash','قمیشی'=>'ghomayshi','داریوش'=>'dariush','ابی'=>'ebi','گوگوش'=>'googoosh','معین'=>'moein',
-        'هایده'=>'hayedeh','مهستی'=>'mahasti','شادمهر'=>'shadmehr','چاوشی'=>'chavoshi','محسن'=>'mohsen','یگانه'=>'yeganeh',
-        'فرزاد'=>'farzad','فرزین'=>'farzin','بهنام'=>'behnam','بانی'=>'bani','رضا'=>'reza','صادقی'=>'sadeghi',
-        'علیرضا'=>'alireza','قربانی'=>'ghorbani','شهرام'=>'shahram','ناظری'=>'nazeri','شجریان'=>'shajarian','همایون'=>'homayoun'];
-    $tokens=[];
-    foreach(preg_split('/\s+/u',trim($q)) as $w){ if($w==='')continue; $tokens[]=mb_strtolower($map[$w]??$w); }
-    return $tokens;
+/**
+ * Music search: only tracks that are clearly about the requested singer/song.
+ * Every meaningful (core) query token must appear in title/artist — as the
+ * Persian word, a known Latin alias, or a very close Latin spelling. Genre /
+ * instrument words may also match tags; soft mood words only affect ranking.
+ * Tracks without a playable streamUrl are never returned, and no external
+ * links are attached.
+ */
+function music_alias_map(): array {
+    return [
+        // Singers (Persian => Latin spellings used in track metadata)
+        'شجریان'=>['shajarian'],'محمدرضا'=>['mohammadreza','mohammad','reza'],'همایون'=>['homayoun','homayun'],
+        'داریوش'=>['dariush'],'ابی'=>['ebi'],'گوگوش'=>['googoosh'],'هایده'=>['hayedeh'],'مهستی'=>['mahasti'],
+        'معین'=>['moein','moeen'],'سیاوش'=>['siavash'],'قمیشی'=>['ghomayshi','ghomeishi','ghomeyshi'],
+        'شادمهر'=>['shadmehr'],'عقیلی'=>['aghili'],'سالار'=>['salar'],'چاوشی'=>['chavoshi'],'محسن'=>['mohsen'],
+        'یگانه'=>['yeganeh'],'فرزاد'=>['farzad'],'فرزین'=>['farzin'],'بهنام'=>['behnam'],'بانی'=>['bani'],
+        'رضا'=>['reza'],'صادقی'=>['sadeghi'],'علیرضا'=>['alireza'],'قربانی'=>['ghorbani','qorbani'],
+        'شهرام'=>['shahram'],'ناظری'=>['nazeri'],'علی'=>['ali'],'زند'=>['zand'],'وکیلی'=>['vakili'],
+        'محمد'=>['mohammad','mohamed'],'اصفهانی'=>['esfahani','isfahani'],'احسان'=>['ehsan'],
+        'خواجه'=>['khajeh'],'امیری'=>['amiri'],'بابک'=>['babak'],'جهانبخش'=>['jahanbakhsh'],
+        'مهدی'=>['mehdi'],'یراحی'=>['yarrahi','yarahi'],'حامد'=>['hamed'],'آرون'=>['aron','aroon'],
+        'افشار'=>['afshar'],'سینا'=>['sina'],'درخشنده'=>['derakhshandeh'],'ماکان'=>['macan','makan'],
+        'هوروش'=>['hoorosh','hoorush'],'اشوان'=>['ashvan'],'گرشا'=>['garsha'],'رضایی'=>['rezaei','rezai'],
+        'یاسینی'=>['yasini'],'ابراهیم'=>['ebrahim'],'زاده'=>['zadeh'],'حمید'=>['hamid'],'هیراد'=>['hiraad','hirad'],
+        'صفوی'=>['safavi'],'مرتضی'=>['morteza'],'پاشایی'=>['pashaei','pashai'],'ناصر'=>['naser','nasser'],
+        'عبداللهی'=>['abdollahi'],'فریدون'=>['fereydoon','fereydoun'],'آسرایی'=>['asraei','asraii'],
+        'مانی'=>['mani'],'رهنما'=>['rahnama'],'خشایار'=>['khashayar'],'اعتمادی'=>['etemadi'],
+        'لهراسبی'=>['lohrasbi'],'سعید'=>['saeed','said'],'شهروز'=>['shahrouz','shahrooz'],'بهرام'=>['bahram'],
+        'عرفان'=>['erfan'],'طهماسبی'=>['tahmasebi'],'مجید'=>['majid'],'رضوی'=>['razavi'],
+        'امیر'=>['amir'],'تتلو'=>['tataloo','tatalou'],'یاس'=>['yas'],'هیچکس'=>['hichkas'],'زدبازی'=>['zedbazi'],
+        'سهراب'=>['sohrab'],'پوتک'=>['putak'],'سورنا'=>['sorena'],'شایع'=>['shayea','shaye'],
+        'لیلا'=>['leila','leyla'],'فروهر'=>['forouhar','foruhar'],'شهره'=>['shohreh'],'اندی'=>['andy'],
+        'کوروس'=>['kouros','kourosh'],'شماعی'=>['shamaei','shamai'],'ستار'=>['sattar'],'عارف'=>['aref'],
+        'ویگن'=>['vigen'],'دلکش'=>['delkash'],'مرضیه'=>['marzieh'],'پوران'=>['pouran'],'الهه'=>['elaheh'],
+        'بنان'=>['banan'],'قوامی'=>['ghavami'],'ایرج'=>['iraj'],'گلپا'=>['golpa'],'گلپایگانی'=>['golpayegani'],
+        'افتخاری'=>['eftekhari'],'سراج'=>['seraj'],'کلهر'=>['kalhor'],'کیهان'=>['kayhan','keyhan'],
+        'علیزاده'=>['alizadeh'],'حسین'=>['hossein','hosein'],'لطفی'=>['lotfi'],'مشکاتیان'=>['meshkatian'],
+        'شهناز'=>['shahnaz'],'جلیل'=>['jalil'],'فرهنگ'=>['farhang'],'شریف'=>['sharif'],
+        'روحانی'=>['rohani','rouhani'],'بیات'=>['bayat'],'واروژان'=>['varoujan','varujan'],
+        'منفردزاده'=>['monfaredzadeh'],'رامش'=>['ramesh'],'سیما'=>['sima'],'بینا'=>['bina'],
+        'پریسا'=>['parisa'],'هنگامه'=>['hengameh'],'اخشابی'=>['akhshabi'],'پویا'=>['pouya'],
+        'امید'=>['omid'],'منصور'=>['mansour','mansoor'],'شهرام'=>['shahram'],'شبپره'=>['shabpareh'],
+        'آرش'=>['arash'],'کامران'=>['kamran'],'هومن'=>['hooman'],'ساسی'=>['sasy','sasi'],
+        'مانکن'=>['manken'],'تهی'=>['tohi'],'حسین'=>['hossein'],'رضا'=>['reza'],
+        // Genre / instrument / descriptor words
+        'پیانو'=>['piano'],'گیتار'=>['guitar'],'ویولن'=>['violin'],'سنتور'=>['santur','santoor'],
+        'تار'=>['tar'],'سه'=>['se'],'نی'=>['ney','nay'],'دف'=>['daf'],'کمانچه'=>['kamancheh','kamanche'],
+        'باران'=>['rain'],'سنتی'=>['traditional'],'پاپ'=>['pop'],'کلاسیک'=>['classical','classic'],
+        'جاز'=>['jazz'],'راک'=>['rock'],'رپ'=>['rap','hiphop'],'ایرانی'=>['iranian','persian'],
+        'فارسی'=>['persian','farsi'],'موسیقی'=>['music'],'بی'=>['bi'],'کلام'=>['kalam'],
+        'بیکلام'=>['instrumental'],'رمانتیک'=>['romantic'],'عاشقانه'=>['romantic','love'],
+        'آرام'=>['calm','relaxing','peaceful'],'ملایم'=>['gentle','soft','mellow'],
+        'لایت'=>['light','lite'],'آرامش'=>['relaxing','calm','peaceful'],'بخش'=>['bakhsh'],
+        'شاد'=>['happy','joyful'],'غمگین'=>['sad'],'خواب'=>['sleep'],'مدیتیشن'=>['meditation'],
+        'قدیمی'=>['old','oldies','nostalgic'],'جدید'=>['new'],'خاطره'=>['nostalgic','memories'],
+        'انگیز'=>['angiz'],'محلی'=>['folk','local'],'اصیل'=>['traditional','authentic'],
+    ];
+}
+function music_query_groups(string $q): array {
+    // Alias keys and word lists are compared in normalized form (آ→ا, ي→ی, ...).
+    $aliases=[];
+    foreach(music_alias_map() as $fa=>$latins) $aliases[media_norm($fa)]=array_values(array_unique(array_merge($aliases[media_norm($fa)]??[],$latins)));
+    $stop=['و','با','برای','از','در','به','را','که','این','آن','آهنگ','ترانه','موزیک','خواننده','پخش','کن','بذار','بگذار','لطفا','لطفاً','the','a','an','of','and','feat','ft','featuring','song','music','track','play'];
+    // Hard descriptors may match tags/genre; soft mood words only rank.
+    $hardFa=['پیانو','گیتار','ویولن','سنتور','تار','نی','دف','کمانچه','باران','سنتی','پاپ','کلاسیک','جاز','راک','رپ','ایرانی','فارسی','بیکلام','محلی','اصیل'];
+    $hardEn=['piano','guitar','violin','santur','santoor','tar','ney','daf','kamancheh','rain','traditional','pop','classical','classic','jazz','rock','rap','hiphop','iranian','persian','farsi','instrumental','folk'];
+    $softFa=['آرام','ملایم','لایت','آرامش','رمانتیک','عاشقانه','شاد','غمگین','خواب','مدیتیشن','قدیمی','جدید','خاطره','موسیقی','بخش','انگیز','بی','کلام','سه'];
+    $softEn=['calm','relaxing','peaceful','gentle','soft','mellow','light','lite','romantic','love','happy','sad','sleep','meditation','oldies','nostalgic','new'];
+    $stop=array_map('media_norm',$stop);
+    $hardFa=array_map('media_norm',$hardFa);
+    $softFa=array_map('media_norm',$softFa);
+    $groups=[];
+    foreach(media_words($q) as $word){
+        if(in_array($word,$stop,true)) continue;
+        $variants=array_values(array_unique(array_merge([$word],$aliases[$word]??[])));
+        // Latin query word that is a known alias also matches its Persian form.
+        foreach($aliases as $fa=>$latins) if(in_array($word,$latins,true)) $variants[]=$fa;
+        $variants=array_values(array_unique(array_map('media_norm',$variants)));
+        $kind='core';
+        if(in_array($word,$hardFa,true)||in_array($word,$hardEn,true)) $kind='hard';
+        elseif(in_array($word,$softFa,true)||in_array($word,$softEn,true)) $kind='soft';
+        $groups[]=['word'=>$word,'variants'=>$variants,'kind'=>$kind];
+    }
+    return $groups;
+}
+function music_word_matches(string $variant,array $hayWords): bool {
+    foreach($hayWords as $hay){
+        if($hay===$variant) return true;
+        // Containment only for longer words (shajarian in a compound name).
+        if(mb_strlen($variant)>=5&&str_contains($hay,$variant)) return true;
+        if(mb_strlen($hay)>=5&&str_contains($variant,$hay)&&mb_strlen($hay)>=mb_strlen($variant)-2) return true;
+        // Strong Latin spelling similarity (typos / transliteration variants).
+        if(preg_match('/^[a-z0-9]+$/',$variant)&&preg_match('/^[a-z0-9]+$/',$hay)){
+            $len=max(strlen($variant),strlen($hay));
+            if($len>=5&&abs(strlen($variant)-strlen($hay))<=2){
+                $dist=levenshtein($variant,$hay);
+                if(($len>=8&&$dist<=2)||($len<8&&$dist<=1)) return true;
+            }
+        }
+    }
+    return false;
+}
+function music_group_matches(array $group,array $hayWords): bool {
+    foreach($group['variants'] as $variant)
+        if($variant!==''&&music_word_matches($variant,$hayWords)) return true;
+    return false;
 }
 function music_tracks(string $q): array {
-    $tokens=music_alias_tokens($q); $tracks=[];
-    $search=implode(' ',$tokens);
-    $r=http_fetch('https://discoveryprovider.audius.co/v1/tracks/search?query='.urlencode($search).'&app_name=Refigho','GET',null,[],9);
-    if($r&&$r['status']===200){
-        foreach((json_decode($r['body'],true)['data']??[]) as $t){
-            if(empty($t['id']))continue;
-            $tracks[]=['id'=>'audius-'.$t['id'],'title'=>(string)($t['title']??''),'artist'=>(string)($t['user']['name']??''),
-                'streamUrl'=>'https://discoveryprovider.audius.co/v1/tracks/'.$t['id'].'/stream?app_name=Refigho',
-                'isLiveStream'=>false,'source'=>'audius','tags'=>(string)($t['genre']??'')];
+    $groups=music_query_groups($q);
+    if(!$groups) return [];
+    $core=array_values(array_filter($groups,fn($g)=>$g['kind']==='core'));
+    $hard=array_values(array_filter($groups,fn($g)=>$g['kind']==='hard'));
+    $soft=array_values(array_filter($groups,fn($g)=>$g['kind']==='soft'));
+    // Search both the original wording and the Latin-alias wording.
+    $latinWords=[];
+    foreach($groups as $g){
+        $latin=null;
+        foreach($g['variants'] as $v) if(preg_match('/^[a-z0-9 ]+$/',$v)){$latin=$v;break;}
+        $latinWords[]=$latin??$g['word'];
+    }
+    $searches=[trim($q),implode(' ',$latinWords)];
+    if($core&&($hard||$soft)){
+        // Descriptor words can make source search miss the singer entirely;
+        // also search the core singer/song words on their own.
+        $searches[]=implode(' ',array_map(fn($g)=>$g['word'],$core));
+        $coreLatin=[];
+        foreach($core as $g){
+            $latin=null;
+            foreach($g['variants'] as $v) if(preg_match('/^[a-z0-9 ]+$/',$v)){$latin=$v;break;}
+            $coreLatin[]=$latin??$g['word'];
+        }
+        $searches[]=implode(' ',$coreLatin);
+    }
+    $searches=array_values(array_unique(array_filter($searches)));
+    $candidates=[];
+    foreach($searches as $search){
+        $r=http_fetch('https://discoveryprovider.audius.co/v1/tracks/search?query='.urlencode($search).'&app_name=Refigho','GET',null,[],8);
+        if($r&&$r['status']===200){
+            foreach((json_decode($r['body'],true)['data']??[]) as $t){
+                if(empty($t['id']))continue;
+                $candidates[]=['id'=>'audius-'.$t['id'],'title'=>(string)($t['title']??''),'artist'=>(string)($t['user']['name']??''),
+                    'streamUrl'=>'https://discoveryprovider.audius.co/v1/tracks/'.$t['id'].'/stream?app_name=Refigho',
+                    'isLiveStream'=>false,'source'=>'audius','tags'=>(string)($t['genre']??'')];
+            }
+        }
+        $r=http_fetch('https://archive.org/advancedsearch.php?q='.urlencode($search.' AND mediatype:audio').'&fl[]=identifier&fl[]=title&fl[]=creator&fl[]=subject&rows=15&output=json','GET',null,[],8);
+        if($r&&$r['status']===200){
+            foreach((json_decode($r['body'],true)['response']['docs']??[]) as $doc){
+                if(empty($doc['identifier']))continue;
+                $subject=is_array($doc['subject']??null)?implode(' ',$doc['subject']):(string)($doc['subject']??'');
+                $candidates[]=['id'=>'archive-'.$doc['identifier'],'title'=>(string)($doc['title']??$doc['identifier']),
+                    'artist'=>is_array($doc['creator']??null)?implode('، ',$doc['creator']):(string)($doc['creator']??''),
+                    'streamUrl'=>'https://archive.org/download/'.$doc['identifier'].'/'.$doc['identifier'].'_vbr.mp3',
+                    'isLiveStream'=>false,'source'=>'archive','tags'=>$subject];
+            }
         }
     }
-    $r=http_fetch('https://archive.org/advancedsearch.php?q='.urlencode($search.' AND mediatype:audio').'&fl[]=identifier&fl[]=title&fl[]=creator&rows=15&output=json','GET',null,[],9);
-    if($r&&$r['status']===200){
-        foreach((json_decode($r['body'],true)['response']['docs']??[]) as $doc){
-            if(empty($doc['identifier']))continue;
-            $tracks[]=['id'=>'archive-'.$doc['identifier'],'title'=>(string)($doc['title']??$doc['identifier']),
-                'artist'=>is_array($doc['creator']??null)?implode('، ',$doc['creator']):(string)($doc['creator']??''),
-                'streamUrl'=>'https://archive.org/download/'.$doc['identifier'].'/'.$doc['identifier'].'_vbr.mp3',
-                'fallbackStreamUrls'=>['https://archive.org/details/'.$doc['identifier']],
-                'isLiveStream'=>false,'source'=>'archive','externalUrl'=>'https://archive.org/details/'.$doc['identifier']];
+    $scored=[];$seen=[];
+    foreach($candidates as $track){
+        $stream=trim((string)($track['streamUrl']??''));
+        if(!preg_match('#^https?://#i',$stream)) continue; // playable only
+        $dedupe=media_norm($track['title'].' '.$track['artist']);
+        if($dedupe===''||isset($seen[$dedupe])) continue;
+        $titleWords=media_words($track['title']);
+        $artistWords=media_words($track['artist']);
+        $nameWords=array_values(array_unique(array_merge($titleWords,$artistWords)));
+        $tagWords=media_words((string)($track['tags']??''));
+        $nameHay=' '.implode(' ',$nameWords).' ';
+        foreach(['podcast','پادکست','episode','interview','مصاحبه','گفتگو'] as $bad)
+            if(str_contains($nameHay,' '.media_norm($bad).' ')) continue 2;
+        $score=0;$ok=true;
+        foreach($core as $g){
+            if(!music_group_matches($g,$nameWords)){$ok=false;break;}
+            $score+=music_group_matches($g,$artistWords)?30:20;
         }
+        if(!$ok) continue;
+        foreach($hard as $g){
+            if(music_group_matches($g,$nameWords)) $score+=15;
+            elseif(music_group_matches($g,$tagWords)) $score+=10;
+            // With a matched singer/song (core) token, genre words only rank;
+            // without one, they are the relevance proof and must match.
+            elseif(!$core){$ok=false;break;}
+        }
+        if(!$ok) continue;
+        $softHits=0;
+        foreach($soft as $g)
+            if(music_group_matches($g,$nameWords)||music_group_matches($g,$tagWords)){$softHits++;$score+=5;}
+        // A query made only of mood words must still prove relevance.
+        if(!$core&&!$hard&&$softHits===0) continue;
+        $seen[$dedupe]=1;
+        unset($track['externalUrl']);
+        $scored[]=['score'=>$score,'track'=>$track];
     }
-    // Strict matching only: every query token must appear in title/artist.
-    $strict=array_values(array_filter($tracks,function($t)use($tokens){
-        $hay=mb_strtolower($t['title'].' '.$t['artist']);
-        foreach($tokens as $tok) if($tok!==''&&!str_contains($hay,$tok)) return false;
-        return true;
-    }));
-    return array_slice($strict,0,30);
+    usort($scored,fn($a,$b)=>$b['score']<=>$a['score']);
+    return array_slice(array_map(fn($x)=>$x['track'],$scored),0,30);
 }
 function podcast_search(string $q): array {
     $r=http_fetch('https://itunes.apple.com/search?term='.urlencode($q).'&entity=podcast&limit=10&country=US','GET',null,[],9);
@@ -1303,8 +1609,8 @@ function public_api(string $path,string $method): void {
     // --- radio / weather / podcast / music ---
     if($path==='/api/radio-stations'&&$method==='POST'){
         rate_limit('radio:'.client_ip(),60,60);
-        $r=radio_stations((string)($in['category']??'iran'),trim((string)($in['query']??'')));
-        json_out(['category'=>(string)($in['category']??'iran'),'stations'=>$r['stations'],
+        $r=radio_stations((string)($in['category']??'persian_music'),trim((string)($in['query']??'')));
+        json_out(['category'=>$r['category']??'persian_music','stations'=>$r['stations'],
             'notice'=>($r['notice']??'')!==''?$r['notice']:null]);
     }
     if($path==='/api/quick-weather'&&$method==='GET'){
@@ -1484,13 +1790,11 @@ function public_api(string $path,string $method): void {
         $q=mb_substr(trim((string)($in['moodOrGenre']??'')),0,200);
         if($mode==='music'){
             $tracks=$q!==''?music_tracks($q):[];
-            $links=[['title'=>'جستجوی «'.$q.'» در رادیو جوان','url'=>'https://www.radiojavan.com/search?q='.urlencode($q)],
-                ['title'=>'جستجوی «'.$q.'» در نواهنگ','url'=>'https://navahang.com/?s='.urlencode($q)],
-                ['title'=>'جستجوی «'.$q.'» در بیپ‌تونز','url'=>'https://beeptunes.com/search?q='.urlencode($q)]];
+            // Music results are playable tracks only: no external site links.
             json_out(['mode'=>'music','title'=>'پلی‌لیست '.$q,
-                'markdownText'=>$tracks?'قطعه‌های پیدا شده آماده پخش‌اند.':'قطعه مستقیمی با این عبارت پیدا نشد؛ از لینک‌های رسمی زیر استفاده کنید.',
-                'spokenSummary'=>$tracks?count($tracks).' قطعه برای '.$q.' پیدا شد.':'برای '.$q.' قطعه مستقیمی پیدا نشد؛ لینک رسمی جستجو آماده است.',
-                'links'=>$links,'tracks'=>$tracks,'fetchedAt'=>(int)(microtime(true)*1000)]);
+                'markdownText'=>$tracks?'قطعه‌های پیدا شده آماده پخش‌اند.':'برای «'.$q.'» آهنگ مرتبط و قابل پخشی پیدا نشد.',
+                'spokenSummary'=>$tracks?count($tracks).' قطعه برای '.$q.' پیدا شد.':'برای «'.$q.'» آهنگ مرتبط و قابل پخشی پیدا نشد.',
+                'links'=>[],'officialLinks'=>[],'tracks'=>$tracks,'fetchedAt'=>(int)(microtime(true)*1000)]);
         }
         $r=gemini_generate("پیشنهاد فیلم و سریال دوبله فارسی با امتیاز بالا بده. سلیقه: ".$q." نوع: ".($in['mediaType']??'both')
             ."\nفقط JSON: {\"title\":\"\",\"markdownText\":\"\",\"spokenSummary\":\"\"}",true,25);

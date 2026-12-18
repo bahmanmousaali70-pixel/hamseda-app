@@ -232,6 +232,13 @@ export type PersonalityFocusId = 'analytical' | 'creative' | 'sensitive' | 'acti
 
 export type TodaySubSection = 'planner' | 'reminders' | 'shopping_meals' | 'finance_bills' | 'health_vault' | 'growth_lab';
 
+/**
+ * Theme ids are kept stable for saved settings / cloud payloads.
+ * Current presentation (see index.css + App theme picker):
+ * emerald-pearl = زمردی طلایی (پیش‌فرض), velvet-night = مشکی طلایی,
+ * plum-noir = بنفش شب, nordic-linen = آبی اقیانوسی,
+ * espresso-sand = روشن مینیمال, rose-sakura = legacy (still honoured if saved).
+ */
 export type HamsedaThemeId =
   | 'emerald-pearl'
   | 'nordic-linen'
@@ -293,6 +300,8 @@ export interface AppSettings {
   announceCalls: boolean;
   announceSms: boolean;
   autoOpenMorning: boolean;
+  /** سلام خودکار هنگام ورود به برنامه (پیش‌فرض: روشن). خاموش = هیچ سلام ورودی گفته نمی‌شود. */
+  autoGreetingEnabled: boolean;
   nightMovieAutoCheck: boolean;
   nightMovieTime: string;
 }

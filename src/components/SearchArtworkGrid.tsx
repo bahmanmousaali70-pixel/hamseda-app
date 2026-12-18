@@ -117,7 +117,8 @@ export const SearchArtworkGrid: React.FC<SearchArtworkGridProps> = ({
                 )}
               </button>
 
-              {item.externalUrl && (
+              {/* Music results are playable-only: never show external links for tracks. */}
+              {item.kind !== 'music' && item.externalUrl && (
                 <a
                   href={item.externalUrl}
                   target="_blank"

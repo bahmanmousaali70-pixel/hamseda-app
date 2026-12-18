@@ -156,6 +156,7 @@ import type {
   ExpenseEntry,
   GoalItem,
   GratitudeEntry,
+  HamsedaThemeId,
   HabitItem,
   HomeChoreItem,
   LocalVoiceControls,
@@ -234,9 +235,37 @@ const DEFAULT_SETTINGS: AppSettings = {
   announceCalls: true,
   announceSms: true,
   autoOpenMorning: true,
+  autoGreetingEnabled: true,
   nightMovieAutoCheck: false,
   nightMovieTime: '22:00',
 };
+
+/* ===== Appearance themes (presentation layer) =====
+   Ids stay stable so saved/cloud settings keep working; labels, previews and
+   dark/light behaviour are defined here + index.css ([data-theme] variables). */
+interface RfThemeOption {
+  id: HamsedaThemeId;
+  label: string;
+  hint: string;
+  isDark: boolean;
+  /** [background, accent, gold/secondary] for the settings preview swatch */
+  swatch: [string, string, string];
+  themeColorMeta: string;
+}
+const RF_THEME_OPTIONS: RfThemeOption[] = [
+  {id: 'emerald-pearl', label: 'زمردی طلایی', hint: 'پیش‌فرض · زمرد عمیق و طلای لوکس', isDark: true, swatch: ['#04150F', '#10B981', '#D4AF37'], themeColorMeta: '#04150F'},
+  {id: 'velvet-night', label: 'مشکی طلایی', hint: 'مشکی مات و طلای براق', isDark: true, swatch: ['#070707', '#D4AF37', '#8A6D1F'], themeColorMeta: '#070707'},
+  {id: 'plum-noir', label: 'بنفش شب', hint: 'بنفش تیره و ارغوانی ملایم', isDark: true, swatch: ['#12081F', '#A855F7', '#F0ABFC'], themeColorMeta: '#12081F'},
+  {id: 'nordic-linen', label: 'آبی اقیانوسی', hint: 'سرمه‌ای اقیانوسی و فیروزه‌ای', isDark: true, swatch: ['#04121F', '#0EA5E9', '#22D3EE'], themeColorMeta: '#04121F'},
+  {id: 'espresso-sand', label: 'روشن مینیمال', hint: 'روشن، ساده و خوانا برای روز', isDark: false, swatch: ['#F7F7F4', '#0B6B53', '#B48A3E'], themeColorMeta: '#F7F7F4'},
+];
+const RF_DARK_THEME_IDS: ReadonlySet<string> = new Set([
+  ...RF_THEME_OPTIONS.filter((t) => t.isDark).map((t) => t.id),
+  // Legacy saved theme (not in the picker) keeps its dark behaviour.
+  ...DARK_THEME_IDS,
+]);
+const rfThemeLabel = (id: HamsedaThemeId): string =>
+  RF_THEME_OPTIONS.find((t) => t.id === id)?.label ?? getThemeMeta(id).label;
 
 const SYSTEM_GREETING_SCHEDULE_IDS = new Set(['sch-morning', 'sch-goals', 'sch-energy', 'sch-gratitude']);
 const DELETED_SYSTEM_SCHEDULES_KEY = 'refigho_deleted_system_schedules_v1';
@@ -404,6 +433,10 @@ export default function App() {
       weatherRefreshMinutes: saved.weatherRefreshMinutes === 60 ? 60 : 30,
       nightMovieAutoCheck: reminderPolicyMigrated ? Boolean(saved.nightMovieAutoCheck) : false,
       theme: normalizeThemeId(saved.theme),
+      autoGreetingEnabled:
+        typeof saved.autoGreetingEnabled === 'boolean'
+          ? saved.autoGreetingEnabled
+          : saved.autoOpenMorning !== false,
       defaultVoice: sanitizeVoiceName(saved.defaultVoice, DEFAULT_SETTINGS.defaultVoice),
       myName: normalizedMyName,
       partnerName: normalizedPartnerName,
@@ -637,6 +670,8 @@ export default function App() {
   deviceUidRef.current = deviceUid;
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
+  const localVoiceControlsRef = useRef(localVoiceControls);
+  localVoiceControlsRef.current = localVoiceControls;
   const showToastRef = useRef(showToast);
   showToastRef.current = showToast;
 
@@ -762,10 +797,13 @@ export default function App() {
     const normalizedTheme = normalizeThemeId(settings.theme);
     const themeMeta = getThemeMeta(normalizedTheme);
     root.dataset.theme = normalizedTheme;
-    root.classList.toggle('dark', DARK_THEME_IDS.has(normalizedTheme));
+    root.classList.toggle('dark', RF_DARK_THEME_IDS.has(normalizedTheme));
     const themeColorTag = document.querySelector('meta[name="theme-color"]');
     if (themeColorTag) {
-      themeColorTag.setAttribute('content', themeMeta.themeColorMeta);
+      themeColorTag.setAttribute(
+        'content',
+        RF_THEME_OPTIONS.find((t) => t.id === normalizedTheme)?.themeColorMeta ?? themeMeta.themeColorMeta
+      );
     }
     localStorage.setItem(STORAGE_KEYS.settings, JSON.stringify(settings));
     syncAnnounceTogglesToNative({
@@ -1223,13 +1261,19 @@ export default function App() {
     const intro = 'رفیق عزیز، برای اینکه بتوانم قابلیت‌هایی را که از من می‌خواهی درست و کامل انجام بدهم، لازم است چند تنظیم و مجوز را با راهنمایی خودت فعال کنیم. هر مجوز برای یک قابلیت مشخص است؛ مثلاً کمک می‌کند تماس‌ها، پیام‌ها یا اجرای برنامه در پس‌زمینه را، در صورت انتخاب و اجازه تو، مدیریت کنم. این مراحل را به‌ترتیب انجام بده. اول من را دستیار پیش‌فرض گوشی انتخاب کن، بعد مجوزهای لازم را یکی‌یکی بررسی و تأیید کن. اگر هر مرحله چند پنجره مجوز داشت، همه موارد موردنیازت را تأیید کن و در صورت لزوم همان دکمه را دوباره بزن. هر زمان هم نخواستی، می‌توانی مجوزها را از تنظیمات گوشی تغییر بدهی.';
     const timer = window.setTimeout(() => {
       void handleSpeakText(intro, 'معرفی راهنمای راه‌اندازی رفیقو', 'custom');
-    }, settings.autoOpenMorning ? 7000 : 1200);
+    }, settings.autoGreetingEnabled ? 7000 : 1200);
     return () => window.clearTimeout(timer);
-  }, [handleSpeakText, onboardingOpen, settings.autoOpenMorning]);
+  }, [handleSpeakText, onboardingOpen, settings.autoGreetingEnabled]);
 
   // One friendly, randomized spoken welcome per app session, using the user's current voice.
+  // Armed only from the state at app entry: toggling the switch mid-session
+  // takes effect on the next entry, it does not greet on the spot.
+  const greetingArmedRef = useRef(
+    settings.autoGreetingEnabled && localVoiceControls.masterSpeakerEnabled
+  );
   useEffect(() => {
-    if (!settings.autoOpenMorning) return;
+    // سلام خودکار ورود: فقط وقتی کلیدش روشن است و سخنگوی خودکار هم فعال است.
+    if (!greetingArmedRef.current) return;
     try {
       if (sessionStorage.getItem('refigho_welcome_played_v1') === '1') return;
       sessionStorage.setItem('refigho_welcome_played_v1', '1');
@@ -1267,11 +1311,14 @@ export default function App() {
       // Do not block the welcome when local storage is unavailable.
     }
     const timer = window.setTimeout(() => {
+      // Re-check at speak time in case it was switched off during the delay.
+      if (!settingsRef.current.autoGreetingEnabled) return;
+      if (!localVoiceControlsRef.current.masterSpeakerEnabled) return;
       showToast(greeting);
       void handleSpeakText(greeting, 'خوشامدگویی رفیقو', 'morning');
     }, 1100);
     return () => window.clearTimeout(timer);
-  }, [handleSpeakText, settings.autoOpenMorning, showToast]);
+  }, [handleSpeakText, showToast]);
 
   const handleStopSpeech = useCallback(() => {
     stopAllSpeech();
@@ -2877,7 +2924,7 @@ export default function App() {
         masterSpeakerEnabled={localVoiceControls.masterSpeakerEnabled}
         onSelectTheme={(theme) => {
           handleUpdateSettings({theme});
-          showToast(`پوسته ${getThemeMeta(theme).label} فعال شد.`);
+          showToast(`تم ${rfThemeLabel(theme)} فعال شد.`);
         }}
         onToggleMasterSpeaker={handleToggleMasterSpeaker}
         onRefreshApp={handleRefreshApp}
@@ -3231,6 +3278,91 @@ export default function App() {
 
         {activeTab === 'sync' && (
           <>
+          {/* ظاهر و سلام ورود — انتخاب تم با پیش‌نمایش + کلید سلام خودکار */}
+          <section className="luxury-card mb-4 p-5 sm:p-6" aria-label="ظاهر و سلام ورود">
+            <h2 className="text-base font-extrabold">ظاهر برنامه</h2>
+            <p className="mt-1 text-xs leading-6 text-slate-500 dark:text-slate-400">
+              تم دلخواه را انتخاب کنید؛ همان لحظه در همه بخش‌های برنامه اعمال و روی همین گوشی ذخیره می‌شود.
+            </p>
+            <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5" role="group" aria-label="انتخاب تم">
+              {RF_THEME_OPTIONS.map((t) => {
+                const selected = settings.theme === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => {
+                      handleUpdateSettings({theme: t.id});
+                      showToast(`تم ${t.label} فعال شد.`);
+                    }}
+                    className={`group overflow-hidden rounded-2xl border text-right transition hover:-translate-y-0.5 ${
+                      selected
+                        ? 'border-amber-400 ring-2 ring-amber-400/60 shadow-[0_14px_34px_-16px_rgba(212,175,55,0.65)]'
+                        : 'border-[var(--luxury-border)] hover:border-amber-400/50'
+                    }`}
+                  >
+                    <span
+                      className="relative block h-16 w-full"
+                      style={{background: `radial-gradient(ellipse at 18% 0%, ${t.swatch[1]}55, transparent 60%), radial-gradient(ellipse at 88% 100%, ${t.swatch[2]}4d, transparent 55%), ${t.swatch[0]}`}}
+                      aria-hidden="true"
+                    >
+                      <span className="absolute right-3 top-3 block h-2 w-10 rounded-full" style={{background: t.swatch[1]}} />
+                      <span className="absolute right-3 top-6 block h-1.5 w-14 rounded-full opacity-70" style={{background: t.isDark ? '#ffffff' : '#334155'}} />
+                      <span className="absolute bottom-3 right-3 flex items-end gap-1">
+                        {[7, 12, 9, 15, 8].map((h, i) => (
+                          <i key={i} className="block w-1 rounded-full" style={{height: h, background: `linear-gradient(to top, ${t.swatch[1]}, ${t.swatch[2]})`}} />
+                        ))}
+                      </span>
+                      <span className="absolute bottom-3 left-3 block h-5 w-5 rounded-full border" style={{background: `linear-gradient(135deg, ${t.swatch[2]}, ${t.swatch[1]})`, borderColor: `${t.swatch[2]}99`}} />
+                      {selected && (
+                        <span className="absolute left-2 top-2 rounded-full bg-amber-400 px-2 py-0.5 text-[10px] font-black text-slate-950">فعال</span>
+                      )}
+                    </span>
+                    <span className="block bg-[var(--luxury-surface)] px-3 py-2.5">
+                      <span className="block text-[13px] font-extrabold leading-5">{t.label}</span>
+                      <span className="block text-[11px] leading-5 text-slate-500 dark:text-slate-400">{t.hint}</span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="mt-5 flex items-center justify-between gap-4 rounded-2xl border border-[var(--luxury-border)] bg-[var(--luxury-subtle)] px-4 py-3.5">
+              <div className="min-w-0">
+                <div className="text-sm font-extrabold">سلام خودکار هنگام ورود</div>
+                <p className="mt-0.5 text-xs leading-6 text-slate-500 dark:text-slate-400">
+                  {settings.autoGreetingEnabled
+                    ? 'روشن است؛ رفیقو هنگام باز شدن برنامه با صدا سلام می‌کند.'
+                    : 'خاموش است؛ هنگام ورود هیچ سلام خودکاری گفته نمی‌شود.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={settings.autoGreetingEnabled}
+                aria-label="سلام خودکار هنگام ورود"
+                onClick={() => {
+                  const next = !settings.autoGreetingEnabled;
+                  handleUpdateSettings({autoGreetingEnabled: next});
+                  showToast(next ? 'سلام خودکار هنگام ورود روشن شد.' : 'سلام خودکار هنگام ورود خاموش شد.');
+                }}
+                className={`relative h-9 w-[4.75rem] shrink-0 rounded-full border transition-colors ${
+                  settings.autoGreetingEnabled
+                    ? 'border-amber-300/70 bg-gradient-to-l from-emerald-600 to-emerald-500'
+                    : 'border-slate-300 bg-slate-300 dark:border-white/15 dark:bg-white/10'
+                }`}
+              >
+                <span
+                  className={`absolute top-1/2 flex h-7 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white text-[10px] font-black shadow transition-all ${
+                    settings.autoGreetingEnabled ? 'right-1 text-emerald-700' : 'right-[2.1rem] text-slate-500'
+                  }`}
+                >
+                  {settings.autoGreetingEnabled ? 'روشن' : 'خاموش'}
+                </span>
+              </button>
+            </div>
+          </section>
           <SyncSettingsView
             settings={settings}
             deviceOwner={deviceOwner}
