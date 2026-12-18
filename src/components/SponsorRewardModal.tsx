@@ -39,6 +39,7 @@ import {
 } from '../services/sponsorAdsService';
 import type {SponsorAdItem} from '../types/app';
 import {IS_MYKET_BUILD} from '../services/distribution';
+import {PrizeWheelModal} from './PrizeWheelModal';
 
 interface SponsorRewardModalProps {
   open: boolean;
@@ -116,9 +117,9 @@ export const SponsorRewardModal: React.FC<SponsorRewardModalProps> = ({
     nextAvailableAt: number; canSpin: boolean;
   } | null>(null);
   const [wheelLoading, setWheelLoading] = useState(false);
-  const [wheelSpinning, setWheelSpinning] = useState(false);
   const [wheelError, setWheelError] = useState<string | null>(null);
   const [wheelPrize, setWheelPrize] = useState<number | null>(null);
+  const [wheelOpen, setWheelOpen] = useState(false);
   const [socialStates, setSocialStates] = useState<Record<SocialSponsorMissionId, SocialMissionUiState>>({
     instagram_tapnfc: {...INITIAL_SOCIAL_MISSION_STATE},
     bale_tapnfc: {...INITIAL_SOCIAL_MISSION_STATE},
@@ -345,21 +346,15 @@ export const SponsorRewardModal: React.FC<SponsorRewardModalProps> = ({
   };
 
   const handleSpinWheel = async () => {
-    if (wheelSpinning || !wheelStatus?.enabled || !wheelStatus.canSpin) return;
-    setWheelSpinning(true);
     setWheelError(null);
     setWheelPrize(null);
-    try {
-      const result = await spinPrizeWheel();
-      setWheelPrize(result.prizeCoins);
-      onClaimReward({earnedCoins: result.prizeCoins, adId: 'prize-wheel', wallet: result.wallet});
-      const status = await getPrizeWheelStatus();
-      setWheelStatus(status);
-    } catch (error) {
-      setWheelError(toPersianError(error, 'چرخاندن گردونه ناموفق بود.'));
-    } finally {
-      setWheelSpinning(false);
-    }
+    return spinPrizeWheel();
+  };
+
+  const handleWheelFinished = (result: {prizeCoins: number; wallet: WalletSnapshot}) => {
+    setWheelPrize(result.prizeCoins);
+    onClaimReward({earnedCoins: result.prizeCoins, adId: 'prize-wheel', wallet: result.wallet});
+    void getPrizeWheelStatus().then(setWheelStatus).catch(() => undefined);
   };
 
   const handleOpenSocialLink = async (mission: SocialSponsorMissionInfo) => {
@@ -690,198 +685,39 @@ export const SponsorRewardModal: React.FC<SponsorRewardModalProps> = ({
             <div className="pt-3 border-t border-[var(--luxury-border)] space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <ShieldCheck className="w-4 h-4 text-emerald-700 dark:text-amber-300 shrink-0" />
-                  <h4 className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white">
-                    پاداش بازدید از شبکه‌های اسپانسر (TapNFC)
-                  </h4>
-                </div>
-                <span className="px-2 py-0.5 rounded-lg bg-amber-500/15 text-amber-800 dark:text-amber-200 text-[11px] font-extrabold shrink-0">
-                  تا +۳۰۰ سکه
-                </span>
-              </div>
-              <p className="text-[11px] leading-5 text-slate-500 dark:text-slate-400">
-                هر مأموریت فقط <strong>یک‌بار</strong> برای هر کاربر فعال است؛ صفحه یا کانال را باز کنید و به رفیقو برگردید. امکان تأیید فالو یا عضویت واقعی وجود ندارد.
-              </p>
-
-              <div className="space-y-3">
-                {SOCIAL_SPONSOR_MISSIONS.map((mission) => {
-                  const isClaimed = claimedSocialMissions.includes(mission.id);
-                  const state = socialStates[mission.id];
-                  const canClaim =
-                    Boolean(state.missionToken) &&
-                    state.leftAppObserved &&
-                    !state.claiming;
-
-                  return (
-                    <div
-                      key={mission.id}
-                      className={`rounded-2xl border p-3.5 space-y-2.5 ${
-                        isClaimed
-                          ? 'border-emerald-500/35 bg-emerald-500/5'
-                          : 'border-[var(--luxury-border)] bg-[var(--luxury-subtle)]'
-                      }`}
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="flex items-start gap-2.5 min-w-0">
-                          <div
-                            className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                              mission.platform === 'instagram'
-                                ? 'bg-pink-500/15 text-pink-600 dark:text-pink-300'
-                                : 'bg-sky-500/15 text-sky-600 dark:text-sky-300'
-                            }`}
-                          >
-                            {mission.platform === 'instagram' ? (
-                              <Instagram className="w-4 h-4" />
-                            ) : (
-                              <Send className="w-4 h-4" />
-                            )}
-                          </div>
-                          <div className="min-w-0">
-                            <div className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white">
-                              {mission.title}
-                            </div>
-                            <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate" dir="ltr">
-                              {mission.handleDisplay}
-                            </div>
-                          </div>
-                        </div>
-
-                        <span
-                          className={`px-2.5 py-1 rounded-xl text-[11px] font-extrabold shrink-0 ${
-                            isClaimed
-                              ? 'bg-emerald-600/15 text-emerald-700 dark:text-emerald-300'
-                              : 'bg-amber-500/15 text-amber-800 dark:text-amber-200'
-                          }`}
-                        >
-                          {isClaimed ? 'دریافت شده ✓' : `+${toPersianDigits(mission.rewardCoins)} سکه`}
-                        </span>
-                      </div>
-
-                      {!isClaimed && (
-                        <>
-                          <a
-                            href={mission.url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            onClick={() => void handleOpenSocialLink(mission)}
-                            className={`w-full min-h-[42px] px-3.5 rounded-xl text-xs font-extrabold flex items-center justify-between gap-2 transition-all ${
-                              mission.platform === 'instagram'
-                                ? 'bg-gradient-to-l from-pink-600 to-rose-600 text-white hover:brightness-95'
-                                : 'bg-gradient-to-l from-sky-600 to-cyan-700 text-white hover:brightness-95'
-                            }`}
-                          >
-                            <span>
-                              ۱. باز کردن {mission.platform === 'instagram' ? 'صفحه اینستاگرام @tapnfc.ir' : 'کانال رسمی بله'}
-                            </span>
-                            <ExternalLink className="w-4 h-4 shrink-0" />
-                          </a>
-
-                          {state.starting && (
-                            <div className="text-[11px] text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
-                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                              <span>در حال آماده‌سازی...</span>
-                            </div>
-                          )}
-
-                          {state.startedAtMs && (
-                            <div className="space-y-2 pt-1 border-t border-[var(--luxury-border)]">
-                              {!state.leftAppObserved && (
-                                <div className="text-[11px] font-bold text-amber-700 dark:text-amber-300">
-                                  لطفاً پس از باز شدن {mission.platform === 'instagram' ? 'اینستاگرام' : 'بله'} به برنامه برگردید.
-                                </div>
-                              )}
-
-                              {state.error && (
-                                <div className="rounded-xl border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 px-3 py-2 text-[11px] text-rose-800 dark:text-rose-200 flex items-center gap-1.5">
-                                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                                  <span>{state.error}</span>
-                                </div>
-                              )}
-
-                              <button
-                                type="button"
-                                disabled={!canClaim}
-                                onClick={() => void handleClaimSocial(mission)}
-                                className={`w-full min-h-[42px] px-3.5 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 transition-all ${
-                                  canClaim
-                                    ? 'bg-emerald-700 hover:bg-emerald-800 text-white cursor-pointer shadow-sm'
-                                    : 'bg-slate-200 dark:bg-white/10 text-slate-400 dark:text-slate-500 cursor-not-allowed'
-                                }`}
-                              >
-                                {state.claiming ? (
-                                  <Loader2 className="w-4 h-4 animate-spin" />
-                                ) : (
-                                  <Coins className="w-4 h-4" />
-                                )}
-                                <span>
-                                  {state.claiming
-                                    ? 'در حال واریز سکه...'
-                                    : state.leftAppObserved
-                                      ? `۲. برگشتم · دریافت +${toPersianDigits(mission.rewardCoins)} سکه`
-                                      : 'ابتدا صفحه/کانال را باز کنید و برگردید'}
-                                </span>
-                              </button>
-                            </div>
-                          )}
-
-                          {!state.startedAtMs && state.error && (
-                            <div className="rounded-xl border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 px-3 py-2 text-[11px] text-rose-800 dark:text-rose-200 flex items-center gap-1.5">
-                              <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                              <span>{state.error}</span>
-                            </div>
-                          )}
-                        </>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {!previewOnly && !IS_MYKET_BUILD && (
-            <div className="pt-3 border-t border-[var(--luxury-border)] space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
                   <Sparkles className="w-4 h-4 text-amber-600 dark:text-amber-300" />
                   <h4 className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white">گردونه شانس روزانه</h4>
                 </div>
                 <span className="text-[10px] text-slate-500 dark:text-slate-400">هر ۲۴ ساعت یک‌بار</span>
               </div>
-              {wheelStatus?.prizes?.length ? (
-                <div className="grid grid-cols-4 gap-1.5">
-                  {wheelStatus.prizes.map((prize) => (
-                    <div key={prize.coins} className="rounded-xl border border-[var(--luxury-border)] bg-[var(--luxury-subtle)] p-2 text-center">
-                      <div className="text-xs font-extrabold text-amber-700 dark:text-amber-300">+{toPersianDigits(prize.coins)}</div>
-                      <div className="text-[10px] text-slate-500">{toPersianDigits(prize.probability)}٪</div>
-                    </div>
-                  ))}
-                </div>
-              ) : null}
               {wheelPrize !== null && (
                 <div className="rounded-xl bg-amber-500/10 border border-amber-500/30 p-3 text-center text-sm font-extrabold text-amber-800 dark:text-amber-200">
-                  تبریک! {toPersianDigits(wheelPrize)} سکه برنده شدی.
+                  تبریک! {toPersianDigits(wheelPrize)} سکه از گردونه برنده شدی.
                 </div>
               )}
               {wheelError && <div className="text-[11px] text-rose-600 dark:text-rose-300">{wheelError}</div>}
-              {wheelStatus?.nextAvailableAt ? (
-                <div className="text-[10px] text-slate-500 dark:text-slate-400">
-                  نوبت بعدی: {new Date(wheelStatus.nextAvailableAt).toLocaleString('fa-IR')}
-                </div>
-              ) : null}
               <button
                 type="button"
-                disabled={wheelLoading || wheelSpinning || !wheelStatus?.enabled || !wheelStatus.canSpin}
-                onClick={() => void handleSpinWheel()}
-                className="w-full min-h-[44px] rounded-xl bg-gradient-to-l from-amber-500 to-yellow-600 text-slate-950 text-xs font-extrabold flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                disabled={wheelLoading}
+                onClick={() => setWheelOpen(true)}
+                className="w-full min-h-[48px] rounded-xl bg-gradient-to-l from-amber-500 to-yellow-600 text-slate-950 text-sm font-black flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
               >
-                {wheelLoading || wheelSpinning ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
-                {wheelLoading ? 'در حال دریافت وضعیت...' : wheelSpinning ? 'در حال چرخش...' : wheelStatus?.canSpin ? 'چرخاندن گردونه و دریافت جایزه' : 'گردونه تا نوبت بعدی قفل است'}
+                {wheelLoading ? <Loader2 className="w-5 h-5 animate-spin" /> : <Sparkles className="w-5 h-5" />}
+                {wheelLoading ? 'در حال دریافت وضعیت...' : 'باز کردن گردونه شانس 🎡'}
               </button>
             </div>
           )}
         </div>
       </div>
+      <PrizeWheelModal
+        open={wheelOpen}
+        status={wheelStatus}
+        loading={wheelLoading}
+        currentCoins={currentCoins}
+        onClose={() => setWheelOpen(false)}
+        onSpin={handleSpinWheel}
+        onFinished={handleWheelFinished}
+      />
     </div>
   );
 };

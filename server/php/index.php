@@ -18,6 +18,8 @@ const API_VERSION = '2.0.0';
 function apply_cors(): void {
     $allowedOrigins = [
 'https://refigho.ai.studio',
+'https://tapnfc.ir',
+'https://www.tapnfc.ir',
 'capacitor://localhost',
 'https://localhost',
 'http://localhost',
