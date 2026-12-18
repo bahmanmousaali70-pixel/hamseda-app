@@ -1,8 +1,6 @@
 import {apiUrl, safeReadJsonResponse} from './apiConfig';
-import {
-  auth,
-  ensureAnonymousDeviceIdentity,
-} from './firebaseClient';
+import {deviceAuthHeaders} from './deviceId';
+import {auth} from './firebaseClient';
 import type {CoinGatedFeatureKey, SponsorAdItem, SponsorPackageTier, SponsorAdPlacement} from '../types/app';
 import {sponsorAdminGet, sponsorAdminSend, sponsorPublicGet} from './sponsorApiClient';
 
@@ -365,19 +363,14 @@ function writeWalletToken(token: string): void {
   }
 }
 
-async function getFirebaseAuthToken(): Promise<string> {
-  const user = auth.currentUser ?? (await ensureAnonymousDeviceIdentity());
-  return user.getIdToken();
-}
 
 export async function syncWalletWithServer(): Promise<WalletSnapshot | null> {
   try {
-    const idToken = await getFirebaseAuthToken();
     const res = await fetch(apiUrl('/api/wallet/bootstrap'), {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${idToken}`,
+        ...deviceAuthHeaders(),
       },
       body: JSON.stringify({walletToken: readWalletToken()}),
     });
@@ -398,12 +391,11 @@ export async function spendCoinsOnServer(feature: CoinGatedFeatureKey): Promise<
   wallet?: WalletSnapshot;
   error?: string;
 }> {
-  const idToken = await getFirebaseAuthToken();
   const res = await fetch(apiUrl('/api/wallet/spend'), {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${idToken}`,
+      ...deviceAuthHeaders(),
     },
     body: JSON.stringify({
       feature,
@@ -451,8 +443,7 @@ export async function spendCoinsOnServer(feature: CoinGatedFeatureKey): Promise<
 export async function getAuthenticatedHeaders(): Promise<Record<string, string>> {
   const headers: Record<string, string> = {'Content-Type': 'application/json'};
   try {
-    const idToken = await getFirebaseAuthToken();
-    headers.Authorization = `Bearer ${idToken}`;
+    Object.assign(headers, deviceAuthHeaders());
   } catch {
     // caller handles 401 cleanly
   }
@@ -477,12 +468,11 @@ export async function startSponsorAdSession(adId: string): Promise<{
   mediaUrl?: string;
   adQuota?: AdQuotaStatus;
 }> {
-  const idToken = await getFirebaseAuthToken();
   const res = await fetch(apiUrl('/api/ads/session/start'), {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${idToken}`,
+      ...deviceAuthHeaders(),
     },
     body: JSON.stringify({
       adId,
@@ -523,12 +513,11 @@ export async function startSponsorAdSession(adId: string): Promise<{
 }
 
 export async function reportSponsorAdProgress(sessionToken: string, elapsedSeconds: number): Promise<void> {
-  const idToken = await getFirebaseAuthToken();
   const res = await fetch(apiUrl('/api/ads/session/progress'), {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${idToken}`,
+      ...deviceAuthHeaders(),
     },
     body: JSON.stringify({
       sessionToken,
@@ -544,12 +533,11 @@ export async function claimSponsorAdSession(sessionToken: string): Promise<{
   wallet: WalletSnapshot;
   earnedCoins: number;
 }> {
-  const idToken = await getFirebaseAuthToken();
   const res = await fetch(apiUrl('/api/ads/session/claim'), {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${idToken}`,
+      ...deviceAuthHeaders(),
     },
     body: JSON.stringify({
       sessionToken,
@@ -587,12 +575,11 @@ export async function startSocialMissionSession(missionId: SocialSponsorMissionI
   rewardCoins: number;
   minAwaySeconds: number;
 }> {
-  const idToken = await getFirebaseAuthToken();
   const res = await fetch(apiUrl('/api/social-missions/start'), {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${idToken}`,
+      ...deviceAuthHeaders(),
     },
     body: JSON.stringify({
       missionId,
@@ -627,12 +614,11 @@ export async function claimSocialMissionSession(missionToken: string): Promise<{
   earnedCoins: number;
   missionId: SocialSponsorMissionId;
 }> {
-  const idToken = await getFirebaseAuthToken();
   const res = await fetch(apiUrl('/api/social-missions/claim'), {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${idToken}`,
+      ...deviceAuthHeaders(),
     },
     body: JSON.stringify({
       missionToken,
@@ -664,10 +650,9 @@ export async function getPrizeWheelStatus(): Promise<{
   nextAvailableAt: number;
   canSpin: boolean;
 }> {
-  const idToken = await getFirebaseAuthToken();
   const res = await fetch(apiUrl('/api/rewards/wheel/status'), {
     method: 'GET',
-    headers: {Authorization: `Bearer ${idToken}`},
+    headers: {...deviceAuthHeaders()},
     cache: 'no-store',
   });
   const parsed = await safeReadJsonResponse<{
@@ -693,12 +678,11 @@ export async function spinPrizeWheel(requestKey = crypto.randomUUID()): Promise<
   prizeCoins: number;
   alreadySpun: boolean;
 }> {
-  const idToken = await getFirebaseAuthToken();
   const res = await fetch(apiUrl('/api/rewards/wheel/spin'), {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${idToken}`,
+      ...deviceAuthHeaders(),
     },
     body: JSON.stringify({requestKey, walletToken: readWalletToken()}),
   });

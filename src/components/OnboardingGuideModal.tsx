@@ -1,3 +1,4 @@
+import {assetUrl} from '../services/deviceId';
 import React, {useEffect, useMemo, useState} from 'react';
 import {createPortal} from 'react-dom';
 import {
@@ -112,7 +113,7 @@ export const OnboardingGuideModal: React.FC<OnboardingGuideModalProps> = ({
       <div className="flex max-h-[calc(100dvh-1rem)] w-full min-w-0 max-w-[calc(100vw-1rem)] flex-col overflow-hidden rounded-2xl border border-emerald-500/30 luxury-card shadow-2xl min-[380px]:rounded-3xl sm:max-w-2xl sm:max-h-[calc(100dvh-2rem)]">
         <div className="flex shrink-0 items-center justify-between gap-2 border-b px-3 py-3 min-[380px]:gap-3 sm:px-5 sm:py-4 border-[var(--luxury-border)] bg-gradient-to-l from-emerald-900/15 via-emerald-500/10 to-transparent shrink-0">
           <div className="flex items-center gap-3 min-w-0">
-            <img src="/refigho-icon.png" alt="لوگوی رفیقو" className="h-9 w-9 shrink-0 rounded-xl object-cover shadow-sm min-[380px]:h-10 min-[380px]:w-10 sm:h-11 sm:w-11" />
+            <img src={assetUrl('refigho-icon.png')} alt="لوگوی رفیقو" className="h-9 w-9 shrink-0 rounded-xl object-cover shadow-sm min-[380px]:h-10 min-[380px]:w-10 sm:h-11 sm:w-11" />
             <div className="min-w-0">
               <div className="text-[11px] font-extrabold text-emerald-700 dark:text-emerald-300">خوش آمدی به رفیقو</div>
               <h2 className="break-words text-sm font-extrabold text-slate-900 dark:text-white min-[380px]:text-base sm:text-lg">شروع آسان، بدون اجبار</h2>

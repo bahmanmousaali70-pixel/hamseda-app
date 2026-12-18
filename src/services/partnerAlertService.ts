@@ -1,3 +1,4 @@
+import {assetUrl} from './deviceId';
 import type {PartnerAlertItem, PartnerAlertMode, VoiceName} from '../types/app';
 import {isNativeAndroid, triggerNativePartnerAlertFeedback} from './nativeAndroidBridge';
 import {speakFluentPersian} from './speechEngine';
@@ -111,8 +112,8 @@ export async function showPartnerAlertSystemNotification(alert: PartnerAlertItem
 
   const options: NotificationOptions & {vibrate?: number[]; renotify?: boolean} = {
     body: alert.spokenText,
-    icon: '/pwa-192x192.png',
-    badge: '/pwa-192x192.png',
+    icon: assetUrl('pwa-192x192.png'),
+    badge: assetUrl('pwa-192x192.png'),
     tag: 'hamseda-shopping-alert',
     renotify: true,
     requireInteraction: true,

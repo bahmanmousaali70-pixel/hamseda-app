@@ -24,7 +24,7 @@ export type PocketPrecisionMode = 'q4' | 'high';
 const REPO = 'https://huggingface.co/mrfakename/pocket-tts-farsi-v2-ONNX/resolve/main/';
 const CACHE_NAME = 'pocket-tts-farsi-v2-onnx-v1';
 
-ort.env.wasm.wasmPaths = new URL('/ort/', self.location.origin).href;
+ort.env.wasm.wasmPaths = new URL(import.meta.env.BASE_URL + 'ort/', self.location.origin).href;
 ort.env.wasm.numThreads = 1;
 
 const SR = 24000;

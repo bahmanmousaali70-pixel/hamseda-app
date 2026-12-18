@@ -96,11 +96,10 @@ import {
   type WalletSnapshot,
 } from './services/sponsorAdsService';
 import {buildDailyBriefingText, fetchQuickWeatherBrief} from './services/dailyBriefing';
+import {getLocalDeviceId, toPersianError} from './services/deviceId';
 import {
   auth,
   onAuthStateChanged,
-  ensureAnonymousDeviceIdentity,
-  diagnoseFirebaseAuthNetwork,
   isVerifiedAdminUser,
 } from './services/firebaseClient';
 import {
@@ -1051,27 +1050,11 @@ export default function App() {
       }
 
       if (!user) {
-        setDeviceUid(null);
+        // Local device identity: app, coins and wheel work without Firebase.
+        setDeviceUid(getLocalDeviceId());
         setSpaceInfo(null);
-        setCloudBusy(true);
-        void ensureAnonymousDeviceIdentity().catch(async (err) => {
-          if (!active) return;
-          const authError = err as {code?: string; message?: string};
-          const errorCode = authError?.code || 'unknown';
-          const errorMessage = authError?.message || String(err);
-          console.warn('Anonymous device identity setup failed:', {
-            code: errorCode,
-            message: errorMessage,
-            online: typeof navigator !== 'undefined' ? navigator.onLine : 'unknown',
-          });
-
-          const diagnostics = await diagnoseFirebaseAuthNetwork();
-          console.warn('Firebase Auth network diagnostics:', diagnostics);
-          const diagSummary = `ورود ناشناس: ${errorCode} | WebView: ${diagnostics.identityToolkit} / ${diagnostics.secureToken} | Android: ${diagnostics.nativeIdentityToolkit} / ${diagnostics.nativeSecureToken}`;
-          setCloudAuthError('ارتباط با سرویس همگام‌سازی برقرار نشد. لطفاً VPN را روشن کنید؛ اگر متصل است، لوکیشن یا سرور VPN را تغییر دهید و دوباره تلاش کنید.');
-          showToast('ارتباط با سرویس همگام‌سازی برقرار نشد. لطفاً VPN را روشن کنید؛ اگر متصل است، لوکیشن یا سرور VPN را تغییر دهید و دوباره تلاش کنید.');
-          setCloudBusy(false);
-        });
+        setCloudBusy(false);
+        setCloudAuthError('همگام‌سازی ابری در دسترس نیست؛ رفیقو بدون آن کامل کار می‌کند.');
         return;
       }
 
@@ -1178,21 +1161,7 @@ export default function App() {
   const handleRetryCloudAuth = useCallback(() => {
     setCloudAuthError(null);
     setCloudBusy(true);
-    if (!auth.currentUser) {
-      void ensureAnonymousDeviceIdentity()
-        .then(() => {
-          setCloudRetryNonce((n) => n + 1);
-        })
-        .catch(async (err) => {
-          const authError = err as {code?: string; message?: string};
-          const diag = await diagnoseFirebaseAuthNetwork();
-          const msg = `ورود ناشناس: ${authError?.code || 'unknown'} | WebView: ${diag.identityToolkit} / ${diag.secureToken} | Android: ${diag.nativeIdentityToolkit} / ${diag.nativeSecureToken}`;
-          setCloudAuthError('ارتباط با سرویس همگام‌سازی برقرار نشد. لطفاً VPN را روشن کنید؛ اگر متصل است، لوکیشن یا سرور VPN را تغییر دهید و دوباره تلاش کنید.');
-          showToast('ارتباط با سرویس همگام‌سازی برقرار نشد. لطفاً VPN را روشن کنید؛ اگر متصل است، لوکیشن یا سرور VPN را تغییر دهید و دوباره تلاش کنید.');
-          setCloudBusy(false);
-        });
-      return;
-    }
+    if (!auth.currentUser) { setDeviceUid(getLocalDeviceId()); setCloudBusy(false); return; }
     setCloudRetryNonce((n) => n + 1);
   }, [showToast]);
 

@@ -37,7 +37,7 @@ function apply_cors(): void {
         header('Access-Control-Allow-Origin: ' . $origin);
         header('Access-Control-Allow-Credentials: true');
         header('Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS');
-        header('Access-Control-Allow-Headers: Content-Type, X-CSRF-Token, Accept, Authorization, X-Wallet-Token, X-Coin-Receipt');
+        header('Access-Control-Allow-Headers: Content-Type, X-CSRF-Token, Accept, Authorization, X-Wallet-Token, X-Coin-Receipt, X-Refigho-Device');
         header('Access-Control-Max-Age: 86400');
     }
 
@@ -643,6 +643,8 @@ function hmac_token_verify(mixed $token): ?array {
     $data=json_decode(b64url_dec($e),true); return is_array($data)?$data:null;
 }
 function caller_uid(array $in=[]): string {
+    $dev=(string)($_SERVER['HTTP_X_REFIGHO_DEVICE']??'');
+    if(preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i',$dev)) return 'dev-'.strtolower($dev);
     // Firebase ID token: signature cannot be verified from Iran reliably
     // (Google certs endpoint may be unreachable), so uid is taken from the
     // payload as a device identifier after structural checks. Wallet state

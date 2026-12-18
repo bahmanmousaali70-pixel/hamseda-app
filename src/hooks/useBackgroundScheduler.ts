@@ -1,3 +1,4 @@
+import {assetUrl} from '../services/deviceId';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {getTodayKey} from '../data/persianLibrary';
 import {
@@ -81,8 +82,8 @@ export function useBackgroundScheduler(params: {
           const reg = await navigator.serviceWorker.ready;
           await reg.showNotification(title, {
             body,
-            icon: '/icon.svg',
-            badge: '/icon.svg',
+            icon: assetUrl('icon.svg'),
+            badge: assetUrl('icon.svg'),
             dir: 'rtl',
             lang: 'fa',
             tag: `rmz-${scheduleId}`,
@@ -92,7 +93,7 @@ export function useBackgroundScheduler(params: {
         }
         new Notification(title, {
           body,
-          icon: '/icon.svg',
+          icon: assetUrl('icon.svg'),
           dir: 'rtl',
           lang: 'fa',
         });
@@ -131,7 +132,7 @@ export function useBackgroundScheduler(params: {
         title: 'زمان‌بند هوشمند رفیقو',
         artist: 'فعال در پس‌زمینه برای اعلام پیام صبحگاهی و اهداف',
         album: 'رفیقو',
-        artwork: [{src: '/icon.svg', sizes: 'any', type: 'image/svg+xml'}],
+        artwork: [{src: assetUrl('icon.svg'), sizes: 'any', type: 'image/svg+xml'}],
       });
     }
 

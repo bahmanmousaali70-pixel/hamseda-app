@@ -1,6 +1,6 @@
 import {Capacitor, registerPlugin} from '@capacitor/core';
 import {apiUrl} from './apiConfig';
-import {ensureAnonymousDeviceIdentity} from './firebaseClient';
+import {deviceAuthHeaders} from './deviceId';
 import {formatSponsorPriceLabel, DEFAULT_SPONSOR_PRICING} from './sponsorPricing';
 
 export interface MyketPurchaseReceipt {
@@ -165,13 +165,11 @@ async function consumeReceipt(receipt: MyketPurchaseReceipt): Promise<boolean> {
 }
 
 async function serverPost<T>(path: string, body: Record<string, unknown>): Promise<T> {
-  const user = await ensureAnonymousDeviceIdentity();
-  const idToken = await user.getIdToken();
   let response: Response;
   try {
     response = await fetch(apiUrl(path), {
       method: 'POST',
-      headers: {'Content-Type': 'application/json', Authorization: `Bearer ${idToken}`},
+      headers: {'Content-Type': 'application/json', ...deviceAuthHeaders()},
       body: JSON.stringify(body),
       cache: 'no-store',
       signal: AbortSignal.timeout(20000),

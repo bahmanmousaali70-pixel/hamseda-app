@@ -1,3 +1,4 @@
+import {toPersianError} from '../services/deviceId';
 import React, {useEffect, useRef, useState} from 'react';
 import {
   AlertCircle,
@@ -136,7 +137,7 @@ export const SponsorRewardModal: React.FC<SponsorRewardModalProps> = ({
     setWheelError(null);
     void getPrizeWheelStatus()
       .then((status) => { if (!cancelled) setWheelStatus(status); })
-      .catch((error) => { if (!cancelled) setWheelError(error instanceof Error ? error.message : 'وضعیت گردونه دریافت نشد.'); })
+      .catch((error) => { if (!cancelled) setWheelError(toPersianError(error, 'وضعیت گردونه دریافت نشد.')); })
       .finally(() => { if (!cancelled) setWheelLoading(false); });
     return () => { cancelled = true; };
   }, [open, previewOnly]);
@@ -209,7 +210,7 @@ export const SponsorRewardModal: React.FC<SponsorRewardModalProps> = ({
           setSessionError(null);
           return;
         }
-        setSessionError(err instanceof Error ? err.message : 'برای ثبت امن تایمر و دریافت سکه، اتصال اینترنت لازم است.');
+        setSessionError(toPersianError(err, 'برای ثبت امن تایمر و دریافت سکه، اتصال اینترنت لازم است.'));
       })
       .finally(() => {
         if (!cancelled) setSessionStarting(false);
@@ -293,7 +294,7 @@ export const SponsorRewardModal: React.FC<SponsorRewardModalProps> = ({
       videoProgressQueueRef.current = videoProgressQueueRef.current
         .then(() => reportSponsorAdProgress(sessionToken, elapsed))
         .catch((error) => {
-          setSessionError(error instanceof Error ? error.message : 'ثبت پیشرفت ویدئو ناموفق بود.');
+          setSessionError(toPersianError(error, 'ثبت پیشرفت ویدئو ناموفق بود.'));
         });
     }
   };
@@ -311,7 +312,7 @@ export const SponsorRewardModal: React.FC<SponsorRewardModalProps> = ({
     }
     void videoProgressQueueRef.current
       .then(() => setVideoEnded(true))
-      .catch((error) => setSessionError(error instanceof Error ? error.message : 'تأیید پایان ویدئو ناموفق بود.'));
+      .catch((error) => setSessionError(toPersianError(error, 'تأیید پایان ویدئو ناموفق بود.')));
   };
 
   const handleClaim = async () => {
@@ -336,7 +337,7 @@ export const SponsorRewardModal: React.FC<SponsorRewardModalProps> = ({
         setCooldownRemainingMs(err.adQuota.remainingMs);
         setSessionToken(null);
       } else {
-        setSessionError(err instanceof Error ? err.message : 'دریافت پاداش با خطا مواجه شد.');
+        setSessionError(toPersianError(err, 'دریافت پاداش با خطا مواجه شد.'));
       }
     } finally {
       setClaiming(false);
@@ -355,7 +356,7 @@ export const SponsorRewardModal: React.FC<SponsorRewardModalProps> = ({
       const status = await getPrizeWheelStatus();
       setWheelStatus(status);
     } catch (error) {
-      setWheelError(error instanceof Error ? error.message : 'چرخاندن گردونه ناموفق بود.');
+      setWheelError(toPersianError(error, 'چرخاندن گردونه ناموفق بود.'));
     } finally {
       setWheelSpinning(false);
     }
@@ -390,7 +391,7 @@ export const SponsorRewardModal: React.FC<SponsorRewardModalProps> = ({
         [mission.id]: {
           ...prev[mission.id],
           starting: false,
-          error: err instanceof Error ? err.message : 'امکان شروع مأموریت وجود نداشت.',
+          error: toPersianError(err, 'امکان شروع مأموریت وجود نداشت.'),
         },
       }));
     }
@@ -427,7 +428,7 @@ export const SponsorRewardModal: React.FC<SponsorRewardModalProps> = ({
         [mission.id]: {
           ...prev[mission.id],
           claiming: false,
-          error: err instanceof Error ? err.message : 'ثبت پاداش انجام نشد.',
+          error: toPersianError(err, 'ثبت پاداش انجام نشد.'),
         },
       }));
     }

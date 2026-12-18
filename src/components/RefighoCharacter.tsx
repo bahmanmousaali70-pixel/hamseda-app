@@ -1,3 +1,4 @@
+import {assetUrl} from '../services/deviceId';
 import React from 'react';
 
 export type RefighoMood = 'idle' | 'listening' | 'speaking' | 'thinking';
@@ -31,7 +32,7 @@ export const RefighoCharacter: React.FC<{mood: RefighoMood; name: string; size?:
       </span>
     )}
     <span className="rf2-portrait">
-      <img src="/refigho-icon.png" alt="" draggable={false} />
+      <img src={assetUrl('refigho-icon.png')} alt="" draggable={false} />
       <span className="rf2-shine" aria-hidden="true" />
     </span>
     {mood === 'speaking' && (
