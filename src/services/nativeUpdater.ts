@@ -7,6 +7,15 @@ export interface RefighoDownloadProgress {
   bytesDownloaded: number;
   totalBytes: number;
   percent: number;
+  speedBytesPerSecond?: number;
+  paused?: boolean;
+}
+
+export interface RefighoDownloadState {
+  active: boolean;
+  patchPartBytes: number;
+  fullPartBytes: number;
+  targetVersion: string;
 }
 
 interface RefighoUpdaterPlugin {
@@ -14,12 +23,15 @@ interface RefighoUpdaterPlugin {
   fetchReleases(): Promise<{json: string}>;
   getInstalledAppVersion(): Promise<{version: string; versionCode: number}>;
   downloadAndInstallApk(options: {manifestUrl: string; patchUrl?: string; fullUrl: string}): Promise<{version: string; mode: 'delta' | 'full'; size: number; installerOpened: boolean}>;
+  pauseDownload(): Promise<{paused: boolean; active: boolean}>;
+  getDownloadState(): Promise<RefighoDownloadState>;
   installBundle(options: {
     url: string;
     sha256: string;
     version: string;
     mode: WebUpdateMode;
     baseVersion?: string;
+    size?: number;
   }): Promise<{version: string; mode: WebUpdateMode; path: string}>;
 }
 
@@ -59,6 +71,7 @@ export async function installRefighoWebUpdate(options: {
   version: string;
   mode: WebUpdateMode;
   baseVersion?: string;
+  size?: number;
 }): Promise<void> {
   if (!Capacitor.isNativePlatform()) {
     throw new Error('به‌روزرسانی مستقیم فقط در نسخه نصب‌شده اندروید در دسترس است.');
@@ -78,4 +91,20 @@ export async function installRefighoApkUpdate(options: {
   const result = await RefighoUpdater.downloadAndInstallApk(options);
   if (!result.installerOpened) throw new Error('پنجره نصب اندروید باز نشد.');
   return {version: result.version, mode: result.mode, size: result.size};
+}
+
+export async function pauseRefighoDownload(): Promise<void> {
+  if (!Capacitor.isNativePlatform()) return;
+  await RefighoUpdater.pauseDownload();
+}
+
+export async function getRefighoDownloadState(): Promise<RefighoDownloadState | null> {
+  if (!Capacitor.isNativePlatform()) return null;
+  try { return await RefighoUpdater.getDownloadState(); } catch { return null; }
+}
+
+export function isDownloadPausedError(cause: unknown): boolean {
+  const text = cause instanceof Error ? cause.message : String(cause ?? '');
+  const code = (cause as {code?: string} | null)?.code || '';
+  return code === 'DOWNLOAD_PAUSED' || /DOWNLOAD_PAUSED|دانلود متوقف شد/.test(text);
 }

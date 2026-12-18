@@ -33,6 +33,49 @@ public class RefighoUpdaterPlugin extends Plugin {
     private static final String SERVER_PATH_KEY = "serverBasePath";
     private static final long MAX_ARCHIVE_BYTES = 220L * 1024L * 1024L;
     private static final int MAX_ENTRIES = 20000;
+    // Pause/resume: the partial file stays on disk, so resuming (or reopening
+    // the update center after closing the page) continues with a Range
+    // request instead of restarting from zero.
+    private static volatile boolean pauseRequested = false;
+    private static volatile HttpURLConnection activeConnection = null;
+    private static volatile boolean downloadActive = false;
+
+    private static class DownloadPausedException extends IOException {
+        DownloadPausedException() { super("DOWNLOAD_PAUSED"); }
+    }
+
+    @PluginMethod
+    public void pauseDownload(PluginCall call) {
+        pauseRequested = true;
+        HttpURLConnection connection = activeConnection;
+        if (connection != null) connection.disconnect();
+        com.getcapacitor.JSObject result = new com.getcapacitor.JSObject();
+        result.put("paused", true);
+        result.put("active", downloadActive);
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void getDownloadState(PluginCall call) {
+        com.getcapacitor.JSObject result = new com.getcapacitor.JSObject();
+        result.put("active", downloadActive);
+        long patchPart = 0, fullPart = 0;
+        String targetVersion = "";
+        try {
+            File work = new File(getContext().getFilesDir(), "refigho-apk-update");
+            File[] files = work.listFiles();
+            if (files != null) for (File f : files) {
+                if (f.getName().startsWith("patch-") && f.getName().endsWith(".part")) patchPart = Math.max(patchPart, f.length());
+                if (f.getName().startsWith("full-") && f.getName().endsWith(".part")) fullPart = Math.max(fullPart, f.length());
+            }
+            File meta = new File(work, "download-meta.json");
+            if (meta.isFile()) targetVersion = new JSONObject(new String(readLimited(meta, 65536), "UTF-8")).optString("targetVersion", "");
+        } catch (Exception ignored) {}
+        result.put("patchPartBytes", patchPart);
+        result.put("fullPartBytes", fullPart);
+        result.put("targetVersion", targetVersion);
+        call.resolve(result);
+    }
 
     @PluginMethod
     public void fetchReleases(PluginCall call) {
@@ -109,6 +152,9 @@ public class RefighoUpdaterPlugin extends Plugin {
         final String version = call.getString("version", "");
         final String mode = call.getString("mode", "");
         final String baseVersion = call.getString("baseVersion", "");
+        final long expectedSize = call.getLong("size", -1L);
+        if (downloadActive) { call.reject("دانلود به‌روزرسانی در حال انجام است.", "DOWNLOAD_ACTIVE"); return; }
+        pauseRequested = false;
         if (!isAllowedUrl(url) || !sha.matches("[a-f0-9]{64}") || !version.matches("\\d+\\.\\d+\\.\\d+") || !(mode.equals("full") || mode.equals("delta"))) {
             call.reject("اطلاعات بسته به‌روزرسانی معتبر نیست.", "INVALID_UPDATE");
             return;
@@ -121,11 +167,14 @@ public class RefighoUpdaterPlugin extends Plugin {
                 if (!root.exists() && !root.mkdirs()) throw new IOException("Cannot create update directory");
                 work = new File(root, ".staging-" + UUID.randomUUID());
                 if (!work.mkdirs()) throw new IOException("Cannot create staging directory");
-                File archive = new File(work, "update.zip");
-                downloadAndVerify(url, archive, sha);
+                // Keep the archive outside the staging dir so a paused or
+                // interrupted download resumes instead of restarting.
+                File archive = new File(root, "download-" + sha + ".zip");
+                downloadAndVerify(url, archive, sha, expectedSize);
                 File unpacked = new File(work, "unpacked");
                 if (!unpacked.mkdirs()) throw new IOException("Cannot create extraction directory");
                 unzipSafely(archive, unpacked);
+                archive.delete();
 
                 JSONObject manifest = readManifest(unpacked);
                 if (!version.equals(manifest.optString("version", "")) || !mode.equals(manifest.optString("type", ""))) {
@@ -181,6 +230,8 @@ public class RefighoUpdaterPlugin extends Plugin {
                 new Handler(Looper.getMainLooper()).postDelayed(() -> {
                     if (getBridge() != null && getBridge().getWebView() != null) getBridge().getWebView().reload();
                 }, 650);
+            } catch (DownloadPausedException paused) {
+                call.reject("دانلود متوقف شد؛ با دکمه ادامه از همان‌جا ادامه پیدا می‌کند.", "DOWNLOAD_PAUSED", paused);
             } catch (Exception error) {
                 call.reject("به‌روزرسانی اعمال نشد: " + (error.getMessage() == null ? "خطای ناشناخته" : error.getMessage()), "UPDATE_FAILED", error);
             } finally {
@@ -214,6 +265,8 @@ public class RefighoUpdaterPlugin extends Plugin {
             call.reject("نشانی دریافت APK معتبر نیست.", "INVALID_APK_URL");
             return;
         }
+        if (downloadActive) { call.reject("دانلود به‌روزرسانی در حال انجام است.", "DOWNLOAD_ACTIVE"); return; }
+        pauseRequested = false;
         new Thread(() -> {
             File work = null;
             try {
@@ -227,9 +280,10 @@ public class RefighoUpdaterPlugin extends Plugin {
                     throw new IOException("برای نصب به‌روزرسانی، اجازه نصب برنامه از رفیقو را در تنظیمات فعال کن و دوباره دکمه دریافت را بزن.");
                 }
 
-                work = new File(context.getCacheDir(), "refigho-apk-update");
-                if (work.exists()) deleteRecursively(work);
-                if (!work.mkdirs()) throw new IOException("ساخت پوشه موقت نصب ممکن نشد.");
+                // Persistent (not cache, never wiped on start): a paused or
+                // interrupted delta/full download resumes from its .part file.
+                work = new File(context.getFilesDir(), "refigho-apk-update");
+                if (!work.exists() && !work.mkdirs()) throw new IOException("ساخت پوشه موقت نصب ممکن نشد.");
 
                 JSONObject manifest = new JSONObject(fetchText(manifestUrl, 1024 * 1024));
                 if (!"refigho-apk-delta-v1".equals(manifest.optString("format")) ||
@@ -261,7 +315,15 @@ public class RefighoUpdaterPlugin extends Plugin {
                         baseVersion.equals(installed.versionName) && baseSha.matches("[a-f0-9]{64}") &&
                         baseSha.equals(installedSha) && !patchUrl.isEmpty();
 
-                File finalApk = new File(work, "refigho-update.apk");
+                try {
+                    JSONObject meta = new JSONObject();
+                    meta.put("targetVersion", targetVersion);
+                    meta.put("targetSha256", targetSha);
+                    try (FileOutputStream metaOut = new FileOutputStream(new File(work, "download-meta.json"))) {
+                        metaOut.write(meta.toString().getBytes("UTF-8"));
+                    }
+                } catch (Exception ignored) {}
+                File finalApk = new File(work, "full-" + targetSha + ".apk");
                 String downloadMode;
                 if (exactBase) {
                     String patchSha = manifest.optString("patchSha256", "").toLowerCase(Locale.ROOT);
@@ -269,20 +331,22 @@ public class RefighoUpdaterPlugin extends Plugin {
                     if (!patchSha.matches("[a-f0-9]{64}") || patchSize < 1 || patchSize > MAX_ARCHIVE_BYTES) {
                         throw new IOException("مشخصات دلتا APK معتبر نیست.");
                     }
-                    File patch = new File(work, "refigho.apk.patch");
+                    File patch = new File(work, "patch-" + patchSha + ".patch");
                     try {
-                        downloadAndVerify(patchUrl, patch, patchSha);
+                        downloadAndVerify(patchUrl, patch, patchSha, patchSize);
                         ApkDeltaPatcher.apply(currentApk, patch, finalApk);
                         downloadMode = "delta";
+                    } catch (DownloadPausedException paused) {
+                        throw paused;
                     } catch (Exception deltaError) {
                         if (fullUrl.isEmpty()) throw deltaError;
                         if (finalApk.exists()) finalApk.delete();
-                        downloadAndVerify(fullUrl, finalApk, targetSha);
+                        downloadAndVerify(fullUrl, finalApk, targetSha, targetSize);
                         downloadMode = "full";
                     }
                 } else {
                     if (fullUrl.isEmpty()) throw new IOException("نسخه نصب‌شده با پایه دلتا یکی نیست و فایل APK کامل در دسترس نیست.");
-                    downloadAndVerify(fullUrl, finalApk, targetSha);
+                    downloadAndVerify(fullUrl, finalApk, targetSha, targetSize);
                     downloadMode = "full";
                 }
 
@@ -315,6 +379,8 @@ public class RefighoUpdaterPlugin extends Plugin {
                 result.put("size", finalApk.length());
                 result.put("installerOpened", true);
                 call.resolve(result);
+            } catch (DownloadPausedException paused) {
+                call.reject("دانلود متوقف شد؛ با دکمه ادامه از همان‌جا ادامه پیدا می‌کند.", "DOWNLOAD_PAUSED", paused);
             } catch (Exception error) {
                 call.reject("آماده‌سازی نصب APK ناموفق بود: " +
                         (error.getMessage() == null ? "خطای ناشناخته" : error.getMessage()),
@@ -398,92 +464,133 @@ public class RefighoUpdaterPlugin extends Plugin {
         } catch (Exception e) { return false; }
     }
 
-    private void publishDownloadProgress(String stage, long downloaded, long total) {
+    private void publishDownloadProgress(String stage, long downloaded, long total, long speedBytesPerSecond, boolean paused) {
         com.getcapacitor.JSObject event = new com.getcapacitor.JSObject();
         event.put("stage", stage);
         event.put("bytesDownloaded", downloaded);
         event.put("totalBytes", total);
         event.put("percent", total > 0 ? Math.min(100, (int) ((downloaded * 100L) / total)) : -1);
+        event.put("speedBytesPerSecond", speedBytesPerSecond);
+        event.put("paused", paused);
         notifyListeners("downloadProgress", event);
     }
 
-    private void downloadAndVerify(String source, File target, String expected) throws Exception {
+    private void downloadAndVerify(String source, File target, String expected, long expectedSize) throws Exception {
         File partial = new File(target.getAbsolutePath() + ".part");
         Exception lastError = null;
-        String progressStage = target.getName().contains(".patch") ? "apk-delta"
-                : target.getName().contains("refigho-update.apk") ? "apk-full" : "web";
-        for (int attempt = 1; attempt <= 4; attempt++) {
-            String current = source;
-            HttpURLConnection c = null;
-            try {
-                for (int hop = 0; hop < 8; hop++) {
-                    if (!isAllowedUrl(current)) throw new IOException("Update redirect host is not allowed");
-                    c = (HttpURLConnection) new URL(current).openConnection();
-                    c.setInstanceFollowRedirects(false);
-                    c.setConnectTimeout(15000);
-                    c.setReadTimeout(120000);
-                    c.setRequestProperty("User-Agent", "Refigho-Updater/1.1");
-                    long offset = partial.isFile() ? partial.length() : 0L;
-                    if (offset > 0) c.setRequestProperty("Range", "bytes=" + offset + "-");
-                    int code = c.getResponseCode();
-                    if (code >= 300 && code < 400) {
-                        String loc = c.getHeaderField("Location");
-                        c.disconnect(); c = null;
-                        if (loc == null) throw new IOException("Invalid download redirect");
-                        current = new URL(new URL(current), loc).toString();
-                        continue;
-                    }
-                    if (code == 416 && partial.isFile()) {
-                        if (sha256(partial).equals(expected)) {
-                            if (target.exists()) target.delete();
-                            if (!partial.renameTo(target)) throw new IOException("Cannot finalize resumed update");
-                            return;
+        String progressStage = target.getName().startsWith("patch-") ? "apk-delta"
+                : target.getName().startsWith("full-") ? "apk-full" : "web";
+        downloadActive = true;
+        try {
+            for (int attempt = 1; attempt <= 4; attempt++) {
+                if (pauseRequested) throw new DownloadPausedException();
+                String current = source;
+                HttpURLConnection c = null;
+                try {
+                    for (int hop = 0; hop < 8; hop++) {
+                        if (!isAllowedUrl(current)) throw new IOException("Update redirect host is not allowed");
+                        c = (HttpURLConnection) new URL(current).openConnection();
+                        activeConnection = c;
+                        c.setInstanceFollowRedirects(false);
+                        c.setConnectTimeout(15000);
+                        c.setReadTimeout(60000);
+                        c.setRequestProperty("User-Agent", "Refigho-Updater/1.4");
+                        c.setRequestProperty("Accept-Encoding", "identity");
+                        long offset = partial.isFile() ? partial.length() : 0L;
+                        if (expectedSize > 0 && offset > expectedSize) { partial.delete(); offset = 0L; }
+                        if (offset > 0) c.setRequestProperty("Range", "bytes=" + offset + "-");
+                        int code = c.getResponseCode();
+                        if (pauseRequested) throw new DownloadPausedException();
+                        if (code >= 300 && code < 400) {
+                            String loc = c.getHeaderField("Location");
+                            c.disconnect(); c = null; activeConnection = null;
+                            if (loc == null) throw new IOException("Invalid download redirect");
+                            current = new URL(new URL(current), loc).toString();
+                            continue;
                         }
-                        partial.delete();
-                        throw new IOException("Server rejected the resume range; restarting download");
-                    }
-                    if (code != 200 && code != 206) throw new IOException("Download failed with HTTP " + code);
-                    boolean append = code == 206 && offset > 0;
-                    if (code == 206 && offset > 0) {
-                        String contentRange = c.getHeaderField("Content-Range");
-                        if (contentRange == null || !contentRange.startsWith("bytes " + offset + "-")) throw new IOException("Invalid resumed download range");
-                    }
-                    if (!append && partial.exists() && !partial.delete()) throw new IOException("Cannot restart partial download");
-                    long total = append ? offset : 0L;
-                    long responseLength = c.getContentLengthLong();
-                    long expectedTotal = responseLength > 0 ? (append ? offset + responseLength : responseLength) : -1L;
-                    long lastProgressAt = 0L;
-                    publishDownloadProgress(progressStage, total, expectedTotal);
-                    try (InputStream in = c.getInputStream(); FileOutputStream out = new FileOutputStream(partial, append)) {
-                        byte[] buffer = new byte[65536]; int n;
-                        while ((n = in.read(buffer)) != -1) {
-                            total += n;
-                            if (total > MAX_ARCHIVE_BYTES) throw new IOException("Update archive is too large");
-                            out.write(buffer, 0, n);
-                            long now = System.currentTimeMillis();
-                            if (now - lastProgressAt >= 250L) {
-                                publishDownloadProgress(progressStage, total, expectedTotal);
-                                lastProgressAt = now;
+                        if (code == 416 && partial.isFile()) {
+                            if (sha256(partial).equals(expected)) {
+                                if (target.exists()) target.delete();
+                                if (!partial.renameTo(target)) throw new IOException("Cannot finalize resumed update");
+                                return;
+                            }
+                            partial.delete();
+                            throw new IOException("Server rejected the resume range; restarting download");
+                        }
+                        if (code != 200 && code != 206) throw new IOException("Download failed with HTTP " + code);
+                        boolean append = code == 206 && offset > 0;
+                        if (code == 206 && offset > 0) {
+                            String contentRange = c.getHeaderField("Content-Range");
+                            if (contentRange == null || !contentRange.startsWith("bytes " + offset + "-")) throw new IOException("Invalid resumed download range");
+                        }
+                        if (!append && partial.exists() && !partial.delete()) throw new IOException("Cannot restart partial download");
+                        long total = append ? offset : 0L;
+                        long responseLength = c.getContentLengthLong();
+                        // The proxy/CDN often strips Content-Length (chunked), so
+                        // the known size from the manifest/release wins: total,
+                        // percent and remaining size are always shown.
+                        long expectedTotal = expectedSize > 0 ? expectedSize
+                                : responseLength > 0 ? (append ? offset + responseLength : responseLength) : -1L;
+                        long lastProgressAt = 0L;
+                        long speedWindowStart = System.currentTimeMillis();
+                        long speedWindowBytes = total;
+                        long speed = 0L;
+                        publishDownloadProgress(progressStage, total, expectedTotal, 0L, false);
+                        try (InputStream in = new BufferedInputStream(c.getInputStream(), 131072);
+                             FileOutputStream out = new FileOutputStream(partial, append)) {
+                            byte[] buffer = new byte[131072]; int n;
+                            while ((n = in.read(buffer)) != -1) {
+                                if (pauseRequested) {
+                                    out.flush();
+                                    publishDownloadProgress(progressStage, total, expectedTotal, 0L, true);
+                                    throw new DownloadPausedException();
+                                }
+                                total += n;
+                                if (total > MAX_ARCHIVE_BYTES) throw new IOException("Update archive is too large");
+                                out.write(buffer, 0, n);
+                                long now = System.currentTimeMillis();
+                                if (now - lastProgressAt >= 250L) {
+                                    long windowMs = now - speedWindowStart;
+                                    if (windowMs >= 500L) {
+                                        speed = (total - speedWindowBytes) * 1000L / windowMs;
+                                        speedWindowStart = now;
+                                        speedWindowBytes = total;
+                                    }
+                                    publishDownloadProgress(progressStage, total, expectedTotal, speed, false);
+                                    lastProgressAt = now;
+                                }
                             }
                         }
+                        publishDownloadProgress(progressStage, total, expectedTotal, 0L, false);
+                        c.disconnect(); c = null; activeConnection = null;
+                        if (expectedSize > 0 && total != expectedSize)
+                            throw new IOException("Downloaded file is incomplete (" + total + "/" + expectedSize + ")");
+                        String actual = sha256(partial);
+                        if (!actual.equals(expected)) {
+                            // A corrupt partial can never resume into a valid file.
+                            partial.delete();
+                            throw new IOException("Downloaded file SHA-256 verification failed");
+                        }
+                        if (target.exists() && !target.delete()) throw new IOException("Cannot replace previous update archive");
+                        if (!partial.renameTo(target)) throw new IOException("Cannot finalize downloaded update");
+                        return;
                     }
-                    publishDownloadProgress(progressStage, total, expectedTotal);
-                    c.disconnect(); c = null;
-                    String actual = sha256(partial);
-                    if (!actual.equals(expected)) throw new IOException("Downloaded file is incomplete or SHA-256 verification failed");
-                    if (target.exists() && !target.delete()) throw new IOException("Cannot replace previous update archive");
-                    if (!partial.renameTo(target)) throw new IOException("Cannot finalize downloaded update");
-                    return;
-                }
-                throw new IOException("Too many redirects");
-            } catch (Exception error) {
-                lastError = error;
-                if (attempt < 4) {
-                    try { Thread.sleep(700L * attempt); } catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); throw interrupted; }
-                }
-            } finally { if (c != null) c.disconnect(); }
+                    throw new IOException("Too many redirects");
+                } catch (DownloadPausedException paused) {
+                    throw paused;
+                } catch (Exception error) {
+                    if (pauseRequested) throw new DownloadPausedException();
+                    lastError = error;
+                    if (attempt < 4) {
+                        try { Thread.sleep(700L * attempt); } catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); throw interrupted; }
+                    }
+                } finally { if (c != null) c.disconnect(); activeConnection = null; }
+            }
+            throw lastError == null ? new IOException("Update download failed") : lastError;
+        } finally {
+            downloadActive = false;
+            activeConnection = null;
         }
-        throw lastError == null ? new IOException("Update download failed") : lastError;
     }
 
     private void unzipSafely(File zip, File outDir) throws Exception {

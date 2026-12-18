@@ -2011,39 +2011,125 @@ function public_api(string $path,string $method): void {
             'GET',null,['Accept: application/vnd.github+json'],20);
         if(!$r||$r['status']!==200)json_out(['error'=>'update_metadata_unavailable'],502);
         $releases=json_decode($r['body'],true);
-        if(is_array($releases))foreach($releases as $ri=>$rel)foreach(($rel['assets']??[]) as $ai=>$asset)
-            if(!empty($asset['id']))$releases[$ri]['assets'][$ai]['browser_download_url']='https://tapnfc.ir/refigho-api/api/updates/assets/'.$asset['id'];
+        // Trim hard: the full GitHub payload is >1MB and took seconds on
+        // Iranian networks; the app only needs the newest dev releases.
+        $trimmed=[];
+        if(is_array($releases))foreach($releases as $rel){
+            if(empty($rel['prerelease'])||!str_starts_with((string)($rel['tag_name']??''),'dev-v'))continue;
+            $assets=[];
+            foreach(($rel['assets']??[]) as $asset){
+                if(empty($asset['id']))continue;
+                $assets[]=['id'=>$asset['id'],'name'=>$asset['name']??'','size'=>$asset['size']??0,
+                    'browser_download_url'=>'https://tapnfc.ir/refigho-api/api/updates/assets/'.$asset['id']];
+            }
+            $trimmed[]=['tag_name'=>$rel['tag_name'],'html_url'=>$rel['html_url']??'','body'=>$rel['body']??'',
+                'prerelease'=>true,'created_at'=>$rel['created_at']??'','assets'=>$assets];
+            if(count($trimmed)>=10)break;
+        }
         header('Content-Type: application/json; charset=utf-8');
         header('Cache-Control: no-store');
-        echo json_encode($releases,JSON_UNESCAPED_SLASHES); exit;
+        echo json_encode($trimmed,JSON_UNESCAPED_SLASHES); exit;
     }
     if(preg_match('#^/api/updates/assets/(\d{1,20})$#',$path,$m)&&$method==='GET'){
-        // Stream the asset (the full APK is ~160MB; never buffer it in memory).
-        $url='https://api.github.com/repos/bahmanmousaali70-pixel/hamseda-app/releases/assets/'.$m[1];
+        // Release assets are immutable by id. Cache small ones (patch, web
+        // zips, manifest) on this server and mark them immutable so the CDN
+        // and the phone get Content-Length + Range from here instead of a
+        // slow chunked double-hop to GitHub on every download/resume.
+        $assetId=$m[1];
+        $cacheDir=__DIR__.'/update-cache';
+        $cacheFile=$cacheDir.'/'.$assetId.'.bin';
+        $range=$_SERVER['HTTP_RANGE']??'';
+        $serveFile=function(string $file)use($range){
+            $size=filesize($file);
+            header('Content-Type: application/octet-stream');
+            header('Accept-Ranges: bytes');
+            header('Cache-Control: public, max-age=31536000, immutable');
+            header('X-Accel-Buffering: no');
+            $start=0;$end=$size-1;
+            if($range!==''&&preg_match('/bytes=(\d*)-(\d*)/',$range,$rm)){
+                if($rm[1]===''&&$rm[2]!==''){$start=max(0,$size-(int)$rm[2]);}
+                else{$start=(int)$rm[1];if($rm[2]!=='')$end=min($end,(int)$rm[2]);}
+                if($start>$end||$start>=$size){http_response_code(416);header('Content-Range: bytes */'.$size);exit;}
+                http_response_code(206);
+                header('Content-Range: bytes '.$start.'-'.$end.'/'.$size);
+            }
+            header('Content-Length: '.($end-$start+1));
+            while(ob_get_level()>0)ob_end_clean();
+            $fh=fopen($file,'rb'); fseek($fh,$start);
+            $remaining=$end-$start+1;
+            while($remaining>0&&!feof($fh)){
+                $chunk=fread($fh,min(131072,$remaining));
+                if($chunk===false||$chunk==='')break;
+                echo $chunk; $remaining-=strlen($chunk);
+            }
+            fclose($fh); exit;
+        };
+        if(is_file($cacheFile)&&filesize($cacheFile)>0)$serveFile($cacheFile);
+        $url='https://api.github.com/repos/bahmanmousaali70-pixel/hamseda-app/releases/assets/'.$assetId;
         $headers=['Accept: application/octet-stream','User-Agent: Refigho/2.0'];
-        if(!empty($_SERVER['HTTP_RANGE']))$headers[]='Range: '.$_SERVER['HTTP_RANGE'];
+        if($range!=='')$headers[]='Range: '.$range;
         if(function_exists('curl_init')){
-            $sent=false;
+            while(ob_get_level()>0)ob_end_clean();
+            @ini_set('zlib.output_compression','0');
+            $sent=false;$status=0;$contentLength=null;$contentRange=null;$contentType=null;
+            $cacheTmp=null;$cacheFh=null;$cacheBytes=0;
+            // Only a plain full download can populate the cache.
+            if($range===''&&(is_dir($cacheDir)||@mkdir($cacheDir,0755,true))){
+                $cacheTmp=$cacheFile.'.tmp-'.getmypid();
+                $cacheFh=@fopen($cacheTmp,'wb');
+                if($cacheFh===false){$cacheTmp=null;$cacheFh=null;}
+            }
             $ch=curl_init($url);
             curl_setopt_array($ch,[CURLOPT_TIMEOUT=>900,CURLOPT_CONNECTTIMEOUT=>10,
                 CURLOPT_FOLLOWLOCATION=>true,CURLOPT_MAXREDIRS=>3,CURLOPT_HTTPHEADER=>$headers,
-                CURLOPT_HEADERFUNCTION=>function($ch,$line)use(&$sent){
-                    $len=strlen($line);
+                CURLOPT_BUFFERSIZE=>131072,CURLOPT_TCP_NODELAY=>true,
+                CURLOPT_HEADERFUNCTION=>function($ch,$line)use(&$status,&$contentLength,&$contentRange,&$contentType){
                     if(preg_match('#^HTTP/\S+\s+(\d{3})#',$line,$mm)){
-                        if(in_array((int)$mm[1],[200,206],true))http_response_code((int)$mm[1]);
-                        return $len;
+                        $status=(int)$mm[1];
+                        if(in_array($status,[200,206],true)){$contentLength=null;$contentRange=null;$contentType=null;}
+                        return strlen($line);
                     }
-                    if(stripos($line,'Content-Type:')===0||stripos($line,'Content-Length:')===0||
-                       stripos($line,'Content-Range:')===0)header(trim($line));
-                    return $len;
+                    if(in_array($status,[200,206],true)){
+                        if(stripos($line,'Content-Length:')===0)$contentLength=trim(substr($line,15));
+                        if(stripos($line,'Content-Range:')===0)$contentRange=trim(substr($line,14));
+                        if(stripos($line,'Content-Type:')===0)$contentType=trim(substr($line,13));
+                    }
+                    return strlen($line);
                 },
-                CURLOPT_WRITEFUNCTION=>function($ch,$chunk)use(&$sent){
-                    if(!$sent){header('Accept-Ranges: bytes');header('Cache-Control: no-store');$sent=true;}
+                CURLOPT_WRITEFUNCTION=>function($ch,$chunk)use(&$sent,&$status,&$contentLength,&$contentRange,&$contentType,&$cacheFh,&$cacheBytes){
+                    if(!$sent){
+                        http_response_code(in_array($status,[200,206],true)?$status:200);
+                        header('Content-Type: '.($contentType?:'application/octet-stream'));
+                        // Send the length before the first byte; forwarding it
+                        // from the header callback got lost behind chunked
+                        // encoding/CDN, so the app never knew the total size.
+                        if($contentLength!==null&&$contentLength!=='')header('Content-Length: '.$contentLength);
+                        if($contentRange)header('Content-Range: '.$contentRange);
+                        header('Accept-Ranges: bytes');
+                        header('Cache-Control: public, max-age=31536000, immutable');
+                        header('X-Accel-Buffering: no');
+                        $sent=true;
+                    }
                     echo $chunk; flush();
+                    if($cacheFh){
+                        $cacheBytes+=strlen($chunk);
+                        if($cacheBytes<=32*1024*1024)fwrite($cacheFh,$chunk);
+                    }
                     return strlen($chunk);
                 }]);
             $ok=curl_exec($ch);
             $status=curl_getinfo($ch,CURLINFO_RESPONSE_CODE); curl_close($ch);
+            if($cacheFh){
+                fclose($cacheFh);
+                // Keep only complete small assets; prune old cache entries.
+                if($ok!==false&&$status===200&&$cacheBytes>0&&$cacheBytes<=32*1024*1024
+                    &&($contentLength===null||$cacheBytes===(int)$contentLength)){
+                    @rename($cacheTmp,$cacheFile);
+                    foreach(glob($cacheDir.'/*.bin')?:[] as $old){
+                        if($old!==$cacheFile&&filemtime($old)<time()-14*86400)@unlink($old);
+                    }
+                }else @unlink($cacheTmp);
+            }
             if($ok===false||!in_array($status,[200,206],true)){
                 if(!$sent)json_out(['error'=>'update_asset_unavailable'],502);
             }
@@ -2053,8 +2139,11 @@ function public_api(string $path,string $method): void {
         if(!$r||!in_array($r['status'],[200,206],true))json_out(['error'=>'update_asset_unavailable'],502);
         http_response_code($r['status']);
         header('Content-Type: '.($r['contentType']?:'application/octet-stream'));
+        header('Content-Length: '.strlen($r['body']));
         if(!empty($r['headers']['content-range']))header('Content-Range: '.$r['headers']['content-range']);
-        header('Accept-Ranges: bytes'); echo $r['body']; exit;
+        header('Accept-Ranges: bytes');
+        header('Cache-Control: public, max-age=31536000, immutable');
+        echo $r['body']; exit;
     }
     // --- Google sign-in (needs Google; honest Persian failure, anonymous stays) ---
     if($path==='/api/auth/google/launch'&&$method==='GET'){

@@ -1,8 +1,8 @@
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import type {PluginListenerHandle} from '@capacitor/core';
-import {Bell, CheckCircle2, Download, RefreshCw, ShieldCheck} from 'lucide-react';
+import {Bell, CheckCircle2, Download, Pause, Play, RefreshCw, ShieldCheck} from 'lucide-react';
 import {IS_MYKET_BUILD, MYKET_APP_INTENT_URL, MYKET_APP_URL} from '../services/distribution';
-import {addRefighoDownloadProgressListener, fetchRefighoReleases, getRefighoInstalledVersion, installRefighoApkUpdate, installRefighoWebUpdate, isNativeUpdaterAvailable, type RefighoDownloadProgress, type WebUpdateMode} from '../services/nativeUpdater';
+import {addRefighoDownloadProgressListener, fetchRefighoReleases, getRefighoDownloadState, getRefighoInstalledVersion, installRefighoApkUpdate, installRefighoWebUpdate, isDownloadPausedError, isNativeUpdaterAvailable, pauseRefighoDownload, type RefighoDownloadProgress, type WebUpdateMode} from '../services/nativeUpdater';
 
 type ReleaseAsset = {id?: number; name: string; browser_download_url: string; size: number};
 const TAP_UPDATE_BASE = 'https://tapnfc.ir/refigho-api/api/updates';
@@ -44,6 +44,17 @@ function releaseSummary(body: string): string {
     .trim();
 }
 
+function faNumber(value: number, digits = 1): string {
+  return value.toLocaleString('fa-IR', {minimumFractionDigits: digits, maximumFractionDigits: digits});
+}
+function faMb(bytes: number): string { return faNumber(bytes / (1024 * 1024)) + ' مگابایت'; }
+function faSpeed(bytesPerSecond: number): string {
+  if (!bytesPerSecond || bytesPerSecond <= 0) return '';
+  return bytesPerSecond >= 1024 * 1024
+    ? faNumber(bytesPerSecond / (1024 * 1024)) + ' مگابایت/ثانیه'
+    : faNumber(bytesPerSecond / 1024, 0) + ' کیلوبایت/ثانیه';
+}
+
 const consumedUpdateRequests = new Set<number>();
 const scrolledUpdateRequests = new Set<number>();
 
@@ -64,6 +75,9 @@ const DirectUpdateCenter: React.FC<UpdateCenterProps> = ({requestNonce = 0, auto
   const [notice, setNotice] = useState('');
   const [installedNativeVersion, setInstalledNativeVersion] = useState('');
   const [downloadProgress, setDownloadProgress] = useState<RefighoDownloadProgress | null>(null);
+  const [paused, setPaused] = useState(false);
+  const [apkManifestInfo, setApkManifestInfo] = useState<{baseVersion: string; patchSize: number; targetSize: number; mode: string} | null>(null);
+  const [partialBytes, setPartialBytes] = useState(0);
   const current = document.querySelector('meta[name="app-version"]')?.getAttribute('content') || '0.0.0';
   const native = isNativeUpdaterAvailable();
 
@@ -108,6 +122,21 @@ const DirectUpdateCenter: React.FC<UpdateCenterProps> = ({requestNonce = 0, auto
       const latest = candidates[0] || null;
       setRelease(latest || null);
       setChecked(true);
+      const manifestAsset = latest?.assets?.find(asset => asset.name === 'update-manifest.json');
+      if (manifestAsset) {
+        try {
+          const manifestResponse = await fetch(proxiedAssetUrl(manifestAsset), {cache: 'no-store'});
+          if (manifestResponse.ok) {
+            const info = await manifestResponse.json() as {baseVersion?: string; patchSize?: number; targetSize?: number; mode?: string};
+            setApkManifestInfo({baseVersion: info.baseVersion || '', patchSize: info.patchSize || 0, targetSize: info.targetSize || 0, mode: info.mode || ''});
+          }
+        } catch { /* size line falls back to asset sizes */ }
+      }
+      const state = await getRefighoDownloadState();
+      if (state?.active) setInstalling(true);
+      if (state && latest && state.targetVersion === latest.tag_name.replace(/^dev-v/, '')) {
+        setPartialBytes(Math.max(state.patchPartBytes || 0, state.fullPartBytes || 0));
+      }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'خطا در بررسی به‌روزرسانی');
     } finally {
@@ -158,7 +187,7 @@ const DirectUpdateCenter: React.FC<UpdateCenterProps> = ({requestNonce = 0, auto
 
   const installApk = async () => {
     if (!apkManifest || !apkFull) return;
-    setInstalling(true); setError(''); setNotice(''); setDownloadProgress(null);
+    setInstalling(true); setPaused(false); setError(''); setNotice('');
     try {
       const result = await installRefighoApkUpdate({
         manifestUrl: proxiedAssetUrl(apkManifest),
@@ -168,7 +197,8 @@ const DirectUpdateCenter: React.FC<UpdateCenterProps> = ({requestNonce = 0, auto
       const mb = (result.size / (1024 * 1024)).toFixed(1);
       setNotice('نسخه ' + result.version + ' آماده نصب است (' + (result.mode === 'delta' ? 'دلتا' : 'بسته کامل') + '، ' + mb + ' مگابایت). پنجره نصب اندروید باز شد.');
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'دریافت یا آماده‌سازی APK ناموفق بود.');
+      if (isDownloadPausedError(cause)) setPaused(true);
+      else setError(cause instanceof Error ? cause.message : 'دریافت یا آماده‌سازی APK ناموفق بود.');
     } finally {
       setInstalling(false);
     }
@@ -176,7 +206,7 @@ const DirectUpdateCenter: React.FC<UpdateCenterProps> = ({requestNonce = 0, auto
 
   const install = async () => {
     if (!update || !release) return;
-    setInstalling(true); setError(''); setDownloadProgress(null);
+    setInstalling(true); setPaused(false); setError('');
     try {
       await installRefighoWebUpdate({
         url: update.asset.browser_download_url,
@@ -184,8 +214,10 @@ const DirectUpdateCenter: React.FC<UpdateCenterProps> = ({requestNonce = 0, auto
         version: release.tag_name.replace(/^dev-v/, ''),
         mode: update.mode,
         baseVersion: update.baseVersion,
+        size: update.asset.size,
       });
     } catch (cause) {
+      if (isDownloadPausedError(cause)) { setPaused(true); setInstalling(false); return; }
       // A delta can be valid but target a different installed web base (for
       // example after an APK reinstall). Retry once with the signed full bundle.
       const full = release.assets?.find(asset => asset.name === 'refigho-web-full.zip');
@@ -197,6 +229,7 @@ const DirectUpdateCenter: React.FC<UpdateCenterProps> = ({requestNonce = 0, auto
             sha256: fullSha,
             version: release.tag_name.replace(/^dev-v/, ''),
             mode: 'full',
+            size: full.size,
           });
           return;
         } catch (fullCause) {
@@ -208,6 +241,16 @@ const DirectUpdateCenter: React.FC<UpdateCenterProps> = ({requestNonce = 0, auto
       }
       setInstalling(false);
     }
+  };
+
+  const deltaApplies = !!apkManifestInfo && apkManifestInfo.mode === 'bsdiff' &&
+    apkManifestInfo.baseVersion === (installedNativeVersion || current) && apkManifestInfo.patchSize > 0;
+  const apkDownloadBytes = deltaApplies ? apkManifestInfo!.patchSize
+    : (apkManifestInfo?.targetSize || apkFull?.size || 0);
+  const pauseDownload = async () => { await pauseRefighoDownload(); };
+  const resumeDownload = () => {
+    if (downloadProgress?.stage === 'web') void install();
+    else void installApk();
   };
 
   // Voice self-update: once the check finishes, start the same download the
@@ -244,16 +287,29 @@ const DirectUpdateCenter: React.FC<UpdateCenterProps> = ({requestNonce = 0, auto
         </button>
       </div>
       {busy && <p className="text-xs text-slate-500">در حال بررسی نسخه جدید…</p>}
-      {installing && downloadProgress && (
-        <div className="space-y-1 rounded-xl bg-white/70 dark:bg-black/20 p-3" aria-live="polite">
+      {(installing || paused) && downloadProgress && (
+        <div className="space-y-2 rounded-xl bg-white/70 dark:bg-black/20 p-3" aria-live="polite">
           <div className="flex items-center justify-between gap-2 text-xs">
-            <span>{downloadProgress.stage === 'web' ? 'دریافت فایل‌های برنامه' : downloadProgress.stage === 'apk-delta' ? 'دریافت دلتا APK' : 'دریافت APK کامل'}</span>
-            <b className="tabular-nums">{downloadProgress.percent >= 0 ? downloadProgress.percent + '٪' : 'در حال دریافت'}</b>
+            <span>{paused ? 'دانلود متوقف است' : downloadProgress.stage === 'web' ? 'دریافت فایل‌های برنامه' : downloadProgress.stage === 'apk-delta' ? 'دریافت دلتا APK' : 'دریافت APK کامل'}</span>
+            <b className="tabular-nums">{downloadProgress.percent >= 0 ? faNumber(downloadProgress.percent, 0) + '٪' : 'در حال دریافت'}</b>
           </div>
           <div className="h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700">
             <div className="h-full rounded-full bg-emerald-600 transition-all duration-200" style={{width: (downloadProgress.percent >= 0 ? downloadProgress.percent : 3) + '%'}}/>
           </div>
-          <p className="text-[10px] text-slate-500 tabular-nums">{(downloadProgress.bytesDownloaded / (1024 * 1024)).toFixed(2)} مگابایت{downloadProgress.totalBytes > 0 ? ' از ' + (downloadProgress.totalBytes / (1024 * 1024)).toFixed(2) + ' مگابایت' : ' دریافت‌شده'}</p>
+          <p className="text-[11px] text-slate-600 dark:text-slate-300 tabular-nums">
+            {faMb(downloadProgress.bytesDownloaded)}
+            {downloadProgress.totalBytes > 0 ? ' از ' + faMb(downloadProgress.totalBytes) : ''}
+            {!paused && downloadProgress.speedBytesPerSecond ? ' · سرعت ' + faSpeed(downloadProgress.speedBytesPerSecond) : ''}
+          </p>
+          {installing ? (
+            <button onClick={() => void pauseDownload()} className="inline-flex items-center gap-2 rounded-lg border border-emerald-800/40 px-3 py-1.5 text-xs font-bold text-emerald-900 dark:text-emerald-100">
+              <Pause className="w-4 h-4"/> توقف دانلود
+            </button>
+          ) : paused ? (
+            <button onClick={resumeDownload} className="inline-flex items-center gap-2 rounded-lg bg-emerald-800 px-3 py-1.5 text-xs font-bold text-white">
+              <Play className="w-4 h-4"/> ادامه دانلود از همان‌جا
+            </button>
+          ) : null}
         </div>
       )}
       {!busy && (apkUpdateAvailable || update) && (
@@ -266,9 +322,15 @@ const DirectUpdateCenter: React.FC<UpdateCenterProps> = ({requestNonce = 0, auto
               <p className="text-xs leading-6 text-slate-700 dark:text-slate-200 whitespace-pre-line">{releaseSummary(release?.body || '')}</p>
             </div>
           )}
+          {native && apkUpdateAvailable && apkDownloadBytes > 0 && (
+            <p className="text-xs font-bold text-slate-700 dark:text-slate-200">
+              حجم دانلود: {faMb(apkDownloadBytes)} ({deltaApplies ? 'دلتا، فقط تغییرات' : 'بسته کامل'})
+              {partialBytes > 0 && !installing && !paused ? ' · ' + faMb(partialBytes) + ' از قبل دانلود شده و ادامه پیدا می‌کند' : ''}
+            </p>
+          )}
           {native && apkUpdateAvailable ? (
             <button onClick={() => void installApk()} disabled={installing} className="inline-flex items-center gap-2 rounded-xl bg-emerald-800 text-white px-4 py-2.5 text-sm font-bold disabled:opacity-60">
-              <Download className="w-4 h-4"/>{installing ? 'در حال دریافت و آماده‌سازی APK…' : 'دریافت دلتا APK و بازکردن نصب'}
+              <Download className="w-4 h-4"/>{installing ? 'در حال دریافت و آماده‌سازی APK…' : partialBytes > 0 || paused ? 'ادامه دانلود و بازکردن نصب' : deltaApplies ? 'دریافت دلتا APK و بازکردن نصب' : 'دریافت APK و بازکردن نصب'}
             </button>
           ) : !native ? (
             <a className="inline-flex items-center gap-2 rounded-xl bg-emerald-800 text-white px-4 py-2.5 text-sm font-bold" href={release?.html_url} target="_blank" rel="noreferrer">
