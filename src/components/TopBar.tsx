@@ -175,28 +175,6 @@ export const TopBar: React.FC<TopBarProps> = ({
                 <span className="hidden sm:inline">پوسته</span>
                 <Moon className="w-4 h-4" />
               </button>
-              {showThemeMenu && (
-                <div className="absolute right-0 top-[calc(100%+10px)] z-[70] w-[min(18rem,calc(100vw-1.5rem))] max-h-[min(70dvh,34rem)] overflow-y-auto overscroll-contain rounded-2xl border border-[var(--luxury-border)] bg-[var(--luxury-surface)] p-2.5 shadow-2xl">
-                  <div className="px-2 pb-2 text-xs font-extrabold text-slate-700 dark:text-amber-100">
-                    انتخاب پوسته رفیقو (۶ تم کامل)
-                  </div>
-                  {APP_THEMES.map((t) => (
-                    <button
-                      key={t.id}
-                      type="button"
-                      onClick={() => { onSelectTheme(t.id); setShowThemeMenu(false); }}
-                      className={`w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-right transition-colors cursor-pointer ${theme === t.id ? 'bg-amber-100/80 dark:bg-amber-400/15 ring-1 ring-amber-500/50' : 'hover:bg-slate-100 dark:hover:bg-white/5'}`}
-                    >
-                      <span className="w-5 h-5 rounded-full shrink-0 border border-black/15 shadow-sm" style={{background: `linear-gradient(135deg, ${t.accentColor}, ${t.secondaryColor})`}} />
-                      <span className="flex-1 min-w-0">
-                        <span className="block text-xs font-bold text-slate-800 dark:text-slate-100">{t.label}</span>
-                        <span className="block text-[10px] text-slate-500 dark:text-slate-400">{t.hint}</span>
-                      </span>
-                      {theme === t.id && <span className="text-[10px] font-black text-amber-700 dark:text-amber-300">فعال</span>}
-                    </button>
-                  ))}
-                </div>
-              )}
             </div>
 
             <button
@@ -454,6 +432,48 @@ export const TopBar: React.FC<TopBarProps> = ({
                 <Volume2 className="w-4 h-4 text-amber-200 shrink-0" />
                 <span>پیام امروز</span>
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showThemeMenu && (
+        <div className="rf-theme-overlay" role="dialog" aria-modal="true" aria-label="انتخاب پوسته" onClick={() => setShowThemeMenu(false)}>
+          <div className="rf-theme-sheet" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between gap-3 pb-1">
+              <div>
+                <h3 className="text-lg font-black">انتخاب پوسته رفیقو</h3>
+                <p className="text-xs opacity-70 mt-0.5">یک تم انتخاب کنید؛ همان لحظه اعمال می‌شود.</p>
+              </div>
+              <button type="button" onClick={() => setShowThemeMenu(false)} aria-label="بستن انتخاب پوسته" className="min-h-[44px] min-w-[44px] rounded-full border border-[var(--luxury-border)] flex items-center justify-center cursor-pointer">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="mt-4 grid gap-3">
+              {APP_THEMES.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  aria-pressed={theme === t.id}
+                  onClick={() => { onSelectTheme(t.id); setShowThemeMenu(false); }}
+                  className={`rf-theme-card ${theme === t.id ? 'is-active' : ''}`}
+                >
+                  <span className="rf-theme-preview" style={{background: `radial-gradient(circle at 82% 12%, ${t.accentColor}66, transparent 55%), radial-gradient(circle at 12% 92%, ${t.secondaryColor}59, transparent 55%), ${t.bgPreview}`}} aria-hidden="true">
+                    <span className="absolute right-2.5 top-2.5 block h-2 w-9 rounded-full" style={{background: t.accentColor}} />
+                    <span className="absolute right-2.5 top-5 block h-1.5 w-12 rounded-full" style={{background: t.isDark ? 'rgba(255,255,255,.75)' : 'rgba(23,26,46,.55)'}} />
+                    <span className="absolute bottom-2.5 right-2.5 flex items-end gap-1">
+                      {[7, 12, 9, 15].map((h, i) => (
+                        <i key={i} className="block w-1 rounded-full" style={{height: h, background: `linear-gradient(to top, ${t.accentColor}, ${t.secondaryColor})`}} />
+                      ))}
+                    </span>
+                  </span>
+                  <span className="flex-1 min-w-0">
+                    <span className="block text-[15px] font-black leading-6">{t.label}</span>
+                    <span className="block text-xs leading-6 opacity-70">{t.hint}</span>
+                  </span>
+                  {theme === t.id && <span className="shrink-0 rounded-full px-3 py-1 text-[11px] font-black text-white" style={{background: `linear-gradient(135deg, ${t.accentColor}, ${t.secondaryColor})`}}>فعال</span>}
+                </button>
+              ))}
             </div>
           </div>
         </div>

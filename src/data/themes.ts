@@ -12,11 +12,11 @@ export interface ThemeMeta {
 }
 
 export const APP_THEMES: ThemeMeta[] = [
-  {id:'emerald-pearl',label:'فیروزه و غروب',hint:'پیش‌فرض · جوهر عمیق، فیروزه کاشی و مرجان زعفرانی',isDark:true,accentColor:'#19B8A6',secondaryColor:'#FF7A59',bgPreview:'#0A0F1E',themeColorMeta:'#0A0F1E'},
+  {id:'emerald-pearl',label:'فضای عمیق',hint:'پیش‌فرض · سرمه‌ای کیهانی، فیروزه و بنفش نئونی',isDark:true,accentColor:'#22D3EE',secondaryColor:'#8B5CF6',bgPreview:'#070B18',themeColorMeta:'#070B18'},
   {id:'velvet-night',label:'یاقوت شب',hint:'شرابی عمیق، یاقوت و کهربا',isDark:true,accentColor:'#F43F5E',secondaryColor:'#FFB25E',bgPreview:'#160A12',themeColorMeta:'#160A12'},
   {id:'plum-noir',label:'بنفش و نعنایی',hint:'بنفش مخملی با نعنایی تازه',isDark:true,accentColor:'#8B5CF6',secondaryColor:'#6EE7B7',bgPreview:'#100B24',themeColorMeta:'#100B24'},
   {id:'nordic-linen',label:'آبی کاشی',hint:'کبالت کاشی ایرانی و مرجان',isDark:true,accentColor:'#38BDF8',secondaryColor:'#FB7185',bgPreview:'#06182E',themeColorMeta:'#06182E'},
-  {id:'espresso-sand',label:'عاج و خاک‌رس',hint:'روشن گرم، خاک‌رس و زیتونی',isDark:false,accentColor:'#C2410C',secondaryColor:'#65A30D',bgPreview:'#FAF3E7',themeColorMeta:'#FAF3E7'},
+  {id:'espresso-sand',label:'مروارید روشن',hint:'روشن و تمیز، نیلی و بنفش ملایم',isDark:false,accentColor:'#4F46E5',secondaryColor:'#A855F7',bgPreview:'#F6F7FB',themeColorMeta:'#F6F7FB'},
 ];
 
 export const DARK_THEME_IDS: ReadonlySet<string> = new Set(

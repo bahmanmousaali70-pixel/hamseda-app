@@ -8,7 +8,6 @@ import {
   Radio,
   SkipBack,
   SkipForward,
-  Square,
   X,
 } from 'lucide-react';
 import type {PersistentMediaPlayer} from '../hooks/useMediaPlayer';
@@ -72,7 +71,7 @@ export const PersistentMiniPlayer: React.FC<PersistentMiniPlayerProps> = ({
   };
   const floatingStyle: React.CSSProperties = position
     ? {left: position.left, top: position.top, bottom: 'auto', right: 'auto'}
-    : {left: 12, right: 12, bottom: 'calc(92px + env(safe-area-inset-bottom, 0px))'};
+    : {left: 12, right: 12, bottom: 'calc(104px + env(safe-area-inset-bottom, 0px))'};
 
   if (!visible || dismissed) return null;
   if (!activeItem || (!isPlaying && !isLoading && currentIndex < 0)) return null;
@@ -108,12 +107,6 @@ export const PersistentMiniPlayer: React.FC<PersistentMiniPlayerProps> = ({
     ? Math.min(100, Math.max(0, (player.musicTimeSec / player.musicDurationSec) * 100))
     : 0;
 
-  const stopPlayback = () => {
-    if (isRadio) player.pauseRadioOnly();
-    else player.pauseMusicOnly();
-    setCollapsed(true);
-  };
-
   const togglePlayback = () => {
     if (currentIndex < 0) return;
     player.togglePlayItem(currentIndex, isRadio ? 'radio' : 'tracks');
@@ -132,14 +125,11 @@ export const PersistentMiniPlayer: React.FC<PersistentMiniPlayerProps> = ({
   return (
     <section
       style={floatingStyle}
-      className={`rf-mini-player rf-mini-v9 rf-player-in fixed mx-auto w-[calc(100vw-24px)] max-w-[520px] z-[70] overflow-hidden rounded-[28px] backdrop-blur-2xl ${isPlaying ? 'is-playing' : ''}`}
+      className={`rf-mini-player rf-mini-v9 rf-player-in fixed mx-auto w-[calc(100vw-24px)] max-w-[480px] z-[70] overflow-hidden rounded-[28px] backdrop-blur-2xl ${isPlaying ? 'is-playing' : ''}`}
       role="region"
       aria-label="پخش‌کننده پیوسته رفیقو"
       dir="rtl"
     >
-      <div className="relative z-10 flex h-5 items-center justify-center touch-none cursor-move bg-white/[0.03] rf-player-muted" onPointerDown={beginDrag} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag}>
-        <GripHorizontal className="h-4 w-8"/>
-      </div>
 
       <button
         type="button"
@@ -150,7 +140,7 @@ export const PersistentMiniPlayer: React.FC<PersistentMiniPlayerProps> = ({
       >
         <X className="h-3.5 w-3.5" />
       </button>
-      <div className="relative flex items-center gap-3 px-3.5 pt-3.5 pb-2.5">
+      <div className="relative flex items-center gap-3 px-3 py-2.5">
         <button
           type="button"
           onClick={onOpenMediaTab}
@@ -160,7 +150,7 @@ export const PersistentMiniPlayer: React.FC<PersistentMiniPlayerProps> = ({
           <div className={`rf-cover-wrap shrink-0 ${isPlaying ? 'is-playing' : ''}`}>
             <div className="rf-cover-halo" aria-hidden="true" />
             <div className={`rf-cover-frame ${isPlaying ? 'is-playing' : ''}`} style={{borderRadius: 20, padding: 2}}>
-          <div className="rf-cover-inner h-[68px] w-[68px] bg-black/30" style={{borderRadius: 18}}>
+          <div className="rf-cover-inner h-[48px] w-[48px] bg-black/30" style={{borderRadius: 18}}>
             {activeItem.artworkUrl ? (
               <img src={activeItem.artworkUrl} alt="" className="h-full w-full object-cover" />
             ) : (
@@ -202,7 +192,7 @@ export const PersistentMiniPlayer: React.FC<PersistentMiniPlayerProps> = ({
             disabled={isLoading}
             aria-label="آهنگ یا ایستگاه قبلی"
             title="قبلی"
-            className="rf-btn-lux h-11 w-11"
+            className="rf-btn-lux h-10 w-10"
           >
             <SkipBack className="h-4 w-4" />
           </button>
@@ -211,7 +201,7 @@ export const PersistentMiniPlayer: React.FC<PersistentMiniPlayerProps> = ({
             onClick={togglePlayback}
             aria-label={isPlaying ? 'توقف موقت' : 'ادامه پخش'}
             title={isPlaying ? 'مکث' : 'پخش'}
-            className={`rf-btn-play h-14 w-14 ${isPlaying ? 'is-playing' : ''}`}
+            className={`rf-btn-play h-12 w-12 ${isPlaying ? 'is-playing' : ''}`}
           >
             {isLoading ? <Loader2 className="h-5 w-5 animate-spin" /> : isPlaying ? <Pause className="h-5 w-5" /> : <Play className="h-5 w-5 translate-x-[1px]" />}
           </button>
@@ -221,18 +211,9 @@ export const PersistentMiniPlayer: React.FC<PersistentMiniPlayerProps> = ({
             disabled={isLoading}
             aria-label="آهنگ یا ایستگاه بعدی"
             title="بعدی"
-            className="rf-btn-lux h-11 w-11"
+            className="rf-btn-lux h-10 w-10"
           >
             <SkipForward className="h-4 w-4" />
-          </button>
-          <button
-            type="button"
-            onClick={stopPlayback}
-            aria-label="توقف کامل پخش"
-            title="توقف کامل"
-            className="rf-btn-lux mr-0.5 h-11 w-11 !border-rose-300/30 !text-rose-100"
-          >
-            <Square className="h-3.5 w-3.5 fill-current" />
           </button>
         </div>
       </div>
@@ -260,13 +241,6 @@ export const PersistentMiniPlayer: React.FC<PersistentMiniPlayerProps> = ({
           </>
         )}
       </div>
-      <button
-        type="button"
-        onClick={onOpenMediaTab}
-        className="relative flex w-full items-center justify-center gap-1 border-t border-white/10 bg-white/[0.03] min-h-[44px] py-2 text-[12px] font-semibold rf-player-muted transition hover:bg-white/[0.07] hover:text-white"
-      >
-        باز کردن پخش‌کننده کامل <span aria-hidden="true">⌃</span>
-      </button>
     </section>
   );
 };

@@ -579,3 +579,43 @@ html,body,.app-shell,.luxury-card,.luxury-header,.luxury-dock{transition:backgro
   linear-gradient(180deg,#FDF8EE,#FAF3E7 48%,#F6EBD8)}
 :root[data-theme="espresso-sand"] .app-shell::before{opacity:.35}
 @media (prefers-reduced-motion:reduce){.app-shell::before{animation:none}}
+
+/* ===== Shell v11: stacking fix + opaque surfaces + refined palettes =====
+   Root cause of the broken screenshot: `.app-shell>*{position:relative;z-index:1}`
+   is unlayered CSS, so it beat Tailwind's layered `fixed`/`z-*` utilities.
+   The bottom dock and floating player were pulled into normal flow and the
+   theme menu rendered underneath the glass cards. */
+.app-shell>*{position:static;z-index:auto}
+.app-shell>main,.app-shell>footer{position:relative;z-index:1}
+.app-shell>header.rf-shell-header{position:sticky;top:0;z-index:40}
+.app-shell>nav.rf-shell-dock{position:fixed;left:0;right:0;bottom:0;z-index:50}
+.rf-mini-player{position:fixed;z-index:80}
+.rf-scroll-jump{position:fixed;z-index:70;bottom:calc(188px + env(safe-area-inset-bottom,0px))}
+.rf-theme-overlay{position:fixed;inset:0;z-index:120;display:flex;align-items:flex-end;justify-content:center;background:rgba(3,6,16,.72);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);padding:12px}
+@media (min-width:640px){.rf-theme-overlay{align-items:center}}
+.rf-theme-sheet{width:min(100%,560px);max-height:min(88dvh,720px);overflow-y:auto;overscroll-behavior:contain;border-radius:28px;padding:20px;color:var(--luxury-text);background:var(--luxury-surface);border:1px solid var(--luxury-border);box-shadow:0 40px 90px -30px rgba(0,0,0,.8);animation:rf-player-in .32s var(--ease)}
+.rf-theme-card{display:flex;align-items:center;gap:14px;width:100%;text-align:right;padding:14px;border-radius:20px;border:1.5px solid var(--luxury-border);background:var(--luxury-subtle);color:var(--luxury-text);cursor:pointer}
+.rf-theme-card.is-active{border-color:var(--rf-accent-2);box-shadow:0 0 0 3px color-mix(in srgb,var(--rf-accent-2) 28%,transparent)}
+.rf-theme-preview{width:74px;height:56px;border-radius:14px;flex-shrink:0;position:relative;overflow:hidden;border:1px solid rgba(255,255,255,.18)}
+/* Opaque, calm cards: no see-through stacking, no raw green/brown */
+.luxury-card{backdrop-filter:none;-webkit-backdrop-filter:none;background:linear-gradient(160deg,color-mix(in srgb,var(--luxury-surface) 94%,var(--luxury-text) 4%),var(--luxury-surface) 60%)}
+.rf-shell-header,.rf-shell-dock{background:var(--luxury-header)}
+.rf-shell-dock{background:var(--luxury-dock)}
+.app-shell button.bg-emerald-600,.app-shell button.bg-emerald-700,.app-shell button.bg-emerald-800{
+  background:linear-gradient(135deg,var(--rf-accent),var(--rf-gold));color:#fff;border:1px solid color-mix(in srgb,var(--rf-gold) 55%,transparent);
+  box-shadow:0 16px 34px -16px color-mix(in srgb,var(--rf-gold) 75%,transparent),inset 0 1px 0 rgba(255,255,255,.35)}
+.app-shell button.bg-amber-400,.app-shell button.bg-amber-500,.app-shell button.bg-teal-500,.app-shell button.bg-teal-600{
+  background:linear-gradient(135deg,var(--rf-gold),var(--rf-accent));color:#fff}
+/* Deep-space default palette */
+:root[data-theme="emerald-pearl"]{--luxury-bg:#070B18;--luxury-surface:#101830;--luxury-subtle:#16203E;--luxury-border:rgba(103,232,249,.20);--luxury-header:rgba(9,13,28,.97);--luxury-dock:rgba(9,13,28,.98);--luxury-accent:#22D3EE;--luxury-gold:#8B5CF6;--luxury-text:#F2F5FF;--luxury-muted:#A5B0D0;--rf-accent:#0891B2;--rf-accent-2:#67E8F9;--rf-gold:#8B5CF6;--rf-player-base:#0A1024;
+--color-emerald-50:#ECFEFF;--color-emerald-100:#CFFAFE;--color-emerald-200:#A5F3FC;--color-emerald-300:#67E8F9;--color-emerald-400:#22D3EE;--color-emerald-500:#06B6D4;--color-emerald-600:#0891B2;--color-emerald-700:#0E7490;--color-emerald-800:#155E75;--color-emerald-900:#164E63;--color-emerald-950:#083344;
+--color-amber-50:#F5F3FF;--color-amber-100:#EDE9FE;--color-amber-200:#DDD6FE;--color-amber-300:#C4B5FD;--color-amber-400:#A78BFA;--color-amber-500:#8B5CF6;--color-amber-600:#7C3AED;--color-amber-700:#6D28D9;--color-amber-800:#5B21B6;--color-amber-900:#4C1D95;--color-amber-950:#2E1065}
+/* Pearl light palette: clean, indigo/violet, readable */
+:root[data-theme="espresso-sand"]{--luxury-bg:#F6F7FB;--luxury-surface:#FFFFFF;--luxury-subtle:#EEF0F8;--luxury-border:#DDE1F0;--luxury-header:rgba(255,255,255,.97);--luxury-dock:rgba(255,255,255,.98);--luxury-accent:#4F46E5;--luxury-gold:#7C3AED;--luxury-text:#171A2E;--luxury-muted:#5B6280;--rf-accent:#4F46E5;--rf-accent-2:#6366F1;--rf-gold:#7C3AED;--rf-player-base:#141736;
+--color-emerald-50:#EEF2FF;--color-emerald-100:#E0E7FF;--color-emerald-200:#C7D2FE;--color-emerald-300:#A5B4FC;--color-emerald-400:#818CF8;--color-emerald-500:#6366F1;--color-emerald-600:#4F46E5;--color-emerald-700:#4338CA;--color-emerald-800:#3730A3;--color-emerald-900:#312E81;--color-emerald-950:#1E1B4B;
+--color-amber-50:#FAF5FF;--color-amber-100:#F3E8FF;--color-amber-200:#E9D5FF;--color-amber-300:#D8B4FE;--color-amber-400:#C084FC;--color-amber-500:#A855F7;--color-amber-600:#9333EA;--color-amber-700:#7E22CE;--color-amber-800:#6B21A8;--color-amber-900:#581C87;--color-amber-950:#3B0764;
+--color-slate-50:#F8F9FC;--color-slate-100:#EEF0F8;--color-slate-200:#DDE1F0;--color-slate-300:#C3C9E2;--color-slate-400:#98A0C2;--color-slate-500:#6E76A0;--color-slate-600:#545B84;--color-slate-700:#40466B;--color-slate-800:#2C3050;--color-slate-900:#1D2038;--color-slate-950:#12142A}
+:root[data-theme="espresso-sand"] .app-shell{background:radial-gradient(ellipse 70% 42% at 85% -6%,rgba(99,102,241,.16),transparent 62%),radial-gradient(ellipse 60% 38% at 6% 10%,rgba(168,85,247,.12),transparent 60%),linear-gradient(180deg,#FBFCFF,#F6F7FB 48%,#EFF1F9)}
+:root[data-theme="espresso-sand"] .app-shell::before{opacity:.18}
+:root[data-theme="espresso-sand"] .luxury-card{box-shadow:0 24px 48px -30px rgba(49,46,129,.35),inset 0 1px 0 #fff}
+@media (prefers-reduced-motion:reduce){.rf-theme-sheet{animation:none}}

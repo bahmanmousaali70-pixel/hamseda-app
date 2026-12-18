@@ -254,11 +254,11 @@ interface RfThemeOption {
   themeColorMeta: string;
 }
 const RF_THEME_OPTIONS: RfThemeOption[] = [
-  {id: 'emerald-pearl', label: 'فیروزه و غروب', hint: 'پیش‌فرض · جوهر عمیق، فیروزه کاشی و مرجان زعفرانی', isDark: true, swatch: ['#0A0F1E', '#19B8A6', '#FF7A59'], themeColorMeta: '#0A0F1E'},
+  {id: 'emerald-pearl', label: 'فضای عمیق', hint: 'پیش‌فرض · سرمه‌ای کیهانی، فیروزه و بنفش نئونی', isDark: true, swatch: ['#070B18', '#22D3EE', '#8B5CF6'], themeColorMeta: '#070B18'},
   {id: 'velvet-night', label: 'یاقوت شب', hint: 'شرابی عمیق، یاقوت و کهربا', isDark: true, swatch: ['#160A12', '#F43F5E', '#FFB25E'], themeColorMeta: '#160A12'},
   {id: 'plum-noir', label: 'بنفش و نعنایی', hint: 'بنفش مخملی با نعنایی تازه', isDark: true, swatch: ['#100B24', '#8B5CF6', '#6EE7B7'], themeColorMeta: '#100B24'},
   {id: 'nordic-linen', label: 'آبی کاشی', hint: 'کبالت کاشی ایرانی و مرجان', isDark: true, swatch: ['#06182E', '#38BDF8', '#FB7185'], themeColorMeta: '#06182E'},
-  {id: 'espresso-sand', label: 'عاج و خاک‌رس', hint: 'روشن گرم، خاک‌رس و زیتونی', isDark: false, swatch: ['#FAF3E7', '#C2410C', '#65A30D'], themeColorMeta: '#FAF3E7'},
+  {id: 'espresso-sand', label: 'مروارید روشن', hint: 'روشن و تمیز، نیلی و بنفش ملایم', isDark: false, swatch: ['#F6F7FB', '#4F46E5', '#A855F7'], themeColorMeta: '#F6F7FB'},
 ];
 const RF_DARK_THEME_IDS: ReadonlySet<string> = new Set([
   ...RF_THEME_OPTIONS.filter((t) => t.isDark).map((t) => t.id),
@@ -433,7 +433,17 @@ export default function App() {
       weatherCity: typeof saved.weatherCity === 'string' && !['گلبهار، مشهد', 'تهران'].includes(saved.weatherCity.trim()) ? saved.weatherCity : '',
       weatherRefreshMinutes: saved.weatherRefreshMinutes === 60 ? 60 : 30,
       nightMovieAutoCheck: reminderPolicyMigrated ? Boolean(saved.nightMovieAutoCheck) : false,
-      theme: normalizeThemeId(saved.theme),
+      theme: (() => {
+        const savedTheme = normalizeThemeId(saved.theme);
+        try {
+          if (savedTheme === 'espresso-sand' && !localStorage.getItem('refigho_shell_v11')) {
+            localStorage.setItem('refigho_shell_v11', '1');
+            return 'emerald-pearl' as const;
+          }
+          localStorage.setItem('refigho_shell_v11', '1');
+        } catch { /* ignore */ }
+        return savedTheme;
+      })(),
       autoGreetingEnabled:
         typeof saved.autoGreetingEnabled === 'boolean'
           ? saved.autoGreetingEnabled
