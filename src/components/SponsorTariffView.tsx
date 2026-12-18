@@ -14,7 +14,9 @@ import {toPersianDigits} from '../data/persianLibrary';
 import {DEFAULT_SPONSOR_PRICING, subscribeSponsorPricing} from '../services/sponsorAdsService';
 import type {SponsorPricing} from '../services/sponsorAdsService';
 import {SponsorAdminPanel} from './SponsorAdminPanel';
-import {IS_MYKET_BUILD} from '../services/distribution';
+import {Capacitor} from '@capacitor/core';
+import {Download} from 'lucide-react';
+import {IS_MYKET_BUILD, MYKET_APP_URL} from '../services/distribution';
 import type {SponsorAdItem, SponsorPackageTier} from '../types/app';
 
 interface SponsorTariffViewProps {
@@ -42,6 +44,9 @@ export const SponsorTariffView: React.FC<SponsorTariffViewProps> = ({
   const [campaignStoreLoading, setCampaignStoreLoading] = useState(true);
   const [buyingCampaignSku, setBuyingCampaignSku] = useState<string | null>(null);
   const [selectedCampaignSku, setSelectedCampaignSku] = useState<string | null>(null);
+  const [webOrderReady, setWebOrderReady] = useState(false);
+  const isNativeApp = Capacitor.isNativePlatform();
+  const formatPrice = (value: string) => toPersianDigits(value).replace(/,/g, '٬');
   const [campaignOrderDetails, setCampaignOrderDetails] = useState<MyketCampaignOrderDetails>({
     brandName: '', adTitle: '', description: '', targetUrl: '', imageUrl: '', contactName: '', contactPhone: '',
   });
@@ -174,11 +179,11 @@ export const SponsorTariffView: React.FC<SponsorTariffViewProps> = ({
         </div>
         <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white">تبلیغ هدفمند، شفاف و متناسب با بودجه کسب‌وکار شما</h1>
         <p className="max-w-3xl text-xs sm:text-sm leading-7 text-slate-600 dark:text-slate-300">
-          مدت، جایگاه نمایش و اولویت هر سفارش از ابتدا مشخص است. هیچ تبلیغ اجباری یا پنجره مزاحمی نمایش داده نمی‌شود؛ سفارش پس از پرداخت درون‌برنامه‌ای مایکت و بررسی محتوای ارسالی، به‌صورت دستی اجرا خواهد شد.
+          مدت، جایگاه نمایش و اولویت هر سفارش از ابتدا مشخص است. هیچ تبلیغ اجباری یا پنجره مزاحمی نمایش داده نمی‌شود؛ سفارش پس از پرداخت داخل اپ اندروید و بررسی محتوای ارسالی، اجرا خواهد شد.
         </p>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div className="rounded-2xl luxury-surface-subtle p-4"><div className="flex items-center gap-2 text-xs font-extrabold text-amber-800 dark:text-amber-300"><Clock className="w-4 h-4" /> مدت متنوع</div><p className="mt-2 text-xs leading-6 text-slate-600 dark:text-slate-300">از کمپین کوتاه‌مدت تا قرارداد یک‌ماهه؛ مدت هر طرح پیش از پرداخت نمایش داده می‌شود.</p></div>
-          <div className="rounded-2xl luxury-surface-subtle p-4"><div className="flex items-center gap-2 text-xs font-extrabold text-amber-800 dark:text-amber-300"><ShieldCheck className="w-4 h-4" /> پرداخت امن مایکت</div><p className="mt-2 text-xs leading-6 text-slate-600 dark:text-slate-300">پرداخت فقط از مسیر رسمی مایکت انجام می‌شود؛ سفارش پیش از بررسی پرداخت اجرا نخواهد شد.</p></div>
+          <div className="rounded-2xl luxury-surface-subtle p-4"><div className="flex items-center gap-2 text-xs font-extrabold text-amber-800 dark:text-amber-300"><ShieldCheck className="w-4 h-4" /> پرداخت امن مایکت</div><p className="mt-2 text-xs leading-6 text-slate-600 dark:text-slate-300">پرداخت نهایی داخل اپ اندروید انجام می‌شود؛ سفارش پیش از بررسی پرداخت اجرا نخواهد شد.</p></div>
           <div className="rounded-2xl luxury-surface-subtle p-4"><div className="flex items-center gap-2 text-xs font-extrabold text-amber-800 dark:text-amber-300"><Sparkles className="w-4 h-4" /> اجرای انسانی</div><p className="mt-2 text-xs leading-6 text-slate-600 dark:text-slate-300">محتوا و بنر توسط مدیر بررسی و سپس زمان‌بندی و منتشر می‌شود.</p></div>
         </div>
       </section>
@@ -191,14 +196,14 @@ export const SponsorTariffView: React.FC<SponsorTariffViewProps> = ({
               کمپین‌های تبلیغاتی و اسپانسری
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-              جزئیات و قیمت هر کمپین از فروشگاه رسمی مایکت دریافت می‌شود؛ پرداخت و ثبت سفارش هر دو داخل برنامه انجام می‌شود و شماره سفارش همان لحظه نمایش داده می‌شود.
+              {isNativeApp ? 'جزئیات و قیمت هر طرح را ببینید و سفارش را همین‌جا ثبت و پرداخت کنید.' : 'جزئیات و قیمت هر طرح را ببینید و فرم سفارش را همین‌جا کامل کنید؛ پرداخت نهایی داخل اپ اندروید انجام می‌شود.'}
             </p>
           </div>
-          <span className="text-[11px] text-slate-500 dark:text-slate-400">پس از پرداخت، رسید به‌صورت خودکار روی سرور بررسی و سفارش ثبت می‌شود.</span>
+          <span className="text-[11px] text-slate-500 dark:text-slate-400">پس از پرداخت داخل اپ، سفارش به‌صورت خودکار ثبت و شماره آن نمایش داده می‌شود.</span>
         </div>
 
         {campaignStoreLoading ? (
-          <div className="flex items-center gap-2 text-xs text-slate-500 py-3"><Loader2 className="w-4 h-4 animate-spin" /> در حال دریافت کمپین‌ها و قیمت از مایکت...</div>
+          <div className="flex items-center gap-2 text-xs text-slate-500 py-3"><Loader2 className="w-4 h-4 animate-spin" /> در حال دریافت طرح‌ها و قیمت‌ها...</div>
         ) : campaignStore.campaigns.length > 0 ? (
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
             {campaignStore.campaigns.map((campaign) => {
@@ -215,10 +220,10 @@ export const SponsorTariffView: React.FC<SponsorTariffViewProps> = ({
                     <div className="text-xs font-bold text-amber-700 dark:text-amber-300">{toPersianDigits(campaign.durationDays)} روز</div>
                     <h3 className="text-base font-extrabold text-slate-900 dark:text-white">{displayTitle}</h3>
                     <div className="rounded-xl luxury-surface-subtle px-3.5 py-2.5 space-y-1">
-                      <div className="text-base font-black text-amber-800 dark:text-amber-300">
-                        {campaign.price ? `قیمت نهایی در مایکت: ${campaign.price}` : `تعرفه پیشنهادی: ${campaign.priceLabel}`}
+                      <div className="text-xl font-black text-amber-800 dark:text-amber-300">
+                        {formatPrice(campaign.price || campaign.priceLabel)}
+                        <span className="text-sm font-bold"> / {toPersianDigits(campaign.durationDays)} روز</span>
                       </div>
-                      {!campaign.price && <div className="text-[10px] leading-5 text-amber-700 dark:text-amber-300">برای فعال شدن خرید، همین مبلغ پیشنهادی باید برای شناسه محصول در پنل مایکت تنظیم شود.</div>}
                     </div>
                     <ul className="space-y-2 pt-1">
                       {(features[campaign.campaignId] || []).map((feature) => (
@@ -231,8 +236,8 @@ export const SponsorTariffView: React.FC<SponsorTariffViewProps> = ({
                   </div>
                   <button
                     type="button"
-                    disabled={!!buyingCampaignSku || !campaign.price?.trim() || !campaignStore.available || !!campaignStore.warning}
-                    onClick={() => setSelectedCampaignSku(campaign.sku)}
+                    disabled={!!buyingCampaignSku || (isNativeApp && (!campaign.price?.trim() || !campaignStore.available || !!campaignStore.warning))}
+                    onClick={() => { setSelectedCampaignSku(campaign.sku); setWebOrderReady(false); }}
                     className="min-h-[44px] px-4 rounded-xl bg-amber-800 hover:bg-amber-900 dark:bg-amber-600 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold flex items-center justify-center gap-2"
                   >
                     <ShoppingCart className="w-4 h-4" />
@@ -244,16 +249,16 @@ export const SponsorTariffView: React.FC<SponsorTariffViewProps> = ({
           </div>
         ) : (
           <div className="rounded-xl luxury-surface-subtle px-4 py-3 text-xs leading-6 text-slate-600 dark:text-slate-300">
-            تعرفه‌های تبلیغاتی هنوز در فروشگاه مایکت فعال نشده‌اند؛ تا دریافت قیمت رسمی از مایکت، خرید غیرفعال می‌ماند.
+            طرح‌های تبلیغاتی در حال حاضر در دسترس نیستند؛ کمی بعد دوباره سر بزنید.
           </div>
         )}
         <section className="rounded-3xl border border-amber-400/25 bg-[#0d0d0c] p-5 sm:p-6 text-white space-y-4">
           <div className="flex items-center gap-2 text-amber-200"><ShieldCheck className="h-5 w-5" /><h3 className="text-base font-black">جزئیات خرید کمپین و روند ارائه خدمات</h3></div>
-          <p className="text-xs leading-7 text-zinc-300">هر کمپین یک خدمت تبلیغاتی مستقل است. عنوان طرح، مدت اجرا، امکانات و مبلغ قابل پرداخت در کارت همان کمپین نمایش داده می‌شود. مبلغ نهایی، همان قیمت دریافت‌شده از فروشگاه رسمی مایکت است؛ پیش از تأیید پرداخت، صفحه پرداخت مایکت به خریدار نمایش داده می‌شود.</p>
+          <p className="text-xs leading-7 text-zinc-300">هر کمپین یک خدمت تبلیغاتی مستقل است. عنوان طرح، مدت اجرا، امکانات و مبلغ قابل پرداخت در کارت همان کمپین نمایش داده می‌شود. مبلغ هر طرح در کارت آن نوشته شده است؛ پرداخت نهایی داخل اپ اندروید انجام می‌شود.</p>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <div className="rounded-2xl border border-white/10 bg-white/5 p-4"><strong className="text-xs text-amber-200">۱. انتخاب طرح</strong><p className="mt-2 text-xs leading-6 text-zinc-300">خریدار عنوان کمپین، مدت و امکانات درج‌شده در کارت را بررسی و طرح موردنظر را انتخاب می‌کند.</p></div>
             <div className="rounded-2xl border border-white/10 bg-white/5 p-4"><strong className="text-xs text-amber-200">۲. تکمیل سفارش</strong><p className="mt-2 text-xs leading-6 text-zinc-300">نام کسب‌وکار، عنوان و متن تبلیغ، لینک مقصد، اطلاعات تماس و در صورت نیاز لینک بنر ثبت می‌شود.</p></div>
-            <div className="rounded-2xl border border-white/10 bg-white/5 p-4"><strong className="text-xs text-amber-200">۳. پرداخت در مایکت</strong><p className="mt-2 text-xs leading-6 text-zinc-300">پرداخت مبلغ همان کمپین از طریق درون‌پرداخت رسمی مایکت انجام می‌شود؛ بدون پرداخت موفق، سفارش خریداری‌شده ثبت نمی‌شود.</p></div>
+            <div className="rounded-2xl border border-white/10 bg-white/5 p-4"><strong className="text-xs text-amber-200">۳. پرداخت در مایکت</strong><p className="mt-2 text-xs leading-6 text-zinc-300">پرداخت مبلغ همان طرح داخل اپ اندروید انجام می‌شود؛ بدون پرداخت موفق، سفارش ثبت نمی‌شود.</p></div>
             <div className="rounded-2xl border border-white/10 bg-white/5 p-4"><strong className="text-xs text-amber-200">۴. بررسی و اجرا</strong><p className="mt-2 text-xs leading-6 text-zinc-300">محتوا از نظر کامل‌بودن و ضوابط تبلیغاتی بررسی می‌شود؛ پس از تأیید، طبق مشخصات طرح اجرا و وضعیت سفارش در رفیقو پیگیری می‌شود.</p></div>
           </div>
           <div className="rounded-2xl border border-amber-200/15 bg-amber-200/5 p-4 text-xs leading-7 text-amber-50/90"><strong>نکات شفاف برای خریدار:</strong> ثبت سفارش به معنی انتشار فوری یا تضمین تعداد مشخصی بازدید و کلیک نیست. زمان‌بندی و محل نمایش تابع طرح انتخابی و تأیید محتوای ارسالی است. پس از تأیید پرداخت و محتوا، زمان اجرای تبلیغ با سفارش‌دهنده هماهنگ می‌شود. لینک مقصد و تصویر بنر باید متعلق به سفارش‌دهنده یا دارای مجوز استفاده باشد.</div>
@@ -276,13 +281,14 @@ export const SponsorTariffView: React.FC<SponsorTariffViewProps> = ({
           <form
             onSubmit={(event) => {
               event.preventDefault();
+              if (!isNativeApp) { setWebOrderReady(true); return; }
               void handleBuyCampaign(selectedCampaignSku, campaignOrderDetails);
             }}
             className="luxury-card rounded-2xl p-5 sm:p-6 space-y-4 border border-amber-400/40"
           >
             <div>
               <h3 className="text-base font-extrabold text-slate-900 dark:text-white">اطلاعات سفارش تبلیغاتی</h3>
-              <p className="text-xs leading-6 text-slate-500 dark:text-slate-400">اطلاعات زیر پیش از پرداخت روی سرور رفیقو ثبت و به رسید مایکت متصل می‌شود؛ پس از پرداخت موفق، سفارش به‌صورت خودکار در صف بررسی مدیر قرار می‌گیرد و نیازی به ارسال ایمیل نیست.</p>
+              <p className="text-xs leading-6 text-slate-500 dark:text-slate-400">{isNativeApp ? 'اطلاعات زیر پیش از پرداخت روی سرور رفیقو ثبت می‌شود؛ پس از پرداخت موفق، سفارش خودکار در صف بررسی قرار می‌گیرد.' : 'اطلاعات تبلیغ را کامل کنید؛ پرداخت نهایی داخل اپ اندروید انجام می‌شود و پس از پرداخت موفق، سفارش خودکار در صف بررسی قرار می‌گیرد.'}</p>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <label className="space-y-1 text-xs font-semibold text-slate-700 dark:text-slate-200">
@@ -317,13 +323,21 @@ export const SponsorTariffView: React.FC<SponsorTariffViewProps> = ({
             <div className="flex flex-wrap gap-2">
               <button type="submit" disabled={!!buyingCampaignSku} className="min-h-[44px] px-5 rounded-xl bg-amber-800 hover:bg-amber-900 disabled:opacity-50 text-white text-xs font-extrabold flex items-center gap-2">
                 {buyingCampaignSku ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShoppingCart className="w-4 h-4" />}
-                پرداخت با مایکت و ثبت سفارش
+                {isNativeApp ? 'پرداخت و ثبت سفارش' : 'ادامه و نصب اپ برای پرداخت'}
               </button>
               <button type="button" disabled={!!buyingCampaignSku} onClick={() => setSelectedCampaignSku(null)} className="min-h-[44px] px-4 rounded-xl border border-[var(--luxury-border)] text-xs font-bold text-slate-600 dark:text-slate-300">انصراف</button>
             </div>
+            {!isNativeApp && webOrderReady && (
+              <div className="rounded-2xl border border-amber-400/40 bg-amber-50/80 dark:bg-amber-950/30 p-4 space-y-3">
+                <p className="text-sm font-bold leading-7 text-slate-800 dark:text-slate-100">فرم سفارش آماده است. پرداخت نهایی داخل اپ اندروید رفیقو انجام می‌شود؛ اپ را نصب کنید و همین طرح را آنجا انتخاب کنید.</p>
+                <a href={MYKET_APP_URL} target="_blank" rel="noreferrer" className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-amber-800 px-5 text-xs font-extrabold text-white hover:bg-amber-900">
+                  <Download className="w-4 h-4" /> دانلود اپ از مایکت
+                </a>
+              </div>
+            )}
           </form>
         )}
-        {campaignStore.warning && <p className="text-xs leading-6 text-amber-700 dark:text-amber-300">{campaignStore.warning}</p>}
+        {isNativeApp && campaignStore.warning && <p className="text-xs leading-6 text-amber-700 dark:text-amber-300">{campaignStore.warning}</p>}
       </section>
 
       {/* Hidden Admin Panel — Only visible to owner after secret unlock or verified Google Admin login */}
