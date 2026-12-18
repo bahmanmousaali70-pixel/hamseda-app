@@ -949,6 +949,7 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
             <RefighoCharacter
               name={assistantName}
               mood={isListeningOnce ? 'listening' : isSpeaking ? 'speaking' : isBusy ? 'thinking' : nameSavedFlash ? 'happy' : 'idle'}
+              size={168}
             />
             <div>
             <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">

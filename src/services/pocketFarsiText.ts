@@ -288,8 +288,8 @@ export interface PlannedChunk {
 export function planChunks(
   clauses: {ph: string; end: 'sentence' | 'clause'}[],
   count: (s: string) => number,
-  maxTokens = 18,
-  minTokens = 8
+  maxTokens = 30,
+  minTokens = 14
 ): PlannedChunk[] {
   const fits = (s: string) => count(s) <= maxTokens;
   const parts: PlannedChunk[] = [];

@@ -64,7 +64,7 @@ export function getPreferredOfflineEngineId(): OfflineEngineId {
   } catch {
     // ignore storage errors
   }
-  return 'ava_gyro';
+  return 'pocket_farsi';
 }
 
 export function setPreferredOfflineEngineId(id: OfflineEngineId): void {
@@ -107,7 +107,7 @@ export function getPocketDenoiseLevel(): PocketDenoiseLevel {
   } catch {
     // ignore
   }
-  return 'strong';
+  return 'balanced';
 }
 
 export function setPocketDenoiseLevel(level: PocketDenoiseLevel): void {
@@ -125,7 +125,7 @@ export function getPocketPrecisionMode(): PocketPrecisionMode {
   } catch {
     // ignore
   }
-  return 'q4';
+  return 'high';
 }
 
 export function setPocketPrecisionMode(mode: PocketPrecisionMode): void {

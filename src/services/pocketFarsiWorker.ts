@@ -40,9 +40,9 @@ const TEMP_BY_DENOISE: Record<PocketDenoiseLevel, number> = {
   raw: 0.3,
 };
 const EOS_THR = -2.0;
-const MAX_TOK = 18;
+const MAX_TOK = 30;
 const CAP_RATIO = 0.97;
-const PAUSE = {none: 0.08, clause: 0.2, sentence: 0.36} as const;
+const PAUSE = {none: 0.03, clause: 0.12, sentence: 0.25} as const;
 
 const CORE_FILES_WASM = [
   'onnx/flow_lm_step_q4.onnx',
