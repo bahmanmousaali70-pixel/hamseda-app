@@ -255,9 +255,9 @@ interface RfThemeOption {
 }
 const RF_THEME_OPTIONS: RfThemeOption[] = [
   {id: 'emerald-pearl', label: 'فضای عمیق', hint: 'پیش‌فرض · سرمه‌ای کیهانی، فیروزه و بنفش نئونی', isDark: true, swatch: ['#070B18', '#22D3EE', '#8B5CF6'], themeColorMeta: '#070B18'},
-  {id: 'velvet-night', label: 'یاقوت شب', hint: 'شرابی عمیق، یاقوت و کهربا', isDark: true, swatch: ['#160A12', '#F43F5E', '#FFB25E'], themeColorMeta: '#160A12'},
-  {id: 'plum-noir', label: 'بنفش و نعنایی', hint: 'بنفش مخملی با نعنایی تازه', isDark: true, swatch: ['#100B24', '#8B5CF6', '#6EE7B7'], themeColorMeta: '#100B24'},
-  {id: 'nordic-linen', label: 'آبی کاشی', hint: 'کبالت کاشی ایرانی و مرجان', isDark: true, swatch: ['#06182E', '#38BDF8', '#FB7185'], themeColorMeta: '#06182E'},
+  {id: 'velvet-night', label: 'مشکی طلایی', hint: 'مشکی مات، طلای شامپاینی و ستاره', isDark: true, swatch: ['#050505', '#D4AF37', '#F0D98C'], themeColorMeta: '#050505'},
+  {id: 'plum-noir', label: 'سحابی بنفش', hint: 'بنفش عمیق، سرخابی و صورتی نئونی', isDark: true, swatch: ['#0D0618', '#D946EF', '#EC4899'], themeColorMeta: '#0D0618'},
+  {id: 'nordic-linen', label: 'اقیانوس فضایی', hint: 'آبی عمیق، فیروزه یخی و نیلی', isDark: true, swatch: ['#06182E', '#38BDF8', '#FB7185'], themeColorMeta: '#06182E'},
   {id: 'espresso-sand', label: 'مروارید روشن', hint: 'روشن و تمیز، نیلی و بنفش ملایم', isDark: false, swatch: ['#F6F7FB', '#4F46E5', '#A855F7'], themeColorMeta: '#F6F7FB'},
 ];
 const RF_DARK_THEME_IDS: ReadonlySet<string> = new Set([

@@ -619,3 +619,115 @@ html,body,.app-shell,.luxury-card,.luxury-header,.luxury-dock{transition:backgro
 :root[data-theme="espresso-sand"] .app-shell::before{opacity:.18}
 :root[data-theme="espresso-sand"] .luxury-card{box-shadow:0 24px 48px -30px rgba(49,46,129,.35),inset 0 1px 0 #fff}
 @media (prefers-reduced-motion:reduce){.rf-theme-sheet{animation:none}}
+
+/* ===== Shell v12 FINAL: approved samples =====
+   1) Deep-space navy/black + turquoise nebula, dark glass, cyan luminous edge
+   2) Full player: violet/magenta nebula, orbital ring cover, live wave
+   3) Black-gold theme at same quality. Other themes same level. */
+:root{--arch:28px;--arch-sm:18px;--arch-lg:34px}
+.app-shell{
+  background:
+    radial-gradient(ellipse 78% 44% at 88% -8%,color-mix(in srgb,var(--rf-accent-2) 34%,transparent),transparent 62%),
+    radial-gradient(ellipse 62% 40% at 2% 8%,color-mix(in srgb,var(--rf-gold) 26%,transparent),transparent 60%),
+    radial-gradient(ellipse 84% 48% at 50% 116%,color-mix(in srgb,var(--rf-accent) 30%,transparent),transparent 66%),
+    linear-gradient(180deg,#02040A,color-mix(in srgb,var(--luxury-bg) 78%,#02040A) 44%,#03050C);
+}
+.luxury-card{
+  border-radius:28px;
+  background:linear-gradient(158deg,color-mix(in srgb,var(--luxury-surface) 88%,transparent),color-mix(in srgb,var(--luxury-surface) 96%,transparent) 58%,color-mix(in srgb,var(--luxury-surface) 90%,var(--rf-accent)));
+  border:1px solid color-mix(in srgb,var(--rf-accent-2) 38%,transparent);
+  backdrop-filter:blur(14px) saturate(1.3);-webkit-backdrop-filter:blur(14px) saturate(1.3);
+  box-shadow:0 36px 72px -36px rgba(0,0,0,.86),0 0 44px -24px color-mix(in srgb,var(--rf-accent-2) 85%,transparent),inset 0 1px 0 rgba(255,255,255,.13);
+}
+.app-shell .luxury-card .luxury-card{border-radius:20px;background:color-mix(in srgb,var(--luxury-subtle) 92%,transparent);backdrop-filter:none}
+.rf-shell-header,.rf-shell-dock{
+  border-radius:30px;
+  background:linear-gradient(180deg,color-mix(in srgb,var(--luxury-header) 92%,transparent),color-mix(in srgb,var(--luxury-header) 84%,transparent));
+  border:1px solid color-mix(in srgb,var(--rf-accent-2) 40%,transparent);
+  backdrop-filter:blur(20px) saturate(1.4);-webkit-backdrop-filter:blur(20px) saturate(1.4);
+  box-shadow:0 34px 66px -32px rgba(0,0,0,.88),0 0 52px -26px color-mix(in srgb,var(--rf-accent-2) 90%,transparent),inset 0 1px 0 rgba(255,255,255,.15);
+}
+.app-shell nav[aria-label="ناوبری پایین"] button{border-radius:20px}
+.app-shell button{border-radius:18px}
+.app-shell input,.app-shell select,.app-shell textarea{border-radius:18px}
+.rf-shell-logo{border-radius:18px !important;border-color:color-mix(in srgb,var(--rf-accent-2) 65%,transparent);box-shadow:0 12px 28px -12px rgba(0,0,0,.7),0 0 28px -8px color-mix(in srgb,var(--rf-accent-2) 70%,transparent)}
+/* Floating mini player: minimal pill above dock, no extra scroll */
+.rf-mini-player{
+  border-radius:999px;
+  border:1px solid color-mix(in srgb,var(--rf-accent-2) 52%,transparent);
+  background:linear-gradient(135deg,rgba(6,12,28,.92),color-mix(in srgb,var(--rf-player-base) 88%,transparent) 55%,rgba(10,6,26,.94));
+  backdrop-filter:blur(22px) saturate(1.45);-webkit-backdrop-filter:blur(22px) saturate(1.45);
+  box-shadow:0 36px 78px -26px rgba(0,0,0,.88),0 0 54px -20px color-mix(in srgb,var(--rf-accent-2) 90%,transparent),inset 0 1px 0 rgba(255,255,255,.16);
+}
+.rf-mini-player .rf-cover-frame{border-radius:50% !important;background:conic-gradient(from 210deg,var(--rf-accent-2),#fff,var(--rf-gold),var(--rf-accent),var(--rf-accent-2))}
+.rf-mini-player .rf-cover-inner{border-radius:50% !important}
+/* Inline + full player: violet/magenta nebula scene */
+.rf-player,.rf-full-player{color:#FBF7FF}
+.rf-player{
+  border-radius:34px;border:1px solid rgba(217,70,239,.42);
+  background:
+    radial-gradient(ellipse 82% 62% at 88% -10%,rgba(217,70,239,.38),transparent 62%),
+    radial-gradient(ellipse 72% 56% at 2% 108%,rgba(124,58,237,.42),transparent 64%),
+    radial-gradient(circle 60% at 50% 30%,rgba(236,72,153,.20),transparent 70%),
+    linear-gradient(164deg,#0B0618,#160B2E 52%,#0A0516);
+  box-shadow:0 42px 88px -28px rgba(0,0,0,.88),0 0 64px -22px rgba(217,70,239,.75),inset 0 1px 0 rgba(255,255,255,.15);
+}
+.rf-full-player{
+  background:
+    radial-gradient(1.6px 1.6px at 40px 70px,rgba(255,255,255,.95),transparent 60%),
+    radial-gradient(1.2px 1.2px at 150px 180px,rgba(255,255,255,.7),transparent 60%),
+    radial-gradient(1px 1px at 260px 90px,rgba(240,171,252,.95),transparent 60%),
+    radial-gradient(1.4px 1.4px at 340px 220px,rgba(255,255,255,.85),transparent 60%),
+    radial-gradient(circle 58vw at 50% 27%,rgba(217,70,239,.42),transparent 68%),
+    radial-gradient(ellipse 92% 54% at 90% -8%,rgba(236,72,153,.34),transparent 62%),
+    radial-gradient(ellipse 82% 50% at 0% 106%,rgba(124,58,237,.46),transparent 64%),
+    linear-gradient(180deg,#05030F,#140A2A 52%,#060310);
+  background-size:420px 300px,420px 300px,420px 300px,420px 300px,auto,auto,auto,auto;
+}
+.rf-full-sun{background:radial-gradient(circle,rgba(240,171,252,.75) 0%,rgba(217,70,239,.38) 42%,transparent 70%)}
+.rf-full-arch{border-color:rgba(217,70,239,.5);box-shadow:inset 0 0 72px rgba(168,85,247,.24),0 0 38px -12px rgba(217,70,239,.8)}
+/* Large cover with orbital luminous ring */
+.rf-full-cover,.rf-full-cover-v9{
+  border-radius:38px;overflow:visible;
+  border:2px solid rgba(240,171,252,.72);
+  box-shadow:0 52px 104px -32px rgba(0,0,0,.85),0 0 0 7px rgba(255,255,255,.045),0 0 84px -14px rgba(217,70,239,.72);
+}
+.rf-full-cover img{border-radius:36px}
+.rf-full-cover::before,.rf-full-cover::after{content:"";position:absolute;border-radius:50%;pointer-events:none}
+.rf-full-cover::before{inset:-26px;border:1.5px solid rgba(217,70,239,.5);
+  border-top-color:rgba(255,255,255,.95);border-bottom-color:rgba(236,72,153,.9);
+  box-shadow:0 0 34px -8px rgba(217,70,239,.85),inset 0 0 34px -14px rgba(168,85,247,.8);
+  animation:rf-orbit-spin 14s linear infinite}
+.rf-full-cover::after{inset:-48px;border:1px dashed rgba(167,139,250,.42);animation:rf-orbit-spin 26s linear infinite reverse}
+@keyframes rf-orbit-spin{to{transform:rotate(360deg)}}
+.rf-cover-frame{border-radius:34px;background:conic-gradient(from 215deg,#E879F9,#FDF4FF,#EC4899,#8B5CF6,#22D3EE,#E879F9);
+  box-shadow:0 30px 62px -18px rgba(0,0,0,.72),0 0 46px -10px rgba(217,70,239,.68)}
+.rf-cover-inner{border-radius:31px}
+.rf-cover-halo{background:radial-gradient(circle,rgba(217,70,239,.58) 0%,rgba(124,58,237,.36) 50%,transparent 72%)}
+.rf-eq i,.rf-eq-xl i{background:linear-gradient(to top,#7C3AED,#D946EF 58%,#F9A8D4)}
+.rf-btn-play{color:#FFF;border:1px solid rgba(249,168,212,.85);
+  background:radial-gradient(circle at 32% 26%,#FBCFE8,#D946EF 52%,#86198F);
+  box-shadow:0 18px 42px -10px rgba(217,70,239,.72),inset 0 1px 0 rgba(255,255,255,.72)}
+.rf-btn-play.is-playing{animation:rf-play-glow-nebula 2.6s ease-in-out infinite}
+@keyframes rf-play-glow-nebula{0%,100%{box-shadow:0 18px 42px -10px rgba(217,70,239,.65),0 0 0 0 rgba(217,70,239,.42)}50%{box-shadow:0 18px 46px -10px rgba(217,70,239,.85),0 0 0 12px transparent}}
+.rf-btn-lux{border-color:rgba(217,70,239,.42)}
+.rf-btn-lux:hover{border-color:rgba(240,171,252,.78)}
+.rf-progress-fill{background:linear-gradient(to left,#EC4899,#D946EF,#8B5CF6)}
+.rf-player-accent{color:#F0ABFC}
+.rf-live-badge{border-color:rgba(240,171,252,.55)}
+/* Theme palettes at same quality */
+:root[data-theme="velvet-night"]{color-scheme:dark;--luxury-bg:#050505;--luxury-surface:#11100E;--luxury-subtle:#1A1813;--luxury-border:rgba(212,175,55,.34);--luxury-header:rgba(8,8,7,.96);--luxury-dock:rgba(8,8,7,.98);--luxury-accent:#D4AF37;--luxury-gold:#F0D98C;--luxury-text:#F7EFDA;--luxury-muted:#B9AC8D;--rf-accent:#B8912A;--rf-accent-2:#D4AF37;--rf-gold:#F0D98C;--rf-player-base:#0D0B07;
+--color-emerald-50:#FBF6E3;--color-emerald-100:#F6EBC4;--color-emerald-200:#EDD98F;--color-emerald-300:#E3C35E;--color-emerald-400:#D4AF37;--color-emerald-500:#BE9A2B;--color-emerald-600:#A37F1F;--color-emerald-700:#856418;--color-emerald-800:#6B4F14;--color-emerald-900:#544010;--color-emerald-950:#2E2308;
+--color-amber-50:#FDF9EC;--color-amber-100:#FAF0CF;--color-amber-200:#F3E0A0;--color-amber-300:#EAD07A;--color-amber-400:#E0BE55;--color-amber-500:#D4AF37;--color-amber-600:#B8912A;--color-amber-700:#96731F;--color-amber-800:#785A19;--color-amber-900:#5E4714;--color-amber-950:#33270A;
+--color-slate-50:#FAF7EF;--color-slate-100:#F0E9D8;--color-slate-200:#DCD0B4;--color-slate-300:#B9AC8D;--color-slate-400:#978A6C;--color-slate-500:#776B52;--color-slate-600:#5C5240;--color-slate-700:#463E30;--color-slate-800:#322B21;--color-slate-900:#201B14;--color-slate-950:#12100B;
+--color-teal-50:#FBF6E3;--color-teal-100:#F6EBC4;--color-teal-200:#EDD98F;--color-teal-300:#E3C35E;--color-teal-400:#D4AF37;--color-teal-500:#BE9A2B;--color-teal-600:#A37F1F;--color-teal-700:#856418;--color-teal-800:#6B4F14;--color-teal-900:#544010;--color-teal-950:#2E2308}
+:root[data-theme="velvet-night"] .app-shell{background:
+  radial-gradient(ellipse 74% 42% at 88% -8%,rgba(212,175,55,.26),transparent 62%),
+  radial-gradient(ellipse 60% 38% at 2% 10%,rgba(240,217,140,.14),transparent 60%),
+  radial-gradient(ellipse 82% 46% at 50% 116%,rgba(184,145,42,.20),transparent 66%),
+  linear-gradient(180deg,#020202,#0A0906 46%,#030302)}
+:root[data-theme="plum-noir"]{--luxury-bg:#0D0618;--luxury-surface:#190D30;--luxury-subtle:#231243;--luxury-border:rgba(217,70,239,.34);--luxury-header:rgba(13,6,24,.96);--luxury-dock:rgba(13,6,24,.98);--luxury-accent:#D946EF;--luxury-gold:#EC4899;--luxury-text:#F8F0FF;--luxury-muted:#C0A8DE;--rf-accent:#A21CAF;--rf-accent-2:#E879F9;--rf-gold:#EC4899;--rf-player-base:#150A2A}
+:root[data-theme="nordic-linen"]{--luxury-bg:#04101F;--luxury-surface:#0A1E36;--luxury-subtle:#0F2A49;--luxury-border:rgba(56,189,248,.34);--luxury-header:rgba(4,16,31,.96);--luxury-dock:rgba(4,16,31,.98);--luxury-accent:#38BDF8;--luxury-gold:#818CF8;--luxury-text:#EEF7FF;--luxury-muted:#9DBBD6;--rf-accent:#0369A1;--rf-accent-2:#7DD3FC;--rf-gold:#818CF8;--rf-player-base:#071A30}
+:root[data-theme="espresso-sand"] .luxury-card{background:linear-gradient(158deg,#FFFFFF,#F8F9FF 60%,#EEF0FF);border-color:#D8DCF2;backdrop-filter:none;box-shadow:0 28px 54px -32px rgba(49,46,129,.38),inset 0 1px 0 #fff}
+:root[data-theme="espresso-sand"] .rf-shell-header,:root[data-theme="espresso-sand"] .rf-shell-dock{background:rgba(255,255,255,.94);border-color:#D8DCF2;box-shadow:0 30px 58px -34px rgba(49,46,129,.4)}
+@media (prefers-reduced-motion:reduce){.rf-full-cover::before,.rf-full-cover::after,.rf-btn-play.is-playing{animation:none !important}}

@@ -13,9 +13,9 @@ export interface ThemeMeta {
 
 export const APP_THEMES: ThemeMeta[] = [
   {id:'emerald-pearl',label:'فضای عمیق',hint:'پیش‌فرض · سرمه‌ای کیهانی، فیروزه و بنفش نئونی',isDark:true,accentColor:'#22D3EE',secondaryColor:'#8B5CF6',bgPreview:'#070B18',themeColorMeta:'#070B18'},
-  {id:'velvet-night',label:'یاقوت شب',hint:'شرابی عمیق، یاقوت و کهربا',isDark:true,accentColor:'#F43F5E',secondaryColor:'#FFB25E',bgPreview:'#160A12',themeColorMeta:'#160A12'},
-  {id:'plum-noir',label:'بنفش و نعنایی',hint:'بنفش مخملی با نعنایی تازه',isDark:true,accentColor:'#8B5CF6',secondaryColor:'#6EE7B7',bgPreview:'#100B24',themeColorMeta:'#100B24'},
-  {id:'nordic-linen',label:'آبی کاشی',hint:'کبالت کاشی ایرانی و مرجان',isDark:true,accentColor:'#38BDF8',secondaryColor:'#FB7185',bgPreview:'#06182E',themeColorMeta:'#06182E'},
+  {id:'velvet-night',label:'مشکی طلایی',hint:'مشکی مات، طلای شامپاینی و ستاره',isDark:true,accentColor:'#D4AF37',secondaryColor:'#F0D98C',bgPreview:'#050505',themeColorMeta:'#050505'},
+  {id:'plum-noir',label:'سحابی بنفش',hint:'بنفش عمیق، سرخابی و صورتی نئونی',isDark:true,accentColor:'#D946EF',secondaryColor:'#EC4899',bgPreview:'#0D0618',themeColorMeta:'#0D0618'},
+  {id:'nordic-linen',label:'اقیانوس فضایی',hint:'آبی عمیق، فیروزه یخی و نیلی',isDark:true,accentColor:'#38BDF8',secondaryColor:'#FB7185',bgPreview:'#06182E',themeColorMeta:'#06182E'},
   {id:'espresso-sand',label:'مروارید روشن',hint:'روشن و تمیز، نیلی و بنفش ملایم',isDark:false,accentColor:'#4F46E5',secondaryColor:'#A855F7',bgPreview:'#F6F7FB',themeColorMeta:'#F6F7FB'},
 ];
 
