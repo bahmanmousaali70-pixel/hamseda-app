@@ -113,6 +113,7 @@ interface AssistantViewProps {
   onOpenTodaySection: (section: TodaySubSection) => void;
   onTriggerMedia: (tab: 'tracks' | 'radio' | 'podcasts' | 'stop', query?: string) => void;
   onAddGoalTitle: (title: string) => void;
+  onAddReminder: (reminder: {title: string; time: string; dateKey: string}) => void;
   onAddShoppingItems: (titles: string[], category?: ShoppingCategory, note?: string) => void;
   onAddExpenseEntry: (title: string, amount: number, category: ExpenseCategory) => void;
   onAddSpecialEvent: (input:{title:string;kind:SpecialEventKind;jalaliMonth:number;jalaliDay:number;owner:'man'|'zari'|'both'})=>void;
@@ -183,6 +184,7 @@ const ACTION_LABELS: Partial<Record<AssistantActionType, string>> = {
   play_podcast: 'جستجوی پادکست',
   stop_audio: 'توقف پخش',
   add_goal: 'افزودن هدف امروز',
+  add_reminders: 'ثبت یادآوری‌ها',
   add_shopping_item: 'افزودن به لیست خرید',
   add_expense: 'ثبت هزینه روزانه',
   add_special_event: 'ثبت مناسبت شمسی',
@@ -260,6 +262,7 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
   onOpenTodaySection,
   onTriggerMedia,
   onAddGoalTitle,
+  onAddReminder,
   onAddShoppingItems,
   onAddExpenseEntry,
   onAddSpecialEvent,
@@ -432,9 +435,14 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
           morningMessage,
           pendingIntent,
         });
-        if (!localPreview && speakReply && autoSpeakReplies) {
+        if (speakReply && autoSpeakReplies && (!localPreview || localPreview.action === 'add_reminders')) {
+          const ackText = localPreview?.action === 'add_reminders'
+            ? (localPreview.reminders && localPreview.reminders.length > 1
+              ? `باشه ${selfName}، یه لحظه صبر کن برم درخواستات رو انجام بدم بیام`
+              : `باشه ${selfName}، یه لحظه صبر کن برم درخواستت رو انجام بدم بیام`)
+            : `باشه ${selfName}، یه لحظه صبر کن برم درخواستت رو انجام بدم بیام`;
           acknowledgement = onSpeakText(
-            'بذار چک کنم، چند لحظه صبر کن',
+            ackText,
             `پاسخ ${assistantName}`,
             'custom',
             {queue: true, requireComplete: true}
@@ -568,6 +576,28 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
         } else if (result.action === 'stop_audio') {
           onStopSpeech();
           onTriggerMedia('stop');
+        } else if (result.action === 'add_reminders' && result.reminders && result.reminders.length > 0) {
+          // Show the user the work happening: go to the reminders page and
+          // register each one while narrating, one complete sentence at a
+          // time through the serial speech queue (nothing cuts anything).
+          if (acknowledgement) await acknowledgement.catch(() => {});
+          onOpenTodaySection('reminders');
+          for (let i = 0; i < result.reminders.length; i++) {
+            const reminder = result.reminders[i];
+            onAddReminder({title: reminder.title, time: reminder.time, dateKey: reminder.dateKey});
+            onStatusToast(`یادآوری «${reminder.title}» برای ${reminder.spokenLabel} ثبت شد.`);
+            if (speakReply && autoSpeakReplies && result.reminders.length > 1) {
+              const progress = i === result.reminders.length - 1
+                ? `این یکی رو هم انجام دادم ${selfName} جان؛ ${reminder.spokenLabel} «${reminder.title}» ثبت شد.`
+                : `این یکی رو انجام دادم؛ ${reminder.spokenLabel} «${reminder.title}» ثبت شد. حالا دارم یادآوری بعدی رو ثبت می‌کنم.`;
+              await Promise.race([
+                onSpeakText(progress, `پاسخ ${assistantName}`, 'custom', {queue: true, requireComplete: true}).catch(() => {}),
+                new Promise<void>((resolve) => window.setTimeout(resolve, 30000)),
+              ]);
+            } else {
+              await new Promise((resolve) => window.setTimeout(resolve, 650));
+            }
+          }
         } else if (result.action === 'add_goal' && result.goalTitle?.trim()) {
           onAddGoalTitle(result.goalTitle.trim());
         } else if (result.action === 'add_shopping_item' && result.shoppingItems && result.shoppingItems.length > 0) {
@@ -643,6 +673,7 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
       morningMessage,
       onAddExpenseEntry,
       onAddGoalTitle,
+      onAddReminder,
       onAddShoppingItems,
       onBuildDailyBriefing,
       onOpenDriveMode,
@@ -810,7 +841,10 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
               (item) => item.result && item.result.action !== 'answer'
             );
             const selectedTranscript = (callLike || recognizedCommand || evaluated[0]).transcript;
-            const commands = selectedTranscript
+            // A multi-reminder sentence is one request set: never chop it
+            // into separate utterances (that lost day context and replies).
+            const isMultiReminder = evaluated.some((item) => item.transcript === selectedTranscript && item.result?.action === 'add_reminders');
+            const commands = isMultiReminder ? [selectedTranscript] : selectedTranscript
               .split(/(?:[،؛,]|\s+و سپس\s+|\s+بعدش\s+|\s+سپس\s+)/)
               .map(part => part.trim())
               .filter(part => part.length > 2)

@@ -3210,6 +3210,16 @@ export default function App() {
                 priority: 'normal',
               })
             }
+            onAddReminder={(reminder) => handleAddSchedule({
+              title: reminder.title,
+              topic: 'custom',
+              time: reminder.time,
+              enabled: true,
+              voiceName: settings.defaultVoice,
+              days: 'daily',
+              dateKey: reminder.dateKey,
+              customText: `${settings.myName || 'رفیق'} جان، یادآوری: ${reminder.title}`,
+            })}
             onAddShoppingItems={handleAddShoppingItems}
             onAddSpecialEvent={(input) => handleAddSpecialEvent({...input, owner: input.owner})}
             onAddBillEntry={(input) => handleAddBill({title:input.title,amount:input.amount,kind:input.kind,dueDateKey:getTodayKey(),cycle:'once'},input.paid===true)}

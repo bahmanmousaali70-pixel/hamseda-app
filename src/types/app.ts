@@ -404,6 +404,7 @@ export type AssistantActionType =
   | 'play_podcast'
   | 'stop_audio'
   | 'add_goal'
+  | 'add_reminders'
   | 'add_gratitude'
   | 'add_shopping_item'
   | 'add_expense'
@@ -418,6 +419,16 @@ export type AssistantActionType =
   | 'open_drive_mode'
   | 'daily_english';
 
+export interface AssistantReminderRequest {
+  title: string;
+  /** HH:MM 24h */
+  time: string;
+  /** Gregorian YYYY-MM-DD, one-time */
+  dateKey: string;
+  /** Human Persian label, e.g. «فردا ساعت هفت و نیم» */
+  spokenLabel: string;
+}
+
 export interface AssistantCommandResult {
   action: AssistantActionType;
   replyText: string;
@@ -428,6 +439,7 @@ export interface AssistantCommandResult {
   todaySection?: TodaySubSection;
   query?: string;
   goalTitle?: string;
+  reminders?: AssistantReminderRequest[];
   shoppingItems?: string[];
   expenseTitle?: string;
   expenseAmount?: number;

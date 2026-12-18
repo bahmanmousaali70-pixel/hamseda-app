@@ -263,6 +263,79 @@ function extractCallTarget(command: string): string {
     .trim();
 }
 
+const PERSIAN_HOUR_WORDS: Record<string, number> = {
+  'یک': 1, 'دو': 2, 'سه': 3, 'چهار': 4, 'پنج': 5, 'شش': 6, 'شیش': 6,
+  'هفت': 7, 'هشت': 8, 'نه': 9, 'ده': 10, 'یازده': 11, 'دوازده': 12,
+};
+const HOUR_WORD_PATTERN = Object.keys(PERSIAN_HOUR_WORDS).join('|');
+
+/** «فردا ساعت هفت بیدارم کن، ساعت هفت و نیم یادم بنداز نون رو بذارم بیرون،
+ * ساعت هشت یادم بنداز داروی مادرم رو بدم» -> three timed reminders.
+ * Day context (امروز/فردا/پس‌فردا) carries across clauses. */
+export function parseReminderRequests(commandRaw: string): import('../types/app').AssistantReminderRequest[] {
+  const norm = canonicalizeCommandText(normalizeAssistantText(commandRaw));
+  if (!/(یادم بنداز|یاداوری کن|یادآوری کن|بیدارم کن|صدام کن|منو صدا کن|صدا کن|زنگ بزن بهم)/.test(norm)) return [];
+
+  // Split clauses on commas / sequencing words, then split again before a
+  // repeated «ساعت» so comma-less dictation still separates requests.
+  // «هفت و نیم» is safe: we never split on a bare «و».
+  const clauses: string[] = [];
+  for (const part of commandRaw.split(/(?:[،؛,]|\s+بعدش\s+|\s+سپس\s+|\s+بعد\s+(?=ساعت))/)) {
+    const sub = part.split(/(?=(?:امروز|فردا|پس\s*فردا)?\s*ساعت\s+(?:\d|[۰-۹]|یک|دو|سه|چهار|پنج|شش|شیش|هفت|هشت|نه|ده|یازده|دوازده))/).filter((s) => s.trim().length > 2);
+    clauses.push(...(sub.length ? sub : [part]));
+  }
+
+  const results: import('../types/app').AssistantReminderRequest[] = [];
+  let dayOffset: number | null = null;
+  let dayLabel = '';
+  for (const clause of clauses) {
+    const cNorm = canonicalizeCommandText(normalizeAssistantText(clause));
+    if (/پس\s*فردا/.test(cNorm)) { dayOffset = 2; dayLabel = 'پس‌فردا'; }
+    else if (/فردا/.test(cNorm)) { dayOffset = 1; dayLabel = 'فردا'; }
+    else if (/امروز|امشب/.test(cNorm)) { dayOffset = 0; dayLabel = /امشب/.test(cNorm) ? 'امشب' : 'امروز'; }
+    if (!/(یادم بنداز|یاداوری کن|یادآوری کن|بیدارم کن|صدام کن|صدا کن)/.test(cNorm)) continue;
+
+    const ascii = persianDigitsToAscii(clause);
+    const timeMatch = ascii.match(new RegExp(`ساعت\\s*(\\d{1,2}|${HOUR_WORD_PATTERN})(?:\\s*[:٫.]\\s*(\\d{1,2}))?(?:\\s+و\\s+(نیم|ربع|(\\d{1,2})\\s*دقیقه))?`));
+    if (!timeMatch) continue;
+    let hour = /^\d+$/.test(timeMatch[1]) ? Number(timeMatch[1]) : PERSIAN_HOUR_WORDS[timeMatch[1]];
+    let minute = timeMatch[2] ? Number(timeMatch[2]) : 0;
+    if (timeMatch[3] === 'نیم') minute = 30;
+    else if (timeMatch[3] === 'ربع') minute = 15;
+    else if (timeMatch[4]) minute = Number(timeMatch[4]);
+    if (/(عصر|شب|بعد از ظهر|بعدازظهر)/.test(cNorm) && hour < 12) hour += 12;
+    if (hour > 23 || minute > 59) continue;
+
+    const isWake = /بیدارم کن|صدام کن|صدا کن/.test(cNorm);
+    let title = clause
+      .replace(/^(لطفاً|لطفا|میشه|می‌شه)\s+/i, '')
+      .replace(/(پس\s*فردا|فردا|امروز|امشب)/g, ' ')
+      .replace(new RegExp(`ساعت\\s*(?:[\\d۰-۹]{1,2}|${HOUR_WORD_PATTERN})(?:\\s*[:٫.]\\s*[\\d۰-۹]{1,2})?(?:\\s+و\\s+(?:نیم|ربع|[\\d۰-۹]{1,2}\\s*دقیقه))?\\s*(?:صبح|عصر|شب|ظهر|بعد از ظهر)?`), ' ')
+      .replace(/(یادم بنداز|یادآوری کن|یاداوری کن|بیدارم کن|صدام کن|منو صدا کن|صدا کن)[:،]?\s*/g, ' ')
+      .replace(/^\s*(که)\s+/, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (isWake && title.length < 2) title = 'بیدار شدن';
+    if (title.length < 2) continue;
+
+    const offset = dayOffset ?? 0;
+    const date = new Date();
+    date.setDate(date.getDate() + offset);
+    // A bare time already past today means tomorrow, never a dead reminder.
+    if (offset === 0 && dayOffset === null && (hour < date.getHours() || (hour === date.getHours() && minute <= date.getMinutes()))) {
+      date.setDate(date.getDate() + 1);
+      dayLabel = 'فردا';
+    }
+    const dateKey = [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-');
+    const time = `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+    const displayHour = hour > 12 ? hour - 12 : hour;
+    const dayPart = hour >= 18 ? ' شب' : hour >= 12 ? ' عصر' : '';
+    const spokenTime = (minute === 0 ? `ساعت ${toPersianDigits(displayHour)}` : minute === 30 ? `ساعت ${toPersianDigits(displayHour)} و نیم` : minute === 15 ? `ساعت ${toPersianDigits(displayHour)} و ربع` : `ساعت ${toPersianDigits(displayHour)} و ${toPersianDigits(minute)} دقیقه`) + dayPart;
+    results.push({title, time, dateKey, spokenLabel: `${dayLabel || 'امروز'} ${spokenTime}`});
+  }
+  return results;
+}
+
 export function parseOfflineAssistantCommand(
   rawTranscript: string,
   ctx: AssistantEngineContext
@@ -353,6 +426,21 @@ export function parseOfflineAssistantCommand(
     return {
       action: 'ask_sms_body',
       replyText: `مخاطبی با نام «${commandRaw}» در دفترچه همگام‌شده پیدا نشد. لطفاً نام کامل مخاطب را بگویید یا برای انصراف بگویید «لغو کن».`,
+    };
+  }
+
+  // Timed reminder(s): one or several requests in a single utterance.
+  // Runs before medication/alarm/bare-reminder branches so every clause
+  // («ساعت هفت بیدارم کن، هفت و نیم نون، هشت دارو») is registered.
+  const reminderRequests = parseReminderRequests(commandRaw);
+  if (reminderRequests.length > 0) {
+    const summary = reminderRequests.map((r) => `${r.spokenLabel} «${r.title}»`).join('، ');
+    return {
+      action: 'add_reminders',
+      reminders: reminderRequests,
+      replyText: reminderRequests.length > 1
+        ? `تموم شد ${selfName} جان! هر ${toPersianDigits(reminderRequests.length)} یادآوری رو ثبت کردم: ${summary}.`
+        : `تموم شد ${selfName} جان! یادآوری ${summary} رو ثبت کردم.`,
     };
   }
 
