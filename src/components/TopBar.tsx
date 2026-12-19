@@ -10,6 +10,7 @@ import {
   Megaphone,
   Mic,
   Moon,
+  MoreVertical,
   Music2,
   PhoneCall,
   RefreshCw,
@@ -21,7 +22,9 @@ import {
   X,
 } from 'lucide-react';
 import {APP_THEMES, getThemeMeta} from '../data/themes';
-import {toPersianDigits} from '../data/persianLibrary';
+import {toPersianDigits, VOICE_PERSONAS} from '../data/persianLibrary';
+import type {VoiceName} from '../types/app';
+import type {OfflineEngineId} from '../services/speechEngine';
 import type {AppTab, DeviceOwner} from '../types/app';
 import {usePWAInstall} from '../hooks/usePWAInstall';
 import {RefighoCharacter} from './RefighoCharacter';
@@ -41,6 +44,13 @@ interface TopBarProps {
   onOpenDriveMode: () => void;
   onOpenOnboarding?: () => void;
   onSecretLogoTap?: () => void;
+  defaultVoice: VoiceName;
+  onSelectVoice: (voice: VoiceName) => void;
+  preferOfflineSpeech: boolean;
+  onChangePreferOfflineSpeech: (enabled: boolean) => void;
+  preferredOfflineEngine: OfflineEngineId;
+  onChangePreferredOfflineEngine: (engineId: OfflineEngineId) => void;
+  onRenameAssistant: (name: string) => void;
 }
 
 const DESKTOP_NAV_ITEMS: {id: AppTab; label: string; subtitle: string; icon: React.FC<{className?: string}>}[] = [
@@ -85,11 +95,20 @@ export const TopBar: React.FC<TopBarProps> = ({
   onOpenDriveMode,
   onOpenOnboarding,
   onSecretLogoTap,
+  defaultVoice,
+  onSelectVoice,
+  preferOfflineSpeech,
+  onChangePreferOfflineSpeech,
+  preferredOfflineEngine,
+  onChangePreferredOfflineEngine,
+  onRenameAssistant,
 }) => {
   const {isInstallable, isInstalled, isIOS, install} = usePWAInstall();
   const [showIOSGuide, setShowIOSGuide] = useState(false);
   const [showMoreSheet, setShowMoreSheet] = useState(false);
   const [showThemeMenu, setShowThemeMenu] = useState(false);
+  const [showSettingsMenu, setShowSettingsMenu] = useState(false);
+  const [assistantNameDraft, setAssistantNameDraft] = useState('');
 
   const activeThemeMeta = getThemeMeta(theme);
   const isDrawerTabActive =
@@ -162,6 +181,15 @@ export const TopBar: React.FC<TopBarProps> = ({
           </nav>
 
           <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-1.5 sm:gap-2">
+            <button
+              type="button"
+              onClick={() => { setAssistantNameDraft(assistantName); setShowSettingsMenu(true); }}
+              aria-label="تنظیمات و صدای دستیار"
+              title="تنظیمات و صدای دستیار"
+              className="min-h-[40px] min-w-[40px] px-2 rounded-xl border border-[var(--luxury-border)] bg-[var(--luxury-surface)] text-slate-700 dark:text-slate-200 flex items-center justify-center cursor-pointer shrink-0"
+            >
+              <MoreVertical className="w-5 h-5" />
+            </button>
             <div className="relative">
               <button
                 type="button"
@@ -267,6 +295,49 @@ export const TopBar: React.FC<TopBarProps> = ({
           </div>
         </div>
       </header>
+
+
+      {showSettingsMenu && (
+        <div className="rf-theme-overlay" role="dialog" aria-label="تنظیمات دستیار" onClick={() => setShowSettingsMenu(false)}>
+          <div className="rf-theme-sheet rf-settings-sheet" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between gap-3 mb-3">
+              <h2 className="text-base font-extrabold">تنظیمات دستیار</h2>
+              <button type="button" aria-label="بستن" onClick={() => setShowSettingsMenu(false)} className="min-h-[38px] min-w-[38px] flex items-center justify-center cursor-pointer"><X className="w-5 h-5" /></button>
+            </div>
+            <p className="text-xs font-bold mb-2 opacity-80">صدای آنلاین دستیار (زن / مرد)</p>
+            <div className="grid grid-cols-2 gap-2 mb-4">
+              {VOICE_PERSONAS.map((v) => (
+                <button key={v.id} type="button" onClick={() => { onChangePreferOfflineSpeech(false); onSelectVoice(v.id); }}
+                  className={`min-h-[46px] px-3 rounded-2xl border text-xs font-bold cursor-pointer ${!preferOfflineSpeech && defaultVoice === v.id ? 'border-cyan-300 bg-cyan-400/20' : 'border-[var(--luxury-border)]'}`}>
+                  {v.label}
+                </button>
+              ))}
+            </div>
+            <p className="text-xs font-bold mb-2 opacity-80">صدای آفلاین</p>
+            <div className="grid grid-cols-2 gap-2 mb-4">
+              {([['pocket_farsi','Pocket TTS فارسی (خانم/آقا)'],['ava_gyro','AvaCore آفلاین'],['mana_piper','Mana Piper'],['amir_piper','Amir Piper']] as [OfflineEngineId,string][]).map(([id,label]) => (
+                <button key={id} type="button" onClick={() => { onChangePreferredOfflineEngine(id); onChangePreferOfflineSpeech(true); }}
+                  className={`min-h-[46px] px-3 rounded-2xl border text-xs font-bold cursor-pointer ${preferOfflineSpeech && preferredOfflineEngine === id ? 'border-cyan-300 bg-cyan-400/20' : 'border-[var(--luxury-border)]'}`}>
+                  {label}
+                </button>
+              ))}
+            </div>
+            <p className="text-xs font-bold mb-2 opacity-80">نام دستیار</p>
+            <div className="flex gap-2 mb-4">
+              <input value={assistantNameDraft} onChange={(e) => setAssistantNameDraft(e.target.value)} className="flex-1 min-h-[44px] px-3 rounded-xl border border-[var(--luxury-border)] bg-transparent text-sm" placeholder="مثلاً رفیقو" />
+              <button type="button" className="min-h-[44px] px-4 rounded-xl bg-cyan-600 text-white text-xs font-bold cursor-pointer" onClick={() => { if (assistantNameDraft.trim()) onRenameAssistant(assistantNameDraft.trim()); }}>ثبت</button>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" className="min-h-[46px] rounded-2xl border border-[var(--luxury-border)] text-xs font-bold cursor-pointer" onClick={() => { setShowSettingsMenu(false); setShowThemeMenu(true); }}>پوسته و تم</button>
+              <button type="button" className="min-h-[46px] rounded-2xl border border-[var(--luxury-border)] text-xs font-bold cursor-pointer" onClick={() => { setShowSettingsMenu(false); onToggleMasterSpeaker(); }}>{masterSpeakerEnabled ? 'سخنگو: روشن' : 'سخنگو: دستی'}</button>
+              <button type="button" className="min-h-[46px] rounded-2xl border border-[var(--luxury-border)] text-xs font-bold cursor-pointer" onClick={() => { setShowSettingsMenu(false); onSelectTab('voice'); }}>کتابخانه صوتی</button>
+              <button type="button" className="min-h-[46px] rounded-2xl border border-[var(--luxury-border)] text-xs font-bold cursor-pointer" onClick={() => { setShowSettingsMenu(false); onSelectTab('sync'); }}>همه تنظیمات</button>
+              <button type="button" className="min-h-[46px] rounded-2xl border border-[var(--luxury-border)] text-xs font-bold cursor-pointer" onClick={() => { setShowSettingsMenu(false); onOpenDriveMode(); }}>حالت رانندگی</button>
+              <button type="button" className="min-h-[46px] rounded-2xl border border-[var(--luxury-border)] text-xs font-bold cursor-pointer" onClick={() => { setShowSettingsMenu(false); onOpenOnboarding?.(); }}>راهنمای شروع</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Mobile Clear 5-Slot Thumb Dock */}
       <nav

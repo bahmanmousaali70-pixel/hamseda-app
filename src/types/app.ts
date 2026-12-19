@@ -55,7 +55,7 @@ export interface MorningMessage {
   isAiGenerated?: boolean;
 }
 
-export type VoiceName = 'Kore' | 'Zephyr' | 'Puck' | 'Charon' | 'Fenrir';
+export type VoiceName = 'Kore' | 'Zephyr' | 'Aoede' | 'Puck' | 'Charon' | 'Fenrir' | 'Orus';
 
 export interface AudioLibraryEntry {
   id: string;

@@ -945,7 +945,19 @@ async function streamAndCacheGeminiSpeech(params: {
   return {played: false, reason: 'empty-stream'};
 }
 
-export async function speakFluentPersian(
+let speechChain: Promise<unknown> = Promise.resolve();
+/** One voice, one queue: every utterance in the app runs through this chain,
+ * so a second engine/voice can never talk over the first. */
+export function speakFluentPersian(
+  inputOptions: SpeakOptions
+): Promise<'cache' | 'gemini' | 'neural-fallback' | 'offline-speech'> {
+  const run = () => speakFluentPersianOnce(inputOptions);
+  const task = speechChain.then(run, run);
+  speechChain = task.catch(() => {});
+  return task;
+}
+
+async function speakFluentPersianOnce(
   inputOptions: SpeakOptions
 ): Promise<'cache' | 'gemini' | 'neural-fallback' | 'offline-speech'> {
   const options: SpeakOptions = {
@@ -965,6 +977,9 @@ export async function speakFluentPersian(
   const clipId = options.clipId ?? hashTextKey(options.text, voiceName);
 
   const preferOffline = getPreferOfflineSpeech();
+  let speechStarted = false;
+  const originalOnStart = options.onStart;
+  options.onStart = (src) => { speechStarted = true; originalOnStart?.(src); };
 
   try {
     if (!preferOffline) {
@@ -1012,6 +1027,7 @@ export async function speakFluentPersian(
           }
         } catch (err) {
           console.info('Online streaming TTS fallback to cached/offline speech:', err);
+          if (speechStarted) return 'gemini';
         }
 
         // If network attempt failed or quota was hit but we had a clip cached locally, play it seamlessly

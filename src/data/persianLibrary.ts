@@ -96,6 +96,8 @@ export function getDayPart(date: Date = new Date()): 'morning' | 'midday' | 'eve
 export const VOICE_PERSONAS: {id: VoiceName; label: string; gender: 'female' | 'male'; tone: string}[] = [
   {id: 'Kore', label: 'نگین · خانم (گرم و صمیمی)', gender: 'female', tone: 'Adult female speaker. Warm, natural, affectionate Tehran Persian female voice'},
   {id: 'Zephyr', label: 'نسیم · خانم (آرام و دلنشین)', gender: 'female', tone: 'Adult female speaker. Calm, gentle, soothing Persian female voice for meditation and gratitude'},
+  {id: 'Aoede', label: 'نوین · خانم (روشن و جوان)', gender: 'female', tone: 'Adult female speaker. Bright, youthful, clear Tehran Persian female voice'},
+  {id: 'Orus', label: 'اشکان · آقا (گرم و صمیمی)', gender: 'male', tone: 'Adult male speaker. Warm, friendly, natural Tehran Persian male voice'},
   {id: 'Charon', label: 'رادین · آقا (بم و متین)', gender: 'male', tone: 'Adult male speaker. Deep baritone, steady, articulate bilingual Persian and English male voice'},
   {id: 'Fenrir', label: 'آرش · آقا (رسا و پرقدرت)', gender: 'male', tone: 'Adult male speaker. Strong, resonant, confident male voice ideal for caller announcements'},
   {id: 'Puck', label: 'پویا · جوان و شاداب', gender: 'male', tone: 'Youthful energetic speaker. Bright, motivating Persian voice for morning starts'},

@@ -1,4 +1,10 @@
 import {normalizeAssistantText} from './deviceIdentity.ts';
+import type {AssistantReminderRequest} from '../types/app.ts';
+
+function persianDigitsToAscii(input: string): string {
+  return input.replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+}
+
 
 /** Extract ONLY the station name from a radio command: «رادیو جوان رو باز کن» -> «جوان». */
 export function extractRadioStationQuery(raw: string): string {
@@ -201,3 +207,95 @@ export function detectOpenAppCommand(raw: string): OpenAppIntent | null {
   // Any other installed app by its Persian/English label.
   return {query: name, displayName: name};
 }
+
+const FA_ONES = ['صفر','یک','دو','سه','چهار','پنج','شش','هفت','هشت','نه','ده','یازده','دوازده','سیزده','چهارده','پانزده','شانزده','هفده','هجده','نوزده'];
+const FA_TENS = ['','','بیست','سی','چهل','پنجاه','شصت','هفتاد','هشتاد','نود'];
+export function persianNumberWords(n: number): string {
+  if (n < 20) return FA_ONES[n] ?? String(n);
+  if (n < 100) { const t = Math.floor(n/10), r = n%10; return r ? `${FA_TENS[t]} و ${FA_ONES[r]}` : FA_TENS[t]; }
+  if (n < 1000) { const h = Math.floor(n/100), r = n%100; const hw = h===1?'صد':h===2?'دویست':h===3?'سیصد':h===5?'پانصد':`${FA_ONES[h]}صد`; return r ? `${hw} و ${persianNumberWords(r)}` : hw; }
+  if (n < 10000) { const th = Math.floor(n/1000), r = n%1000; const tw = th===1?'هزار':`${FA_ONES[th]} هزار`; return r ? `${tw} و ${persianNumberWords(r)}` : tw; }
+  return String(n);
+}
+export function spokenClock(hour24: number, minute: number): string {
+  const h = hour24 % 12 === 0 ? 12 : hour24 % 12;
+  if (minute === 0) return `ساعت ${persianNumberWords(h)}`;
+  if (minute === 30) return `ساعت ${persianNumberWords(h)} و نیم`;
+  if (minute === 15) return `ساعت ${persianNumberWords(h)} و ربع`;
+  return `ساعت ${persianNumberWords(h)} و ${persianNumberWords(minute)} دقیقه`;
+}
+
+
+const PERSIAN_HOUR_WORDS: Record<string, number> = {
+  'یک': 1, 'دو': 2, 'سه': 3, 'چهار': 4, 'پنج': 5, 'شش': 6, 'شیش': 6,
+  'هفت': 7, 'هشت': 8, 'نه': 9, 'ده': 10, 'یازده': 11, 'دوازده': 12,
+};
+const HOUR_WORD_PATTERN = Object.keys(PERSIAN_HOUR_WORDS).join('|');
+
+/** «فردا ساعت هفت بیدارم کن، ساعت هفت و نیم یادم بنداز نون رو بذارم بیرون،
+ * ساعت هشت یادم بنداز داروی مادرم رو بدم» -> three timed reminders.
+ * Day context (امروز/فردا/پس‌فردا) carries across clauses. */
+export function parseReminderRequests(commandRaw: string): AssistantReminderRequest[] {
+  const norm = normalizeAssistantText(commandRaw).replace(/یاداور(?=\s|$)/g,'یاداوری').replace(/بزار(?=\s|$)/g,'بذار');
+  if (!/(یادم بنداز|یاداوری کن|یادآوری کن|یادآور بذار|یاداور بذار|یادآوری بذار|یاداوری بذار|یادآور بگذار|یادآوری بگذار|یادآور بزار|یادآوری بزار|بیدارم کن|صدام کن|منو صدا کن|صدا کن|زنگ بزن بهم)/.test(norm)) return [];
+
+  // Split clauses on commas / sequencing words, then split again before a
+  // repeated «ساعت» so comma-less dictation still separates requests.
+  // «هفت و نیم» is safe: we never split on a bare «و».
+  const clauses: string[] = [];
+  for (const part of commandRaw.split(/(?:[،؛,]|\s+بعدش\s+|\s+سپس\s+|\s+بعد\s+(?=ساعت))/)) {
+    const sub = part.split(/(?=(?:امروز|فردا|پس\s*فردا)?\s*ساعت\s+(?:\d|[۰-۹]|یک|دو|سه|چهار|پنج|شش|شیش|هفت|هشت|نه|ده|یازده|دوازده))/).filter((s) => s.trim().length > 2);
+    clauses.push(...(sub.length ? sub : [part]));
+  }
+
+  const results: AssistantReminderRequest[] = [];
+  let dayOffset: number | null = null;
+  let dayLabel = '';
+  for (const clause of clauses) {
+    const cNorm = normalizeAssistantText(clause).replace(/یاداور(?=\s|$)/g,'یاداوری').replace(/بزار(?=\s|$)/g,'بذار');
+    if (/پس\s*فردا/.test(cNorm)) { dayOffset = 2; dayLabel = 'پس‌فردا'; }
+    else if (/فردا/.test(cNorm)) { dayOffset = 1; dayLabel = 'فردا'; }
+    else if (/امروز|امشب/.test(cNorm)) { dayOffset = 0; dayLabel = /امشب/.test(cNorm) ? 'امشب' : 'امروز'; }
+    if (!/(یادم بنداز|یاداوری کن|یادآوری کن|یادآور بذار|یاداور بذار|یادآوری بذار|یاداوری بذار|یادآور بگذار|یادآوری بگذار|یادآور بزار|یادآوری بزار|بیدارم کن|صدام کن|منو صدا کن|صدا کن|زنگ بزن بهم)/.test(cNorm)) continue;
+
+    const ascii = persianDigitsToAscii(clause);
+    const timeMatch = ascii.match(new RegExp(`ساعت\\s*(\\d{1,2}|${HOUR_WORD_PATTERN})(?:\\s*[:٫.]\\s*(\\d{1,2}))?(?:\\s+و\\s+(نیم|ربع|(\\d{1,2})\\s*دقیقه))?`));
+    if (!timeMatch) continue;
+    let hour = /^\d+$/.test(timeMatch[1]) ? Number(timeMatch[1]) : PERSIAN_HOUR_WORDS[timeMatch[1]];
+    let minute = timeMatch[2] ? Number(timeMatch[2]) : 0;
+    if (timeMatch[3] === 'نیم') minute = 30;
+    else if (timeMatch[3] === 'ربع') minute = 15;
+    else if (timeMatch[4]) minute = Number(timeMatch[4]);
+    if (/(عصر|شب|بعد از ظهر|بعدازظهر)/.test(cNorm) && hour < 12) hour += 12;
+    if (hour > 23 || minute > 59) continue;
+
+    const isWake = /بیدارم کن|صدام کن|صدا کن/.test(cNorm);
+    let title = clause
+      .replace(/^(لطفاً|لطفا|میشه|می‌شه)\s+/i, '')
+      .replace(/(پس\s*فردا|فردا|امروز|امشب)/g, ' ')
+      .replace(new RegExp(`ساعت\\s*(?:[\\d۰-۹]{1,2}|${HOUR_WORD_PATTERN})(?:\\s*[:٫.]\\s*[\\d۰-۹]{1,2})?(?:\\s+و\\s+(?:نیم|ربع|[\\d۰-۹]{1,2}\\s*دقیقه))?\\s*(?:صبح|عصر|شب|ظهر|بعد از ظهر)?`), ' ')
+      .replace(/(یادم بنداز|یادآوری کن|یاداوری کن|یادآور بذار|یاداور بذار|یادآوری بذار|یاداوری بذار|یادآور بگذار|یادآوری بگذار|یادآور بزار|یادآوری بزار|بیدارم کن|صدام کن|منو صدا کن|صدا کن)[:،]?\s*/g, ' ')
+      .replace(/^\s*(که|برای|هم)\s+/, '')
+      .replace(/\s+(هم)$/, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (isWake && title.length < 2) title = 'بیدار شدن';
+    if (title.length < 2) continue;
+
+    const offset = dayOffset ?? 0;
+    const date = new Date();
+    date.setDate(date.getDate() + offset);
+    // A bare time already past today means tomorrow, never a dead reminder.
+    if (offset === 0 && dayOffset === null && (hour < date.getHours() || (hour === date.getHours() && minute <= date.getMinutes()))) {
+      date.setDate(date.getDate() + 1);
+      dayLabel = 'فردا';
+    }
+    const dateKey = [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-');
+    const time = `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+    const dayPart = hour >= 18 ? ' شب' : hour >= 12 ? ' عصر' : '';
+    const spokenTime = spokenClock(hour, minute) + dayPart;
+    results.push({title, time, dateKey, spokenLabel: `${dayLabel || 'امروز'} ${spokenTime}`});
+  }
+  return results;
+}
+

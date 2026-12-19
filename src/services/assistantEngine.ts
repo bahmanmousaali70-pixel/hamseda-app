@@ -18,7 +18,8 @@ import {
 } from '../utils/deviceIdentity';
 import {apiUrl, fetchWithRetry, safeReadJsonResponse} from './apiConfig';
 import {isNativeAndroid, searchWebNative} from './nativeAndroidBridge';
-import {detectOpenAppCommand, detectSelfUpdateCommand, extractRadioStationQuery, isEchoOfAssistant} from '../utils/assistantText';
+import {detectOpenAppCommand, detectSelfUpdateCommand, extractRadioStationQuery, isEchoOfAssistant, parseReminderRequests, persianNumberWords, spokenClock} from '../utils/assistantText';
+export {parseReminderRequests, persianNumberWords, spokenClock};
 export {detectOpenAppCommand, detectSelfUpdateCommand, extractRadioStationQuery, isEchoOfAssistant};
 import {IS_MYKET_BUILD} from './distribution';
 import {getCoinProtectedHeaders} from './sponsorAdsService';
@@ -220,6 +221,7 @@ export function findBestContactMatch(
   return null;
 }
 
+
 function getCurrentPersianTimeAndDate(): {timeStr: string; dateStr: string} {
   const now = new Date();
   const clockParts = new Intl.DateTimeFormat('en-GB', {
@@ -227,10 +229,18 @@ function getCurrentPersianTimeAndDate(): {timeStr: string; dateStr: string} {
     minute: '2-digit',
     hourCycle: 'h23',
   }).formatToParts(now);
-  const hh = clockParts.find((part) => part.type === 'hour')?.value ?? '00';
-  const mm = clockParts.find((part) => part.type === 'minute')?.value ?? '00';
-  const timeStr = `${toPersianDigits(hh)} و ${toPersianDigits(mm)} دقیقه`;
-  const dateStr = formatJalaliFull(now);
+  const hh = Number(clockParts.find((part) => part.type === 'hour')?.value ?? '0');
+  const mm = Number(clockParts.find((part) => part.type === 'minute')?.value ?? '0');
+  const timeStr = spokenClock(hh, mm).replace(/^ساعت /, '');
+  // Colloquial Jalali date in words, day first: «بیست و هشت آذر هزار و چهارصد و پنج»
+  let dateStr = formatJalaliFull(now);
+  try {
+    const parts = new Intl.DateTimeFormat('fa-IR-u-ca-persian', {day:'numeric', month:'long', year:'numeric'}).formatToParts(now);
+    const day = Number(persianDigitsToAscii(parts.find((x)=>x.type==='day')?.value ?? ''));
+    const month = parts.find((x)=>x.type==='month')?.value ?? '';
+    const year = Number(persianDigitsToAscii(parts.find((x)=>x.type==='year')?.value ?? ''));
+    if (day && month && year) dateStr = `${persianNumberWords(day)} ${month} ${persianNumberWords(year)}`;
+  } catch { /* keep formatted date */ }
   return {timeStr, dateStr};
 }
 
@@ -265,79 +275,6 @@ function extractCallTarget(command: string): string {
     .replace(/^(با|به)\s+/i, '')
     .replace(/\s*(رو بگیر|را بگیر|لطفاً|لطفا)$/i, '')
     .trim();
-}
-
-const PERSIAN_HOUR_WORDS: Record<string, number> = {
-  'یک': 1, 'دو': 2, 'سه': 3, 'چهار': 4, 'پنج': 5, 'شش': 6, 'شیش': 6,
-  'هفت': 7, 'هشت': 8, 'نه': 9, 'ده': 10, 'یازده': 11, 'دوازده': 12,
-};
-const HOUR_WORD_PATTERN = Object.keys(PERSIAN_HOUR_WORDS).join('|');
-
-/** «فردا ساعت هفت بیدارم کن، ساعت هفت و نیم یادم بنداز نون رو بذارم بیرون،
- * ساعت هشت یادم بنداز داروی مادرم رو بدم» -> three timed reminders.
- * Day context (امروز/فردا/پس‌فردا) carries across clauses. */
-export function parseReminderRequests(commandRaw: string): import('../types/app').AssistantReminderRequest[] {
-  const norm = canonicalizeCommandText(normalizeAssistantText(commandRaw));
-  if (!/(یادم بنداز|یاداوری کن|یادآوری کن|بیدارم کن|صدام کن|منو صدا کن|صدا کن|زنگ بزن بهم)/.test(norm)) return [];
-
-  // Split clauses on commas / sequencing words, then split again before a
-  // repeated «ساعت» so comma-less dictation still separates requests.
-  // «هفت و نیم» is safe: we never split on a bare «و».
-  const clauses: string[] = [];
-  for (const part of commandRaw.split(/(?:[،؛,]|\s+بعدش\s+|\s+سپس\s+|\s+بعد\s+(?=ساعت))/)) {
-    const sub = part.split(/(?=(?:امروز|فردا|پس\s*فردا)?\s*ساعت\s+(?:\d|[۰-۹]|یک|دو|سه|چهار|پنج|شش|شیش|هفت|هشت|نه|ده|یازده|دوازده))/).filter((s) => s.trim().length > 2);
-    clauses.push(...(sub.length ? sub : [part]));
-  }
-
-  const results: import('../types/app').AssistantReminderRequest[] = [];
-  let dayOffset: number | null = null;
-  let dayLabel = '';
-  for (const clause of clauses) {
-    const cNorm = canonicalizeCommandText(normalizeAssistantText(clause));
-    if (/پس\s*فردا/.test(cNorm)) { dayOffset = 2; dayLabel = 'پس‌فردا'; }
-    else if (/فردا/.test(cNorm)) { dayOffset = 1; dayLabel = 'فردا'; }
-    else if (/امروز|امشب/.test(cNorm)) { dayOffset = 0; dayLabel = /امشب/.test(cNorm) ? 'امشب' : 'امروز'; }
-    if (!/(یادم بنداز|یاداوری کن|یادآوری کن|بیدارم کن|صدام کن|صدا کن)/.test(cNorm)) continue;
-
-    const ascii = persianDigitsToAscii(clause);
-    const timeMatch = ascii.match(new RegExp(`ساعت\\s*(\\d{1,2}|${HOUR_WORD_PATTERN})(?:\\s*[:٫.]\\s*(\\d{1,2}))?(?:\\s+و\\s+(نیم|ربع|(\\d{1,2})\\s*دقیقه))?`));
-    if (!timeMatch) continue;
-    let hour = /^\d+$/.test(timeMatch[1]) ? Number(timeMatch[1]) : PERSIAN_HOUR_WORDS[timeMatch[1]];
-    let minute = timeMatch[2] ? Number(timeMatch[2]) : 0;
-    if (timeMatch[3] === 'نیم') minute = 30;
-    else if (timeMatch[3] === 'ربع') minute = 15;
-    else if (timeMatch[4]) minute = Number(timeMatch[4]);
-    if (/(عصر|شب|بعد از ظهر|بعدازظهر)/.test(cNorm) && hour < 12) hour += 12;
-    if (hour > 23 || minute > 59) continue;
-
-    const isWake = /بیدارم کن|صدام کن|صدا کن/.test(cNorm);
-    let title = clause
-      .replace(/^(لطفاً|لطفا|میشه|می‌شه)\s+/i, '')
-      .replace(/(پس\s*فردا|فردا|امروز|امشب)/g, ' ')
-      .replace(new RegExp(`ساعت\\s*(?:[\\d۰-۹]{1,2}|${HOUR_WORD_PATTERN})(?:\\s*[:٫.]\\s*[\\d۰-۹]{1,2})?(?:\\s+و\\s+(?:نیم|ربع|[\\d۰-۹]{1,2}\\s*دقیقه))?\\s*(?:صبح|عصر|شب|ظهر|بعد از ظهر)?`), ' ')
-      .replace(/(یادم بنداز|یادآوری کن|یاداوری کن|بیدارم کن|صدام کن|منو صدا کن|صدا کن)[:،]?\s*/g, ' ')
-      .replace(/^\s*(که)\s+/, '')
-      .replace(/\s+/g, ' ')
-      .trim();
-    if (isWake && title.length < 2) title = 'بیدار شدن';
-    if (title.length < 2) continue;
-
-    const offset = dayOffset ?? 0;
-    const date = new Date();
-    date.setDate(date.getDate() + offset);
-    // A bare time already past today means tomorrow, never a dead reminder.
-    if (offset === 0 && dayOffset === null && (hour < date.getHours() || (hour === date.getHours() && minute <= date.getMinutes()))) {
-      date.setDate(date.getDate() + 1);
-      dayLabel = 'فردا';
-    }
-    const dateKey = [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-');
-    const time = `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
-    const displayHour = hour > 12 ? hour - 12 : hour;
-    const dayPart = hour >= 18 ? ' شب' : hour >= 12 ? ' عصر' : '';
-    const spokenTime = (minute === 0 ? `ساعت ${toPersianDigits(displayHour)}` : minute === 30 ? `ساعت ${toPersianDigits(displayHour)} و نیم` : minute === 15 ? `ساعت ${toPersianDigits(displayHour)} و ربع` : `ساعت ${toPersianDigits(displayHour)} و ${toPersianDigits(minute)} دقیقه`) + dayPart;
-    results.push({title, time, dateKey, spokenLabel: `${dayLabel || 'امروز'} ${spokenTime}`});
-  }
-  return results;
 }
 
 export function parseOfflineAssistantCommand(
@@ -482,12 +419,12 @@ export function parseOfflineAssistantCommand(
     if (norm.includes('تاریخ') || norm.includes('چندمه') || norm.includes('چه روزی')) {
       return {
         action: 'tell_time',
-        replyText: `${selfName} جان، امروز ${dateStr} و ساعت ${timeStr} است.`,
+        replyText: `${selfName} جان، امروز ${dateStr} هستیم و ساعت ${timeStr} است.`,
       };
     }
     return {
       action: 'tell_time',
-      replyText: `${selfName} جان، الان ساعت ${timeStr} و امروز ${dateStr} است.`,
+      replyText: `${selfName} جان، الان ساعت ${timeStr} است و امروز ${dateStr} هستیم.`,
     };
   }
 
@@ -1223,7 +1160,7 @@ export async function processAssistantUtterance(
           myName: ctx.settings.myName,
           partnerName: ctx.settings.partnerName,
           weatherCity: ctx.settings.weatherCity,
-          localTimeText: timeStr,
+          localTimeText: `ساعت ${timeStr}`,
           jalaliDate: dateStr,
           contacts: ctx.syncedContacts.slice(0, 80),
         }),

@@ -671,7 +671,8 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
           result.action !== 'record_audio_start' &&
           !(result.action === 'open_app' && spokeBeforeLaunch && finalReply === result.replyText) &&
           result.action !== 'stop_audio' &&
-          result.action !== 'daily_english'
+          result.action !== 'daily_english' &&
+          !(result.action === 'add_reminders' && (result.reminders?.length ?? 0) > 1)
         ) {
           // One queued, complete reply: the acknowledgement finishes first,
           // then this answer plays once without another reply cutting it.
@@ -1083,30 +1084,8 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
               {isListeningOnce ? 'دارم گوش می‌دم…' : isSpeaking ? 'دارم جواب می‌دم…' : isBusy ? 'بذار چک کنم، چند لحظه صبر کن…' : 'منتظر فرمان توام رفیق'}
             </p>
             </div>
-            <button type="button" onClick={() => setShowAssistantSettings(v => !v)} className="rf-assistant-settings-toggle" aria-expanded={showAssistantSettings}>{showAssistantSettings ? 'بستن تنظیمات دستیار' : 'تنظیمات دستیار'}</button>
           </div>
 
-          <form onSubmit={handleSaveAssistantName} className="order-last flex flex-col sm:flex-row gap-2.5 shrink-0 opacity-90">
-            <div>
-              <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
-                نام دلخواه دستیار
-              </label>
-              <input
-                type="text"
-                value={assistantNameDraft}
-                onChange={(e) => setAssistantNameDraft(e.target.value)}
-                placeholder="مثلاً: رفیقو، نگار، سارا"
-                className="w-full sm:w-44 min-h-[44px] rounded-xl border border-slate-200 dark:border-emerald-950 bg-slate-50 dark:bg-[#0D1614] px-3.5 text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:border-emerald-700"
-              />
-            </div>
-            <button
-              type="submit"
-              className="sm:self-end min-h-[44px] px-4 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-emerald-700 dark:hover:bg-emerald-600 text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
-            >
-              {nameSavedFlash ? <Check className="w-4 h-4" /> : null}
-              <span>{nameSavedFlash ? 'ذخیره شد' : 'ثبت نام دستیار'}</span>
-            </button>
-          </form>
         </div>
 
         {/* Wake-word & Microphone Controls */}
@@ -1209,86 +1188,6 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
             </button>
           </div>
         )}
-
-        {/* Default Voice & Engine Selection for Wake Prompt ("جانم، بفرمایید") and Replies */}
-        <div className="mt-5 pt-5 border-t border-slate-100 dark:border-emerald-950/60 grid grid-cols-1 md:grid-cols-3 gap-3">
-          <div className="flex flex-col gap-1">
-            <label className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-              حالت صدای «جانم، بفرمایید» و پاسخ‌ها
-            </label>
-            <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-[#0D1614]">
-              <button
-                type="button"
-                onClick={() => onChangePreferOfflineSpeech(false)}
-                className={`min-h-[38px] px-2.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                  !preferOfflineSpeech
-                    ? 'bg-white dark:bg-[#172724] text-slate-900 dark:text-white shadow-xs'
-                    : 'text-slate-600 dark:text-slate-400'
-                }`}
-              >
-                آنلاین + آفلاین
-              </button>
-              <button
-                type="button"
-                onClick={() => onChangePreferOfflineSpeech(true)}
-                className={`min-h-[38px] px-2.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                  preferOfflineSpeech
-                    ? 'bg-emerald-700 text-white shadow-xs'
-                    : 'text-slate-600 dark:text-slate-400'
-                }`}
-              >
-                همیشه آفلاین
-              </button>
-            </div>
-          </div>
-
-          <div className="flex flex-col gap-1">
-            <label className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-              گوینده پیش‌فرض آنلاین
-            </label>
-            <select
-              value={settings.defaultVoice}
-              onChange={(e) => onUpdateSettings({defaultVoice: e.target.value as VoiceName})}
-              disabled={preferOfflineSpeech}
-              className="min-h-[46px] px-3 rounded-xl border border-slate-200 dark:border-emerald-950 bg-slate-50 dark:bg-[#0D1614] text-xs font-semibold text-slate-800 dark:text-slate-100 disabled:opacity-50"
-            >
-              {VOICE_PERSONAS.map((v) => (
-                <option key={v.id} value={v.id}>
-                  {v.label}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="flex flex-col gap-1">
-            <label className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-              موتور پیش‌فرض آفلاین
-            </label>
-            <select
-              value={preferredOfflineEngine}
-              onChange={(e) => {
-                const next = e.target.value as OfflineEngineId;
-                if (!installedOfflineIds.has(next)) {
-                  onStatusToast('این موتور هنوز نصب نشده است؛ از تب «کتابخانه صدا» نصبش کنید.');
-                  return;
-                }
-                onChangePreferredOfflineEngine(next);
-              }}
-              className="min-h-[46px] px-3 rounded-xl border border-slate-200 dark:border-emerald-950 bg-slate-50 dark:bg-[#0D1614] text-xs font-semibold text-slate-800 dark:text-slate-100"
-            >
-              <option value="ava_gyro">AvaCore (پیش‌فرض نصب‌شده APK)</option>
-              <option value="mana_piper">
-                Mana Persian Piper {installedOfflineIds.has('mana_piper') ? '(نصب‌شده)' : '(نیازمند نصب)'}
-              </option>
-              <option value="amir_piper">
-                Amir Persian Piper {installedOfflineIds.has('amir_piper') ? '(نصب‌شده)' : '(نیازمند نصب)'}
-              </option>
-              <option value="pocket_farsi">
-                Pocket TTS Farsi {installedOfflineIds.has('pocket_farsi') ? '(نصب‌شده)' : '(نیازمند نصب)'}
-              </option>
-            </select>
-          </div>
-        </div>
 
         {nativeCaps.isNative && (!nativeCaps.microphone || !nativeCaps.sms || !nativeCaps.callPhone) && (
           <p className="mt-3 text-xs text-amber-700 dark:text-amber-400">

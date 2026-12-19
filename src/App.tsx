@@ -297,7 +297,7 @@ function normalizeReminderSchedules(items: ScheduledAnnouncement[] | null | unde
   return [...greetings, ...manualSchedules];
 }
 
-const VALID_VOICES: VoiceName[] = ['Kore', 'Zephyr', 'Puck', 'Charon', 'Fenrir'];
+const VALID_VOICES: VoiceName[] = ['Kore', 'Zephyr', 'Aoede', 'Puck', 'Charon', 'Fenrir', 'Orus'];
 
 function sanitizeVoiceName(raw: unknown, fallback: VoiceName): VoiceName {
   return typeof raw === 'string' && VALID_VOICES.includes(raw as VoiceName)
@@ -344,6 +344,9 @@ export default function App() {
       const params = new URLSearchParams(window.location.search);
       if (params.get('panel') === 'admin' || window.location.hash === '#admin') {
         return 'tariffs';
+      }
+      if (params.get('tab') === 'assistant' || window.location.hash === '#assistant') {
+        return 'assistant';
       }
     } catch {
       // ignore URL parsing errors
@@ -439,11 +442,11 @@ export default function App() {
       theme: (() => {
         const savedTheme = normalizeThemeId(saved.theme);
         try {
-          if (savedTheme === 'espresso-sand' && !localStorage.getItem('refigho_shell_v11')) {
-            localStorage.setItem('refigho_shell_v11', '1');
+          if (savedTheme === 'espresso-sand' && !localStorage.getItem('refigho_shell_v12')) {
+            localStorage.setItem('refigho_shell_v12', '1');
             return 'emerald-pearl' as const;
           }
-          localStorage.setItem('refigho_shell_v11', '1');
+          localStorage.setItem('refigho_shell_v12', '1');
         } catch { /* ignore */ }
         return savedTheme;
       })(),
@@ -2954,7 +2957,7 @@ export default function App() {
   };
 
   return (
-    <div className="app-shell min-h-screen flex flex-col text-slate-900 dark:text-slate-100">
+    <div className={`app-shell min-h-screen flex flex-col text-slate-900 dark:text-slate-100 ${activeTab === 'assistant' ? 'rf-shell-assistant' : ''}`}>
       {/* Persistent Root Media Audio Elements (isolated, mounted across all tabs) */}
       <audio ref={mediaPlayer.musicAudioRef} preload="none" {...mediaPlayer.audioEventHandlers.music} />
       <audio ref={mediaPlayer.radioAudioRef} preload="none" {...mediaPlayer.audioEventHandlers.radio} />
@@ -2977,6 +2980,13 @@ export default function App() {
         onOpenDriveMode={() => setDriveModeOpen(true)}
         onOpenOnboarding={() => setOnboardingOpen(true)}
         onSecretLogoTap={handleSecretLogoTap}
+        defaultVoice={settings.defaultVoice}
+        onSelectVoice={(voice) => { handleUpdateSettings({defaultVoice: voice}); showToast('صدای دستیار عوض شد.'); }}
+        preferOfflineSpeech={preferOfflineSpeech}
+        onChangePreferOfflineSpeech={handleChangePreferOfflineSpeech}
+        preferredOfflineEngine={preferredOfflineEngine}
+        onChangePreferredOfflineEngine={handleChangePreferredOfflineEngine}
+        onRenameAssistant={(name) => handleUpdateSettings({assistantName: name})}
       />
 
       <main className={`rf-shell-main relative flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 ${activeTab === 'assistant' ? 'rf-main-assistant' : ''}`}>

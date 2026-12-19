@@ -789,3 +789,41 @@ html,body,.app-shell,.luxury-card,.luxury-header,.luxury-dock{transition:backgro
 .rf-assistant-desc{display:none}
 @media(max-height:740px){.rf-assistant-hero .refigho-character{width:118px !important;height:118px !important}}
 @media(max-height:640px){.rf-assistant-hero .refigho-character{width:96px !important;height:96px !important}}
+
+/* ===== دستیار: تیره لوکس، یک صفحه، بدون اسکرول (اصلاح اسکرین‌شات بهمن) ===== */
+.app-shell.rf-shell-assistant{height:100dvh;min-height:0;overflow:hidden;color:#F2F5FF;
+  background:radial-gradient(ellipse 78% 42% at 88% -8%,rgba(103,232,249,.30),transparent 62%),radial-gradient(ellipse 62% 38% at 2% 8%,rgba(139,92,246,.26),transparent 60%),linear-gradient(180deg,#02040A,#070B18 46%,#03050C)}
+.app-shell.rf-shell-assistant>header.rf-shell-header{margin:6px 8px 0;border-radius:24px;background:rgba(9,13,28,.96);border:1px solid rgba(103,232,249,.35);color:#F2F5FF}
+.app-shell.rf-shell-assistant>header>div{padding:.45rem .7rem !important;gap:.4rem !important}
+.app-shell.rf-shell-assistant>header button{min-height:38px !important}
+.app-shell.rf-shell-assistant>nav.rf-shell-dock{background:rgba(9,13,28,.98);border-color:rgba(103,232,249,.35);color:#F2F5FF}
+.app-shell>main.rf-main-assistant{flex:1 1 auto;min-height:0;padding:.5rem .6rem calc(74px + env(safe-area-inset-bottom,0px));overflow:hidden}
+.rf-assistant-page{height:100%;min-height:0;gap:.5rem;color:#F2F5FF;
+  --luxury-surface:#101830;--luxury-subtle:#16203E;--luxury-border:rgba(103,232,249,.22);--luxury-text:#F2F5FF;--luxury-muted:#A5B0D0;--rf-accent:#0891B2;--rf-accent-2:#67E8F9;--rf-gold:#8B5CF6}
+.rf-assistant-page .luxury-card{background:linear-gradient(158deg,rgba(16,24,48,.96),rgba(10,16,36,.97) 60%,rgba(18,24,54,.96));border:1px solid rgba(103,232,249,.30);color:#F2F5FF;box-shadow:0 24px 48px -28px rgba(0,0,0,.85),inset 0 1px 0 rgba(255,255,255,.10)}
+.rf-assistant-hero{padding:.55rem .75rem .65rem !important;overflow:visible}
+.rf-assistant-hero>div:first-child{gap:.35rem !important}
+.rf-assistant-hero .refigho-character{width:104px !important;height:104px !important;margin:0 auto;overflow:visible}
+.rf4-svg{width:100%;height:100%}
+.rf-assistant-hero h1{font-size:1.05rem !important;line-height:1.5 !important;color:#fff !important;margin-top:.1rem !important}
+.rf-assistant-hero p{color:#A5B0D0 !important}
+.rf-assistant-hero .rf-assistant-desc{display:none}
+.rf-assistant-settings-toggle{min-height:32px !important;margin-top:.25rem;color:#CFFAFE;background:rgba(22,32,62,.8)}
+.rf-assistant-hero>div:nth-child(2){margin-top:.5rem !important;padding-top:.5rem !important;border-top-color:rgba(103,232,249,.18) !important;flex-direction:column !important;gap:.45rem !important}
+.rf-assistant-hero>div:nth-child(2)>div:first-child{display:grid !important;grid-template-columns:1fr 1fr;gap:.45rem;width:100%}
+.rf-assistant-hero>div:nth-child(2)>div:first-child>button{min-height:46px !important;width:100% !important;padding:.45rem .5rem !important;font-size:.88rem !important;border-radius:16px}
+.rf-assistant-hero>div:nth-child(2)>div:last-child{width:100%}
+.rf-assistant-hero>div:nth-child(2)>div:last-child button{min-height:38px !important;width:100%;justify-content:center;font-size:.78rem;color:#CFFAFE;background:rgba(22,32,62,.75);border-color:rgba(103,232,249,.30)}
+.rf-assistant-body{gap:.5rem}
+.rf-assistant-chat{padding:.55rem .7rem !important}
+.rf-assistant-chat h2,.rf-assistant-quick h2{color:#fff !important}
+.rf-assistant-chat p,.rf-assistant-quick p{color:#A5B0D0 !important}
+.rf-assistant-messages{min-height:0}
+.rf-assistant-chat form input{background:rgba(9,13,28,.9) !important;color:#fff !important;border-color:rgba(103,232,249,.30) !important;min-height:44px !important}
+.rf-assistant-chat form button{min-height:44px !important}
+.rf-assistant-quick{padding:.5rem .7rem !important}
+@media(max-height:740px){.rf-assistant-hero .refigho-character{width:88px !important;height:88px !important}}
+@media(max-height:640px){.rf-assistant-hero .refigho-character{width:74px !important;height:74px !important}.rf-assistant-hero h1{font-size:.98rem !important}}
+.rf-assistant-chat>div:first-child span{display:none}
+.rf-assistant-chat>div:first-child h2{font-size:.95rem !important;white-space:nowrap}
+.rf-settings-sheet{background:linear-gradient(160deg,#101830,#0A1024);color:#F2F5FF;border-color:rgba(103,232,249,.35)}
