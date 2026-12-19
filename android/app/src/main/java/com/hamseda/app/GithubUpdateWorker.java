@@ -76,7 +76,9 @@ public class GithubUpdateWorker extends Worker {
             JSONObject manifestAsset=findAsset(assets,"update-manifest.json");
             JSONObject fullAsset=findAsset(assets,"refigho.apk");
             if(manifestAsset==null || fullAsset==null) return Result.success();
-            work=new File(context.getCacheDir(),"apk-update-"+System.currentTimeMillis());
+            // Keep the prepared APK under the cache root declared in
+            // file_paths.xml; FileProvider rejects paths outside its roots.
+            work=new File(new File(context.getCacheDir(),"refigho-apk-update"),"background-"+System.currentTimeMillis());
             if(!work.mkdirs()) throw new IOException("Cannot create update cache");
             File manifestFile=new File(work,"update-manifest.json");
             downloadWithFallback(manifestAsset,manifestFile,2*1024*1024);
@@ -89,7 +91,7 @@ public class GithubUpdateWorker extends Worker {
             String preparedPath=updatePrefs.getString("prepared_apk","");
             if(tag.equals(updatePrefs.getString("prepared_tag","")) && !preparedPath.isEmpty()){
                 File prepared=new File(preparedPath);
-                if(prepared.isFile()){
+                if(prepared.isFile() && isFileProviderPath(context,prepared)){
                     try{ verifyTarget(context,prepared,manifest); showInstallNotification(context,prepared,targetVersion,tag); return Result.success(); }
                     catch(Exception stale){ android.util.Log.w("RefighoUpdater","Previously prepared APK is no longer valid",stale); }
                 }
@@ -182,6 +184,15 @@ public class GithubUpdateWorker extends Worker {
           .setContentIntent(pending).setAutoCancel(true).setPriority(NotificationCompat.PRIORITY_DEFAULT);
         NotificationManagerCompat.from(context).notify(8042,b.build());
         context.getSharedPreferences("refigho_apk_update_state",Context.MODE_PRIVATE).edit().putString("prepared_tag",tag).putString("prepared_apk",apk.getAbsolutePath()).apply();
+    }
+
+    private boolean isFileProviderPath(Context context,File file){
+        try{
+            String path=file.getCanonicalPath();
+            String cacheRoot=new File(context.getCacheDir(),"refigho-apk-update").getCanonicalPath()+File.separator;
+            String filesRoot=new File(context.getFilesDir(),"refigho-apk-update").getCanonicalPath()+File.separator;
+            return path.startsWith(cacheRoot) || path.startsWith(filesRoot);
+        }catch(Exception ignored){ return false; }
     }
 
     private void verifyTarget(Context context,File apk,JSONObject m)throws Exception{

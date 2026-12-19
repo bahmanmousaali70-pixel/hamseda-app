@@ -5,4 +5,5 @@
     <cache-path name="recordings" path="recordings/" />
     <cache-path name="backups" path="backups/" />
     <cache-path name="apk_update" path="refigho-apk-update/" />
+    <files-path name="apk_update_files" path="refigho-apk-update/" />
 </paths>
