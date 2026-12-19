@@ -527,7 +527,26 @@ export async function precacheNativeWav(text: string, voiceName: string, buffer:
   }
 }
 
-export async function syncAnnounceTogglesToNative(options: {
+// Settings taps fire this on every change; coalesce bursts into one native
+// call with the latest values so rapid tapping can never stack bridge work.
+let announceSyncTimer: ReturnType<typeof setTimeout> | null = null;
+let announceSyncPending: Parameters<typeof syncAnnounceTogglesToNativeNow>[0] | null = null;
+
+export async function syncAnnounceTogglesToNative(
+  options: Parameters<typeof syncAnnounceTogglesToNativeNow>[0],
+): Promise<void> {
+  if (!isNativeAndroid()) return;
+  announceSyncPending = options;
+  if (announceSyncTimer) return;
+  announceSyncTimer = setTimeout(() => {
+    announceSyncTimer = null;
+    const pending = announceSyncPending;
+    announceSyncPending = null;
+    if (pending) void syncAnnounceTogglesToNativeNow(pending);
+  }, 400);
+}
+
+async function syncAnnounceTogglesToNativeNow(options: {
   announceCalls: boolean;
   announceSms: boolean;
   announceSchedules?: boolean;

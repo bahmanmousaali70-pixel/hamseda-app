@@ -12,8 +12,19 @@ describe('release hardening', () => {
     assert.doesNotMatch(gradle, /minifyEnabled false/);
     assert.match(gradle, /debuggable false/);
     assert.match(proguard, /-assumenosideeffects class android\.util\.Log/);
-    assert.match(proguard, /@com\.getcapacitor\.annotation\.PluginMethod/);
-    assert.match(proguard, /-keep class com\.refigho\.app\.GithubUpdateWorker/);
+    // PluginMethod is com.getcapacitor.PluginMethod; the annotation-package
+    // spelling shipped in 1.0.1669 was a no-op rule.
+    assert.match(proguard, /@com\.getcapacitor\.PluginMethod/);
+    assert.doesNotMatch(proguard, /@com\.getcapacitor\.annotation\.PluginMethod/);
+    assert.match(proguard, /-keep class com\.refigho\.app\.\*\*/);
+    assert.match(proguard, /-keep class org\.apache\.commons\.compress\.\*\*/);
+    assert.match(proguard, /-keep class androidx\.work\.\*\*/);
+    assert.match(gradle, /proguard-android\.txt/);
+    assert.doesNotMatch(gradle, /proguard-android-optimize\.txt/);
+    assert.match(gradle, /commons-lang3/);
+    assert.match(gradle, /commons-io/);
+    // GithubUpdateWorker is covered by the whole-package keep above.
+    assert.match(proguard, /androidx\.work\.ListenableWorker/);
     assert.match(proguard, /-keep class com\.k2fsa\.sherpa\.onnx\.\*\*/);
     assert.match(proguard, /-keep class org\.vosk\.\*\*/);
   });

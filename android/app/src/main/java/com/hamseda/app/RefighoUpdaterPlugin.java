@@ -88,7 +88,7 @@ public class RefighoUpdaterPlugin extends Plugin {
                 "https://tapnfc.ir/refigho-api/api/updates/releases?refigho_refresh=" + stamp,
                 "https://api.github.com/repos/bahmanmousaali70-pixel/hamseda-app/releases?per_page=100&page=1&refigho_refresh=" + stamp
             };
-            Exception lastError = null;
+            Throwable lastError = null;
             for (String endpoint : endpoints) {
                 HttpURLConnection connection = null;
                 try {
@@ -133,7 +133,7 @@ public class RefighoUpdaterPlugin extends Plugin {
                     result.put("source", endpoint.contains("tapnfc.ir") ? "tapnfc" : "github-fallback");
                     call.resolve(result);
                     return;
-                } catch (Exception error) {
+                } catch (Throwable error) {
                     lastError = error;
                 } finally {
                     if (connection != null) connection.disconnect();
@@ -141,7 +141,7 @@ public class RefighoUpdaterPlugin extends Plugin {
             }
             call.reject("بررسی نسخه جدید از هر دو مسیر رفیقو و گیت‌هاب ناموفق بود: " +
                     (lastError == null || lastError.getMessage() == null ? "خطای شبکه" : lastError.getMessage()),
-                    "RELEASE_FETCH_FAILED", lastError);
+                    "RELEASE_FETCH_FAILED", asException(lastError));
         }, "RefighoReleaseCheck").start();
     }
 
@@ -232,8 +232,8 @@ public class RefighoUpdaterPlugin extends Plugin {
                 }, 650);
             } catch (DownloadPausedException paused) {
                 call.reject("دانلود متوقف شد؛ با دکمه ادامه از همان‌جا ادامه پیدا می‌کند.", "DOWNLOAD_PAUSED", paused);
-            } catch (Exception error) {
-                call.reject("به‌روزرسانی اعمال نشد: " + (error.getMessage() == null ? "خطای ناشناخته" : error.getMessage()), "UPDATE_FAILED", error);
+            } catch (Throwable error) {
+                call.reject("به‌روزرسانی اعمال نشد: " + (error.getMessage() == null ? "خطای ناشناخته" : error.getMessage()), "UPDATE_FAILED", asException(error));
             } finally {
                 if (work != null) deleteRecursively(work);
             }
@@ -338,8 +338,10 @@ public class RefighoUpdaterPlugin extends Plugin {
                         downloadMode = "delta";
                     } catch (DownloadPausedException paused) {
                         throw paused;
-                    } catch (Exception deltaError) {
-                        if (fullUrl.isEmpty()) throw deltaError;
+                    } catch (Throwable deltaError) {
+                        // Includes Error from delta patching classes; fall
+                        // back to the full APK instead of crashing.
+                        if (fullUrl.isEmpty()) throw asException(deltaError);
                         if (finalApk.exists()) finalApk.delete();
                         downloadAndVerify(fullUrl, finalApk, targetSha, targetSize);
                         downloadMode = "full";
@@ -381,12 +383,19 @@ public class RefighoUpdaterPlugin extends Plugin {
                 call.resolve(result);
             } catch (DownloadPausedException paused) {
                 call.reject("دانلود متوقف شد؛ با دکمه ادامه از همان‌جا ادامه پیدا می‌کند.", "DOWNLOAD_PAUSED", paused);
-            } catch (Exception error) {
+            } catch (Throwable error) {
                 call.reject("آماده‌سازی نصب APK ناموفق بود: " +
                         (error.getMessage() == null ? "خطای ناشناخته" : error.getMessage()),
-                        "APK_UPDATE_FAILED", error);
+                        "APK_UPDATE_FAILED", asException(error));
             }
         }, "RefighoApkInstaller").start();
+    }
+
+    // PluginCall.reject only accepts Exception; wrap Errors so a native/R8
+    // failure rejects the JS call instead of crashing the process.
+    private static Exception asException(Throwable error) {
+        if (error instanceof Exception) return (Exception) error;
+        return new Exception(error == null ? "unknown" : String.valueOf(error.getMessage()), error);
     }
 
     private String fetchText(String source, int maxBytes) throws Exception {
@@ -477,7 +486,7 @@ public class RefighoUpdaterPlugin extends Plugin {
 
     private void downloadAndVerify(String source, File target, String expected, long expectedSize) throws Exception {
         File partial = new File(target.getAbsolutePath() + ".part");
-        Exception lastError = null;
+        Throwable lastError = null;
         String progressStage = target.getName().startsWith("patch-") ? "apk-delta"
                 : target.getName().startsWith("full-") ? "apk-full" : "web";
         downloadActive = true;
@@ -578,7 +587,7 @@ public class RefighoUpdaterPlugin extends Plugin {
                     throw new IOException("Too many redirects");
                 } catch (DownloadPausedException paused) {
                     throw paused;
-                } catch (Exception error) {
+                } catch (Throwable error) {
                     if (pauseRequested) throw new DownloadPausedException();
                     lastError = error;
                     if (attempt < 4) {
@@ -586,7 +595,8 @@ public class RefighoUpdaterPlugin extends Plugin {
                     }
                 } finally { if (c != null) c.disconnect(); activeConnection = null; }
             }
-            throw lastError == null ? new IOException("Update download failed") : lastError;
+            if (lastError instanceof Exception) throw (Exception) lastError;
+            throw new IOException(lastError == null ? "Update download failed" : String.valueOf(lastError.getMessage()), lastError);
         } finally {
             downloadActive = false;
             activeConnection = null;

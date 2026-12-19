@@ -192,7 +192,11 @@ android {
             // app silently; code obfuscation is the required part.
             minifyEnabled true
             shrinkResources false
-            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            // proguard-android.txt (not -optimize): the optimize variant enables
+            // aggressive optimizations that assume no reflection, which broke
+            // the first R8 build (1.0.1669) at runtime. Minify + obfuscate
+            // still apply; only the unsafe optimizations are off.
+            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
         // Store build: same package/signing/version line, but no direct APK
         // self-update permission or background GitHub update checks. Build the
@@ -313,6 +317,11 @@ dependencies {
     implementation 'com.google.firebase:firebase-messaging:24.1.2'
     implementation 'androidx.browser:browser:1.8.0'
     implementation 'org.apache.commons:commons-compress:1.27.1'
+    // Commons Compress 1.27 needs these at runtime; declare them explicitly
+    // so a mirror/POM quirk can never leave BZip2 delta patching without
+    // its classes (NoClassDefFoundError mid-download).
+    implementation 'org.apache.commons:commons-lang3:3.17.0'
+    implementation 'commons-io:commons-io:2.18.0'
     implementation fileTree(include: ['*.jar'], dir: 'libs')
     implementation files('libs/sherpa-onnx.aar')
     implementation 'net.java.dev.jna:jna:5.18.1@aar'

@@ -97,7 +97,9 @@ public class RoozhayeNativePlugin extends Plugin {
         new Thread(() -> {
             try {
                 OfflinePersianTts.ensureDefaultInstalled(appCtx);
-            } catch (Exception ignored) {
+            } catch (Throwable ignored) {
+                // Warmup is optional; an Error from native/TTS class loading
+                // must never crash app startup.
             }
         }, "RefighoOfflineWarmup").start();
     }

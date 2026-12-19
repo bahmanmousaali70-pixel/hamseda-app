@@ -1154,6 +1154,8 @@ export async function playCachedClipById(id: string, rate = 1): Promise<boolean>
 
 const WAKE_PROMPT_TEXT = 'جانم، بفرمایید';
 let lastWakePrecacheSignature = '';
+let wakePrecacheInFlight = false;
+let lastWakePrecacheAt = 0;
 
 export async function precacheWakePromptNative(options: {
   defaultVoice: VoiceName;
@@ -1168,6 +1170,12 @@ export async function precacheWakePromptNative(options: {
   const pocketPrecision = getPocketPrecisionMode();
   const sig = `${options.defaultVoice}|${options.isOnline ? 1 : 0}|${options.preferOfflineSpeech ? 1 : 0}|${options.preferredOffline}|${pocketVoice}|${pocketDenoise}|${pocketPrecision}`;
   if (!options.forcePocketRefresh && sig === lastWakePrecacheSignature) return;
+  // Never stack precache renders: settings changes and online/offline flips
+  // used to launch overlapping Pocket/Gemini work and kill the WebView.
+  if (wakePrecacheInFlight) return;
+  if (!options.forcePocketRefresh && Date.now() - lastWakePrecacheAt < 15000) return;
+  wakePrecacheInFlight = true;
+  lastWakePrecacheAt = Date.now();
   lastWakePrecacheSignature = sig;
 
   try {
@@ -1205,5 +1213,7 @@ export async function precacheWakePromptNative(options: {
     }
   } catch {
     // Non-fatal precache attempt; runtime fallback handles offline speech automatically
+  } finally {
+    wakePrecacheInFlight = false;
   }
 }

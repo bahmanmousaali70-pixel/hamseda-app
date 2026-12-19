@@ -93,7 +93,7 @@ public class GithubUpdateWorker extends Worker {
                 File prepared=new File(preparedPath);
                 if(prepared.isFile() && isFileProviderPath(context,prepared)){
                     try{ verifyTarget(context,prepared,manifest); showInstallNotification(context,prepared,targetVersion,tag); return Result.success(); }
-                    catch(Exception stale){ android.util.Log.w("RefighoUpdater","Previously prepared APK is no longer valid",stale); }
+                    catch(Throwable stale){ android.util.Log.w("RefighoUpdater","Previously prepared APK is no longer valid",stale); }
                 }
             }
 
@@ -112,7 +112,9 @@ public class GithubUpdateWorker extends Worker {
                     ApkDeltaPatcher.apply(base,patch,reconstructed);
                     verifyTarget(context,reconstructed,manifest);
                     readyApk=reconstructed;
-                } catch(Exception patchError) {
+                } catch(Throwable patchError) {
+                    // Error (e.g. NoClassDefFoundError from R8-stripped delta
+                    // classes) must fall back, never kill the process.
                     android.util.Log.w("RefighoUpdater","Delta update failed; falling back to full APK",patchError);
                 }
             }
@@ -124,9 +126,11 @@ public class GithubUpdateWorker extends Worker {
             }
             showInstallNotification(context,readyApk,targetVersion,tag);
             return Result.success();
-        } catch(Exception error) {
+        } catch(Throwable error) {
+            // Throwable, not Exception: an Error in a background worker
+            // crashes the whole app while the user is doing something else.
             android.util.Log.e("RefighoUpdater","APK update check failed",error);
-            return Result.retry();
+            return Result.failure();
         } finally {
             if(c!=null)c.disconnect();
         }
