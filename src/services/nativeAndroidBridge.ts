@@ -246,6 +246,7 @@ interface RoozhayeNativePlugin {
     authRedirect?: boolean;
     error?: string;
   }>;
+  openVoiceInputSettings(): Promise<void>;
   triggerPartnerAlertFeedback(options: {
     vibrate: boolean;
     ensureVolume: boolean;
@@ -1412,3 +1413,5 @@ export async function openAnnounceAccessSettingsNative(kind: 'notifications' | '
     return false;
   }
 }
+
+export async function openVoiceInputSettingsNative(): Promise<boolean> { if(!isNativeAndroid()) return false; try{await RoozhayeNative.openVoiceInputSettings(); return true;}catch{return false;} }

@@ -68,3 +68,8 @@
 # Kotlin coroutines/metadata used by the offline TTS code.
 -keepattributes Signature, InnerClasses, EnclosingMethod
 -dontwarn kotlinx.coroutines.**
+
+# Settings crash guard: manifest/plugin/service entry points must never be renamed.
+-keep class com.refigho.app.** { *; }
+-keep class kotlin.** { *; }
+-keep class kotlinx.** { *; }

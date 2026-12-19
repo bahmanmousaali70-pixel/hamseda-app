@@ -293,6 +293,23 @@ public class RoozhayeNativePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void openVoiceInputSettings(PluginCall call) {
+        try {
+            Intent intent = new Intent(Settings.ACTION_VOICE_INPUT_SETTINGS);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(intent);
+            call.resolve();
+        } catch (Exception e) {
+            try {
+                Intent fallback = new Intent(Settings.ACTION_SETTINGS);
+                fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                getContext().startActivity(fallback);
+                call.resolve();
+            } catch (Exception ignored) { call.reject("تنظیمات ورودی گفتار باز نشد"); }
+        }
+    }
+
+    @PluginMethod
     public void openBluetoothSettings(PluginCall call) {
         JSObject result = new JSObject();
         try {

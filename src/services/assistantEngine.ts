@@ -23,6 +23,7 @@ export {parseReminderRequests, persianNumberWords, spokenClock};
 export {detectOpenAppCommand, detectSelfUpdateCommand, extractRadioStationQuery, isEchoOfAssistant};
 import {IS_MYKET_BUILD} from './distribution';
 import {getCoinProtectedHeaders} from './sponsorAdsService';
+import {compactMemoryForServer, extractMemoryCommand, forgetMemory, loadAssistantMemory, rememberFact} from './assistantMemory';
 
 export interface PendingAssistantIntent {
   type:
@@ -1115,6 +1116,12 @@ export async function processAssistantUtterance(
     };
   }
 
+  const memoryCommand = extractMemoryCommand(cleanedUtterance);
+  if (memoryCommand) {
+    if (memoryCommand.kind === 'remember') { rememberFact(memoryCommand.text); return {action:'answer',replyText:`حتماً ${selfName} جان، یادم موند: ${memoryCommand.text}`}; }
+    if (memoryCommand.kind === 'forget') { forgetMemory(memoryCommand.text); return {action:'answer',replyText: memoryCommand.text ? `باشه ${selfName} جان، «${memoryCommand.text}» رو از حافظه‌م پاک کردم.` : `باشه ${selfName} جان، حافظه‌م رو پاک کردم.`}; }
+    const facts=loadAssistantMemory(); return {action:'answer',replyText:facts.length?`این‌ها رو ازت یادمه ${selfName} جان: ${facts.slice(-8).map(f=>f.text).join('؛ ')}`:`هنوز چیزی ازت توی حافظه‌م ثبت نکردم ${selfName} جان؛ بگو «یادت باشه که...» تا نگهش دارم.`};
+  }
   // Try deterministic fast parser first (works both online and offline)
   const localMatch = parseOfflineAssistantCommand(rawTranscript, ctx);
   if (localMatch) {
@@ -1164,6 +1171,10 @@ export async function processAssistantUtterance(
           localTimeText: `ساعت ${timeStr}`,
           jalaliDate: dateStr,
           contacts: ctx.syncedContacts.slice(0, 80),
+          history: (ctx.conversationHistory || []).slice(-12),
+          memory: compactMemoryForServer(),
+          persona: ctx.settings.assistantPersona || 'warm',
+          selfName,
         }),
       },
       2,

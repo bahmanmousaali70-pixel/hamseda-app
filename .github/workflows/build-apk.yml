@@ -312,7 +312,7 @@ jobs:
           if [ "$GITHUB_REF" = "refs/heads/fix/refigho-myket-release" ]; then
             # Baseline: 1.0.1668 full APK (first build with the rotated signing key;
             # 1.0.1667 never published, so its release does not exist).
-            BASE_TAG="dev-v1.0.1668"
+            BASE_TAG="dev-v1.0.1669"
           elif [ "$GITHUB_REF" = "refs/heads/feature/refigho-android-google-auth" ]; then
             # User-confirmed installed APK baseline: 1.0.1474.
             BASE_TAG="dev-v1.0.1474"

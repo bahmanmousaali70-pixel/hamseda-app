@@ -229,6 +229,8 @@ const DEFAULT_SETTINGS: AppSettings = {
   myName: 'من',
   partnerName: 'همراه',
   assistantName: 'رفیقو',
+  assistantPersona: 'warm',
+  assistantFace: 'mint',
   weatherCity: '',
   weatherRefreshMinutes: 30,
   assistantWakeWordEnabled: false,
@@ -848,13 +850,16 @@ export default function App() {
 
   useEffect(() => {
     if (!nativeCaps.isNative) return;
-    void precacheWakePromptNative({
+    // Debounce heavy Pocket precache: rapid settings taps must never stack
+    // native TTS renders and kill the WebView/process.
+    const timer = window.setTimeout(() => void precacheWakePromptNative({
       defaultVoice: settings.defaultVoice,
       isOnline,
       preferOfflineSpeech,
       preferredOffline: preferredOfflineEngine,
       forcePocketRefresh: pocketPrecacheNonce > 0,
-    });
+    }), 1800);
+    return () => window.clearTimeout(timer);
   }, [
     nativeCaps.isNative,
     settings.defaultVoice,
@@ -2997,6 +3002,10 @@ export default function App() {
         preferredOfflineEngine={preferredOfflineEngine}
         onChangePreferredOfflineEngine={handleChangePreferredOfflineEngine}
         onRenameAssistant={(name) => handleUpdateSettings({assistantName: name})}
+        assistantPersona={settings.assistantPersona || 'warm'}
+        assistantFace={settings.assistantFace || 'mint'}
+        onChangeAssistantPersona={(assistantPersona) => handleUpdateSettings({assistantPersona})}
+        onChangeAssistantFace={(assistantFace) => handleUpdateSettings({assistantFace})}
       />
 
       <main className={`rf-shell-main relative flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 ${activeTab === 'assistant' ? 'rf-main-assistant' : ''}`}>

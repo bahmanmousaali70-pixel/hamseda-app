@@ -838,3 +838,7 @@ html,body,.app-shell,.luxury-card,.luxury-header,.luxury-dock{transition:backgro
 .rf-assistant-page.rf-keyboard-open .rf-assistant-hero h1{display:none}
 .rf-assistant-page.rf-keyboard-open .rf-assistant-hero>div:nth-child(2){display:none !important}
 .rf-assistant-page.rf-keyboard-open .rf-chat-form{position:sticky;bottom:0;background:rgba(9,13,28,.97);z-index:5;padding-bottom:.35rem}
+
+.rf-face-violet .rf4-svg{filter:hue-rotate(72deg) saturate(1.15)}
+.rf-face-gold .rf4-svg{filter:hue-rotate(-52deg) saturate(1.25)}
+.rf-face-sky .rf4-svg{filter:hue-rotate(28deg) saturate(1.1)}

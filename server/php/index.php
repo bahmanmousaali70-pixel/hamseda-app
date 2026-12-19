@@ -825,6 +825,16 @@ function gemini_generate(string $prompt,bool $grounding=false,int $timeout=14,in
     }
     return null;
 }
+
+function assistant_context(array $in): string {
+    $personas=['warm'=>'گرم، صمیمی و رفیقانه مثل یک دوست نزدیک','playful'=>'شاد، شوخ و بازیگوش ولی محترم','calm'=>'آرام، مهربان و دلگرم‌کننده','professional'=>'حرفه‌ای، دقیق و مختصر'];
+    $persona=$personas[(string)($in['persona']??'warm')]??$personas['warm'];
+    $memory=[]; foreach(array_slice(is_array($in['memory']??null)?$in['memory']:[],-24) as $m){$m=mb_substr(trim((string)$m),0,180); if($m!=='')$memory[]='- '.$m;}
+    $history=''; foreach(array_slice(is_array($in['history']??null)?$in['history']:[],-12) as $h){if(is_array($h))$history.=(($h['role']??'')==='assistant'?'دستیار: ':'کاربر: ').mb_substr((string)($h['text']??$h['content']??''),0,500)."\n";}
+    return "شخصیت تو: {$persona}. مثل یک همراه واقعی و پیوسته فارسی و عامیانه حرف بزن، نه ربات خشک؛ به حرف‌های قبلی وصل شو و اسم کاربر را طبیعی صدا بزن.\n"
+      .($memory?"حافظه کاربر (فقط وقتی مرتبط است استفاده کن و چیزی به آن اضافه نکن):\n".implode("\n",$memory)."\n":'')
+      .($history?"گفت‌وگوی اخیر:\n".$history:'');
+}
 function clean_search_query(string $q): string {
     $q=preg_replace('/^(?:در|توی|تو)\s+(?:اینترنت|وب|گوگل)\s+(?:جستجو|جست‌وجو|سرچ|پیدا|بگرد)\s*(?:کن|بکن)?\s*(?:درباره|راجع به|در مورد)?\s*/u','',trim($q)) ?? $q;
     $q=preg_replace('/^(?:جستجو|جست‌وجو|سرچ|پیدا)\s*(?:کن|بکن)?\s*(?:در|توی|تو)?\s*(?:اینترنت|وب|گوگل)?\s*(?:درباره|راجع به|در مورد)?\s*/u','',trim($q)) ?? $q;
@@ -1853,7 +1863,7 @@ function public_api(string $path,string $method): void {
         }
         $prompt="تو «".($in['assistantName']??'رفیقو')."» هستی، دستیار صوتی فارسی کاربر «".($in['selfName']??'')."». "
             ."تو از راه سرور رفیقو به اینترنت و جستجوی زنده وصلی؛ هرگز نگو «به اینترنت دسترسی ندارم» یا «آفلاین هستم». "
-            ."اگر جواب دقیق نیازمند اطلاعات به‌روز است بگو همین حالا جستجو می‌کنی. صادق باش و چیزی نساز. کوتاه، گرم و فارسی جواب بده و هیچ لینک یا نشانی اینترنتی در پاسخ نیاور.\n"
+            ."اگر جواب دقیق نیازمند اطلاعات به‌روز است بگو همین حالا جستجو می‌کنی. صادق باش و چیزی نساز. کوتاه، گرم و فارسی جواب بده و هیچ لینک یا نشانی اینترنتی در پاسخ نیاور.\n".assistant_context($in)
             .($history?"تاریخچه:\n".$history:'')."پیام کاربر: ".$msg;
         $r=gemini_generate($prompt,false,12,1);
         if(!$r)json_out(['error'=>$aiUnavailable],503);
@@ -1878,7 +1888,7 @@ function public_api(string $path,string $method): void {
             ."قالب: {\"action\":\"answer|web_search|make_call|send_sms|ask_sms_body|open_app|set_alarm|set_timer\",\"replyText\":\"پاسخ فارسی کوتاه\",\"targetName\":\"\",\"smsBody\":\"\",\"query\":\"\"}\n"
             ."قوانین: برای تماس/پیامک فقط نام مخاطب را از فهرست مخاطبان انتخاب کن و هرگز شماره نساز. "
             ."برای پرسش نیازمند اطلاعات به‌روز action=web_search و query عبارت جستجو باشد. "
-            ."هرگز نگو به اینترنت دسترسی نداری و هیچ لینک یا نشانی اینترنتی در replyText نیاور. زمان محلی: ".($in['localTimeText']??'')." تاریخ: ".($in['jalaliDate']??'')."\n"
+            ."برای گفت‌وگوی عادی و احساسی و پرسش‌های عمومی action=answer باشد و مثل همراه واقعی جواب بده، نه فقط اجرای دستور. هرگز نگو به اینترنت دسترسی نداری و هیچ لینک یا نشانی اینترنتی در replyText نیاور.\n".assistant_context($in)."زمان محلی: ".($in['localTimeText']??'')." تاریخ: ".($in['jalaliDate']??'')."\n"
             ."مخاطبان: ".implode('، ',$contacts)."\nفرمان کاربر: ".$utterance;
         $r=gemini_generate($prompt,false,12,1);
         if($r){

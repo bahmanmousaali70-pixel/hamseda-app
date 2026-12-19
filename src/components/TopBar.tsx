@@ -28,6 +28,8 @@ import type {OfflineEngineId} from '../services/speechEngine';
 import type {AppTab, DeviceOwner} from '../types/app';
 import {usePWAInstall} from '../hooks/usePWAInstall';
 import {RefighoCharacter} from './RefighoCharacter';
+import {openVoiceInputSettingsNative} from '../services/nativeAndroidBridge';
+import {FACE_LABELS, PERSONA_LABELS, type AssistantFace, type AssistantPersona} from '../services/assistantMemory';
 
 interface TopBarProps {
   activeTab: AppTab;
@@ -51,6 +53,10 @@ interface TopBarProps {
   preferredOfflineEngine: OfflineEngineId;
   onChangePreferredOfflineEngine: (engineId: OfflineEngineId) => void;
   onRenameAssistant: (name: string) => void;
+  assistantPersona: AssistantPersona;
+  assistantFace: AssistantFace;
+  onChangeAssistantPersona: (persona: AssistantPersona) => void;
+  onChangeAssistantFace: (face: AssistantFace) => void;
 }
 
 const DESKTOP_NAV_ITEMS: {id: AppTab; label: string; subtitle: string; icon: React.FC<{className?: string}>}[] = [
@@ -102,6 +108,10 @@ export const TopBar: React.FC<TopBarProps> = ({
   preferredOfflineEngine,
   onChangePreferredOfflineEngine,
   onRenameAssistant,
+  assistantPersona,
+  assistantFace,
+  onChangeAssistantPersona,
+  onChangeAssistantFace,
 }) => {
   const {isInstallable, isInstalled, isIOS, install} = usePWAInstall();
   const [showIOSGuide, setShowIOSGuide] = useState(false);
@@ -144,7 +154,7 @@ export const TopBar: React.FC<TopBarProps> = ({
               }}
               className="flex items-center gap-2 text-base md:text-lg font-extrabold tracking-tight text-slate-900 dark:text-slate-50 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-emerald-600 rounded-lg px-1"
             >
-              <RefighoCharacter mood={activeTab === 'assistant' ? 'happy' : 'idle'} name={assistantName} size={44} />
+              <RefighoCharacter mood={activeTab === 'assistant' ? 'happy' : 'idle'} name={assistantName} face={assistantFace} size={44} />
               <span>رفیقو</span>
             </button>
             <button
@@ -322,6 +332,10 @@ export const TopBar: React.FC<TopBarProps> = ({
                 </button>
               ))}
             </div>
+            <p className="text-xs font-bold mb-2 opacity-80">شخصیت گفت‌وگو</p>
+            <div className="grid grid-cols-2 gap-2 mb-4">{(Object.keys(PERSONA_LABELS) as AssistantPersona[]).map((id)=>(<button key={id} type="button" onClick={()=>onChangeAssistantPersona(id)} className={`min-h-[46px] px-3 rounded-2xl border text-xs font-bold cursor-pointer ${assistantPersona===id?'border-cyan-300 bg-cyan-400/20':'border-[var(--luxury-border)]'}`}>{PERSONA_LABELS[id]}</button>))}</div>
+            <p className="text-xs font-bold mb-2 opacity-80">چهره دستیار</p>
+            <div className="grid grid-cols-4 gap-2 mb-4">{(Object.keys(FACE_LABELS) as AssistantFace[]).map((id)=>(<button key={id} type="button" onClick={()=>onChangeAssistantFace(id)} className={`min-h-[58px] px-1 rounded-2xl border text-[11px] font-bold cursor-pointer flex flex-col items-center justify-center ${assistantFace===id?'border-cyan-300 bg-cyan-400/20':'border-[var(--luxury-border)]'}`}><RefighoCharacter mood="idle" name={assistantName} face={id} size={34} />{FACE_LABELS[id]}</button>))}</div>
             <p className="text-xs font-bold mb-2 opacity-80">نام دستیار</p>
             <div className="flex gap-2 mb-4">
               <input value={assistantNameDraft} onChange={(e) => setAssistantNameDraft(e.target.value)} className="flex-1 min-h-[44px] px-3 rounded-xl border border-[var(--luxury-border)] bg-transparent text-sm" placeholder="مثلاً رفیقو" />
@@ -332,6 +346,7 @@ export const TopBar: React.FC<TopBarProps> = ({
               <button type="button" className="min-h-[46px] rounded-2xl border border-[var(--luxury-border)] text-xs font-bold cursor-pointer" onClick={() => { setShowSettingsMenu(false); onToggleMasterSpeaker(); }}>{masterSpeakerEnabled ? 'سخنگو: روشن' : 'سخنگو: دستی'}</button>
               <button type="button" className="min-h-[46px] rounded-2xl border border-[var(--luxury-border)] text-xs font-bold cursor-pointer" onClick={() => { setShowSettingsMenu(false); onSelectTab('voice'); }}>کتابخانه صوتی</button>
               <button type="button" className="min-h-[46px] rounded-2xl border border-[var(--luxury-border)] text-xs font-bold cursor-pointer" onClick={() => { setShowSettingsMenu(false); onSelectTab('sync'); }}>همه تنظیمات</button>
+              <button type="button" className="min-h-[46px] rounded-2xl border border-[var(--luxury-border)] text-xs font-bold cursor-pointer" onClick={() => { void openVoiceInputSettingsNative(); }}>ورودی گفتار رفیقو</button>
               <button type="button" className="min-h-[46px] rounded-2xl border border-[var(--luxury-border)] text-xs font-bold cursor-pointer" onClick={() => { setShowSettingsMenu(false); onOpenDriveMode(); }}>حالت رانندگی</button>
               <button type="button" className="min-h-[46px] rounded-2xl border border-[var(--luxury-border)] text-xs font-bold cursor-pointer" onClick={() => { setShowSettingsMenu(false); onOpenOnboarding?.(); }}>راهنمای شروع</button>
             </div>

@@ -293,6 +293,8 @@ export interface AppSettings {
   myName: string;
   partnerName: string;
   assistantName: string;
+  assistantPersona?: 'warm'|'playful'|'calm'|'professional';
+  assistantFace?: 'mint'|'violet'|'gold'|'sky';
   weatherCity: string;
   weatherRefreshMinutes: 30 | 60;
   assistantWakeWordEnabled: boolean;

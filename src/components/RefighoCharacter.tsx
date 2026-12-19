@@ -9,9 +9,9 @@ export type RefighoMood = 'idle' | 'listening' | 'speaking' | 'thinking' | 'happ
  * tilts, eyes blink and the mouth opens while speaking. All motion is CSS
  * (rf4-* classes in index.css) and stops under prefers-reduced-motion.
  */
-export const RefighoCharacter: React.FC<{mood: RefighoMood; name: string; size?: number}> = ({mood, name, size = 132}) => (
+export const RefighoCharacter: React.FC<{mood: RefighoMood; name: string; size?: number; face?: 'mint'|'violet'|'gold'|'sky'}> = ({mood, name, size = 132, face='mint'}) => (
   <div
-    className={`refigho-character rf4 mood-${mood}`}
+    className={`refigho-character rf4 mood-${mood} rf-face-${face}`}
     style={{width: size, height: size}}
     role="img"
     aria-label={`شخصیت زنده ${name}`}
