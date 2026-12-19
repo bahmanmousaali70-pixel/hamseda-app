@@ -826,6 +826,34 @@ function gemini_generate(string $prompt,bool $grounding=false,int $timeout=14,in
     return null;
 }
 
+// config.php keys (server only): GEMINI_API_KEY, OPENAI_API_KEY, optional GEMINI_MODEL / OPENAI_MODEL.
+function openai_key(): ?string { $k=envv('OPENAI_API_KEY'); return ($k&&$k!=='MY_OPENAI_API_KEY')?$k:null; }
+function openai_generate(string $prompt,int $timeout=10): ?array {
+    $key=openai_key(); if(!$key) return null;
+    $model=envv('OPENAI_MODEL')?:'gpt-4o-mini';
+    $base=rtrim(envv('OPENAI_BASE_URL')?:'https://api.openai.com/v1','/');
+    $payload=['model'=>$model,'temperature'=>0.7,'max_tokens'=>1200,
+        'messages'=>[['role'=>'user','content'=>$prompt]]];
+    $r=http_fetch($base.'/chat/completions','POST',json_encode($payload,JSON_UNESCAPED_UNICODE),
+        ['Content-Type: application/json','Authorization: Bearer '.$key],$timeout);
+    if(!$r||$r['status']!==200) return null;
+    $d=json_decode($r['body'],true);
+    $text=(string)($d['choices'][0]['message']['content']??'');
+    return trim($text)!==''?['text'=>clean_spoken_text($text),'links'=>[]]:null;
+}
+// Dual engine, invisible to the user: free Gemini first with a short timeout,
+// then OpenAI automatically if Gemini is unreachable (e.g. blocked from Iran).
+// Keys live only in server config.php; the client never sees which engine answered.
+function ai_generate(string $prompt,bool $grounding=false,int $timeout=12,int $maxModels=1): ?array {
+    if($grounding){
+        $r=gemini_generate($prompt,true,min($timeout,10),1);
+        if($r) return $r;
+        return null; // caller falls back to web search + ai_generate summary
+    }
+    $r=gemini_generate($prompt,false,min($timeout,8),$maxModels);
+    if($r) return $r;
+    return openai_generate($prompt,max(8,min($timeout,12)));
+}
 function assistant_context(array $in): string {
     $personas=['warm'=>'گرم، صمیمی و رفیقانه مثل یک دوست نزدیک','playful'=>'شاد، شوخ و بازیگوش ولی محترم','calm'=>'آرام، مهربان و دلگرم‌کننده','professional'=>'حرفه‌ای، دقیق و مختصر'];
     $persona=$personas[(string)($in['persona']??'warm')]??$personas['warm'];
@@ -1495,7 +1523,7 @@ function public_api(string $path,string $method): void {
     if(!str_starts_with($path,'/api/'))return;
     $in=in_array($method,['POST','PUT'],true)?body_json():[];
     // --- health ---
-    if($path==='/api/health'&&$method==='GET')json_out(['ok'=>true,'aiReady'=>gemini_key()!==null,'version'=>API_VERSION]);
+    if($path==='/api/health'&&$method==='GET')json_out(['ok'=>true,'aiReady'=>gemini_key()!==null||openai_key()!==null,'version'=>API_VERSION]);
     // --- wallet ---
     if($path==='/api/wallet/bootstrap'&&$method==='POST'){
         $uid=caller_uid($in); json_out(wallet_response($uid,wallet_ensure($uid)));
@@ -1865,7 +1893,7 @@ function public_api(string $path,string $method): void {
             ."تو از راه سرور رفیقو به اینترنت و جستجوی زنده وصلی؛ هرگز نگو «به اینترنت دسترسی ندارم» یا «آفلاین هستم». "
             ."اگر جواب دقیق نیازمند اطلاعات به‌روز است بگو همین حالا جستجو می‌کنی. صادق باش و چیزی نساز. کوتاه، گرم و فارسی جواب بده و هیچ لینک یا نشانی اینترنتی در پاسخ نیاور.\n".assistant_context($in)
             .($history?"تاریخچه:\n".$history:'')."پیام کاربر: ".$msg;
-        $r=gemini_generate($prompt,false,12,1);
+        $r=ai_generate($prompt,false,12,1);
         if(!$r)json_out(['error'=>$aiUnavailable],503);
         json_out(['replyText'=>clean_spoken_text($r['text'])]);
     }
@@ -1890,18 +1918,18 @@ function public_api(string $path,string $method): void {
             ."برای پرسش نیازمند اطلاعات به‌روز action=web_search و query عبارت جستجو باشد. "
             ."برای گفت‌وگوی عادی و احساسی و پرسش‌های عمومی action=answer باشد و مثل همراه واقعی جواب بده، نه فقط اجرای دستور. هرگز نگو به اینترنت دسترسی نداری و هیچ لینک یا نشانی اینترنتی در replyText نیاور.\n".assistant_context($in)."زمان محلی: ".($in['localTimeText']??'')." تاریخ: ".($in['jalaliDate']??'')."\n"
             ."مخاطبان: ".implode('، ',$contacts)."\nفرمان کاربر: ".$utterance;
-        $r=gemini_generate($prompt,false,12,1);
+        $r=ai_generate($prompt,false,12,1);
         if($r){
             $json=trim(preg_replace('/^```(?:json)?|```$/m','',$r['text']));
             $cmd=json_decode($json,true);
             if(is_array($cmd)&&!empty($cmd['action'])){
                 if(($cmd['action']??'')==='web_search'||($timeSensitive&&($cmd['action']??'')==='answer')){
                     $q=trim((string)($cmd['query']??''))?:$utterance;
-                    $grounded=gemini_generate("با جستجوی زنده وب به این پرسش فارسی، کوتاه و دقیق جواب بده، هیچ لینک یا نشانی اینترنتی نیاور و اگر مطمئن نیستی صادقانه بگو: ".$q,true,15,1);
+                    $grounded=ai_generate("با جستجوی زنده وب به این پرسش فارسی، کوتاه و دقیق جواب بده، هیچ لینک یا نشانی اینترنتی نیاور و اگر مطمئن نیستی صادقانه بگو: ".$q,true,15,1);
                     if($grounded)json_out(['action'=>'web_search','query'=>$q,'replyText'=>clean_spoken_text($grounded['text'])]);
                     $results=web_search($q);
                     if($results){
-                        $summary=gemini_generate("بر اساس این نتایج جستجو، کوتاه و فارسی جواب بده؛ چیزی بیرون از نتایج نساز و هیچ لینک یا نشانی اینترنتی نیاور:\n"
+                        $summary=ai_generate("بر اساس این نتایج جستجو، کوتاه و فارسی جواب بده؛ چیزی بیرون از نتایج نساز و هیچ لینک یا نشانی اینترنتی نیاور:\n"
                             .json_encode(array_map(fn($x)=>['title'=>$x['title'],'snippet'=>$x['snippet']],$results),JSON_UNESCAPED_UNICODE)."\nپرسش: ".$q,false,10,1);
                         json_out(['action'=>'web_search','query'=>$q,
                             'replyText'=>$summary?clean_spoken_text($summary['text']):search_answer_text($results)]);
@@ -1926,7 +1954,7 @@ function public_api(string $path,string $method): void {
     }
     if($path==='/api/morning-message'&&$method==='POST'){
         caller_uid($in); rate_limit('ai:'.client_ip(),30,60);
-        $r=gemini_generate("یک پیام روز فارسی گرم و کوتاه بساز. بخش روز: ".($in['dayPart']??'')." حال‌وهوا: ".($in['mood']??'')
+        $r=ai_generate("یک پیام روز فارسی گرم و کوتاه بساز. بخش روز: ".($in['dayPart']??'')." حال‌وهوا: ".($in['mood']??'')
             ." هدف‌های امروز: ".($in['goalsSummary']??'')." گیرنده: ".($in['recipient']??'')
             ."\nفقط JSON: {\"title\":\"\",\"message\":\"\",\"affirmation\":\"\",\"energyTip\":\"\"}",false,20);
         $d=$r?json_decode(trim(preg_replace('/^```(?:json)?|```$/m','',$r['text'])),true):null;
@@ -1936,7 +1964,7 @@ function public_api(string $path,string $method): void {
     }
     if($path==='/api/special-message'&&$method==='POST'){
         caller_uid($in); rate_limit('ai:'.client_ip(),30,60);
-        $r=gemini_generate("یک پیام مناسبتی فارسی بساز. مناسبت: ".($in['occasion']??'')." گیرنده: ".($in['recipient']??'')
+        $r=ai_generate("یک پیام مناسبتی فارسی بساز. مناسبت: ".($in['occasion']??'')." گیرنده: ".($in['recipient']??'')
             ." فرستنده: ".($in['senderName']??'')." لحن: ".($in['tone']??'')." جزئیات: ".mb_substr((string)($in['details']??''),0,500)
             ."\nفقط JSON: {\"title\":\"\",\"text\":\"\",\"shortVersion\":\"\",\"occasion\":\"\"}",false,20);
         $d=$r?json_decode(trim(preg_replace('/^```(?:json)?|```$/m','',$r['text'])),true):null;
@@ -1948,7 +1976,7 @@ function public_api(string $path,string $method): void {
         rate_limit('ai:'.client_ip(),30,60);
         $text=mb_substr(trim((string)($in['text']??'')),0,20000);
         if(mb_strlen($text)<30)json_out(['error'=>'متن طولانی‌تری وارد کنید.'],400);
-        $r=gemini_generate("این متن را فارسی خلاصه کن. فقط JSON: {\"title\":\"\",\"bullets\":[\"\"],\"spokenSummary\":\"\"}\nمتن:\n".$text,false,20);
+        $r=ai_generate("این متن را فارسی خلاصه کن. فقط JSON: {\"title\":\"\",\"bullets\":[\"\"],\"spokenSummary\":\"\"}\nمتن:\n".$text,false,20);
         $d=$r?json_decode(trim(preg_replace('/^```(?:json)?|```$/m','',$r['text'])),true):null;
         if(!is_array($d)||empty($d['spokenSummary']))json_out(['error'=>$aiUnavailable],503);
         json_out(['title'=>(string)($d['title']??'خلاصه متن'),'bullets'=>array_values(array_map('strval',(array)($d['bullets']??[]))),
@@ -1958,7 +1986,7 @@ function public_api(string $path,string $method): void {
         caller_uid($in); rate_limit('ai:'.client_ip(),30,60);
         $name=mb_substr(trim((string)($in['name']??'')),0,100);
         if($name==='')json_out(['error'=>'نام خالی است.'],400);
-        $r=gemini_generate("تلفظ فارسی این نام را بده و یک جمله اعلام تماس بساز. قالب اعلام: ".($in['template']??'')
+        $r=ai_generate("تلفظ فارسی این نام را بده و یک جمله اعلام تماس بساز. قالب اعلام: ".($in['template']??'')
             ."\nنام: ".$name."\nفقط JSON: {\"spokenScript\":\"\",\"persianPhonetic\":\"\"}",false,15);
         $d=$r?json_decode(trim(preg_replace('/^```(?:json)?|```$/m','',$r['text'])),true):null;
         if(!is_array($d)||empty($d['persianPhonetic']))json_out(['error'=>$aiUnavailable],503);
@@ -1968,7 +1996,7 @@ function public_api(string $path,string $method): void {
         rate_limit('ai:'.client_ip(),20,60);
         $names=array_slice(array_filter(array_map(fn($n)=>mb_substr(trim((string)$n),0,100),(array)($in['names']??[]))),0,80);
         if(!$names)json_out(['phonetics'=>new stdClass()]);
-        $r=gemini_generate("تلفظ فارسی هر نام لاتین را بده. فقط JSON به شکل {\"phonetics\":{\"نام لاتین کوچک\":\"تلفظ فارسی\"}}\nنام‌ها: ".implode('، ',$names),false,20);
+        $r=ai_generate("تلفظ فارسی هر نام لاتین را بده. فقط JSON به شکل {\"phonetics\":{\"نام لاتین کوچک\":\"تلفظ فارسی\"}}\nنام‌ها: ".implode('، ',$names),false,20);
         $d=$r?json_decode(trim(preg_replace('/^```(?:json)?|```$/m','',$r['text'])),true):null;
         json_out(['phonetics'=>is_array($d['phonetics']??null)?$d['phonetics']:new stdClass()]);
     }
@@ -1984,7 +2012,7 @@ function public_api(string $path,string $method): void {
                 'spokenSummary'=>$tracks?count($tracks).' قطعه برای '.$q.' پیدا شد.':'برای «'.$q.'» آهنگ مرتبط و قابل پخشی پیدا نشد.',
                 'links'=>[],'officialLinks'=>[],'tracks'=>$tracks,'fetchedAt'=>(int)(microtime(true)*1000)]);
         }
-        $r=gemini_generate("پیشنهاد فیلم و سریال دوبله فارسی با امتیاز بالا بده و هیچ لینک یا نشانی اینترنتی نیاور. سلیقه: ".$q." نوع: ".($in['mediaType']??'both')
+        $r=ai_generate("پیشنهاد فیلم و سریال دوبله فارسی با امتیاز بالا بده و هیچ لینک یا نشانی اینترنتی نیاور. سلیقه: ".$q." نوع: ".($in['mediaType']??'both')
             ."\nفقط JSON: {\"title\":\"\",\"markdownText\":\"\",\"spokenSummary\":\"\"}",true,15,1);
         $d=$r?json_decode(trim(preg_replace('/^```(?:json)?|```$/m','',$r['text'])),true):null;
         if(!is_array($d)||empty($d['spokenSummary']))json_out(['error'=>$aiUnavailable],503);
