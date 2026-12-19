@@ -130,7 +130,7 @@ jobs:
           test -n "$ANDROID_KEY_PASSWORD" || { echo "ANDROID_KEY_PASSWORD secret is missing"; exit 1; }
           test -n "$MYKET_IAB_PUBLIC_KEY" || { echo "MYKET_IAB_PUBLIC_KEY secret is missing"; exit 1; }
           chmod +x gradlew
-          ./gradlew testMyketReleaseUnitTest lintMyketRelease assembleMyketRelease --no-daemon
+          ./gradlew testMyketReleaseUnitTest lintMyketRelease assembleMyketRelease bundleMyketRelease --no-daemon
 
       - name: Verify Myket APK identity, version, signature and permissions
         run: |
@@ -157,6 +157,16 @@ jobs:
           test "$(unzip -Z1 "$APK" | grep -c 'ort-wasm-.*\.wasm$')" = "1" || { echo "Expected exactly one ONNX WASM in APK"; unzip -Z1 "$APK" | grep wasm; exit 1; }
           ls -lh "$APK"
           sha256sum "$APK" | tee myket-apk.sha256
+          # Signed AAB alongside the APK, for stores that take app bundles
+          # (Cafe Bazaar / Google Play format). Same upload key; the bundle
+          # task is fail-closed on signing via validateReleaseConfiguration.
+          AAB="android/app/build/outputs/bundle/myketRelease/app-myketRelease.aab"
+          test -s "$AAB" || { echo "Signed AAB was not produced"; exit 1; }
+          unzip -t "$AAB" > /dev/null
+          unzip -Z1 "$AAB" | grep -q '^base/manifest/AndroidManifest.xml$' || { echo "AAB base manifest missing"; exit 1; }
+          jarsigner -verify "$AAB" > /dev/null || { echo "AAB signature verification failed"; exit 1; }
+          ls -lh "$AAB"
+          sha256sum "$AAB" | tee -a myket-apk.sha256
 
       - name: Upload Myket APK artifact
         uses: actions/upload-artifact@v4
@@ -164,6 +174,7 @@ jobs:
           name: refigho-myket-${{ env.APP_VERSION_NAME }}
           path: |
             android/app/build/outputs/apk/myketRelease/app-myketRelease.apk
+            android/app/build/outputs/bundle/myketRelease/app-myketRelease.aab
             myket-apk.sha256
           if-no-files-found: error
           retention-days: 30
@@ -173,4 +184,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp android/app/build/outputs/apk/myketRelease/app-myketRelease.apk "refigho-myket-${APP_VERSION_NAME}.apk"
-          gh release create "myket-v${APP_VERSION_NAME}" --prerelease --title "Refigho Myket ${APP_VERSION_NAME}" --notes "Signed Myket release APK" "refigho-myket-${APP_VERSION_NAME}.apk" myket-apk.sha256 || gh release upload "myket-v${APP_VERSION_NAME}" "refigho-myket-${APP_VERSION_NAME}.apk" myket-apk.sha256 --clobber
+          cp android/app/build/outputs/bundle/myketRelease/app-myketRelease.aab "refigho-myket-${APP_VERSION_NAME}.aab"
+          gh release create "myket-v${APP_VERSION_NAME}" --prerelease --title "Refigho Myket ${APP_VERSION_NAME}" --notes "Signed Myket release APK + AAB" "refigho-myket-${APP_VERSION_NAME}.apk" "refigho-myket-${APP_VERSION_NAME}.aab" myket-apk.sha256 || gh release upload "myket-v${APP_VERSION_NAME}" "refigho-myket-${APP_VERSION_NAME}.apk" "refigho-myket-${APP_VERSION_NAME}.aab" myket-apk.sha256 --clobber

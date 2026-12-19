@@ -184,8 +184,15 @@ android {
                 signingConfig signingConfigs.release
             }
             buildConfigField "String", "DISTRIBUTION", "\"direct\""
-            minifyEnabled false
-            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            debuggable false
+            // R8 obfuscation + dead-code removal for every release/store
+            // build (myketRelease inherits this). Resource shrinking stays
+            // off on purpose: the WebView/Capacitor asset set references
+            // resources dynamically and a wrongly shrunk resource breaks the
+            // app silently; code obfuscation is the required part.
+            minifyEnabled true
+            shrinkResources false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
         // Store build: same package/signing/version line, but no direct APK
         // self-update permission or background GitHub update checks. Build the
@@ -197,6 +204,14 @@ android {
             }
             buildConfigField "String", "DISTRIBUTION", "\"myket\""
             matchingFallbacks = ['release']
+        }
+    }
+    // AAB (bundleRelease / bundleMyketRelease) for stores that take app
+    // bundles. Language splits stay off so every locale resource ships in
+    // the base module; ABI/density splits keep their defaults.
+    bundle {
+        language {
+            enableSplit = false
         }
     }
 }

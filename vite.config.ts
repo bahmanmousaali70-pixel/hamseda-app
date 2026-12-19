@@ -67,8 +67,18 @@ self.addEventListener('activate', function (event) {
 });
 `.trimStart();
 
-export default defineConfig(() => {
+export default defineConfig(({mode}) => {
   return {
+    // Release hardening: production bundles ship minified, without console
+    // logging or debugger statements and without source maps. Dev serve
+    // keeps console output for debugging.
+    esbuild: {
+      drop: mode === 'production' ? ['console', 'debugger'] : [],
+    },
+    build: {
+      minify: 'esbuild',
+      sourcemap: false,
+    },
     plugins: [
       react(),
       tailwindcss(),
