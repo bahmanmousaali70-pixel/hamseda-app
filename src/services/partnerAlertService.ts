@@ -108,6 +108,7 @@ export function markPartnerAlertHandled(alertId: string): void {
 
 export async function showPartnerAlertSystemNotification(alert: PartnerAlertItem): Promise<void> {
   if (typeof window === 'undefined' || !('Notification' in window)) return;
+  try { if (localStorage.getItem('refigho_notifications_enabled_v1') === 'false') return; } catch { /* ignore */ }
   if (Notification.permission !== 'granted') return;
 
   const options: NotificationOptions & {vibrate?: number[]; renotify?: boolean} = {

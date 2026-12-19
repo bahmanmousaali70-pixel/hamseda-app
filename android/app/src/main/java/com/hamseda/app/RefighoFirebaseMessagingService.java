@@ -37,6 +37,7 @@ public class RefighoFirebaseMessagingService extends FirebaseMessagingService {
     }
 
     private void showNotification(String title, String body) {
+        if (!getSharedPreferences("rmz_native_prefs", MODE_PRIVATE).getBoolean("notifications_enabled", true)) return;
         NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
         if (manager == null) return;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {

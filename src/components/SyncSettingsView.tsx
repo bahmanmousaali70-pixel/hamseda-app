@@ -864,6 +864,14 @@ export const SyncSettingsView: React.FC<SyncSettingsViewProps> = ({
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
+              onClick={() => onUpdateSettings({notificationsEnabled: settings.notificationsEnabled === false})}
+              aria-pressed={settings.notificationsEnabled !== false}
+              className={`min-h-[42px] px-4 rounded-xl text-xs font-bold text-white cursor-pointer ${settings.notificationsEnabled !== false ? 'bg-emerald-700 hover:bg-emerald-800' : 'bg-rose-600 hover:bg-rose-700'}`}
+            >
+              {settings.notificationsEnabled !== false ? 'اعلان‌های رفیقو روشن است · خاموش کردن' : 'اعلان‌های رفیقو خاموش است · روشن کردن'}
+            </button>
+            <button
+              type="button"
               onClick={onRequestNotificationPermission}
               className="min-h-[42px] px-4 rounded-xl border border-emerald-700/40 bg-white dark:bg-[#0B1312] text-emerald-800 dark:text-emerald-200 text-xs font-bold cursor-pointer"
             >
@@ -878,7 +886,7 @@ export const SyncSettingsView: React.FC<SyncSettingsViewProps> = ({
             </button>
           </div>
           <div className="text-[11px] text-slate-500 dark:text-slate-400">
-            وضعیت اعلان: {notifPermission === 'granted' ? 'مجاز' : notifPermission === 'denied' ? 'مسدود در تنظیمات گوشی' : 'هنوز تأیید نشده'} · سرویس پس‌زمینه: {keepAliveActive ? 'روشن' : 'خاموش'}
+            اعلان رفیقو: {settings.notificationsEnabled !== false ? 'روشن' : 'خاموش'} · مجوز گوشی: {notifPermission === 'granted' ? 'مجاز' : notifPermission === 'denied' ? 'مسدود در تنظیمات گوشی' : 'هنوز تأیید نشده'} · سرویس پس‌زمینه: {keepAliveActive ? 'روشن' : 'خاموش'}
           </div>
         </div>
         

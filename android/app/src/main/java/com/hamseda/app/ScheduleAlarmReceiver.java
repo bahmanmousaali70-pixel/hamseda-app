@@ -122,6 +122,7 @@ public class ScheduleAlarmReceiver extends BroadcastReceiver {
     }
 
     private void postHighPriorityNotification(Context context, String id, String title, String body, boolean fullScreen) {
+        if (!context.getSharedPreferences("rmz_native_prefs", Context.MODE_PRIVATE).getBoolean("notifications_enabled", true)) return;
         NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm == null) return;
 

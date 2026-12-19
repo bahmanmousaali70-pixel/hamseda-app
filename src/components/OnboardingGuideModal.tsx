@@ -9,6 +9,8 @@ import {
   Circle,
   ShieldCheck,
   Smartphone,
+  Sparkles,
+  Download,
   X,
 } from 'lucide-react';
 
@@ -57,10 +59,18 @@ const GUIDE_STEPS = [
     icon: BatteryCharging,
   },
   {
+    id: 7,
+    title: 'دانلود کتابخانه صوتی آفلاین',
+    description: 'برای اینکه رفیقو بدون اینترنت هم با صدای طبیعی حرف بزند، مدل صدای آفلاین را یک بار دانلود کن. پیشنهاد ویژه ما موتور چهارم Pocket TTS فارسی است که دو مدل دانلود دارد: مدل سبک q4 حدود ۱۶۹ مگابایت و مدل دقیق ۱۶ بیتی با کیفیت بالاتر. بقیه صداهای آفلاین هم در کتابخانه صوتی هستند: Mana حدود ۶۳٫۵ مگابایت، Amir حدود ۶۰٫۶ مگابایت و AvaCore که همراه برنامه نصب است و دانلود نمی‌خواهد. نگین صدای آنلاین گرم و صمیمی است و دانلود نمی‌خواهد؛ برای حرف زدن بدون اینترنت، یکی از مدل‌های آفلاین بالا را دانلود کن.',
+    action: 'دانلود از کتابخانه صوتی',
+    icon: Download,
+    featured: true,
+  },
+  {
     id: 6,
     title: 'اعلان‌ها',
-    description: 'برای یادآور و خبرهای برنامه، اعلان رفیقو را مجاز کن. بدون آن هم برنامه کار می‌کند، فقط یادآورها بی‌صدا می‌شوند.',
-    action: 'تنظیم اعلان و پس‌زمینه',
+    description: 'برای یادآور و خبرهای برنامه، اعلان رفیقو را مجاز کن. هر وقت هم خواستی، از تنظیمات برنامه اعلان‌های رفیقو را خاموش یا دوباره روشن کن؛ خاموش باشد هیچ اعلانی از رفیقو نمی‌بینی.',
+    action: 'روشن و خاموش کردن اعلان‌ها',
     icon: BellRing,
   },
 ] as const;
@@ -91,7 +101,7 @@ export const OnboardingGuideModal: React.FC<OnboardingGuideModalProps> = ({
 
   const remaining = GUIDE_STEPS.length - completed.length;
   const progressLabel = useMemo(
-    () => `انجام‌شده: ${completed.length} از ۶ · باقی‌مانده: ${remaining}`,
+    () => `انجام‌شده: ${completed.length} از ${GUIDE_STEPS.length} · باقی‌مانده: ${remaining}`,
     [completed.length, remaining]
   );
 
@@ -132,24 +142,29 @@ export const OnboardingGuideModal: React.FC<OnboardingGuideModalProps> = ({
           <div className="rounded-2xl border border-emerald-300/70 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/35 p-3">
             <div className="flex items-center justify-between gap-3 text-xs font-extrabold text-emerald-800 dark:text-emerald-200">
               <span>پیشرفت راه‌اندازی</span>
-              <span>{completed.length} / ۶</span>
+              <span>{completed.length} / {GUIDE_STEPS.length}</span>
             </div>
             <div className="mt-2 h-2.5 rounded-full bg-emerald-200 dark:bg-emerald-900 overflow-hidden">
               <div className="h-full rounded-full bg-emerald-600 transition-all" style={{width: `${(completed.length / GUIDE_STEPS.length) * 100}%`}} />
             </div>
           </div>
 
-          {GUIDE_STEPS.map((step) => {
+          {GUIDE_STEPS.map((step, stepIndex) => {
             const Icon = step.icon;
             const isDone = completed.includes(step.id);
             return (
-              <section key={step.id} className={`min-w-0 rounded-2xl border p-3 min-[380px]:p-3.5 sm:p-4 space-y-3 ${isDone ? 'border-emerald-300 bg-emerald-50/60 dark:border-emerald-800 dark:bg-emerald-950/20' : 'border-[var(--luxury-border)] bg-[var(--luxury-subtle)]'}`}>
+              <section key={step.id} className={`min-w-0 rounded-2xl border p-3 min-[380px]:p-3.5 sm:p-4 space-y-3 ${isDone ? 'border-emerald-300 bg-emerald-50/60 dark:border-emerald-800 dark:bg-emerald-950/20' : ('featured' in step && step.featured ? 'border-amber-400/70 bg-gradient-to-b from-amber-500/15 to-transparent shadow-[0_0_24px_rgba(245,158,11,0.18)]' : 'border-[var(--luxury-border)] bg-[var(--luxury-subtle)]')}`}>
                 <div className="flex items-start gap-3">
                   <div className="w-9 h-9 rounded-xl bg-emerald-700/10 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
                     <Icon className="w-4 h-4" />
                   </div>
                   <div className="flex-1 min-w-0">
-                    <h3 className="break-words text-sm font-extrabold text-slate-900 dark:text-white">{step.id}. {step.title}</h3>
+                    <h3 className="break-words text-sm font-extrabold text-slate-900 dark:text-white">{stepIndex + 1}. {step.title}</h3>
+                    {'featured' in step && step.featured && (
+                      <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-amber-400 px-2 py-0.5 text-[11px] font-extrabold text-amber-950">
+                        <Sparkles className="w-3 h-3" /> پیشنهاد ویژه
+                      </span>
+                    )}
                     <p className="mt-1 break-words text-xs leading-6 text-slate-600 dark:text-slate-300">{step.description}</p>
                   </div>
                   {isDone ? <Check className="w-5 h-5 text-emerald-600 shrink-0" /> : <Circle className="w-5 h-5 text-slate-300 dark:text-slate-600 shrink-0" />}

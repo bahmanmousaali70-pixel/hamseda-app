@@ -302,6 +302,8 @@ export interface AppSettings {
   autoOpenMorning: boolean;
   /** سلام خودکار هنگام ورود به برنامه (پیش‌فرض: روشن). خاموش = هیچ سلام ورودی گفته نمی‌شود. */
   autoGreetingEnabled: boolean;
+  /** اعلان‌های رفیقو روشن/خاموش (پیش‌فرض روشن). خاموش = هیچ اعلان برنامه نمایش داده نمی‌شود. */
+  notificationsEnabled: boolean;
   nightMovieAutoCheck: boolean;
   nightMovieTime: string;
 }

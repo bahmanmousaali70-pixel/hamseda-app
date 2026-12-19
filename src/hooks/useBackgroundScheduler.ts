@@ -76,6 +76,7 @@ export function useBackgroundScheduler(params: {
 
   const showSystemNotification = useCallback(
     async (title: string, body: string, scheduleId: string) => {
+      try { if (localStorage.getItem('refigho_notifications_enabled_v1') === 'false') return; } catch { /* ignore */ }
       if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
       try {
         if ('serviceWorker' in navigator) {

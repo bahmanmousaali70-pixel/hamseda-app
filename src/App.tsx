@@ -237,6 +237,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   announceSms: true,
   autoOpenMorning: true,
   autoGreetingEnabled: true,
+  notificationsEnabled: true,
   nightMovieAutoCheck: false,
   nightMovieTime: '22:00',
 };
@@ -454,6 +455,7 @@ export default function App() {
         typeof saved.autoGreetingEnabled === 'boolean'
           ? saved.autoGreetingEnabled
           : saved.autoOpenMorning !== false,
+      notificationsEnabled: saved.notificationsEnabled !== false,
       defaultVoice: sanitizeVoiceName(saved.defaultVoice, DEFAULT_SETTINGS.defaultVoice),
       myName: normalizedMyName,
       partnerName: normalizedPartnerName,
@@ -823,6 +825,7 @@ export default function App() {
       );
     }
     localStorage.setItem(STORAGE_KEYS.settings, JSON.stringify(settings));
+    try { localStorage.setItem('refigho_notifications_enabled_v1', String(settings.notificationsEnabled !== false)); } catch { /* ignore */ }
     syncAnnounceTogglesToNative({
       announceCalls:
         settings.announceCalls &&
@@ -839,6 +842,7 @@ export default function App() {
       preferOfflineSpeech,
       preferredOfflineEngine,
       speechRate: settings.speechRate,
+      notificationsEnabled: settings.notificationsEnabled !== false,
     });
   }, [settings, localVoiceControls, preferOfflineSpeech, preferredOfflineEngine]);
 
@@ -1893,6 +1897,12 @@ export default function App() {
     if (step === 5) {
       const result = await openBatteryAndAutostartSettingsNative();
       if (!result) showToast('تنظیم باتری و اجرای خودکار فقط در نسخه اندروید (APK) در دسترس است.');
+      return;
+    }
+    if (step === 7) {
+      setOnboardingOpen(false);
+      setActiveTab('voice');
+      showToast('کتابخانه صوتی باز شد؛ مدل آفلاین دلخواهت را دانلود کن. پیشنهاد ویژه: موتور چهارم Pocket TTS فارسی.');
       return;
     }
     if (step === 6) {

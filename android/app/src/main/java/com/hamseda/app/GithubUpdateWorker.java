@@ -164,6 +164,7 @@ public class GithubUpdateWorker extends Worker {
     }
 
     private void showInstallNotification(Context context,File apk,String version,String tag)throws Exception{
+        if (!context.getSharedPreferences("rmz_native_prefs", Context.MODE_PRIVATE).getBoolean("notifications_enabled", true)) return;
         if(Build.VERSION.SDK_INT>=Build.VERSION_CODES.O){
             NotificationChannel ch=new NotificationChannel(CHANNEL_ID,"به‌روزرسانی رفیقو",NotificationManager.IMPORTANCE_DEFAULT);
             ch.setDescription("دریافت و نصب به‌روزرسانی رسمی رفیقو");
