@@ -32,6 +32,7 @@ import {
 } from 'lucide-react';
 import {toPersianDigits, VOICE_PERSONAS} from '../data/persianLibrary';
 import {RefighoCharacter} from './RefighoCharacter';
+import {useAssistantPhoto} from '../services/assistantPhoto';
 import {apiUrl, safeReadJsonResponse} from '../services/apiConfig';
 import {
   isEchoOfAssistant,
@@ -290,6 +291,7 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
   const selfName = getSelfName(settings, deviceOwner);
   const partnerOtherName = getPartnerNameForDevice(settings, deviceOwner);
   const assistantName = settings.assistantName?.trim() || 'رفیقو';
+  const assistantPhoto = useAssistantPhoto();
   const wakeLoopEnabled = Boolean(settings.assistantWakeWordEnabled);
 
   const [assistantNameDraft, setAssistantNameDraft] = useState(assistantName);
@@ -325,7 +327,7 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
     {
       id: 'welcome-msg',
       sender: 'assistant',
-      text: `سلام ${selfName} عزیز! من ${assistantName}، دستیار صوتی شخصی گوشی شما هستم. هر دستوری داری (تماس، پیامک، ساعت، عکس و فیلم، ضبط صدا، کم و زیاد کردن صدا، سایلنت/ویبره، رادیو یا هر سوالی) بگو تا انجام بدم.`,
+      text: `سلام ${selfName} جان! من ${assistantName}م؛ بگو چی کار کنم برات؟`,
       timestamp: nowTimeClock(),
     },
   ]);
@@ -1156,26 +1158,27 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
     <div className={`rf-assistant-page ${showAssistantSettings ? 'rf-show-settings' : ''} ${keyboardOpen ? 'rf-keyboard-open' : ''}`}>
       {/* Identity & Name Customization */}
       <section className="luxury-card rf-assistant-hero">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+        <div className="rf-assistant-identity flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="flex flex-col items-center text-center sm:flex-row sm:text-right gap-4">
             <RefighoCharacter
               name={assistantName}
               face={settings.assistantFace || 'mint'}
+            photoUrl={assistantPhoto}
               mood={isListeningOnce ? 'listening' : isSpeaking ? 'speaking' : isBusy ? 'thinking' : nameSavedFlash ? 'happy' : 'idle'}
               size={104}
             />
             <div>
-            <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+            <div className="rf-assistant-eyebrow flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
               <Sparkles className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
               <span>دستیار شخصی صوتی و هوشمند روی گوشی {selfName}</span>
             </div>
             <h1 className="mt-2 text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white text-balance">
-              سلام {selfName} عزیز، من «{assistantName}» هستم
+              سلام {selfName} جان، من {assistantName}م
             </h1>
             <p className="rf-assistant-desc mt-1 text-xs leading-6 text-slate-600 dark:text-slate-300 max-w-2xl">
               با صدای خودت یا تایپ فرمان بگو: ساعت چنده، به {partnerOtherName} پیامک بده، تماس بگیر یا قطع کن، عکس و فیلم بگیر، صدا ضبط کن، سایلنت/ویبره بگذار یا هر سوالی بپرس.
             </p>
-            <p className="mt-2 text-xs font-bold text-emerald-700 dark:text-emerald-300" aria-live="polite">
+            <p className="rf-assistant-status mt-2 text-xs font-bold text-emerald-700 dark:text-emerald-300" aria-live="polite">
               {isListeningOnce ? 'دارم گوش می‌دم…' : isSpeaking ? 'دارم جواب می‌دم…' : isBusy ? 'بذار چک کنم، چند لحظه صبر کن…' : 'منتظر فرمان توام رفیق'}
             </p>
             </div>
@@ -1184,8 +1187,8 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
         </div>
 
         {/* Wake-word & Microphone Controls */}
-        <div className="mt-6 pt-5 border-t border-slate-100 dark:border-emerald-950/60 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex flex-wrap items-center gap-3">
+        <div className="rf-assistant-actions mt-6 pt-5 border-t border-slate-100 dark:border-emerald-950/60 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="rf-primary-actions flex flex-wrap items-center gap-3">
             <button
               type="button"
               onClick={() => void handleListenOnce()}
@@ -1204,7 +1207,7 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
               </span>
             </button>
             {(isListeningOnce || isSpeaking) && (
-              <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800" aria-label="سطح صدای واقعی میکروفون">
+              <div className="rf-speech-level mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800" aria-label="سطح صدای واقعی میکروفون">
                 <div className="h-full rounded-full bg-teal-500 transition-[width] duration-100" style={{width: (isListeningOnce ? Math.max(5, Math.round(speechRms * 100)) : isSpeaking ? 45 : 0) + '%'}} />
               </div>
             )}
@@ -1222,7 +1225,7 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
               <button
                 type="button"
                 onClick={onStopSpeech}
-                className="min-h-[52px] px-4 rounded-xl bg-slate-900 dark:bg-slate-800 text-white text-xs font-semibold flex items-center gap-2 cursor-pointer"
+                className="rf-stop-chip min-h-[52px] px-4 rounded-xl bg-slate-900 dark:bg-slate-800 text-white text-xs font-semibold flex items-center gap-2 cursor-pointer"
               >
                 <Square className="w-4 h-4" />
                 <span>توقف صحبت {assistantName}</span>
@@ -1233,7 +1236,7 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
               <button
                 type="button"
                 onClick={() => executeUtterance('ضبط صدا را متوقف کن', true)}
-                className="min-h-[52px] px-4 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold flex items-center gap-2 cursor-pointer"
+                className="rf-stop-chip min-h-[52px] px-4 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold flex items-center gap-2 cursor-pointer"
               >
                 <Square className="w-4 h-4" />
                 <span>توقف و ذخیره ضبط صدا</span>
@@ -1241,11 +1244,13 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="rf-wake-wrap flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={handleToggleWakeWord}
-              className={`min-h-[44px] px-4 py-2.5 rounded-xl border text-xs font-semibold flex items-center gap-2 transition-colors cursor-pointer ${
+              aria-label={wakeLoopEnabled ? `گوش‌به‌زنگ صدا زدن «${assistantName}» روشن است؛ برای خاموش کردن بزن` : `گوش‌به‌زنگ صدا زدن «${assistantName}» خاموش است؛ برای روشن کردن بزن`}
+              title={wakeLoopEnabled ? `گوش‌به‌زنگ «${assistantName}» روشن است` : `گوش‌به‌زنگ «${assistantName}» خاموش است`}
+              className={`rf-wake-toggle min-h-[44px] px-4 py-2.5 rounded-xl border text-xs font-semibold flex items-center gap-2 transition-colors cursor-pointer ${
                 wakeLoopEnabled && wakeStatus.state === 'error'
                   ? 'border-rose-400 bg-rose-50 text-rose-900 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-200'
                   : wakeLoopEnabled
@@ -1254,17 +1259,16 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
               }`}
             >
               <Mic className="w-4 h-4" />
-              <span>
+              <span className="rf-wake-label">
                 {wakeLoopEnabled
                   ? wakeStatus.state === 'error'
-                    ? `خطا در گوش‌به‌زنگ «${assistantName}»`
+                    ? 'گوش‌به‌زنگ: خطا'
                     : wakeStatus.state === 'preparing'
-                      ? `در حال آماده‌سازی شنود آفلاین «${assistantName}»...`
-                      : isWakeListening
-                        ? `گوش‌به‌زنگ صدای «${assistantName}» روشن است...`
-                        : `گوش‌به‌زنگ «${assistantName}» آماده است`
-                  : `گوش‌به‌زنگ صدا زدن «${assistantName}»`}
+                      ? 'آماده‌سازی…'
+                      : 'گوش‌به‌زنگ'
+                  : 'گوش‌به‌زنگ'}
               </span>
+              <span className={`rf-wake-dot ${wakeLoopEnabled && wakeStatus.state !== 'error' ? 'is-on' : ''}`} aria-hidden="true" />
             </button>
 
           </div>
@@ -1293,7 +1297,7 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
 
       {/* Pending Multi-Turn Call / SMS Confirmation Banner */}
       {pendingIntent && (
-        <section className="rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-800/70 p-4 sm:p-5 space-y-3">
+        <section className="rf-pending-banner rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-800/70 p-4 sm:p-5 space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
             <div className="text-sm text-amber-950 dark:text-amber-100 flex-1 space-y-2">
               {pendingIntent.type === 'awaiting_call_confirmation' ? (
@@ -1377,15 +1381,6 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
       <div className="rf-assistant-body">
         {/* Chat & Command Input */}
         <section className="luxury-card rf-assistant-chat">
-          <div className="flex items-center justify-between border-b border-slate-100 dark:border-emerald-950/60 pb-3">
-            <h2 className="text-base font-bold text-slate-900 dark:text-white">
-              گفت‌وگو و اجرای دستورات «{assistantName}»
-            </h2>
-            <span className="text-xs text-slate-500 dark:text-slate-400">
-              {toPersianDigits(syncedContacts.length)} مخاطب همگام‌شده برای تماس و پیامک
-            </span>
-          </div>
-
           <div className="rf-assistant-messages" ref={messagesRef}>
             {messages.map((msg) => (
               <div
@@ -1461,58 +1456,13 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
             <div ref={chatEndRef} />
           </div>
 
-          <form ref={chatFormRef} onSubmit={handleTextSubmit} className="rf-chat-form flex gap-2 pt-2 border-t border-slate-100 dark:border-emerald-950/60">
-            <input
-              type="text"
-              value={textInput}
-              onChange={(e) => setTextInput(e.target.value)}
-              onFocus={() => {
-                inputFocusedRef.current = true;
-                setKeyboardOpen(true);
-              }}
-              onBlur={() => window.setTimeout(() => {
-                if (document.activeElement?.tagName !== 'INPUT' && document.activeElement?.tagName !== 'TEXTAREA') {
-                  inputFocusedRef.current = false;
-                  setKeyboardOpen(false);
-                }
-              }, 150)}
-              placeholder={
-                pendingIntent?.type === 'awaiting_sms_body'
-                  ? `متن پیامک به ${pendingIntent.targetName} را بنویسید...`
-                  : pendingIntent?.type === 'awaiting_search_query'
-                    ? 'موضوع مورد نظر برای جستجو در اینترنت را بنویسید...'
-                    : `مثلاً: ${assistantName} ساعت چنده؟ یا به ${partnerOtherName} پیامک بده...`
-              }
-              className="rf-chat-input flex-1 min-w-0 min-h-[46px] rounded-xl border border-slate-200 dark:border-emerald-950 bg-slate-50 dark:bg-[#0D1614] px-3.5 text-base text-slate-900 dark:text-white focus:outline-none focus:border-emerald-700"
-            />
-            <button
-              type="button"
-              onClick={() => void handleListenOnce()}
-              title="ویس بفرست؛ حرفت به متن تبدیل می‌شود"
-              className={`min-h-[46px] px-4 rounded-xl text-white text-sm font-semibold flex items-center gap-1.5 cursor-pointer shrink-0 ${isListeningOnce ? 'bg-amber-600' : 'bg-teal-600 hover:bg-teal-700'}`}
-            >
-              <Mic className="w-4 h-4" />
-              <span>ویس</span>
-            </button>
-            <button
-              type="submit"
-              disabled={isBusy || !textInput.trim()}
-              className="min-h-[46px] px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white text-sm font-semibold flex items-center gap-1.5 cursor-pointer shrink-0"
-            >
-              <Send className="w-4 h-4" />
-              <span>اجرا</span>
-            </button>
-          </form>
-        </section>
-
         {/* Quick Command Buttons */}
-        <section className={`luxury-card rf-assistant-quick ${showQuick ? 'rf-open' : ''}`}>
-          <div>
-            <h2 className="text-base font-bold text-slate-900 dark:text-white">
-              دستورهای فوری تک‌ضربه‌ای
-            </h2>
-            <button type="button" onClick={() => setShowQuick(v => !v)} aria-expanded={showQuick} className="rf-quick-toggle">{showQuick ? 'بستن دستورها' : 'نمایش همه دستورها'}</button>
-          </div>
+        <div className={`rf-assistant-quick ${showQuick ? 'rf-open' : ''}`}>
+          <button type="button" onClick={() => setShowQuick(v => !v)} aria-expanded={showQuick} className="rf-quick-toggle">
+            <Sparkles className="w-4 h-4" aria-hidden="true" />
+            <span>{showQuick ? 'بستن دستورهای فوری' : 'دستورهای فوری'}</span>
+            <span className="rf-quick-chevron" aria-hidden="true">{showQuick ? '⌃' : '⌄'}</span>
+          </button>
 
           <div className="rf-quick-grid">
             {quickCommands.map((qc) => {
@@ -1543,11 +1493,56 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
               );
             })}
           </div>
+        </div>
+
+          <form ref={chatFormRef} onSubmit={handleTextSubmit} className="rf-chat-form flex gap-2 pt-2 border-t border-slate-100 dark:border-emerald-950/60">
+            <input
+              type="text"
+              value={textInput}
+              onChange={(e) => setTextInput(e.target.value)}
+              onFocus={() => {
+                inputFocusedRef.current = true;
+                setShowQuick(false);
+                setKeyboardOpen(true);
+              }}
+              onBlur={() => window.setTimeout(() => {
+                if (document.activeElement?.tagName !== 'INPUT' && document.activeElement?.tagName !== 'TEXTAREA') {
+                  inputFocusedRef.current = false;
+                  setKeyboardOpen(false);
+                }
+              }, 150)}
+              placeholder={
+                pendingIntent?.type === 'awaiting_sms_body'
+                  ? `متن پیامک به ${pendingIntent.targetName} را بنویسید...`
+                  : pendingIntent?.type === 'awaiting_search_query'
+                    ? 'موضوع مورد نظر برای جستجو در اینترنت را بنویسید...'
+                    : `مثلاً: ${assistantName} ساعت چنده؟ یا به ${partnerOtherName} پیامک بده...`
+              }
+              className="rf-chat-input flex-1 min-w-0 min-h-[46px] rounded-xl border border-slate-200 dark:border-emerald-950 bg-slate-50 dark:bg-[#0D1614] px-3.5 text-base text-slate-900 dark:text-white focus:outline-none focus:border-emerald-700"
+            />
+            <button
+              type="button"
+              onClick={() => void handleListenOnce()}
+              title="ویس بفرست؛ حرفت به متن تبدیل می‌شود"
+              aria-label="ویس بفرست؛ حرفت به متن تبدیل می‌شود"
+              className={`rf-voice-button min-h-[46px] px-4 rounded-xl text-white text-sm font-semibold flex items-center gap-1.5 cursor-pointer shrink-0 ${isListeningOnce ? 'bg-amber-600' : 'bg-teal-600 hover:bg-teal-700'}`}
+            >
+              <Mic className="w-5 h-5" />
+            </button>
+            <button
+              type="submit"
+              disabled={isBusy || !textInput.trim()}
+              className="min-h-[46px] px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white text-sm font-semibold flex items-center gap-1.5 cursor-pointer shrink-0"
+            >
+              <Send className="w-4 h-4" />
+              <span>اجرا</span>
+            </button>
+          </form>
         </section>
       </div>
 
       {callActive && (
-        <div className="fixed inset-0 z-[90] flex flex-col items-center justify-between gap-3 overflow-hidden bg-[#04121f]/97 px-5 py-5 text-white" role="dialog" aria-label="تماس زنده با دستیار">
+        <div className="rf-live-call fixed inset-0 z-[90] flex flex-col items-center justify-between gap-3 overflow-hidden bg-[#04121f]/97 px-5 py-5 text-white" role="dialog" aria-label="تماس زنده با دستیار">
           <div className="text-center">
             <p className="text-sm text-teal-300 font-bold">{assistantName} · تماس زنده</p>
             <p className="mt-1 text-xs text-slate-300">
@@ -1558,10 +1553,11 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
           <RefighoCharacter
             name={assistantName}
             face={settings.assistantFace || 'mint'}
+            photoUrl={assistantPhoto}
             mood={isListeningOnce ? 'listening' : isSpeaking ? 'speaking' : isBusy ? 'thinking' : 'idle'}
             size={148}
           />
-          <div className="w-full max-w-md min-h-0 flex-1 space-y-2 overflow-y-auto">
+          <div className="rf-live-call-messages w-full max-w-md min-h-0 flex-1 space-y-2 overflow-y-auto">
             {messages.slice(-4).map((msg) => (
               <div key={msg.id} className={`rounded-2xl px-4 py-2.5 text-sm leading-7 ${msg.sender === 'user' ? 'bg-teal-700/80 mr-8' : 'bg-white/10 ml-8'}`}>
                 <span className="block text-[11px] opacity-70">{msg.sender === 'user' ? selfName : assistantName}</span>
@@ -1570,17 +1566,27 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
             ))}
             <div ref={chatEndRef} />
           </div>
-          <form onSubmit={handleTextSubmit} className="flex w-full max-w-md gap-2">
+          <form onSubmit={handleTextSubmit} className="rf-live-call-form flex w-full max-w-md gap-2">
             <input
               type="text"
               value={textInput}
               onChange={(e) => setTextInput(e.target.value)}
+              onFocus={() => {
+                inputFocusedRef.current = true;
+                setKeyboardOpen(true);
+              }}
+              onBlur={() => window.setTimeout(() => {
+                if (document.activeElement?.tagName !== 'INPUT' && document.activeElement?.tagName !== 'TEXTAREA') {
+                  inputFocusedRef.current = false;
+                  setKeyboardOpen(false);
+                }
+              }, 150)}
               placeholder="یا اینجا بنویس…"
               className="flex-1 min-w-0 min-h-[48px] rounded-2xl border border-white/20 bg-white/10 px-4 text-base text-white placeholder:text-slate-400 focus:outline-none"
             />
             <button type="submit" disabled={isBusy || !textInput.trim()} className="min-h-[48px] px-4 rounded-2xl bg-teal-600 disabled:opacity-50 text-white text-sm font-bold cursor-pointer">بفرست</button>
           </form>
-          <div className="flex items-center gap-6">
+          <div className="rf-live-call-controls flex items-center gap-6">
             <button
               type="button"
               onClick={() => void handleListenOnce()}

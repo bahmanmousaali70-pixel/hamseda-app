@@ -388,7 +388,10 @@ export function detectPhotoChainCommand(raw: string): AssistantChainStep[] | nul
   const wantsStory = Boolean(storyMatch) && /(استوری\s*(کن|کنش|بذار|بزار|بگذار)|ببر.*استوری|عکس.*استوری)/.test(text);
   const shareVerb = /(ببرش|ببر|بفرستش|بفرست|اشتراک\s*(بذار|بزار|گذاری)|شیر\s*کن|منتشر\s*کن|پست\s*(کن|بذار|بزار))/.test(text);
   const target = SHARE_TARGETS.find((t) => t.pattern.test(text));
-  const wantsShare = wantsStory || (shareVerb && (hasPhotoWord || Boolean(target)));
+  // «ببرم تو اینستا» means "take ME to Instagram" (open the app), not
+  // "take the photo": sharing needs a photo word, a story, or the
+  // object pronoun in «ببرش/بفرستش».
+  const wantsShare = wantsStory || (shareVerb && hasPhotoWord) || (/(ببرش|بفرستش)/.test(text) && Boolean(target));
   const editHits = EDIT_OPS.filter((e) => e.pattern.test(text));
   const wantsEdit = editHits.length > 0 && (hasPhotoWord || wantsShare || /ادیت|ویرایش/.test(text));
 

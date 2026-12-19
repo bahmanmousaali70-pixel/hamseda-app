@@ -12,12 +12,12 @@ describe('keyboard + entry crash (1.0.1673 regression)', () => {
     assert.match(view, /rf-chat-input flex-1 min-w-0/);
   });
 
-  it('keyboard-open layout hides dock, quick commands and chat header', () => {
+  it('keyboard-open layout hides dock, actions, wake chip and quick commands', () => {
     const css = read('src/index.css');
     assert.match(css, /rf-shell-assistant:has\(\.rf-keyboard-open\)>nav\.rf-shell-dock\{display:none\}/);
-    assert.match(css, /rf-keyboard-open \.rf-assistant-quick\{display:none\}/);
-    assert.match(css, /rf-keyboard-open \.rf-assistant-chat>div:first-child\{display:none\}/);
+    assert.match(css, /rf-keyboard-open \.rf-assistant-actions,[\s\S]*?rf-keyboard-open \.rf-assistant-quick\{display:none !important\}/);
     assert.match(css, /rf-keyboard-open \.rf-chat-form\{flex:0 0 auto/);
+    assert.match(css, /\.rf-live-call\{height:var\(--rf-visual-height,100dvh\)/);
   });
 
   it('heavy precache never starts on app entry', () => {

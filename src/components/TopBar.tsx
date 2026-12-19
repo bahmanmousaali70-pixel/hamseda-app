@@ -1,4 +1,4 @@
-import React, {useState} from 'react';
+import React, {useRef, useState} from 'react';
 import type {AppSettings} from '../types/app';
 import {
   AudioLines,
@@ -6,6 +6,7 @@ import {
   Download,
   HeartHandshake,
   HelpCircle,
+  ImagePlus,
   LayoutGrid,
   Megaphone,
   Mic,
@@ -16,6 +17,7 @@ import {
   RefreshCw,
   Settings,
   Sun,
+  Trash2,
   Volume2,
   VolumeX,
   Users,
@@ -30,6 +32,7 @@ import {usePWAInstall} from '../hooks/usePWAInstall';
 import {RefighoCharacter} from './RefighoCharacter';
 import {openVoiceInputSettingsNative} from '../services/nativeAndroidBridge';
 import {FACE_LABELS, PERSONA_LABELS, type AssistantFace, type AssistantPersona} from '../services/assistantMemory';
+import {fileToAssistantPhotoDataUrl, removeAssistantPhoto, setAssistantPhoto, useAssistantPhoto} from '../services/assistantPhoto';
 
 interface TopBarProps {
   activeTab: AppTab;
@@ -119,6 +122,27 @@ export const TopBar: React.FC<TopBarProps> = ({
   const [showThemeMenu, setShowThemeMenu] = useState(false);
   const [showSettingsMenu, setShowSettingsMenu] = useState(false);
   const [assistantNameDraft, setAssistantNameDraft] = useState('');
+  const assistantPhoto = useAssistantPhoto();
+  const photoInputRef = useRef<HTMLInputElement | null>(null);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [photoError, setPhotoError] = useState('');
+
+  const handleAssistantPhotoFile = async (file: File | undefined) => {
+    if (!file) return;
+    setPhotoBusy(true);
+    setPhotoError('');
+    try {
+      const dataUrl = await fileToAssistantPhotoDataUrl(file);
+      if (!setAssistantPhoto(dataUrl)) {
+        setPhotoError('حافظه گوشی برای ذخیره عکس جا نداشت؛ یک عکس دیگر انتخاب کن.');
+      }
+    } catch (err) {
+      setPhotoError(err instanceof Error ? err.message : 'عکس انتخاب نشد؛ دوباره تلاش کن.');
+    } finally {
+      setPhotoBusy(false);
+      if (photoInputRef.current) photoInputRef.current.value = '';
+    }
+  };
 
   const activeThemeMeta = getThemeMeta(theme);
   const isDrawerTabActive =
@@ -154,7 +178,7 @@ export const TopBar: React.FC<TopBarProps> = ({
               }}
               className="flex items-center gap-2 text-base md:text-lg font-extrabold tracking-tight text-slate-900 dark:text-slate-50 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-emerald-600 rounded-lg px-1"
             >
-              <RefighoCharacter mood={activeTab === 'assistant' ? 'happy' : 'idle'} name={assistantName} face={assistantFace} size={44} />
+              <RefighoCharacter mood={activeTab === 'assistant' ? 'happy' : 'idle'} name={assistantName} face={assistantFace} photoUrl={assistantPhoto} size={44} />
               <span>رفیقو</span>
             </button>
             <button
@@ -335,7 +359,27 @@ export const TopBar: React.FC<TopBarProps> = ({
             <p className="text-xs font-bold mb-2 opacity-80">شخصیت گفت‌وگو</p>
             <div className="grid grid-cols-2 gap-2 mb-4">{(Object.keys(PERSONA_LABELS) as AssistantPersona[]).map((id)=>(<button key={id} type="button" onClick={()=>onChangeAssistantPersona(id)} className={`min-h-[46px] px-3 rounded-2xl border text-xs font-bold cursor-pointer ${assistantPersona===id?'border-cyan-300 bg-cyan-400/20':'border-[var(--luxury-border)]'}`}>{PERSONA_LABELS[id]}</button>))}</div>
             <p className="text-xs font-bold mb-2 opacity-80">چهره دستیار</p>
-            <div className="grid grid-cols-4 gap-2 mb-4">{(Object.keys(FACE_LABELS) as AssistantFace[]).map((id)=>(<button key={id} type="button" onClick={()=>onChangeAssistantFace(id)} className={`min-h-[58px] px-1 rounded-2xl border text-[11px] font-bold cursor-pointer flex flex-col items-center justify-center ${assistantFace===id?'border-cyan-300 bg-cyan-400/20':'border-[var(--luxury-border)]'}`}><RefighoCharacter mood="idle" name={assistantName} face={id} size={34} />{FACE_LABELS[id]}</button>))}</div>
+            <div className="flex items-center gap-3 mb-3">
+              <RefighoCharacter mood="happy" name={assistantName} face={assistantFace} photoUrl={assistantPhoto} size={58} />
+              <div className="flex-1 min-w-0">
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" disabled={photoBusy} onClick={() => photoInputRef.current?.click()} className="min-h-[44px] px-3 rounded-2xl bg-cyan-600 text-white text-xs font-bold cursor-pointer flex items-center gap-1.5 disabled:opacity-60">
+                    <ImagePlus className="w-4 h-4" />
+                    {photoBusy ? 'در حال آماده‌کردن عکس…' : assistantPhoto ? 'تغییر عکس از گالری' : 'انتخاب عکس از گالری'}
+                  </button>
+                  {assistantPhoto && (
+                    <button type="button" onClick={() => { removeAssistantPhoto(); setPhotoError(''); }} className="min-h-[44px] px-3 rounded-2xl border border-rose-400/60 text-rose-300 text-xs font-bold cursor-pointer flex items-center gap-1.5">
+                      <Trash2 className="w-4 h-4" />
+                      حذف عکس
+                    </button>
+                  )}
+                </div>
+                <p className="text-[11px] leading-5 opacity-70 mt-1.5">عکس دلخواهت چهره {assistantName} می‌شود و فقط روی همین گوشی می‌ماند؛ به سرور فرستاده نمی‌شود.</p>
+                {photoError && <p className="text-[11px] leading-5 text-rose-300 mt-1" role="alert">{photoError}</p>}
+              </div>
+              <input ref={photoInputRef} type="file" accept="image/*" className="hidden" aria-label="انتخاب عکس چهره دستیار از گالری" onChange={(e) => void handleAssistantPhotoFile(e.target.files?.[0])} />
+            </div>
+            <div className="grid grid-cols-4 gap-2 mb-4">{(Object.keys(FACE_LABELS) as AssistantFace[]).map((id)=>(<button key={id} type="button" onClick={()=>{ removeAssistantPhoto(); onChangeAssistantFace(id); }} className={`min-h-[58px] px-1 rounded-2xl border text-[11px] font-bold cursor-pointer flex flex-col items-center justify-center ${!assistantPhoto && assistantFace===id?'border-cyan-300 bg-cyan-400/20':'border-[var(--luxury-border)]'}`}><RefighoCharacter mood="idle" name={assistantName} face={id} size={34} />{FACE_LABELS[id]}</button>))}</div>
             <p className="text-xs font-bold mb-2 opacity-80">نام دستیار</p>
             <div className="flex gap-2 mb-4">
               <input value={assistantNameDraft} onChange={(e) => setAssistantNameDraft(e.target.value)} className="flex-1 min-h-[44px] px-3 rounded-xl border border-[var(--luxury-border)] bg-transparent text-sm" placeholder="مثلاً رفیقو" />

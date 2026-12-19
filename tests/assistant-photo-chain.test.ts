@@ -33,6 +33,8 @@ describe('multi-step photo chain by voice', () => {
       'نور صفحه رو روشن تر کن',
       'استوری اینستاگرام چیه',
       'رادیو جوان رو باز کن',
+      'ببرم تو اینستا',
+      'ببرم توی اینستاگرام',
     ]) {
       assert.equal(detectPhotoChainCommand(phrase), null, phrase);
     }

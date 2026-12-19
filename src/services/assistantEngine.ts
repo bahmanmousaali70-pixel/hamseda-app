@@ -24,6 +24,32 @@ export {detectOpenAppCommand, detectPhotoChainCommand, detectSelfUpdateCommand, 
 import {IS_MYKET_BUILD} from './distribution';
 import {getCoinProtectedHeaders} from './sponsorAdsService';
 import {compactMemoryForServer, extractMemoryCommand, forgetMemory, loadAssistantMemory, rememberFact} from './assistantMemory';
+import {findLearnedExpression, forgetLearnedExpressions, learnExpression} from './assistantLearning';
+
+/**
+ * A canonical command the deterministic parser understands, rebuilt from a
+ * successful result, so a dialect phrasing the online engine understood
+ * once is learned and next time runs locally and instantly.
+ */
+function canonicalCommandForResult(result: AssistantCommandResult): string | null {
+  switch (result.action) {
+    case 'open_app': return result.targetName ? `${result.targetName} رو باز کن` : null;
+    case 'make_call': return result.targetName ? `به ${result.targetName} زنگ بزن` : null;
+    case 'play_radio': return result.query ? `رادیو ${result.query} بذار` : 'رادیو بذار';
+    case 'play_music': return result.query ? `اهنگ ${result.query} بذار` : 'اهنگ بذار';
+    case 'flashlight_on': return 'چراغ قوه را روشن کن';
+    case 'flashlight_off': return 'چراغ قوه را خاموش کن';
+    case 'volume_up': return 'صدا را زیاد کن';
+    case 'volume_down': return 'صدا را کم کن';
+    case 'tell_time': return 'ساعت چنده';
+    case 'take_photo': return 'عکس بگیر';
+    case 'stop_audio': return 'قطع کن';
+    case 'ringer_silent': return 'گوشی را سایلنت کن';
+    case 'ringer_vibrate': return 'گوشی را بگذار روی ویبره';
+    case 'ringer_normal': return 'گوشی را بگذار روی صدا';
+    default: return null;
+  }
+}
 
 export interface PendingAssistantIntent {
   type:
@@ -1142,7 +1168,7 @@ export async function processAssistantUtterance(
   const memoryCommand = extractMemoryCommand(cleanedUtterance);
   if (memoryCommand) {
     if (memoryCommand.kind === 'remember') { rememberFact(memoryCommand.text); return {action:'answer',replyText:`حتماً ${selfName} جان، یادم موند: ${memoryCommand.text}`}; }
-    if (memoryCommand.kind === 'forget') { forgetMemory(memoryCommand.text); return {action:'answer',replyText: memoryCommand.text ? `باشه ${selfName} جان، «${memoryCommand.text}» رو از حافظه‌م پاک کردم.` : `باشه ${selfName} جان، حافظه‌م رو پاک کردم.`}; }
+    if (memoryCommand.kind === 'forget') { forgetMemory(memoryCommand.text); forgetLearnedExpressions(memoryCommand.text); return {action:'answer',replyText: memoryCommand.text ? `باشه ${selfName} جان، «${memoryCommand.text}» رو از حافظه‌م پاک کردم.` : `باشه ${selfName} جان، حافظه‌م رو پاک کردم.`}; }
     const facts=loadAssistantMemory(); return {action:'answer',replyText:facts.length?`این‌ها رو ازت یادمه ${selfName} جان: ${facts.slice(-8).map(f=>f.text).join('؛ ')}`:`هنوز چیزی ازت توی حافظه‌م ثبت نکردم ${selfName} جان؛ بگو «یادت باشه که...» تا نگهش دارم.`};
   }
   // Try deterministic fast parser first (works both online and offline)
@@ -1152,7 +1178,24 @@ export async function processAssistantUtterance(
     if (localMatch.action === 'ask_sms_body' && !localMatch.targetPhone && !localMatch.targetName) {
       return localMatch;
     }
+    // Hidden learning: remember this user's own phrasing (on-device only)
+    // with its similar variants, so next time it is instant.
+    if (!ctx.pendingIntent) learnExpression(cleanedUtterance, cleanedUtterance, localMatch.action);
     return localMatch;
+  }
+
+  // The parser did not know this phrasing, but the user may have taught
+  // it before in their own dialect: replay the learned canonical command
+  // locally instead of paying for a cloud round-trip.
+  if (!ctx.pendingIntent) {
+    const learned = findLearnedExpression(cleanedUtterance);
+    if (learned) {
+      const replay = parseOfflineAssistantCommand(learned.canonical, ctx);
+      if (replay && replay.action === learned.action) {
+        learnExpression(cleanedUtterance, learned.canonical, learned.action);
+        return replay;
+      }
+    }
   }
 
   // Do not trust the browser's online flag as the sole gate for cloud requests.
@@ -1249,6 +1292,10 @@ export async function processAssistantUtterance(
 
     result.replyText = cleanAssistantReply(result.replyText || '');
     delete result.links;
+    const learnedCanonical = canonicalCommandForResult(result);
+    if (learnedCanonical && !ctx.pendingIntent) {
+      learnExpression(cleanedUtterance, learnedCanonical, result.action);
+    }
     if (!result.replyText) {
       result.replyText = 'الان پاسخ مطمئنی پیدا نکردم؛ چند لحظه دیگر دوباره بپرس.';
     }

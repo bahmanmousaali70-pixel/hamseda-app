@@ -9,7 +9,70 @@ export type RefighoMood = 'idle' | 'listening' | 'speaking' | 'thinking' | 'happ
  * tilts, eyes blink and the mouth opens while speaking. All motion is CSS
  * (rf4-* classes in index.css) and stops under prefers-reduced-motion.
  */
-export const RefighoCharacter: React.FC<{mood: RefighoMood; name: string; size?: number; face?: 'mint'|'violet'|'gold'|'sky'}> = ({mood, name, size = 132, face='mint'}) => (
+export const RefighoCharacter: React.FC<{mood: RefighoMood; name: string; size?: number; face?: 'mint'|'violet'|'gold'|'sky'; photoUrl?: string | null}> = ({mood, name, size = 132, face='mint', photoUrl}) => {
+  // Custom gallery photo: same living ring/halo/waves/orbit/eq and the same
+  // mood motion as the drawn character — a round portrait that breathes,
+  // tilts while listening/thinking and nods while speaking, never a dry
+  // static picture.
+  if (photoUrl) {
+    return (
+      <div
+        className={`refigho-character rf4 rf-photo-face mood-${mood}`}
+        style={{width: size, height: size}}
+        role="img"
+        aria-label={`چهره ${name}`}
+      >
+        <span className="rf4-halo" aria-hidden="true" />
+        <span className="rf4-ring" aria-hidden="true" />
+        {mood === 'listening' && (
+          <>
+            <span className="rf2-wave rf2-wave-1" aria-hidden="true" />
+            <span className="rf2-wave rf2-wave-2" aria-hidden="true" />
+            <span className="rf2-wave rf2-wave-3" aria-hidden="true" />
+          </>
+        )}
+        {mood === 'thinking' && (
+          <span className="rf2-orbit" aria-hidden="true">
+            <i /><i /><i />
+          </span>
+        )}
+        {mood === 'happy' && (
+          <span className="rf3-sparkles" aria-hidden="true">
+            <i /><i /><i /><i />
+          </span>
+        )}
+        <span className="rf-photo-disc" aria-hidden="true">
+          <img src={photoUrl} alt="" draggable={false} />
+          <span className="rf2-shine" />
+        </span>
+        {/* Living arms around the photo: gesture while speaking, hand to
+            the ear while listening, both hands typing while thinking,
+            waving when happy — the photo itself stays untouched. */}
+        <svg className="rf-photo-arms" viewBox="0 0 220 220" aria-hidden="true" focusable="false">
+          <g className="rf-photo-arm rf-photo-arm-left">
+            <path d="M34 150 Q10 148 6 128" fill="none" stroke="#0e7490" strokeWidth="15" strokeLinecap="round" />
+            <circle cx="7" cy="122" r="11" fill="#ffffff" stroke="#f6d98a" strokeWidth="2.5" />
+          </g>
+          <g className="rf-photo-arm rf-photo-arm-right">
+            <path d="M186 150 Q210 148 214 128" fill="none" stroke="#0e7490" strokeWidth="15" strokeLinecap="round" />
+            <circle cx="213" cy="122" r="11" fill="#ffffff" stroke="#f6d98a" strokeWidth="2.5" />
+          </g>
+        </svg>
+        {mood === 'thinking' && (
+          <span className="rf-photo-typing" aria-hidden="true">
+            <i /><i /><i />
+          </span>
+        )}
+        {mood === 'speaking' && (
+          <span className="rf2-eq" aria-hidden="true">
+            <i /><i /><i /><i /><i />
+          </span>
+        )}
+        <span className="rf2-shadow" aria-hidden="true" />
+      </div>
+    );
+  }
+  return (
   <div
     className={`refigho-character rf4 mood-${mood} rf-face-${face}`}
     style={{width: size, height: size}}
@@ -136,4 +199,5 @@ export const RefighoCharacter: React.FC<{mood: RefighoMood; name: string; size?:
     )}
     <span className="rf2-shadow" aria-hidden="true" />
   </div>
-);
+  );
+};

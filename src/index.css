@@ -851,3 +851,135 @@ html,body,.app-shell,.luxury-card,.luxury-header,.luxury-dock{transition:backgro
 .rf-face-violet .rf4-svg{filter:hue-rotate(72deg) saturate(1.15)}
 .rf-face-gold .rf4-svg{filter:hue-rotate(-52deg) saturate(1.25)}
 .rf-face-sky .rf4-svg{filter:hue-rotate(28deg) saturate(1.1)}
+
+/* ===== دستیار مرتب: دکمه‌های کمتر، کیبورد بدون به‌هم‌ریختگی =====
+   One tidy column: character + status, two primary actions, conversation,
+   quick-command chip, type form. Wake-word is a small chip in the hero
+   corner instead of a full-width button; quick commands live inside the
+   chat card above the form instead of a separate bar under it. */
+.rf-assistant-hero{position:relative;flex:0 0 auto}
+.rf-assistant-eyebrow{display:none !important}
+.rf-assistant-identity{gap:.2rem !important}
+.rf-assistant-hero .refigho-character{width:96px !important;height:96px !important}
+.rf-assistant-hero h1{font-size:1rem !important;line-height:1.45 !important}
+.rf-assistant-status{margin-top:.1rem !important;font-size:.8rem}
+.rf-assistant-actions{margin-top:.5rem !important;padding-top:.5rem !important;border-top-color:rgba(103,232,249,.16) !important}
+.rf-primary-actions{display:grid !important;grid-template-columns:1fr 1fr;gap:.5rem;width:100%}
+.rf-primary-actions>button{min-height:48px !important;width:100% !important;padding:.5rem .6rem !important;font-size:.92rem !important;border-radius:16px;white-space:nowrap}
+.rf-wake-wrap{position:absolute;top:.55rem;inset-inline-start:.55rem;width:auto !important;z-index:3}
+.rf-assistant-hero>div:nth-child(2)>div:last-child{width:auto}
+.rf-wake-toggle{min-height:34px !important;width:auto !important;padding:.2rem .65rem !important;font-size:.72rem !important;border-radius:999px;justify-content:center;color:#CFFAFE;background:rgba(22,32,62,.82);border-color:rgba(103,232,249,.32)}
+.rf-wake-dot{width:8px;height:8px;border-radius:999px;background:#64748B;flex:0 0 auto}
+.rf-wake-dot.is-on{background:#34D399;box-shadow:0 0 8px rgba(52,211,153,.9)}
+.rf-stop-chip{grid-column:1 / -1;min-height:38px !important;justify-content:center;font-size:.78rem !important}
+.rf-speech-level{grid-column:1 / -1;height:4px;margin-top:0 !important}
+.rf-pending-banner{flex:0 0 auto;padding:.6rem .75rem !important}
+.rf-assistant-body{flex:1 1 auto;min-height:0}
+.rf-assistant-chat{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:.45rem}
+.rf-assistant-messages{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+.rf-assistant-quick{flex:0 0 auto;padding:0 !important;background:transparent;border:0;box-shadow:none}
+.rf-quick-toggle{display:inline-flex !important;align-items:center;gap:.4rem;min-height:36px !important;padding:.2rem .8rem !important;font-size:.78rem;border-radius:999px;border:1px solid rgba(103,232,249,.32);color:#CFFAFE;background:rgba(22,32,62,.75);cursor:pointer}
+.rf-quick-chevron{font-size:.85rem;line-height:1}
+.rf-quick-grid{display:none}
+.rf-assistant-quick.rf-open .rf-quick-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.45rem;margin-top:.5rem;max-height:27dvh;overflow-y:auto;overscroll-behavior:contain;padding-inline-end:.15rem}
+.rf-quick-grid button{min-height:42px !important}
+@media(min-width:1024px){
+  .rf-assistant-body{flex-direction:column}
+  .rf-assistant-quick{flex:0 0 auto;overflow:visible}
+  .rf-quick-toggle{display:inline-flex !important}
+  .rf-quick-grid{display:none}
+  .rf-assistant-quick.rf-open .rf-quick-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+.rf-chat-form{flex:0 0 auto;align-items:stretch}
+.rf-chat-input{flex:1 1 auto;min-width:0;font-size:16px !important;color:#fff !important;caret-color:#67E8F9}
+.rf-voice-button{flex:0 0 48px;width:48px;min-height:48px !important;padding:0 !important;justify-content:center;border-radius:14px}
+.rf-chat-form button[type="submit"]{flex:0 0 auto;min-height:48px !important;border-radius:14px}
+/* Keyboard open: only character+status, conversation and the type form
+   remain; everything else steps aside so nothing overlaps or jumps. */
+.rf-assistant-page.rf-keyboard-open .rf-assistant-actions,
+.rf-assistant-page.rf-keyboard-open .rf-wake-wrap,
+.rf-assistant-page.rf-keyboard-open .rf-assistant-quick{display:none !important}
+.rf-assistant-page.rf-keyboard-open .rf-assistant-hero{padding:.35rem .6rem !important}
+.rf-assistant-page.rf-keyboard-open .rf-assistant-identity{flex-direction:row !important;align-items:center;justify-content:flex-start;gap:.55rem !important}
+.rf-assistant-page.rf-keyboard-open .rf-assistant-identity>div{flex-direction:row !important;align-items:center;text-align:right;gap:.55rem !important}
+.rf-assistant-page.rf-keyboard-open .rf-assistant-hero .refigho-character{width:42px !important;height:42px !important;margin:0}
+.rf-assistant-page.rf-keyboard-open .rf-assistant-hero h1{display:none}
+.rf-assistant-page.rf-keyboard-open .rf-assistant-status{margin:0 !important}
+.rf-assistant-page.rf-keyboard-open .rf-chat-form{background:rgba(9,13,28,.97);padding-bottom:.3rem}
+/* Live call follows the visible height too, so its type box stays
+   above the keyboard and the character steps aside while typing. */
+.rf-live-call{height:var(--rf-visual-height,100dvh);inset:auto;top:0;left:0;right:0}
+.rf-assistant-page.rf-keyboard-open .rf-live-call{gap:.45rem;padding-block:.6rem}
+.rf-assistant-page.rf-keyboard-open .rf-live-call .refigho-character{width:56px !important;height:56px !important}
+.rf-assistant-page.rf-keyboard-open .rf-live-call-controls button{height:52px !important;width:52px !important}
+@media(max-height:700px){
+  .rf-assistant-hero .refigho-character{width:80px !important;height:80px !important}
+  .rf-primary-actions>button{min-height:44px !important}
+}
+
+/* ===== دستیار مثل یک چت ساده و خلوت =====
+   Compact identity row (character + name + status), two actions,
+   readable messages, one quick chip and the type form. Nothing else
+   competes for space; with the keyboard open the bottom dock, actions,
+   wake chip and quick chip all step aside. */
+.rf-assistant-hero{padding:.55rem .7rem !important}
+.rf-assistant-identity>div{flex-direction:row !important;align-items:center;text-align:right;gap:.65rem !important;justify-content:flex-start}
+.rf-assistant-hero .refigho-character{width:68px !important;height:68px !important;margin:0;flex:0 0 auto}
+.rf-assistant-hero h1{font-size:.98rem !important;text-align:right}
+.rf-assistant-status{font-size:.78rem;text-align:right}
+.rf-wake-wrap{top:.5rem;inset-inline-start:auto;inset-inline-end:.5rem}
+.rf-assistant-messages>div>div{font-size:.95rem;line-height:1.9 !important;max-width:88%}
+.rf-assistant-page.rf-keyboard-open .rf-assistant-identity>div{gap:.5rem !important}
+.rf-assistant-page.rf-keyboard-open .rf-assistant-hero .refigho-character{width:40px !important;height:40px !important}
+@media(max-height:700px){.rf-assistant-hero .refigho-character{width:58px !important;height:58px !important}}
+/* The old keyboard rule hid the chat header (first child); the header is
+   gone now, so the messages themselves must stay visible. */
+.rf-assistant-page.rf-keyboard-open .rf-assistant-messages{display:flex !important;flex:1 1 auto;min-height:0}
+.rf-assistant-identity>div>div:last-child{max-width:min(52vw,13rem)}
+.rf-assistant-hero h1{white-space:normal}
+.rf-assistant-identity>div>div:last-child{max-width:min(48vw,12rem)}
+.rf-assistant-identity>div>div:last-child{max-width:min(42vw,11rem)}
+.rf-wake-wrap{position:static;width:100% !important;display:flex;justify-content:flex-end;margin-top:.4rem}
+.rf-assistant-identity>div>div:last-child{max-width:none}
+
+/* ===== چهره عکس دلخواه از گالری =====
+   Round portrait inside the same living ring: breathes when idle, tilts
+   while listening/thinking, nods with a pulsing ring while speaking and
+   bounces when happy. The photo itself is only on this phone. */
+.rf-photo-face{overflow:visible}
+.rf-photo-disc{position:relative;z-index:2;width:92%;height:92%;border-radius:50%;overflow:hidden;display:block;
+  box-shadow:0 16px 30px -12px rgba(2,32,26,.55),inset 0 0 0 2px rgba(255,255,255,.28);
+  animation:rf2-float 3.6s ease-in-out infinite}
+.rf-photo-disc img{width:100%;height:100%;object-fit:cover;display:block}
+.rf-photo-face.mood-listening .rf-photo-disc{animation:rf2-listen 1.2s ease-in-out infinite}
+.rf-photo-face.mood-listening .rf4-halo{animation-duration:1.2s}
+.rf-photo-face.mood-speaking .rf-photo-disc{animation:rf-photo-talk .8s ease-in-out infinite}
+.rf-photo-face.mood-speaking .rf4-ring{animation:rf2-spin 3.2s linear infinite}
+.rf-photo-face.mood-speaking .rf4-halo{animation-duration:1s}
+.rf-photo-face.mood-thinking .rf-photo-disc{animation:rf2-think 2s ease-in-out infinite}
+.rf-photo-face.mood-happy .rf-photo-disc{animation:rf3-bounce .55s ease-in-out infinite}
+@keyframes rf-photo-talk{0%,100%{transform:rotate(-1.6deg) translateY(0) scale(1)}50%{transform:rotate(1.6deg) translateY(2.5px) scale(1.02)}}
+@media (prefers-reduced-motion: reduce){
+  .rf-photo-face *, .rf-photo-face{animation:none !important}
+}
+/* Living arms + typing hands around the custom photo face */
+.rf-photo-arms{position:absolute;inset:-13% -13% -4% -13%;width:126%;height:117%;pointer-events:none;z-index:3;overflow:visible}
+.rf-photo-arm{transform-box:fill-box}
+.rf-photo-arm-left{transform-origin:92% 92%;animation:rf3-arm-idle-l 3.6s ease-in-out infinite}
+.rf-photo-arm-right{transform-origin:8% 92%;animation:rf3-arm-idle-r 3.6s ease-in-out infinite}
+.rf-photo-face.mood-speaking .rf-photo-arm-left{animation:rf3-gesture-l .72s ease-in-out infinite}
+.rf-photo-face.mood-speaking .rf-photo-arm-right{animation:rf3-gesture-r .72s ease-in-out infinite}
+.rf-photo-face.mood-listening .rf-photo-arm-right{animation:rf3-ear 1.4s ease-in-out infinite}
+.rf-photo-face.mood-happy .rf-photo-arm-left{animation:rf3-wave-l .55s ease-in-out infinite}
+.rf-photo-face.mood-happy .rf-photo-arm-right{animation:rf3-wave-r .55s ease-in-out infinite}
+/* Thinking = typing: both hands come down to an invisible keyboard and tap */
+.rf-photo-face.mood-thinking .rf-photo-arm-left{animation:rf-photo-type-l .38s ease-in-out infinite}
+.rf-photo-face.mood-thinking .rf-photo-arm-right{animation:rf-photo-type-r .38s ease-in-out infinite}
+@keyframes rf-photo-type-l{0%,100%{transform:rotate(38deg) translate(6px,10px)}50%{transform:rotate(44deg) translate(8px,16px)}}
+@keyframes rf-photo-type-r{0%,100%{transform:rotate(-44deg) translate(-8px,16px)}50%{transform:rotate(-38deg) translate(-6px,10px)}}
+.rf-photo-typing{position:absolute;bottom:-4%;left:50%;transform:translateX(-50%);z-index:4;
+  display:flex;gap:4px;padding:5px 10px;border-radius:99px;
+  background:color-mix(in srgb,var(--rf-player-base) 85%,transparent);backdrop-filter:blur(4px)}
+.rf-photo-typing i{width:6px;height:6px;border-radius:50%;background:var(--rf-gold);animation:rf-dot .9s ease-in-out infinite}
+.rf-photo-typing i:nth-child(2){animation-delay:.18s}
+.rf-photo-typing i:nth-child(3){animation-delay:.36s}
