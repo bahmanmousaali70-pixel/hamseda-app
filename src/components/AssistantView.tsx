@@ -306,6 +306,8 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
   });
   const [isRecordingAudio, setIsRecordingAudio] = useState(false);
   const [callActive, setCallActive] = useState(false);
+  const [showQuick, setShowQuick] = useState(false);
+  const [showAssistantSettings, setShowAssistantSettings] = useState(false);
   const [callSeconds, setCallSeconds] = useState(0);
   const callActiveRef = useRef(false);
   const lastListenEndRef = useRef(0);
@@ -1056,15 +1058,15 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
   ];
 
   return (
-    <div className="space-y-6">
+    <div className={`rf-assistant-page ${showAssistantSettings ? 'rf-show-settings' : ''}`}>
       {/* Identity & Name Customization */}
-      <section className="luxury-card p-6 sm:p-8">
+      <section className="luxury-card rf-assistant-hero">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="flex flex-col items-center text-center sm:flex-row sm:text-right gap-4">
             <RefighoCharacter
               name={assistantName}
               mood={isListeningOnce ? 'listening' : isSpeaking ? 'speaking' : isBusy ? 'thinking' : nameSavedFlash ? 'happy' : 'idle'}
-              size={168}
+              size={104}
             />
             <div>
             <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
@@ -1074,13 +1076,14 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
             <h1 className="mt-2 text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white text-balance">
               سلام {selfName} عزیز، من «{assistantName}» هستم
             </h1>
-            <p className="mt-1.5 text-sm leading-7 text-slate-600 dark:text-slate-300 max-w-2xl">
+            <p className="rf-assistant-desc mt-1 text-xs leading-6 text-slate-600 dark:text-slate-300 max-w-2xl">
               با صدای خودت یا تایپ فرمان بگو: ساعت چنده، به {partnerOtherName} پیامک بده، تماس بگیر یا قطع کن، عکس و فیلم بگیر، صدا ضبط کن، سایلنت/ویبره بگذار یا هر سوالی بپرس.
             </p>
             <p className="mt-2 text-xs font-bold text-emerald-700 dark:text-emerald-300" aria-live="polite">
               {isListeningOnce ? 'دارم گوش می‌دم…' : isSpeaking ? 'دارم جواب می‌دم…' : isBusy ? 'بذار چک کنم، چند لحظه صبر کن…' : 'منتظر فرمان توام رفیق'}
             </p>
             </div>
+            <button type="button" onClick={() => setShowAssistantSettings(v => !v)} className="rf-assistant-settings-toggle" aria-expanded={showAssistantSettings}>{showAssistantSettings ? 'بستن تنظیمات دستیار' : 'تنظیمات دستیار'}</button>
           </div>
 
           <form onSubmit={handleSaveAssistantName} className="order-last flex flex-col sm:flex-row gap-2.5 shrink-0 opacity-90">
@@ -1377,9 +1380,9 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
 
 
       {/* Main Split: Conversation + Quick Commands */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <div className="rf-assistant-body">
         {/* Chat & Command Input */}
-        <section className="lg:col-span-7 luxury-card p-5 sm:p-6 flex flex-col justify-between gap-4">
+        <section className="luxury-card rf-assistant-chat">
           <div className="flex items-center justify-between border-b border-slate-100 dark:border-emerald-950/60 pb-3">
             <h2 className="text-base font-bold text-slate-900 dark:text-white">
               گفت‌وگو و اجرای دستورات «{assistantName}»
@@ -1389,7 +1392,7 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
             </span>
           </div>
 
-          <div className="space-y-3 max-h-[380px] overflow-y-auto pr-1">
+          <div className="rf-assistant-messages">
             {messages.map((msg) => (
               <div
                 key={msg.id}
@@ -1499,17 +1502,15 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
         </section>
 
         {/* Quick Command Buttons */}
-        <section className="lg:col-span-5 luxury-card p-5 sm:p-6 space-y-4">
+        <section className={`luxury-card rf-assistant-quick ${showQuick ? 'rf-open' : ''}`}>
           <div>
             <h2 className="text-base font-bold text-slate-900 dark:text-white">
               دستورهای فوری تک‌ضربه‌ای
             </h2>
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-              هر دستور را می‌توانید با صدا، تایپ یا لمس مستقیم اجرا کنید.
-            </p>
+            <button type="button" onClick={() => setShowQuick(v => !v)} aria-expanded={showQuick} className="rf-quick-toggle">{showQuick ? 'بستن دستورها' : 'نمایش همه دستورها'}</button>
           </div>
 
-          <div className="grid grid-cols-2 gap-2.5">
+          <div className="rf-quick-grid">
             {quickCommands.map((qc) => {
               const Icon = qc.icon;
               return (

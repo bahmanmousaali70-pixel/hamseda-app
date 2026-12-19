@@ -731,3 +731,61 @@ html,body,.app-shell,.luxury-card,.luxury-header,.luxury-dock{transition:backgro
 :root[data-theme="espresso-sand"] .luxury-card{background:linear-gradient(158deg,#FFFFFF,#F8F9FF 60%,#EEF0FF);border-color:#D8DCF2;backdrop-filter:none;box-shadow:0 28px 54px -32px rgba(49,46,129,.38),inset 0 1px 0 #fff}
 :root[data-theme="espresso-sand"] .rf-shell-header,:root[data-theme="espresso-sand"] .rf-shell-dock{background:rgba(255,255,255,.94);border-color:#D8DCF2;box-shadow:0 30px 58px -34px rgba(49,46,129,.4)}
 @media (prefers-reduced-motion:reduce){.rf-full-cover::before,.rf-full-cover::after,.rf-btn-play.is-playing{animation:none !important}}
+
+/* ===== کم‌اسکرول: دستیار در یک صفحه گوشی ===== */
+.rf-shell-main{gap:.75rem}
+.app-shell>main{padding-block:.75rem 6.4rem}
+.app-shell .luxury-card{padding:clamp(.85rem,2.6vw,1.5rem)}
+.app-shell .space-y-6>*+*{margin-top:.85rem !important}
+.app-shell .space-y-5>*+*{margin-top:.75rem !important}
+.app-shell .space-y-4>*+*{margin-top:.65rem !important}
+@media(max-width:640px){
+  .app-shell h1{font-size:1.35rem;line-height:1.45}
+  .app-shell h2{font-size:1.08rem;line-height:1.5}
+  .rf-shell-header{margin:8px 8px 0}
+}
+.app-shell>main.rf-main-assistant{padding:.55rem .65rem calc(76px + env(safe-area-inset-bottom,0px));overflow:hidden}
+.rf-assistant-page{display:flex;flex-direction:column;gap:.55rem;height:calc(100dvh - 232px);min-height:420px;overflow:hidden}
+@media(max-height:700px){.rf-assistant-page{height:calc(100dvh - 218px);min-height:380px}.rf-assistant-desc{display:none}}
+.rf-assistant-hero{flex:0 0 auto;padding:.65rem .8rem !important}
+.rf-assistant-hero>div:first-child{gap:.7rem !important;align-items:center}
+.rf-assistant-hero .refigho-character{width:92px !important;height:92px !important;flex:0 0 auto}
+@media(max-height:700px){.rf-assistant-hero .refigho-character{width:72px !important;height:72px !important}}
+.rf-assistant-hero h1{font-size:1.12rem !important;margin-top:.15rem !important}
+.rf-assistant-settings-toggle{min-height:36px !important;padding:.25rem .7rem;font-size:.75rem;border:1px solid var(--luxury-border);margin-top:.35rem}
+.rf-assistant-page:not(.rf-show-settings) .rf-assistant-hero form,
+.rf-assistant-page:not(.rf-show-settings) .rf-assistant-hero>div:nth-child(3){display:none !important}
+.rf-assistant-hero>div:nth-child(2){margin-top:.55rem !important;padding-top:.55rem !important}
+.rf-assistant-hero>div:nth-child(2) button{min-height:50px !important;padding:.55rem 1rem !important;font-size:.92rem !important}
+.rf-assistant-body{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:.55rem}
+.rf-assistant-chat{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:.5rem;padding:.65rem .75rem !important}
+.rf-assistant-chat>div:first-child{padding-bottom:.4rem !important}
+.rf-assistant-messages{flex:1 1 auto;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:.55rem;padding-inline-end:.2rem;overscroll-behavior:contain}
+.rf-assistant-messages>div>div{padding:.5rem .75rem !important;line-height:1.75 !important}
+.rf-assistant-chat form{flex:0 0 auto;padding-top:.45rem !important}
+.rf-assistant-chat form input,.rf-assistant-chat form button{min-height:46px !important}
+.rf-assistant-quick{flex:0 0 auto;padding:.55rem .75rem !important}
+.rf-assistant-quick>div:first-child{display:flex;align-items:center;justify-content:space-between;gap:.6rem}
+.rf-assistant-quick h2{font-size:.95rem !important}
+.rf-quick-toggle{min-height:38px !important;padding:.25rem .75rem;font-size:.78rem;border:1px solid var(--luxury-border)}
+.rf-quick-grid{display:none}
+.rf-assistant-quick.rf-open .rf-quick-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.45rem;margin-top:.55rem;max-height:32dvh;overflow-y:auto;overscroll-behavior:contain}
+.rf-quick-grid button{min-height:42px !important;padding:.4rem .6rem !important}
+@media(min-width:1024px){
+  .rf-assistant-page{height:calc(100dvh - 210px)}
+  .rf-assistant-body{flex-direction:row}
+  .rf-assistant-chat{flex:1.6}
+  .rf-assistant-quick{flex:1;overflow:hidden;display:flex;flex-direction:column}
+  .rf-quick-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.45rem;margin-top:.55rem;overflow-y:auto}
+  .rf-quick-toggle{display:none}
+}
+
+/* شخصیت نرم رفیقو، بزرگ و وسط صفحه دستیار مثل آواتار راکی */
+.rf4-mouth-talk{transform-origin:110px 127px}
+.rf4-eyes{transform-origin:110px 98px}
+.rf-assistant-hero>div:first-child{flex-direction:column !important;text-align:center;justify-content:center}
+.rf-assistant-hero .refigho-character{width:148px !important;height:148px !important;margin-inline:auto}
+.rf-assistant-hero h1{text-align:center}
+.rf-assistant-desc{display:none}
+@media(max-height:740px){.rf-assistant-hero .refigho-character{width:118px !important;height:118px !important}}
+@media(max-height:640px){.rf-assistant-hero .refigho-character{width:96px !important;height:96px !important}}

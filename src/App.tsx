@@ -2979,7 +2979,7 @@ export default function App() {
         onSecretLogoTap={handleSecretLogoTap}
       />
 
-      <main className="rf-shell-main relative flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 pb-28 lg:pb-12">
+      <main className={`rf-shell-main relative flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 ${activeTab === 'assistant' ? 'rf-main-assistant' : ''}`}>
         {incomingPartnerAlert && (
           <div className="mb-6 rounded-2xl border-2 border-amber-400 bg-emerald-950 text-white p-4 sm:p-5 shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="space-y-1.5 min-w-0">
@@ -3543,7 +3543,7 @@ export default function App() {
         </button>
       )}
 
-      <footer className="border-t border-[var(--luxury-border)] py-4 pb-[calc(68px+env(safe-area-inset-bottom)+8px)] lg:pb-4 px-4 text-center text-xs text-slate-500 dark:text-slate-400 space-y-1.5">
+      {activeTab !== 'assistant' && (<footer className="border-t border-[var(--luxury-border)] py-4 pb-[calc(68px+env(safe-area-inset-bottom)+8px)] lg:pb-4 px-4 text-center text-xs text-slate-500 dark:text-slate-400 space-y-1.5">
         <div>
           رفیقو · برنامه‌ریزی روزانه، لیست خرید و غذا، مالی و تسویه، دارو، مناسبت‌ها، سفر، حالت رانندگی و دستیار صوتی فارسی
         </div>
@@ -3571,9 +3571,9 @@ export default function App() {
             تعرفه تبلیغات و حمایت
           </button>
         </div>
-      </footer>
+      </footer>)}
 
-      <ScrollJumpButtons />
+      {activeTab !== 'assistant' && <ScrollJumpButtons />}
       <PersistentMiniPlayer
         player={mediaPlayer}
         visible
