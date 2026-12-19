@@ -302,6 +302,7 @@ jobs:
           ls -lh "$APK"
 
       - name: Create native APK delta and update manifest
+        id: delta
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -309,8 +310,9 @@ jobs:
           APK="android/app/build/outputs/apk/release/app-release.apk"
           mkdir -p /tmp/refigho-apk-delta
           if [ "$GITHUB_REF" = "refs/heads/fix/refigho-myket-release" ]; then
-            # User-confirmed installed APK baseline: 1.0.1667 (direct delta, no chain).
-            BASE_TAG="dev-v1.0.1667"
+            # Baseline: 1.0.1668 full APK (first build with the rotated signing key;
+            # 1.0.1667 never published, so its release does not exist).
+            BASE_TAG="dev-v1.0.1668"
           elif [ "$GITHUB_REF" = "refs/heads/feature/refigho-android-google-auth" ]; then
             # User-confirmed installed APK baseline: 1.0.1474.
             BASE_TAG="dev-v1.0.1474"
@@ -380,7 +382,7 @@ jobs:
               return h.hexdigest()
           patch=Path('refigho.apk.patch')
           target_size=Path(target).stat().st_size
-          use_patch=patch.is_file() and patch.stat().st_size < target_size
+          use_patch=patch.is_file() and 0 < patch.stat().st_size < target_size
           data={
             'format':'refigho-apk-delta-v1','packageName':'com.refigho.app',
             'baseVersion':base_version,'baseSha256':sha(base),
@@ -407,8 +409,19 @@ jobs:
           Path('update-manifest.json').write_text(json.dumps(d,ensure_ascii=False,indent=2)+'\n')
           PY
           fi
-          test -f refigho.apk.patch || : > refigho.apk.patch
-          ls -lh "$APK" update-manifest.json refigho.apk.patch
+          # Never publish an empty patch: GitHub rejects zero-byte release assets
+          # (build 1668 failed exactly that way when the baseline release was missing).
+          {
+            echo "files<<EOF"
+            echo "refigho.apk"
+            echo "update-manifest.json"
+            if [ -s refigho.apk.patch ]; then echo "refigho.apk.patch"; fi
+            echo "refigho-web-full.zip"
+            echo "refigho-web-delta.zip"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+          ls -lh "$APK" update-manifest.json
+          if [ -s refigho.apk.patch ]; then ls -lh refigho.apk.patch; else echo "No APK patch (full update manifest)"; fi
 
       - name: Rename APK for easy installation
         run: cp android/app/build/outputs/apk/release/app-release.apk refigho.apk
@@ -464,12 +477,7 @@ jobs:
           prerelease: true
           make_latest: false
           body_path: release-notes.md
-          files: |
-            refigho.apk
-            update-manifest.json
-            refigho.apk.patch
-            refigho-web-full.zip
-            refigho-web-delta.zip
+          files: ${{ steps.delta.outputs.files }}
           overwrite_files: true
           fail_on_unmatched_files: true
 
