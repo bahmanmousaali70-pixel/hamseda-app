@@ -11,6 +11,51 @@ describe('multi reminders «یادآور بذار»', () => {
   });
 });
 
+describe('exact pill-reminder sentences from the owner phone', () => {
+  const todayKey = () => {
+    const d = new Date();
+    return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
+  };
+
+  it('«برام میذاری ساعت ده و نیم امشب قرصمو بخورم» registers 22:30 tonight', () => {
+    const r = parseReminderRequests('برام میذاری ساعت ده و نیم امشب قرصمو بخورم');
+    assert.equal(r.length, 1);
+    assert.equal(r[0].time, '22:30');
+    assert.equal(r[0].title, 'قرصمو بخورم');
+    assert.equal(r[0].dateKey, todayKey());
+    assert.equal(r[0].spokenLabel, 'امشب ساعت ده و نیم');
+  });
+
+  it('«برام یه یادآور بذار برای ساعت ده و نیم امشب قرصمو بخورم» registers 22:30 tonight', () => {
+    const r = parseReminderRequests('برام یه یادآور بذار برای ساعت ده و نیم امشب قرصمو بخورم');
+    assert.equal(r.length, 1);
+    assert.equal(r[0].time, '22:30');
+    assert.equal(r[0].title, 'قرصمو بخورم');
+    assert.equal(r[0].dateKey, todayKey());
+    assert.equal(r[0].spokenLabel, 'امشب ساعت ده و نیم');
+  });
+
+  it('tolerates ZWNJ and trigger-after-name variants', () => {
+    for (const s of [
+      'برام می‌ذاری ساعت ده و نیم امشب قرصمو بخورم؟',
+      'یه یادآور برام بذار برای ساعت ده و نیم امشب قرصمو بخورم',
+      'میذاری برام ساعت ده و نیم امشب قرصمو بخورم',
+    ]) {
+      const r = parseReminderRequests(s);
+      assert.equal(r.length, 1, s);
+      assert.equal(r[0].time, '22:30', s);
+      assert.equal(r[0].title, 'قرصمو بخورم', s);
+      assert.equal(r[0].dateKey, todayKey(), s);
+    }
+  });
+
+  it('does not steal plain statements or trigger-less clock mentions', () => {
+    assert.deepEqual(parseReminderRequests('ساعت ده و نیم امشب قرصمو بخورم'), []);
+    assert.deepEqual(parseReminderRequests('برام میذاری آهنگ پخش کنی'), []);
+    assert.deepEqual(parseReminderRequests('امشب ساعت ده و نیم چیکار کنم؟'), []);
+  });
+});
+
 describe('colloquial time and date words', () => {
   it('speaks clock and Jalali date in words, day first', () => {
     assert.equal(spokenClock(7, 31), 'ساعت هفت و سی و یک دقیقه');

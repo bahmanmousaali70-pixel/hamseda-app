@@ -45,7 +45,7 @@ describe('keyboard + entry crash (1.0.1673 regression)', () => {
     assert.match(main, /recreate\(\)/);
   });
 
-  it('delta baseline is the installed 1.0.1673', () => {
-    assert.match(read('.github/workflows/build-apk.yml'), /BASE_TAG="dev-v1\.0\.1673"/);
+  it('delta baseline is the installed 1.0.1674', () => {
+    assert.match(read('.github/workflows/build-apk.yml'), /BASE_TAG="dev-v1\.0\.1674"/);
   });
 });

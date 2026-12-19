@@ -232,31 +232,73 @@ const PERSIAN_HOUR_WORDS: Record<string, number> = {
 };
 const HOUR_WORD_PATTERN = Object.keys(PERSIAN_HOUR_WORDS).join('|');
 
+const REMINDER_SET_VERB = '(?:بذار|بگذار|میذاری|می ذاری|میگذاری|می گذاری)';
+const REMINDER_FOR_ME = '(?:برام|برای من|واسم)';
+// Normalized text folds آ to ا and ZWNJ to a space, and the reminder
+// normalization below folds a bare «یاداور» to «یاداوری». Besides the explicit
+// «یادآور بذار», colloquial «برام میذاری ساعت ده و نیم امشب قرصمو بخورم» is a
+// reminder request too — the set-verb + «برام» + a clock time is unambiguous
+// in assistant context and must never fall through to web search.
+const REMINDER_TRIGGER_PATTERN = `(?:یادم بنداز|یاداوری کن|${REMINDER_FOR_ME}\\s+(?:یه\\s+|یک\\s+)?یاداوری\\s+${REMINDER_SET_VERB}|یاداوری(?:\\s+${REMINDER_FOR_ME})?\\s+${REMINDER_SET_VERB}|${REMINDER_FOR_ME}\\s+${REMINDER_SET_VERB}|(?:میذاری|می ذاری|میگذاری|می گذاری)\\s+${REMINDER_FOR_ME}|بیدارم کن|صدام کن|منو صدا کن|صدا کن|زنگ بزن بهم)`;
+const REMINDER_TRIGGER = new RegExp(REMINDER_TRIGGER_PATTERN);
+// Same trigger in raw (un-normalized) text, for stripping it from the title.
+const REMINDER_SET_VERB_RAW = '(?:بذار|بزار|بگذار|می[\\u200c\\s]?ذاری|می[\\u200c\\s]?گذاری)';
+const REMINDER_TRIGGER_RAW = new RegExp(
+  `(?:یادم بنداز|یاد[اآ]ور(?:ی)?\\s+کن|${REMINDER_FOR_ME}\\s+(?:یه\\s+|یک\\s+)?یاد[اآ]ور(?:ی)?\\s+${REMINDER_SET_VERB_RAW}|یاد[اآ]ور(?:ی)?(?:\\s+${REMINDER_FOR_ME})?\\s+${REMINDER_SET_VERB_RAW}|${REMINDER_FOR_ME}\\s+${REMINDER_SET_VERB_RAW}|(?:می[\\u200c\\s]?ذاری|می[\\u200c\\s]?گذاری)\\s+${REMINDER_FOR_ME}|بیدارم کن|صدام کن|منو صدا کن|صدا کن|زنگ بزن بهم)[:،]?\\s*`,
+  'g',
+);
+
+function normalizeReminderText(text: string): string {
+  return normalizeAssistantText(text).replace(/یاداور(?=\s|$)/g, 'یاداوری').replace(/بزار(?=\s|$)/g, 'بذار');
+}
+
+function hasClockTime(text: string): boolean {
+  return new RegExp(`ساعت\\s*(?:\\d|[۰-۹]|${HOUR_WORD_PATTERN})`).test(normalizeReminderText(text));
+}
+
 /** «فردا ساعت هفت بیدارم کن، ساعت هفت و نیم یادم بنداز نون رو بذارم بیرون،
  * ساعت هشت یادم بنداز داروی مادرم رو بدم» -> three timed reminders.
  * Day context (امروز/فردا/پس‌فردا) carries across clauses. */
 export function parseReminderRequests(commandRaw: string): AssistantReminderRequest[] {
-  const norm = normalizeAssistantText(commandRaw).replace(/یاداور(?=\s|$)/g,'یاداوری').replace(/بزار(?=\s|$)/g,'بذار');
-  if (!/(یادم بنداز|یاداوری کن|یادآوری کن|یادآور بذار|یاداور بذار|یادآوری بذار|یاداوری بذار|یادآور بگذار|یادآوری بگذار|یادآور بزار|یادآوری بزار|بیدارم کن|صدام کن|منو صدا کن|صدا کن|زنگ بزن بهم)/.test(norm)) return [];
+  const norm = normalizeReminderText(commandRaw);
+  if (!REMINDER_TRIGGER.test(norm)) return [];
 
   // Split clauses on commas / sequencing words, then split again before a
   // repeated «ساعت» so comma-less dictation still separates requests.
   // «هفت و نیم» is safe: we never split on a bare «و».
-  const clauses: string[] = [];
+  const splitClauses: string[] = [];
   for (const part of commandRaw.split(/(?:[،؛,]|\s+بعدش\s+|\s+سپس\s+|\s+بعد\s+(?=ساعت))/)) {
     const sub = part.split(/(?=(?:امروز|فردا|پس\s*فردا)?\s*ساعت\s+(?:\d|[۰-۹]|یک|دو|سه|چهار|پنج|شش|شیش|هفت|هشت|نه|ده|یازده|دوازده))/).filter((s) => s.trim().length > 2);
-    clauses.push(...(sub.length ? sub : [part]));
+    splitClauses.push(...(sub.length ? sub : [part]));
+  }
+  // «برام یه یادآور بذار برای ساعت ده و نیم امشب قرصمو بخورم» splits into a
+  // trigger clause with no time and a time clause with no trigger; rejoin
+  // such complementary halves (either order) into one request. A clause
+  // that already carries both trigger and time is never merged, so real
+  // multi-reminder sentences stay separate.
+  const clauses: string[] = [];
+  for (const clause of splitClauses) {
+    const prev = clauses[clauses.length - 1];
+    const prevTrigger = prev !== undefined && REMINDER_TRIGGER.test(normalizeReminderText(prev));
+    const prevTime = prev !== undefined && hasClockTime(prev);
+    const clauseTrigger = REMINDER_TRIGGER.test(normalizeReminderText(clause));
+    const clauseTime = hasClockTime(clause);
+    if (prev !== undefined && ((prevTrigger && !prevTime && clauseTime && !clauseTrigger) || (prevTime && !prevTrigger && clauseTrigger && !clauseTime))) {
+      clauses[clauses.length - 1] = `${prev} ${clause}`;
+    } else {
+      clauses.push(clause);
+    }
   }
 
   const results: AssistantReminderRequest[] = [];
   let dayOffset: number | null = null;
   let dayLabel = '';
   for (const clause of clauses) {
-    const cNorm = normalizeAssistantText(clause).replace(/یاداور(?=\s|$)/g,'یاداوری').replace(/بزار(?=\s|$)/g,'بذار');
+    const cNorm = normalizeReminderText(clause);
     if (/پس\s*فردا/.test(cNorm)) { dayOffset = 2; dayLabel = 'پس‌فردا'; }
     else if (/فردا/.test(cNorm)) { dayOffset = 1; dayLabel = 'فردا'; }
     else if (/امروز|امشب/.test(cNorm)) { dayOffset = 0; dayLabel = /امشب/.test(cNorm) ? 'امشب' : 'امروز'; }
-    if (!/(یادم بنداز|یاداوری کن|یادآوری کن|یادآور بذار|یاداور بذار|یادآوری بذار|یاداوری بذار|یادآور بگذار|یادآوری بگذار|یادآور بزار|یادآوری بزار|بیدارم کن|صدام کن|منو صدا کن|صدا کن|زنگ بزن بهم)/.test(cNorm)) continue;
+    if (!REMINDER_TRIGGER.test(cNorm)) continue;
 
     const ascii = persianDigitsToAscii(clause);
     const timeMatch = ascii.match(new RegExp(`ساعت\\s*(\\d{1,2}|${HOUR_WORD_PATTERN})(?:\\s*[:٫.]\\s*(\\d{1,2}))?(?:\\s+و\\s+(نیم|ربع|(\\d{1,2})\\s*دقیقه))?`));
@@ -272,11 +314,14 @@ export function parseReminderRequests(commandRaw: string): AssistantReminderRequ
     const isWake = /بیدارم کن|صدام کن|صدا کن/.test(cNorm);
     let title = clause
       .replace(/^(لطفاً|لطفا|میشه|می‌شه)\s+/i, '')
+      // «یادآور بذار برای ساعت…»: the «برای» belongs to the clock, not the title.
+      .replace(/برای(?=\s+ساعت)/g, ' ')
       .replace(/(پس\s*فردا|فردا|امروز|امشب)/g, ' ')
       .replace(new RegExp(`ساعت\\s*(?:[\\d۰-۹]{1,2}|${HOUR_WORD_PATTERN})(?:\\s*[:٫.]\\s*[\\d۰-۹]{1,2})?(?:\\s+و\\s+(?:نیم|ربع|[\\d۰-۹]{1,2}\\s*دقیقه))?\\s*(?:صبح|عصر|شب|ظهر|بعد از ظهر)?`), ' ')
-      .replace(/(یادم بنداز|یادآوری کن|یاداوری کن|یادآور بذار|یاداور بذار|یادآوری بذار|یاداوری بذار|یادآور بگذار|یادآوری بگذار|یادآور بزار|یادآوری بزار|بیدارم کن|صدام کن|منو صدا کن|صدا کن)[:،]?\s*/g, ' ')
-      .replace(/^\s*(که|برای|هم)\s+/, '')
+      .replace(REMINDER_TRIGGER_RAW, ' ')
+      .replace(/^\s*(که|برای|هم|برام|برای من|واسم|یه|یک)\s+/, '')
       .replace(/\s+(هم)$/, '')
+      .replace(/[؟?!.,،؛:]+\s*$/, '')
       .replace(/\s+/g, ' ')
       .trim();
     if (isWake && title.length < 2) title = 'بیدار شدن';
@@ -292,7 +337,8 @@ export function parseReminderRequests(commandRaw: string): AssistantReminderRequ
     }
     const dateKey = [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-');
     const time = `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
-    const dayPart = hour >= 18 ? ' شب' : hour >= 12 ? ' عصر' : '';
+    // «امشب ساعت ده و نیم», never the doubled «امشب … شب».
+    const dayPart = dayLabel === 'امشب' ? '' : hour >= 18 ? ' شب' : hour >= 12 ? ' عصر' : '';
     const spokenTime = spokenClock(hour, minute) + dayPart;
     results.push({title, time, dateKey, spokenLabel: `${dayLabel || 'امروز'} ${spokenTime}`});
   }
