@@ -290,7 +290,7 @@ jobs:
           APK="android/app/build/outputs/apk/release/app-release.apk"
           APKSIGNER="$ANDROID_HOME/build-tools/36.0.0/apksigner"
           AAPT2="$ANDROID_HOME/build-tools/36.0.0/aapt2"
-          EXPECTED="5F:3C:20:1E:F5:BA:60:16:D1:19:17:18:7C:1F:63:0D:6B:08:DC:67:A8:60:A0:80:81:8D:41:47:69:CC:DE:46"
+          EXPECTED="59:D7:57:A7:18:B6:5E:13:0B:AE:66:95:2D:23:6D:B0:EB:D1:33:FF:FE:2C:68:C6:29:27:45:AC:D8:F6:2C:0D"
           test -s "$APK"
           unzip -t "$APK" > /dev/null
           "$AAPT2" dump badging "$APK" | head -n 25
@@ -309,8 +309,8 @@ jobs:
           APK="android/app/build/outputs/apk/release/app-release.apk"
           mkdir -p /tmp/refigho-apk-delta
           if [ "$GITHUB_REF" = "refs/heads/fix/refigho-myket-release" ]; then
-            # User-confirmed installed APK baseline: 1.0.1666 (direct delta, no chain).
-            BASE_TAG="dev-v1.0.1666"
+            # User-confirmed installed APK baseline: 1.0.1667 (direct delta, no chain).
+            BASE_TAG="dev-v1.0.1667"
           elif [ "$GITHUB_REF" = "refs/heads/feature/refigho-android-google-auth" ]; then
             # User-confirmed installed APK baseline: 1.0.1474.
             BASE_TAG="dev-v1.0.1474"

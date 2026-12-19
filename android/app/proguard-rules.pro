@@ -57,6 +57,9 @@
 # JNI / reflection-heavy native stacks: sherpa-onnx (via JNA) and Vosk.
 -keep class com.k2fsa.sherpa.onnx.** { *; }
 -keep class com.sun.jna.** { *; }
+# JNA references java.awt (desktop-only, absent on Android, never called);
+# without this R8 fails with "Missing class java.awt.Component".
+-dontwarn java.awt.**
 -keep class org.vosk.** { *; }
 -keepclassmembers class * {
     native <methods>;
