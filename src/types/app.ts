@@ -399,6 +399,8 @@ export type AssistantActionType =
   | 'ringer_vibrate'
   | 'ringer_normal'
   | 'take_photo'
+  | 'share_photo'
+  | 'edit_photo'
   | 'record_video'
   | 'record_audio_start'
   | 'record_audio_stop'
@@ -434,6 +436,20 @@ export interface AssistantReminderRequest {
   spokenLabel: string;
 }
 
+export interface AssistantChainStep {
+  kind: 'take_photo' | 'open_app' | 'share_photo' | 'edit_photo';
+  /** App lookup query for open_app / share_photo. */
+  query?: string;
+  displayName?: string;
+  /** share_photo destination mode. */
+  mode?: 'story' | 'post' | 'share';
+  /** edit_photo operations, e.g. grayscale, rotate90, crop_square. */
+  ops?: string[];
+  caption?: string;
+  /** Short Persian label narrated while the step runs. */
+  label: string;
+}
+
 export interface AssistantCommandResult {
   action: AssistantActionType;
   replyText: string;
@@ -445,6 +461,7 @@ export interface AssistantCommandResult {
   query?: string;
   goalTitle?: string;
   reminders?: AssistantReminderRequest[];
+  steps?: AssistantChainStep[];
   shoppingItems?: string[];
   expenseTitle?: string;
   expenseAmount?: number;

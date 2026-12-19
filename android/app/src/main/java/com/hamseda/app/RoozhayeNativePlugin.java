@@ -8,6 +8,7 @@ import android.app.NotificationManager;
 import android.app.role.RoleManager;
 import android.content.ContentResolver;
 import android.content.ContentValues;
+import android.content.ActivityNotFoundException;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
@@ -15,6 +16,13 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.database.Cursor;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.graphics.ColorMatrix;
+import android.graphics.ColorMatrixColorFilter;
+import android.graphics.Matrix;
+import android.graphics.Paint;
 import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraManager;
 import android.media.AudioManager;
@@ -928,6 +936,10 @@ public class RoozhayeNativePlugin extends Plugin {
         String name = call.getString("name", "");
         String urlArg = call.getString("url", "");
         String queryArg = call.getString("query", "");
+        String modeArg = call.getString("mode", "");
+        String opsArg = call.getString("ops", "");
+        String captionArg = call.getString("caption", "");
+        String photoPathArg = call.getString("photoPath", "");
         Integer hourArg = call.getInt("hour");
         Integer minuteArg = call.getInt("minute");
         Integer secondsArg = call.getInt("seconds");
@@ -1139,6 +1151,49 @@ public class RoozhayeNativePlugin extends Plugin {
                     camIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
                     camIntent.setClipData(android.content.ClipData.newRawUri("Refigho photo", photoUri));
                     startActivityForResult(call, camIntent, "handleCameraCaptureResult");
+                    return;
+                }
+                case "share_photo": {
+                    File shareFile = lastRefighoPhoto(ctx, photoPathArg);
+                    if (shareFile == null) {
+                        ret.put("ok", false);
+                        ret.put("message", "عکسی از رفیقو پیدا نکردم که ببرمش؛ اول بگو «عکس بگیر» تا دوربین رو باز کنم.");
+                        call.resolve(ret);
+                        return;
+                    }
+                    String shareMsg = sharePhotoToApp(ctx, shareFile, queryArg, name, modeArg, captionArg);
+                    ret.put("ok", shareMsg != null);
+                    ret.put("message", shareMsg != null ? shareMsg
+                            : "برنامه مقصد روی گوشی پیدا نشد یا اشتراک‌گذاری عکس رو قبول نکرد.");
+                    call.resolve(ret);
+                    return;
+                }
+                case "edit_photo": {
+                    File editFile = lastRefighoPhoto(ctx, photoPathArg);
+                    if (editFile == null) {
+                        ret.put("ok", false);
+                        ret.put("message", "عکسی از رفیقو پیدا نکردم که ادیتش کنم؛ اول بگو «عکس بگیر».");
+                        call.resolve(ret);
+                        return;
+                    }
+                    // Bitmap work off the UI thread; resolve when saved.
+                    new Thread(() -> {
+                        JSObject out = new JSObject();
+                        try {
+                            File edited = applyPhotoEdits(ctx, editFile, opsArg);
+                            out.put("ok", edited != null);
+                            if (edited != null) {
+                                out.put("savedPath", edited.getAbsolutePath());
+                                out.put("message", "ادیت عکس انجام شد.");
+                            } else {
+                                out.put("message", "ادیت عکس انجام نشد؛ فایل عکس خوانا نبود.");
+                            }
+                        } catch (Throwable t) {
+                            out.put("ok", false);
+                            out.put("message", "ادیت عکس انجام نشد.");
+                        }
+                        mainHandler.post(() -> call.resolve(out));
+                    }, "RefighoPhotoEdit").start();
                     return;
                 }
                 case "record_video": {
@@ -1432,6 +1487,186 @@ public class RoozhayeNativePlugin extends Plugin {
         return raw == null ? "" : raw.toLowerCase()
                 .replace("ي", "ی").replace("ك", "ک").replace("آ", "ا")
                 .replace("\u200c", " ").replaceAll("\\s+", " ").trim();
+    }
+
+    /** Newest photo Refigho captured/edited, or the explicit chain path. */
+    private File lastRefighoPhoto(Context ctx, String photoPath) {
+        if (photoPath != null && !photoPath.trim().isEmpty()) {
+            File f = new File(photoPath.trim());
+            if (f.exists() && f.length() > 0) return f;
+        }
+        File dir = new File(ctx.getExternalFilesDir(Environment.DIRECTORY_PICTURES), "Refigho");
+        File[] photos = dir.listFiles((d, n) -> n.endsWith(".jpg"));
+        if (photos == null || photos.length == 0) return null;
+        File newest = photos[0];
+        for (File f : photos) if (f.lastModified() > newest.lastModified()) newest = f;
+        return newest.length() > 0 ? newest : null;
+    }
+
+    private static String knownSharePackage(String query, String name) {
+        String q = ((query == null ? "" : query) + " " + (name == null ? "" : name)).toLowerCase();
+        if (q.contains("اینستا") || q.contains("instagram")) return "com.instagram.android";
+        if (q.contains("تلگرام") || q.contains("telegram")) return "org.telegram.messenger";
+        if (q.contains("واتس") || q.contains("whatsapp")) return "com.whatsapp";
+        if (q.contains("روبیکا") || q.contains("rubika")) return "ir.resaneh1.iptv";
+        if (q.contains("ایتا") || q.contains("eitaa")) return "ir.eitaa.messenger";
+        if (q.contains("بله") || q.contains("bale")) return "ir.nasim";
+        return null;
+    }
+
+    /**
+     * Official share intents only — no Accessibility, no tapping inside the
+     * target app. Instagram story uses its documented ADD_TO_STORY intent;
+     * everything else is ACTION_SEND pinned to the target package when it
+     * is installed, otherwise the system chooser. The final share/story
+     * tap inside the target app always stays with the user.
+     */
+    private String sharePhotoToApp(Context ctx, File photo, String query, String name, String mode, String caption) {
+        Uri uri = FileProvider.getUriForFile(ctx, ctx.getPackageName() + ".fileprovider", photo);
+        String pkg = knownSharePackage(query, name);
+        boolean pkgInstalled = pkg != null
+                && ctx.getPackageManager().getLaunchIntentForPackage(pkg) != null;
+        String display = name != null && !name.trim().isEmpty() ? name.trim()
+                : (query != null && !query.trim().isEmpty() ? query.trim() : "برنامه مقصد");
+
+        if ("story".equals(mode) && "com.instagram.android".equals(pkg) && pkgInstalled) {
+            try {
+                Intent story = new Intent("com.instagram.share.ADD_TO_STORY");
+                story.setDataAndType(uri, "image/jpeg");
+                story.setPackage(pkg);
+                story.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                story.putExtra("source_application", ctx.getPackageName());
+                ctx.grantUriPermission(pkg, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                ctx.startActivity(story);
+                return "عکس رو بردم اینستاگرام برای استوری؛ اونجا خودت دکمه انتشار رو بزن.";
+            } catch (ActivityNotFoundException | SecurityException ignored) {
+                // Fall through to the plain share intent below.
+            }
+        }
+
+        Intent send = new Intent(Intent.ACTION_SEND);
+        send.setType("image/jpeg");
+        send.putExtra(Intent.EXTRA_STREAM, uri);
+        if (caption != null && !caption.trim().isEmpty()) {
+            send.putExtra(Intent.EXTRA_TEXT, caption.trim());
+        }
+        send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+        send.setClipData(android.content.ClipData.newRawUri("Refigho photo", uri));
+        try {
+            if (pkgInstalled) {
+                send.setPackage(pkg);
+                ctx.grantUriPermission(pkg, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                ctx.startActivity(send);
+                return "story".equals(mode)
+                        ? "عکس رو بردم " + display + "؛ اونجا استوری رو انتخاب کن و دکمه انتشار رو خودت بزن."
+                        : "عکس رو بردم " + display + "؛ ارسال نهایی رو خودت تأیید کن.";
+            }
+            Intent chooser = Intent.createChooser(send, "اشتراک‌گذاری عکس رفیقو");
+            chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            ctx.startActivity(chooser);
+            return "پنجره اشتراک‌گذاری رو باز کردم؛ " + display + " رو انتخاب کن.";
+        } catch (ActivityNotFoundException e) {
+            return null;
+        }
+    }
+
+    /** Voice edits Refigho applies to its own last photo, then re-saves. */
+    private File applyPhotoEdits(Context ctx, File source, String opsCsv) throws Exception {
+        BitmapFactory.Options bounds = new BitmapFactory.Options();
+        bounds.inJustDecodeBounds = true;
+        BitmapFactory.decodeFile(source.getAbsolutePath(), bounds);
+        int sample = 1;
+        while (Math.max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 1600) sample *= 2;
+        BitmapFactory.Options opts = new BitmapFactory.Options();
+        opts.inSampleSize = sample;
+        Bitmap bmp = BitmapFactory.decodeFile(source.getAbsolutePath(), opts);
+        if (bmp == null) return null;
+
+        String[] ops = opsCsv == null ? new String[0] : opsCsv.split(",");
+        for (String rawOp : ops) {
+            String op = rawOp.trim();
+            if (op.isEmpty()) continue;
+            Bitmap next = null;
+            switch (op) {
+                case "grayscale":
+                case "brighten":
+                case "darken": {
+                    ColorMatrix cm = new ColorMatrix();
+                    if ("grayscale".equals(op)) cm.setSaturation(0f);
+                    else {
+                        float f = "brighten".equals(op) ? 1.25f : 0.75f;
+                        cm.set(new float[]{f,0,0,0,0, 0,f,0,0,0, 0,0,f,0,0, 0,0,0,1,0});
+                    }
+                    next = Bitmap.createBitmap(bmp.getWidth(), bmp.getHeight(), Bitmap.Config.ARGB_8888);
+                    Canvas canvas = new Canvas(next);
+                    Paint paint = new Paint();
+                    paint.setColorFilter(new ColorMatrixColorFilter(cm));
+                    canvas.drawBitmap(bmp, 0, 0, paint);
+                    break;
+                }
+                case "rotate90": {
+                    Matrix m = new Matrix();
+                    m.postRotate(90f);
+                    next = Bitmap.createBitmap(bmp, 0, 0, bmp.getWidth(), bmp.getHeight(), m, true);
+                    break;
+                }
+                case "flip": {
+                    Matrix m = new Matrix();
+                    m.postScale(-1f, 1f);
+                    next = Bitmap.createBitmap(bmp, 0, 0, bmp.getWidth(), bmp.getHeight(), m, true);
+                    break;
+                }
+                case "crop_square": {
+                    int side = Math.min(bmp.getWidth(), bmp.getHeight());
+                    next = Bitmap.createBitmap(bmp, (bmp.getWidth() - side) / 2,
+                            (bmp.getHeight() - side) / 2, side, side);
+                    break;
+                }
+                default:
+                    break;
+            }
+            if (next != null && next != bmp) {
+                bmp.recycle();
+                bmp = next;
+            }
+        }
+
+        File dir = new File(ctx.getExternalFilesDir(Environment.DIRECTORY_PICTURES), "Refigho");
+        if (!dir.exists() && !dir.mkdirs()) return null;
+        File out = new File(dir, "Refigho_edit_" + System.currentTimeMillis() + ".jpg");
+        try (FileOutputStream fos = new FileOutputStream(out)) {
+            bmp.compress(Bitmap.CompressFormat.JPEG, 92, fos);
+        }
+        bmp.recycle();
+        publishPhotoToGallery(ctx, out);
+        return out;
+    }
+
+    /** Copy into MediaStore Pictures/Refigho so gallery & Instagram see it. */
+    private void publishPhotoToGallery(Context ctx, File photo) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || photo == null || !photo.exists()) return;
+        try {
+            ContentValues values = new ContentValues();
+            values.put(MediaStore.Images.Media.DISPLAY_NAME, photo.getName());
+            values.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
+            values.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Refigho");
+            values.put(MediaStore.Images.Media.IS_PENDING, 1);
+            Uri uri = ctx.getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
+            if (uri == null) return;
+            try (FileInputStream fis = new FileInputStream(photo);
+                 OutputStream os = ctx.getContentResolver().openOutputStream(uri)) {
+                if (os != null) {
+                    byte[] buf = new byte[8192];
+                    int n;
+                    while ((n = fis.read(buf)) != -1) os.write(buf, 0, n);
+                }
+            }
+            values.clear();
+            values.put(MediaStore.Images.Media.IS_PENDING, 0);
+            ctx.getContentResolver().update(uri, values, null, null);
+        } catch (Throwable ignored) {
+            // Gallery copy is best-effort; the app-private file still shares.
+        }
     }
 
     private boolean launchInstalledAppByQuery(Context ctx, String rawQuery) {
@@ -2295,6 +2530,7 @@ public class RoozhayeNativePlugin extends Plugin {
                 File newest = photos[0];
                 for (File f : photos) if (f.lastModified() > newest.lastModified()) newest = f;
                 ret.put("savedPath", newest.getAbsolutePath());
+                publishPhotoToGallery(getContext(), newest);
             }
             call.resolve(ret);
         } else {

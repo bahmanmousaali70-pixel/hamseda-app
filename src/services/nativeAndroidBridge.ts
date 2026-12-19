@@ -215,11 +215,16 @@ interface RoozhayeNativePlugin {
     hour?: number;
     minute?: number;
     seconds?: number;
+    mode?: string;
+    ops?: string;
+    caption?: string;
+    photoPath?: string;
   }): Promise<{
     ok: boolean;
     message?: string;
     recording?: boolean;
     savedPath?: string;
+    cancelled?: boolean;
     permissionRequired?: boolean;
     needsPolicyAccess?: boolean;
     needsWriteSettings?: boolean;
@@ -1260,11 +1265,16 @@ export async function executeDeviceActionNative(options: {
   hour?: number;
   minute?: number;
   seconds?: number;
+  mode?: string;
+  ops?: string;
+  caption?: string;
+  photoPath?: string;
 }): Promise<{
   ok: boolean;
   message?: string;
   recording?: boolean;
   savedPath?: string;
+  cancelled?: boolean;
   permissionRequired?: boolean;
   needsPolicyAccess?: boolean;
   needsWriteSettings?: boolean;

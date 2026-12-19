@@ -18,9 +18,9 @@ import {
 } from '../utils/deviceIdentity';
 import {apiUrl, fetchWithRetry, safeReadJsonResponse} from './apiConfig';
 import {isNativeAndroid, searchWebNative} from './nativeAndroidBridge';
-import {detectOpenAppCommand, detectSelfUpdateCommand, extractRadioStationQuery, isEchoOfAssistant, parseReminderRequests, persianNumberWords, spokenClock} from '../utils/assistantText';
+import {detectOpenAppCommand, detectPhotoChainCommand, detectSelfUpdateCommand, extractRadioStationQuery, isEchoOfAssistant, parseReminderRequests, persianNumberWords, spokenClock} from '../utils/assistantText';
 export {parseReminderRequests, persianNumberWords, spokenClock};
-export {detectOpenAppCommand, detectSelfUpdateCommand, extractRadioStationQuery, isEchoOfAssistant};
+export {detectOpenAppCommand, detectPhotoChainCommand, detectSelfUpdateCommand, extractRadioStationQuery, isEchoOfAssistant};
 import {IS_MYKET_BUILD} from './distribution';
 import {getCoinProtectedHeaders} from './sponsorAdsService';
 import {compactMemoryForServer, extractMemoryCommand, forgetMemory, loadAssistantMemory, rememberFact} from './assistantMemory';
@@ -447,6 +447,29 @@ export function parseOfflineAssistantCommand(
     return {
       action: 'record_audio_stop',
       replyText: 'ضبط صدا متوقف و ذخیره می‌شود.',
+    };
+  }
+
+  // 3b. Multi-step photo chain («دوربین رو باز کن، عکس بگیر، بعد ببرش
+  // اینستاگرام و استوری کن», «عکس آخر رو سیاه‌سفید کن و استوری کن»).
+  // Runs before the bare camera branch so the whole chain is kept.
+  // Honest limits, spoken up front: the user taps the shutter in the
+  // camera app and the final share/story tap inside the target app —
+  // Android does not let another app press those without Accessibility,
+  // which Refigho deliberately does not use (Myket safety).
+  const photoChain = detectPhotoChainCommand(commandRaw);
+  if (photoChain && photoChain.length > 0) {
+    const plan = photoChain.map((step) => step.label).join('، بعد ');
+    return {
+      action: photoChain.some((step) => step.kind === 'share_photo')
+        ? 'share_photo'
+        : photoChain.some((step) => step.kind === 'edit_photo')
+          ? 'edit_photo'
+          : 'take_photo',
+      steps: photoChain,
+      targetName: photoChain.find((step) => step.displayName)?.displayName,
+      query: photoChain.find((step) => step.query)?.query,
+      replyText: `باشه ${selfName} جان، قدم‌به‌قدم انجامش می‌دم: ${plan}.`,
     };
   }
 

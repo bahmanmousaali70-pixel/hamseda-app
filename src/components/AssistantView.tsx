@@ -177,6 +177,8 @@ const ACTION_LABELS: Partial<Record<AssistantActionType, string>> = {
   ringer_vibrate: 'حالت ویبره',
   ringer_normal: 'حالت عادی صدا',
   take_photo: 'دوربین عکس',
+  share_photo: 'بردن عکس به برنامه دیگر',
+  edit_photo: 'ادیت عکس با صدا',
   record_video: 'دوربین فیلم‌برداری',
   record_audio_start: 'ضبط صدا فعال شد',
   record_audio_stop: 'ضبط صدا ذخیره شد',
@@ -232,6 +234,8 @@ const NATIVE_DEVICE_ACTIONS = new Set<AssistantActionType>([
   'ringer_vibrate',
   'ringer_normal',
   'take_photo',
+  'share_photo',
+  'edit_photo',
   'record_video',
   'record_audio_start',
   'record_audio_stop',
@@ -554,8 +558,56 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
           finalReply = `با ${result.targetName} به شماره ${result.targetPhone} تماس بگیرم؟ اگر درست است بگو تأیید؛ برای انصراف بگو لغو کن.`;
         }
 
+        // Multi-step photo chain: run each step in order, narrating as we
+        // go («دوربین رو باز می‌کنم… حالا سیاه‌وسفیدش می‌کنم… می‌برمش
+        // اینستاگرام»). The shutter tap and the final share tap stay with
+        // the user — Android allows nothing more without Accessibility.
+        let chainHandled = false;
+        if (result.steps && result.steps.length > 0) {
+          chainHandled = true;
+          if (speakReply && autoSpeakReplies) {
+            await Promise.race([
+              onSpeakText(finalReply, `پاسخ ${assistantName}`, 'custom', {queue: true, requireComplete: true}).catch(() => {}),
+              new Promise<void>((resolve) => window.setTimeout(resolve, 30000)),
+            ]);
+          }
+          let photoPath: string | undefined;
+          let chainOk = true;
+          for (const step of result.steps) {
+            if (step.kind !== 'take_photo' && speakReply && autoSpeakReplies) {
+              await Promise.race([
+                onSpeakText(step.label, `پاسخ ${assistantName}`, 'custom', {queue: true, requireComplete: true}).catch(() => {}),
+                new Promise<void>((resolve) => window.setTimeout(resolve, 20000)),
+              ]);
+            }
+            const stepRes = await executeDeviceActionNative({
+              action: step.kind,
+              name: step.displayName,
+              query: step.query,
+              mode: step.mode,
+              ops: step.ops?.join(','),
+              caption: step.caption,
+              photoPath,
+            });
+            if (stepRes.savedPath) photoPath = stepRes.savedPath;
+            if (!stepRes.ok) {
+              chainOk = false;
+              finalReply = stepRes.cancelled
+                ? `باشه ${selfName} جان، لغوش کردم؛ قدم‌های بعدی رو انجام ندادم.`
+                : stepRes.message || 'این قدم انجام نشد، ادامه‌ش ندادم.';
+              break;
+            }
+            if (step.kind === 'share_photo') {
+              finalReply = stepRes.message || finalReply;
+            }
+          }
+          if (chainOk && result.steps[result.steps.length - 1].kind !== 'share_photo') {
+            finalReply = `تموم شد ${selfName} جان.`;
+          }
+        }
+
         // Execute Android Hardware/OS Action if applicable
-        if (NATIVE_DEVICE_ACTIONS.has(result.action) && !(result.action === 'send_sms' && pendingIntent?.type !== 'awaiting_sms_confirmation') && !(result.action === 'make_call' && pendingIntent?.type !== 'awaiting_call_confirmation')) {
+        if (!chainHandled && NATIVE_DEVICE_ACTIONS.has(result.action) && !(result.action === 'send_sms' && pendingIntent?.type !== 'awaiting_sms_confirmation') && !(result.action === 'make_call' && pendingIntent?.type !== 'awaiting_call_confirmation')) {
           const shouldSkipAutoDownloadIfSearch =
             result.action === 'download_url' && !result.downloadUrl?.trim();
 

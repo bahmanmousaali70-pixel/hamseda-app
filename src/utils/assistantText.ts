@@ -299,3 +299,90 @@ export function parseReminderRequests(commandRaw: string): AssistantReminderRequ
   return results;
 }
 
+
+/**
+ * Multi-step photo chain, like the video بهمن sent: «دوربین رو باز کن، عکس
+ * بگیر، بعد ببرش اینستاگرام و استوری کن» or «عکس آخر رو سیاه‌سفید کن و
+ * استوری کن». Only what Android officially allows without Accessibility:
+ * the camera app opens and the user taps the shutter, edits are applied by
+ * Refigho itself to its own last photo, and sharing goes through the
+ * official SEND / Instagram ADD_TO_STORY intents — the final share tap
+ * stays with the user inside the target app.
+ */
+import type {AssistantChainStep} from '../types/app.ts';
+export type {AssistantChainStep};
+
+const SHARE_TARGETS: {pattern: RegExp; query: string; displayName: string}[] = [
+  {pattern: /اینستاگرام|اینستا|instagram/, query: 'اینستاگرام', displayName: 'اینستاگرام'},
+  {pattern: /تلگرام|telegram/, query: 'تلگرام', displayName: 'تلگرام'},
+  {pattern: /واتساپ|واتس اپ|whatsapp/, query: 'واتساپ', displayName: 'واتساپ'},
+  {pattern: /روبیکا|rubika/, query: 'روبیکا', displayName: 'روبیکا'},
+  {pattern: /ایتا|eitaa/, query: 'ایتا', displayName: 'ایتا'},
+  {pattern: /بله|bale/, query: 'بله', displayName: 'بله'},
+];
+
+const EDIT_OPS: {pattern: RegExp; op: string; label: string}[] = [
+  {pattern: /سیاه\s*(و\s*)?سفید/, op: 'grayscale', label: 'سیاه‌وسفیدش می‌کنم'},
+  {pattern: /بچرخون|چرخش|چرخونش|روتیت/, op: 'rotate90', label: 'می‌چرخونمش'},
+  {pattern: /مربع|برش\s*(بزن|کن)/, op: 'crop_square', label: 'مربعی برشش می‌زنم'},
+  {pattern: /روشن\s*تر|نورشو زیاد|نور عکس رو زیاد/, op: 'brighten', label: 'روشن‌ترش می‌کنم'},
+  {pattern: /تیره\s*تر|نورشو کم|نور عکس رو کم/, op: 'darken', label: 'تیره‌ترش می‌کنم'},
+  {pattern: /آینه|اینه|برعکسش کن|قرینه/, op: 'flip', label: 'آینه‌ای‌ش می‌کنم'},
+];
+
+export function detectPhotoChainCommand(raw: string): AssistantChainStep[] | null {
+  const text = normalizeAssistantText(raw)
+    .replace(/^(لطفا|میشه|رفیقو|رفیق)\s+/, '')
+    .trim();
+  if (!text) return null;
+
+  const hasPhotoWord = /عکس|دوربین|تصویر/.test(text);
+  const takeMatch = text.match(/عکس\s*(بگیر|بنداز|ثبت کن)|دوربین\s*(رو|را)?\s*(باز کن|بیار)|شاتر\s*(رو|را)?\s*بزن/);
+  const storyMatch = text.match(/استوری\s*(کن|کنش|بذار|بزار|بگذار|ش کن)?/);
+  const wantsStory = Boolean(storyMatch) && /(استوری\s*(کن|کنش|بذار|بزار|بگذار)|ببر.*استوری|عکس.*استوری)/.test(text);
+  const shareVerb = /(ببرش|ببر|بفرستش|بفرست|اشتراک\s*(بذار|بزار|گذاری)|شیر\s*کن|منتشر\s*کن|پست\s*(کن|بذار|بزار))/.test(text);
+  const target = SHARE_TARGETS.find((t) => t.pattern.test(text));
+  const wantsShare = wantsStory || (shareVerb && (hasPhotoWord || Boolean(target)));
+  const editHits = EDIT_OPS.filter((e) => e.pattern.test(text));
+  const wantsEdit = editHits.length > 0 && (hasPhotoWord || wantsShare || /ادیت|ویرایش/.test(text));
+
+  // A bare «عکس بگیر» / «دوربین رو باز کن» stays with the existing
+  // take_photo branch; this detector only owns share/edit/chain intents.
+  if (!wantsShare && !wantsEdit) return null;
+  // Questions about a story/photo are conversation, not commands.
+  if (/(چیه|چطور|چگونه|چرا|کی بود|کجاست)/.test(text) && !takeMatch) return null;
+
+  const captionMatch = raw.match(/کپشن(?:ش)?\s*(?:بنویس\s*)?[:：]?\s*(.+?)(?=\s+(?:بعدش|بعد|سپس|و استوری|استوری کن|بفرست)|$)/);
+  const caption = captionMatch?.[1]?.replace(/[«»"]/g, '').trim() || undefined;
+
+  const steps: (AssistantChainStep & {at: number})[] = [];
+  if (takeMatch) {
+    steps.push({kind: 'take_photo', label: 'دوربین رو باز می‌کنم؛ دکمه عکس رو خودت بزن', at: takeMatch.index ?? 0});
+  }
+  if (wantsEdit) {
+    const at = Math.min(...editHits.map((e) => text.search(e.pattern)).filter((i) => i >= 0));
+    steps.push({
+      kind: 'edit_photo',
+      ops: editHits.map((e) => e.op),
+      label: editHits.map((e) => e.label).join(' و '),
+      at,
+    });
+  }
+  if (wantsShare) {
+    const mode = wantsStory ? 'story' : /پست\s*(کن|بذار|بزار)/.test(text) ? 'post' : 'share';
+    const shareTarget = target ?? SHARE_TARGETS[0];
+    steps.push({
+      kind: 'share_photo',
+      query: shareTarget.query,
+      displayName: shareTarget.displayName,
+      mode,
+      caption,
+      label: mode === 'story'
+        ? `عکس رو می‌برم ${shareTarget.displayName} برای استوری؛ دکمه انتشارش رو خودت بزن`
+        : `عکس رو می‌برم ${shareTarget.displayName}؛ ارسال نهایی با خودته`,
+      at: storyMatch?.index ?? text.length,
+    });
+  }
+  steps.sort((a, b) => a.at - b.at);
+  return steps.map(({at: _at, ...step}) => step);
+}
