@@ -951,7 +951,38 @@ let speechChain: Promise<unknown> = Promise.resolve();
 export function speakFluentPersian(
   inputOptions: SpeakOptions
 ): Promise<'cache' | 'gemini' | 'neural-fallback' | 'offline-speech'> {
-  const run = () => speakFluentPersianOnce(inputOptions);
+  // onEnd exactly once, whatever path the engine takes.
+  let ended = false;
+  const options: SpeakOptions = {
+    ...inputOptions,
+    onEnd: () => {
+      if (ended) return;
+      ended = true;
+      inputOptions.onEnd?.();
+    },
+  };
+  const run = async () => {
+    // Watchdog: if an engine (Pocket/native/stream) hangs, the speaking
+    // state must not stay on forever with the mouth open. Bound every
+    // utterance by its length, stop playback and finish cleanly.
+    const rate = Math.max(0.6, options.rate ?? 1);
+    const budgetMs = Math.min(45000, Math.max(9000, 5000 + (options.text.length * 240) / rate));
+    let timer = 0;
+    try {
+      return await Promise.race([
+        speakFluentPersianOnce(options),
+        new Promise<'offline-speech'>((resolve) => {
+          timer = window.setTimeout(() => {
+            stopAllSpeech();
+            resolve('offline-speech');
+          }, budgetMs);
+        }),
+      ]);
+    } finally {
+      window.clearTimeout(timer);
+      options.onEnd?.();
+    }
+  };
   const task = speechChain.then(run, run);
   speechChain = task.catch(() => {});
   return task;

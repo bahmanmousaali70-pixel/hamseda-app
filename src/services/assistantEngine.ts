@@ -411,21 +411,22 @@ export function parseOfflineAssistantCommand(
 
   // 1. Time & Date
   if (
-    /(ساعت چنده|ساعت چیه|چند ساعته|تایم چنده|الان ساعت|تاریخ امروز|امروز چندمه|امروز چه روزی)/.test(norm) ||
+    /(ساعت و تاریخ|تاریخ و ساعت|ساعت چنده|ساعت چیه|چند ساعته|تایم چنده|الان ساعت|تاریخ امروز|امروز چندمه|امروز چه روزی)/.test(norm) ||
     norm === 'ساعت' ||
     norm === 'تاریخ'
   ) {
     const {timeStr, dateStr} = getCurrentPersianTimeAndDate();
-    if (norm.includes('تاریخ') || norm.includes('چندمه') || norm.includes('چه روزی')) {
-      return {
-        action: 'tell_time',
-        replyText: `${selfName} جان، امروز ${dateStr} هستیم و ساعت ${timeStr} است.`,
-      };
+    const asksDate = norm.includes('تاریخ') || norm.includes('چندمه') || norm.includes('چه روزی');
+    const asksTime = /ساعت|تایم/.test(norm);
+    // Short, fast, spoken once: «رفیق ساعت چنده» gets only the clock,
+    // not the full date read aloud after it.
+    if (asksDate && asksTime) {
+      return {action: 'tell_time', replyText: `ساعت ${timeStr} است و امروز ${dateStr} هستیم.`};
     }
-    return {
-      action: 'tell_time',
-      replyText: `${selfName} جان، الان ساعت ${timeStr} است و امروز ${dateStr} هستیم.`,
-    };
+    if (asksDate) {
+      return {action: 'tell_time', replyText: `امروز ${dateStr} هستیم.`};
+    }
+    return {action: 'tell_time', replyText: `ساعت ${timeStr} است.`};
   }
 
   // 2. End Call

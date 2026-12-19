@@ -309,8 +309,8 @@ jobs:
           APK="android/app/build/outputs/apk/release/app-release.apk"
           mkdir -p /tmp/refigho-apk-delta
           if [ "$GITHUB_REF" = "refs/heads/fix/refigho-myket-release" ]; then
-            # User-confirmed installed APK baseline: 1.0.1664 (direct delta, no chain).
-            BASE_TAG="dev-v1.0.1664"
+            # User-confirmed installed APK baseline: 1.0.1665 (direct delta, no chain).
+            BASE_TAG="dev-v1.0.1665"
           elif [ "$GITHUB_REF" = "refs/heads/feature/refigho-android-google-auth" ]; then
             # User-confirmed installed APK baseline: 1.0.1474.
             BASE_TAG="dev-v1.0.1474"

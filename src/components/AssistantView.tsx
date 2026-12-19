@@ -294,6 +294,11 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
     () => new Set(['ava_gyro'])
   );
   const [textInput, setTextInput] = useState('');
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
+  const messagesRef = useRef<HTMLDivElement | null>(null);
+  const chatFormRef = useRef<HTMLFormElement | null>(null);
+  const lastAppendRef = useRef<{key: string; at: number}>({key: '', at: 0});
+  const lastUtteranceRef = useRef<{text: string; at: number}>({text: '', at: 0});
   const [isBusy, setIsBusy] = useState(false);
   const [isListeningOnce, setIsListeningOnce] = useState(false);
   const [speechRms,setSpeechRms] = useState(0);
@@ -364,8 +369,27 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
   }, []);
 
   useEffect(() => {
-    chatEndRef.current?.scrollIntoView({behavior: 'smooth', block: 'nearest'});
+    // Scroll only inside the conversation, never shift the whole page.
+    const box = messagesRef.current;
+    if (box) box.scrollTop = box.scrollHeight;
   }, [messages]);
+
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const apply = () => {
+      document.documentElement.style.setProperty('--rf-visual-height', `${Math.round(vv.height)}px`);
+      setKeyboardOpen(window.innerHeight - vv.height > 120);
+    };
+    apply();
+    vv.addEventListener('resize', apply);
+    vv.addEventListener('scroll', apply);
+    return () => {
+      vv.removeEventListener('resize', apply);
+      vv.removeEventListener('scroll', apply);
+      document.documentElement.style.removeProperty('--rf-visual-height');
+    };
+  }, []);
 
   const appendMessage = useCallback(
     (
@@ -378,6 +402,10 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
         downloadTitle?: string;
       }
     ) => {
+      const key = `${sender}:${text}`;
+      const nowMs = Date.now();
+      if (lastAppendRef.current.key === key && nowMs - lastAppendRef.current.at < 5000) return;
+      lastAppendRef.current = {key, at: nowMs};
       setMessages((prev) => [
         ...prev.slice(-30),
         {
@@ -423,6 +451,9 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
     async (rawUtterance: string, speakReply = true) => {
       const cleaned = rawUtterance.trim();
       if (!cleaned) return;
+      const nowMs = Date.now();
+      if (lastUtteranceRef.current.text === cleaned && nowMs - lastUtteranceRef.current.at < 3000) return;
+      lastUtteranceRef.current = {text: cleaned, at: nowMs};
       // Never execute our own voice echoed back through the microphone.
       const recentAssistant = messages.filter(m => m.sender === 'assistant').slice(-4).map(m => m.text);
       if (isEchoOfAssistant(cleaned, recentAssistant)) return;
@@ -1059,7 +1090,7 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
   ];
 
   return (
-    <div className={`rf-assistant-page ${showAssistantSettings ? 'rf-show-settings' : ''}`}>
+    <div className={`rf-assistant-page ${showAssistantSettings ? 'rf-show-settings' : ''} ${keyboardOpen ? 'rf-keyboard-open' : ''}`}>
       {/* Identity & Name Customization */}
       <section className="luxury-card rf-assistant-hero">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
@@ -1291,7 +1322,7 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
             </span>
           </div>
 
-          <div className="rf-assistant-messages">
+          <div className="rf-assistant-messages" ref={messagesRef}>
             {messages.map((msg) => (
               <div
                 key={msg.id}
@@ -1366,11 +1397,16 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
             <div ref={chatEndRef} />
           </div>
 
-          <form onSubmit={handleTextSubmit} className="flex gap-2 pt-2 border-t border-slate-100 dark:border-emerald-950/60">
+          <form ref={chatFormRef} onSubmit={handleTextSubmit} className="rf-chat-form flex gap-2 pt-2 border-t border-slate-100 dark:border-emerald-950/60">
             <input
               type="text"
               value={textInput}
               onChange={(e) => setTextInput(e.target.value)}
+              onFocus={() => {
+                setKeyboardOpen(true);
+                window.setTimeout(() => chatFormRef.current?.scrollIntoView({block: 'end'}), 350);
+              }}
+              onBlur={() => window.setTimeout(() => setKeyboardOpen(false), 150)}
               placeholder={
                 pendingIntent?.type === 'awaiting_sms_body'
                   ? `متن پیامک به ${pendingIntent.targetName} را بنویسید...`

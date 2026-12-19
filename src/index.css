@@ -827,3 +827,14 @@ html,body,.app-shell,.luxury-card,.luxury-header,.luxury-dock{transition:backgro
 .rf-assistant-chat>div:first-child span{display:none}
 .rf-assistant-chat>div:first-child h2{font-size:.95rem !important;white-space:nowrap}
 .rf-settings-sheet{background:linear-gradient(160deg,#101830,#0A1024);color:#F2F5FF;border-color:rgba(103,232,249,.35)}
+
+/* کیبورد: صفحه به ارتفاع دیدنی جمع می‌شود و کادر تایپ بالای کیبورد می‌نشیند */
+.app-shell.rf-shell-assistant{height:var(--rf-visual-height,100dvh)}
+.app-shell.rf-shell-assistant:has(.rf-keyboard-open)>nav.rf-shell-dock{display:none}
+.app-shell.rf-shell-assistant:has(.rf-keyboard-open)>main.rf-main-assistant{padding-bottom:.5rem}
+.rf-assistant-page.rf-keyboard-open .rf-assistant-quick{display:none}
+.rf-assistant-page.rf-keyboard-open .rf-assistant-hero{padding:.35rem .6rem !important}
+.rf-assistant-page.rf-keyboard-open .rf-assistant-hero .refigho-character{width:52px !important;height:52px !important}
+.rf-assistant-page.rf-keyboard-open .rf-assistant-hero h1{display:none}
+.rf-assistant-page.rf-keyboard-open .rf-assistant-hero>div:nth-child(2){display:none !important}
+.rf-assistant-page.rf-keyboard-open .rf-chat-form{position:sticky;bottom:0;background:rgba(9,13,28,.97);z-index:5;padding-bottom:.35rem}
