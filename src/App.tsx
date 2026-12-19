@@ -848,8 +848,17 @@ export default function App() {
     });
   }, [settings, localVoiceControls, preferOfflineSpeech, preferredOfflineEngine]);
 
+  const precacheArmedRef = useRef(false);
   useEffect(() => {
     if (!nativeCaps.isNative) return;
+    // Never precache on app entry: the heavy Pocket/Gemini render used to
+    // start ~2s after launch, while the user was already typing, and the
+    // app died a few seconds in (1.0.1673). Only a later voice/settings
+    // change arms the precache.
+    if (!precacheArmedRef.current) {
+      precacheArmedRef.current = true;
+      return;
+    }
     // Debounce heavy Pocket precache: rapid settings taps must never stack
     // native TTS renders and kill the WebView/process.
     const timer = window.setTimeout(() => void precacheWakePromptNative({
@@ -1314,6 +1323,10 @@ export default function App() {
 
     const intro = 'رفیق عزیز، برای اینکه بتوانم قابلیت‌هایی را که از من می‌خواهی درست و کامل انجام بدهم، لازم است چند تنظیم و مجوز را با راهنمایی خودت فعال کنیم. هر مجوز برای یک قابلیت مشخص است؛ مثلاً کمک می‌کند تماس‌ها، پیام‌ها یا اجرای برنامه در پس‌زمینه را، در صورت انتخاب و اجازه تو، مدیریت کنم. این مراحل را به‌ترتیب انجام بده. اول من را دستیار پیش‌فرض گوشی انتخاب کن، بعد مجوزهای لازم را یکی‌یکی بررسی و تأیید کن. اگر هر مرحله چند پنجره مجوز داشت، همه موارد موردنیازت را تأیید کن و در صورت لزوم همان دکمه را دوباره بزن. هر زمان هم نخواستی، می‌توانی مجوزها را از تنظیمات گوشی تغییر بدهی.';
     const timer = window.setTimeout(() => {
+      // Never start the long spoken intro while the user is typing; heavy
+      // TTS starting mid-typing is what killed the app seconds after entry.
+      const tag = document.activeElement?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
       void handleSpeakText(intro, 'معرفی راهنمای راه‌اندازی رفیقو', 'custom');
     }, settings.autoGreetingEnabled ? 7000 : 1200);
     return () => window.clearTimeout(timer);
@@ -1369,6 +1382,8 @@ export default function App() {
       if (!settingsRef.current.autoGreetingEnabled) return;
       if (!localVoiceControlsRef.current.masterSpeakerEnabled) return;
       showToast(greeting);
+      const tag = document.activeElement?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
       void handleSpeakText(greeting, 'خوشامدگویی رفیقو', 'morning');
     }, 1100);
     return () => window.clearTimeout(timer);

@@ -378,19 +378,30 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
     if (box) box.scrollTop = box.scrollHeight;
   }, [messages]);
 
+  const inputFocusedRef = useRef(false);
   useEffect(() => {
     const vv = window.visualViewport;
     if (!vv) return;
+    // Android adjustResize shrinks window.innerHeight together with the
+    // visual viewport, so innerHeight - vv.height stays ~0 while the
+    // keyboard is open and the old check immediately cancelled the
+    // onFocus keyboard state: the type box stayed hidden under the
+    // keyboard/dock (Bahman's 1.0.1673 screenshot). Compare against the
+    // tallest height seen this session, and never override a focused input.
+    let tallestHeight = Math.max(window.innerHeight, vv.height);
     const apply = () => {
+      tallestHeight = Math.max(tallestHeight, window.innerHeight, vv.height);
       document.documentElement.style.setProperty('--rf-visual-height', `${Math.round(vv.height)}px`);
-      setKeyboardOpen(window.innerHeight - vv.height > 120);
+      setKeyboardOpen(inputFocusedRef.current || tallestHeight - vv.height > 120);
     };
     apply();
     vv.addEventListener('resize', apply);
     vv.addEventListener('scroll', apply);
+    window.addEventListener('resize', apply);
     return () => {
       vv.removeEventListener('resize', apply);
       vv.removeEventListener('scroll', apply);
+      window.removeEventListener('resize', apply);
       document.documentElement.style.removeProperty('--rf-visual-height');
     };
   }, []);
@@ -1456,10 +1467,15 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
               value={textInput}
               onChange={(e) => setTextInput(e.target.value)}
               onFocus={() => {
+                inputFocusedRef.current = true;
                 setKeyboardOpen(true);
-                window.setTimeout(() => chatFormRef.current?.scrollIntoView({block: 'end'}), 350);
               }}
-              onBlur={() => window.setTimeout(() => setKeyboardOpen(false), 150)}
+              onBlur={() => window.setTimeout(() => {
+                if (document.activeElement?.tagName !== 'INPUT' && document.activeElement?.tagName !== 'TEXTAREA') {
+                  inputFocusedRef.current = false;
+                  setKeyboardOpen(false);
+                }
+              }, 150)}
               placeholder={
                 pendingIntent?.type === 'awaiting_sms_body'
                   ? `متن پیامک به ${pendingIntent.targetName} را بنویسید...`
@@ -1467,7 +1483,7 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
                     ? 'موضوع مورد نظر برای جستجو در اینترنت را بنویسید...'
                     : `مثلاً: ${assistantName} ساعت چنده؟ یا به ${partnerOtherName} پیامک بده...`
               }
-              className="flex-1 min-h-[46px] rounded-xl border border-slate-200 dark:border-emerald-950 bg-slate-50 dark:bg-[#0D1614] px-3.5 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-emerald-700"
+              className="rf-chat-input flex-1 min-w-0 min-h-[46px] rounded-xl border border-slate-200 dark:border-emerald-950 bg-slate-50 dark:bg-[#0D1614] px-3.5 text-base text-slate-900 dark:text-white focus:outline-none focus:border-emerald-700"
             />
             <button
               type="button"
@@ -1560,7 +1576,7 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
               value={textInput}
               onChange={(e) => setTextInput(e.target.value)}
               placeholder="یا اینجا بنویس…"
-              className="flex-1 min-h-[48px] rounded-2xl border border-white/20 bg-white/10 px-4 text-sm text-white placeholder:text-slate-400 focus:outline-none"
+              className="flex-1 min-w-0 min-h-[48px] rounded-2xl border border-white/20 bg-white/10 px-4 text-base text-white placeholder:text-slate-400 focus:outline-none"
             />
             <button type="submit" disabled={isBusy || !textInput.trim()} className="min-h-[48px] px-4 rounded-2xl bg-teal-600 disabled:opacity-50 text-white text-sm font-bold cursor-pointer">بفرست</button>
           </form>

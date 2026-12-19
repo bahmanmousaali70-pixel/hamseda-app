@@ -2555,7 +2555,12 @@ public class RoozhayeNativePlugin extends Plugin {
             return;
         }
         new Thread(() -> {
-            boolean ok = OfflinePersianTts.speak(getContext(), text, rate);
+            boolean ok = false;
+            try {
+                ok = OfflinePersianTts.speak(getContext(), text, rate);
+            } catch (Throwable ignored) {
+                // A native/R8 Error in the TTS stack must never kill the app.
+            }
             JSObject result = new JSObject();
             result.put("ok", ok);
             if (!ok) result.put("error", "موتور عصبی آفلاین فارسی آماده نیست یا نتوانست صدا تولید کند.");
@@ -2575,7 +2580,7 @@ public class RoozhayeNativePlugin extends Plugin {
                 result.put("activeEngineId", activeId);
                 result.put("enginesJson", enginesJson);
                 mainHandler.post(() -> call.resolve(result));
-            } catch (Exception e) {
+            } catch (Throwable e) {
                 JSObject result = new JSObject();
                 result.put("ok", false);
                 result.put("error", e.getMessage() != null ? e.getMessage() : "خطا در بررسی وضعیت موتورها");
@@ -2596,6 +2601,7 @@ public class RoozhayeNativePlugin extends Plugin {
         }
         final Context appCtx = getContext().getApplicationContext();
         new Thread(() -> {
+          try {
             kotlin.Pair<Boolean, String> outcome = OfflinePersianTts.installEngine(
                     appCtx,
                     engineId.trim(),
@@ -2614,6 +2620,12 @@ public class RoozhayeNativePlugin extends Plugin {
                 result.put("error", outcome.getSecond());
             }
             mainHandler.post(() -> call.resolve(result));
+          } catch (Throwable ignored) {
+            JSObject result = new JSObject();
+            result.put("ok", false);
+            result.put("error", "خطا در نصب موتور صوتی");
+            mainHandler.post(() -> call.resolve(result));
+          }
         }, "RefighoInstallOfflineTTS").start();
     }
 
@@ -2660,6 +2672,7 @@ public class RoozhayeNativePlugin extends Plugin {
 
         final Context appCtx = getContext().getApplicationContext();
         new Thread(() -> {
+          try {
             OfflinePersianTts.SpeakResult res = OfflinePersianTts.speakWithEngine(
                     appCtx,
                     engineId != null && !engineId.trim().isEmpty() ? engineId.trim() : null,
@@ -2677,6 +2690,12 @@ public class RoozhayeNativePlugin extends Plugin {
                 result.put("error", res.getError());
             }
             mainHandler.post(() -> call.resolve(result));
+          } catch (Throwable ignored) {
+            JSObject result = new JSObject();
+            result.put("ok", false);
+            result.put("error", "خطا در اجرای موتور صوتی");
+            mainHandler.post(() -> call.resolve(result));
+          }
         }, "RefighoSpeakOfflineEngine").start();
     }
 

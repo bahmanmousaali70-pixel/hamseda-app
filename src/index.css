@@ -833,11 +833,20 @@ html,body,.app-shell,.luxury-card,.luxury-header,.luxury-dock{transition:backgro
 .app-shell.rf-shell-assistant:has(.rf-keyboard-open)>nav.rf-shell-dock{display:none}
 .app-shell.rf-shell-assistant:has(.rf-keyboard-open)>main.rf-main-assistant{padding-bottom:.5rem}
 .rf-assistant-page.rf-keyboard-open .rf-assistant-quick{display:none}
-.rf-assistant-page.rf-keyboard-open .rf-assistant-hero{padding:.35rem .6rem !important}
-.rf-assistant-page.rf-keyboard-open .rf-assistant-hero .refigho-character{width:52px !important;height:52px !important}
+.rf-assistant-page.rf-keyboard-open{gap:.4rem}
+.rf-assistant-page.rf-keyboard-open .rf-assistant-hero{padding:.3rem .6rem !important;flex:0 0 auto}
+.rf-assistant-page.rf-keyboard-open .rf-assistant-hero>div:first-child{flex-direction:row !important;align-items:center;justify-content:flex-start;gap:.5rem !important}
+.rf-assistant-page.rf-keyboard-open .rf-assistant-hero>div:first-child>div{flex-direction:row !important;align-items:center;text-align:right;gap:.5rem !important}
+.rf-assistant-page.rf-keyboard-open .rf-assistant-hero .refigho-character{width:44px !important;height:44px !important;margin:0}
 .rf-assistant-page.rf-keyboard-open .rf-assistant-hero h1{display:none}
 .rf-assistant-page.rf-keyboard-open .rf-assistant-hero>div:nth-child(2){display:none !important}
-.rf-assistant-page.rf-keyboard-open .rf-chat-form{position:sticky;bottom:0;background:rgba(9,13,28,.97);z-index:5;padding-bottom:.35rem}
+.rf-assistant-page.rf-keyboard-open .rf-assistant-chat>div:first-child{display:none}
+.rf-assistant-page.rf-keyboard-open .rf-assistant-body{flex:1 1 auto;min-height:0}
+.rf-assistant-page.rf-keyboard-open .rf-assistant-chat{flex:1 1 auto;min-height:0}
+.rf-assistant-page.rf-keyboard-open .rf-assistant-messages{flex:1 1 auto;min-height:0}
+.rf-assistant-page.rf-keyboard-open .rf-chat-form{flex:0 0 auto;background:rgba(9,13,28,.97);z-index:5;padding-bottom:.35rem}
+.rf-chat-input{caret-color:#67E8F9}
+.rf-chat-input::placeholder{color:#8FA0C4 !important;opacity:1}
 
 .rf-face-violet .rf4-svg{filter:hue-rotate(72deg) saturate(1.15)}
 .rf-face-gold .rf4-svg{filter:hue-rotate(-52deg) saturate(1.25)}

@@ -130,7 +130,25 @@ public class MainActivity extends BridgeActivity {
 
                 @Override
                 public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
-                    return delegate != null ? delegate.onRenderProcessGone(view, detail) : super.onRenderProcessGone(view, detail);
+                    // A WebView renderer crash (OOM/native) used to take the
+                    // whole app out a few seconds after entry. Recover by
+                    // recreating the activity once; a repeat crash inside
+                    // 15s finishes gracefully instead of looping forever.
+                    try {
+                        android.content.SharedPreferences prefs =
+                                getSharedPreferences("refigho_crash_guard", MODE_PRIVATE);
+                        long now = System.currentTimeMillis();
+                        long last = prefs.getLong("last_renderer_recovery", 0L);
+                        prefs.edit().putLong("last_renderer_recovery", now).apply();
+                        if (now - last < 15000L) {
+                            finish();
+                        } else {
+                            recreate();
+                        }
+                    } catch (Throwable ignored) {
+                        finish();
+                    }
+                    return true;
                 }
             });
         } catch (Exception ignored) {
