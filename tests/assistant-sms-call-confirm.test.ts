@@ -1,14 +1,16 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {describe, it} from 'node:test';
-import {mkdtempSync} from 'node:fs';
+import {mkdirSync, mkdtempSync} from 'node:fs';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {build} from 'esbuild';
 
 // The engine uses bundler-style extensionless imports, so bundle the real
 // module once and exercise the actual parser, not a copy of its regexes.
-const bundlePath = join(mkdtempSync(join(new URL('../node_modules/.cache/', import.meta.url).pathname, 'refigho-engine-')), 'assistantEngine.cjs');
+const cacheDir = new URL('../node_modules/.cache/', import.meta.url).pathname;
+mkdirSync(cacheDir, {recursive: true});
+const bundlePath = join(mkdtempSync(join(cacheDir, 'refigho-engine-')), 'assistantEngine.cjs');
 await build({
   entryPoints: [new URL('../src/services/assistantEngine.ts', import.meta.url).pathname],
   outfile: bundlePath,
