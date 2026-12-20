@@ -1145,3 +1145,7 @@ html:not(.dark) .rf-sheet-overlay{background:rgba(10,49,107,.4)}
 html:not(.dark) .rf-assistant-hero>div:nth-child(2)>div:last-child button.rf-wake-toggle{color:#0A316B;background:rgba(255,255,255,.88);border-color:rgba(122,179,255,.55)}
 html:not(.dark) .rf-assistant-messages .bg-emerald-700{color:#FFFFFF}
 html:not(.dark) .rf-assistant-messages .bg-emerald-700 p{color:#FFFFFF !important}
+
+/* پخش شناور مرتب: تک‌ردیفه، جمع‌وجور، بالای داک، بدون پوشاندن محتوا */
+.rf-mini-player{border-radius:20px;box-shadow:0 18px 40px -18px rgba(0,0,0,.8),inset 0 1px 0 rgba(255,255,255,.18)}
+.app-shell .rf-mini-player button{border-radius:999px;box-shadow:none}
