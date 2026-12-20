@@ -53,8 +53,43 @@ interface NativeCallerPayload {
   voiceName: string;
 }
 
+export type NativeMediaMode = 'music' | 'radio';
+
+export interface NativeMediaPlayResult {
+  ok: boolean;
+  url?: string;
+  index?: number;
+  mode?: NativeMediaMode;
+  generation?: number;
+  durationMs?: number;
+  error?: string;
+}
+
+export interface NativeMediaState {
+  ok: boolean;
+  mode?: string;
+  playing: boolean;
+  positionMs: number;
+  durationMs: number;
+  url?: string;
+  generation?: number;
+}
+
+export interface NativeMediaEndedEvent {
+  mode: NativeMediaMode;
+  url?: string;
+  error?: boolean;
+}
+
 interface RoozhayeNativePlugin {
   addListener(eventName: 'speechLevel', listenerFunc: (event: {rms:number}) => void): Promise<PluginListenerHandle>;
+  addListener(eventName: 'nativeMediaEnded', listenerFunc: (event: NativeMediaEndedEvent) => void): Promise<PluginListenerHandle>;
+  nativeMediaPlay(options: {urls: string[]; mode: NativeMediaMode; timeoutMs?: number}): Promise<NativeMediaPlayResult>;
+  nativeMediaPause(): Promise<{ok: boolean}>;
+  nativeMediaResume(): Promise<{ok: boolean}>;
+  nativeMediaStop(options?: {generation?: number}): Promise<{ok: boolean}>;
+  nativeMediaSeek(options: {positionMs: number}): Promise<{ok: boolean}>;
+  nativeMediaState(): Promise<NativeMediaState>;
   getNativeCapabilities(): Promise<NativeCapabilities>;
   syncWidgetMediaData(options: {musicJson: string; radioJson: string; musicIndex: number; radioIndex: number}): Promise<{ok: boolean}>;
   setWidgetPairingData(options: {spaceId: string}): Promise<{ok: boolean}>;
@@ -301,6 +336,53 @@ export async function stopWidgetMediaNative(): Promise<boolean> {
 
 export function isNativeAndroid(): boolean {
   return Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
+}
+
+// Native MediaPlayer playback: the WebView <audio> element often never
+// starts gateway/radio streams on the phone, so on Android the native
+// player tries the same candidates (gateway first) and only resolves
+// ok:true once playback has actually started. Every wrapper fails soft
+// (ok:false / null) so callers can fall back to web audio, including on
+// older installed builds that do not have these plugin methods yet.
+export async function nativeMediaPlay(urls: string[], mode: NativeMediaMode, timeoutMs = 12000): Promise<NativeMediaPlayResult> {
+  if (!isNativeAndroid() || urls.length === 0) return {ok: false, error: 'native_unavailable'};
+  try {
+    return await RoozhayeNative.nativeMediaPlay({urls, mode, timeoutMs});
+  } catch {
+    return {ok: false, error: 'native_unavailable'};
+  }
+}
+
+export async function nativeMediaPause(): Promise<boolean> {
+  if (!isNativeAndroid()) return false;
+  try { return Boolean((await RoozhayeNative.nativeMediaPause()).ok); } catch { return false; }
+}
+
+export async function nativeMediaResume(): Promise<boolean> {
+  if (!isNativeAndroid()) return false;
+  try { return Boolean((await RoozhayeNative.nativeMediaResume()).ok); } catch { return false; }
+}
+
+export async function nativeMediaStop(generation?: number): Promise<boolean> {
+  if (!isNativeAndroid()) return false;
+  try { return Boolean((await RoozhayeNative.nativeMediaStop(generation ? {generation} : {})).ok); } catch { return false; }
+}
+
+export async function nativeMediaSeek(positionMs: number): Promise<boolean> {
+  if (!isNativeAndroid()) return false;
+  try { return Boolean((await RoozhayeNative.nativeMediaSeek({positionMs: Math.max(0, Math.round(positionMs))})).ok); } catch { return false; }
+}
+
+export async function nativeMediaState(): Promise<NativeMediaState | null> {
+  if (!isNativeAndroid()) return null;
+  try { return await RoozhayeNative.nativeMediaState(); } catch { return null; }
+}
+
+export async function addNativeMediaEndedListener(
+  listener: (event: NativeMediaEndedEvent) => void
+): Promise<PluginListenerHandle | null> {
+  if (!isNativeAndroid()) return null;
+  try { return await RoozhayeNative.addListener('nativeMediaEnded', listener); } catch { return null; }
 }
 
 export function getVoiceGender(voiceName: string): 'male' | 'female' {

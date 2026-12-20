@@ -25,7 +25,9 @@ import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraManager;
+import android.media.AudioAttributes;
 import android.media.AudioManager;
+import android.media.MediaPlayer;
 import android.media.MediaRecorder;
 import android.net.Uri;
 import android.location.Location;
@@ -65,6 +67,7 @@ import androidx.core.app.NotificationManagerCompat;
 import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
 
+import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -82,6 +85,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -101,6 +105,18 @@ public class RoozhayeNativePlugin extends Plugin {
     private volatile boolean voskCancelRequested = false;
     private MediaRecorder activeRecorder = null;
     private File activeRecorderTempFile = null;
+    // Native media playback (radio/music). All fields below are touched only
+    // on the main thread: every nativeMedia* method posts to mainHandler, so
+    // play/pause/stop calls keep their order and MediaPlayer callbacks land
+    // on a Looper thread.
+    private MediaPlayer nativeMediaPlayer = null;
+    private String nativeMediaMode = "";
+    private String nativeMediaUrl = "";
+    private int nativeMediaGeneration = 0;
+    private PluginCall nativeMediaPendingCall = null;
+    private Runnable nativeMediaTimeoutRunnable = null;
+    private boolean nativeMediaPlaying = false;
+    private boolean nativeMediaPrepared = false;
 
     @Override
     public void load() {
@@ -366,6 +382,314 @@ public class RoozhayeNativePlugin extends Plugin {
         } catch (Exception error) {
             call.reject("توقف پخش ویجت ناموفق بود.", error);
         }
+    }
+
+    // ---- Native media playback (radio + music) ----
+    // The WebView <audio> element frequently never starts the gateway/radio
+    // stream on the phone even though the gateway answers 200, so playback
+    // runs in a real MediaPlayer here. Candidates arrive gateway-first; each
+    // is tried with prepareAsync and a timeout, and the call resolves
+    // ok:true only once playback has actually started, so the JS side can
+    // fall back to web audio when every candidate fails (incl. HLS).
+
+    @PluginMethod
+    public void nativeMediaPlay(PluginCall call) {
+        final String mode = "radio".equals(call.getString("mode", "music")) ? "radio" : "music";
+        Integer timeoutObj = call.getInt("timeoutMs", 12000);
+        final int timeoutMs = Math.max(3000, Math.min(30000, timeoutObj != null ? timeoutObj : 12000));
+        final List<String> urls = new ArrayList<>();
+        JSArray input = call.getArray("urls");
+        if (input != null) {
+            for (int i = 0; i < input.length(); i++) {
+                String url = input.optString(i, "").trim();
+                if ((url.startsWith("http://") || url.startsWith("https://")) && !urls.contains(url)) {
+                    urls.add(url);
+                }
+            }
+        }
+        mainHandler.post(() -> {
+            int generation = ++nativeMediaGeneration;
+            supersedeNativeMediaPending("superseded");
+            releaseNativeMediaPlayer();
+            nativeMediaMode = mode;
+            // Never two players at once: silence the widget playback service.
+            try {
+                getContext().stopService(new Intent(getContext(), WidgetMediaPlaybackService.class));
+            } catch (Exception ignored) {
+            }
+            if (urls.isEmpty()) {
+                JSObject ret = new JSObject();
+                ret.put("ok", false);
+                ret.put("mode", mode);
+                ret.put("generation", generation);
+                ret.put("error", "no_urls");
+                call.resolve(ret);
+                return;
+            }
+            tryNativeMediaCandidate(generation, urls, 0, mode, timeoutMs, call);
+        });
+    }
+
+    private void tryNativeMediaCandidate(int generation, List<String> urls, int index,
+                                         String mode, int timeoutMs, PluginCall call) {
+        if (generation != nativeMediaGeneration) return;
+        if (index >= urls.size()) {
+            if (nativeMediaPendingCall == call) nativeMediaPendingCall = null;
+            JSObject ret = new JSObject();
+            ret.put("ok", false);
+            ret.put("mode", mode);
+            ret.put("generation", generation);
+            ret.put("error", "all_candidates_failed");
+            call.resolve(ret);
+            return;
+        }
+        final String url = urls.get(index);
+        final MediaPlayer player = new MediaPlayer();
+        nativeMediaPlayer = player;
+        nativeMediaUrl = url;
+        nativeMediaPlaying = false;
+        nativeMediaPrepared = false;
+        nativeMediaPendingCall = call;
+        try {
+            player.setAudioAttributes(new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .build());
+            player.setWakeMode(getContext(), PowerManager.PARTIAL_WAKE_LOCK);
+            Map<String, String> headers = new HashMap<>();
+            headers.put("User-Agent", "Refigho/2.0");
+            if ("radio".equals(mode)) headers.put("Icy-MetaData", "0");
+            player.setDataSource(getContext(), Uri.parse(url), headers);
+        } catch (Exception error) {
+            releaseNativeMediaPlayer();
+            tryNativeMediaCandidate(generation, urls, index + 1, mode, timeoutMs, call);
+            return;
+        }
+        player.setOnPreparedListener(mp -> {
+            if (generation != nativeMediaGeneration || nativeMediaPlayer != mp) return;
+            clearNativeMediaTimeout();
+            nativeMediaPrepared = true;
+            try {
+                mp.start();
+            } catch (Exception error) {
+                releaseNativeMediaPlayer();
+                tryNativeMediaCandidate(generation, urls, index + 1, mode, timeoutMs, call);
+                return;
+            }
+            nativeMediaPlaying = true;
+            if (nativeMediaPendingCall == call) nativeMediaPendingCall = null;
+            JSObject ret = new JSObject();
+            ret.put("ok", true);
+            ret.put("url", url);
+            ret.put("index", index);
+            ret.put("mode", mode);
+            ret.put("generation", generation);
+            int durationMs = -1;
+            try {
+                durationMs = mp.getDuration();
+            } catch (Exception ignored) {
+            }
+            ret.put("durationMs", durationMs);
+            call.resolve(ret);
+        });
+        player.setOnErrorListener((mp, what, extra) -> {
+            if (generation != nativeMediaGeneration || nativeMediaPlayer != mp) return true;
+            boolean wasLoading = nativeMediaPendingCall == call;
+            releaseNativeMediaPlayer();
+            if (wasLoading) {
+                tryNativeMediaCandidate(generation, urls, index + 1, mode, timeoutMs, call);
+            } else {
+                // Stream died mid-playback: let JS reconnect / advance.
+                JSObject event = new JSObject();
+                event.put("mode", mode);
+                event.put("url", url);
+                event.put("error", true);
+                notifyListeners("nativeMediaEnded", event);
+            }
+            return true;
+        });
+        player.setOnCompletionListener(mp -> {
+            if (generation != nativeMediaGeneration || nativeMediaPlayer != mp) return;
+            releaseNativeMediaPlayer();
+            JSObject event = new JSObject();
+            event.put("mode", mode);
+            event.put("url", url);
+            event.put("error", false);
+            notifyListeners("nativeMediaEnded", event);
+        });
+        Runnable timeout = () -> {
+            if (generation != nativeMediaGeneration || nativeMediaPlayer != player) return;
+            if (nativeMediaPendingCall != call) return;
+            releaseNativeMediaPlayer();
+            tryNativeMediaCandidate(generation, urls, index + 1, mode, timeoutMs, call);
+        };
+        nativeMediaTimeoutRunnable = timeout;
+        mainHandler.postDelayed(timeout, timeoutMs);
+        try {
+            player.prepareAsync();
+        } catch (Exception error) {
+            clearNativeMediaTimeout();
+            releaseNativeMediaPlayer();
+            tryNativeMediaCandidate(generation, urls, index + 1, mode, timeoutMs, call);
+        }
+    }
+
+    private void clearNativeMediaTimeout() {
+        if (nativeMediaTimeoutRunnable != null) {
+            mainHandler.removeCallbacks(nativeMediaTimeoutRunnable);
+            nativeMediaTimeoutRunnable = null;
+        }
+    }
+
+    private void releaseNativeMediaPlayer() {
+        clearNativeMediaTimeout();
+        MediaPlayer player = nativeMediaPlayer;
+        nativeMediaPlayer = null;
+        nativeMediaUrl = "";
+        nativeMediaPlaying = false;
+        nativeMediaPrepared = false;
+        if (player != null) {
+            try {
+                player.setOnPreparedListener(null);
+                player.setOnErrorListener(null);
+                player.setOnCompletionListener(null);
+            } catch (Exception ignored) {
+            }
+            try {
+                player.stop();
+            } catch (Exception ignored) {
+            }
+            try {
+                player.release();
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    private void supersedeNativeMediaPending(String error) {
+        PluginCall pending = nativeMediaPendingCall;
+        nativeMediaPendingCall = null;
+        if (pending != null) {
+            JSObject ret = new JSObject();
+            ret.put("ok", false);
+            ret.put("error", error);
+            pending.resolve(ret);
+        }
+    }
+
+    @PluginMethod
+    public void nativeMediaPause(PluginCall call) {
+        mainHandler.post(() -> {
+            boolean ok = false;
+            if (nativeMediaPlayer != null && nativeMediaPlaying) {
+                try {
+                    nativeMediaPlayer.pause();
+                    nativeMediaPlaying = false;
+                    ok = true;
+                } catch (Exception ignored) {
+                }
+            }
+            JSObject ret = new JSObject();
+            ret.put("ok", ok);
+            call.resolve(ret);
+        });
+    }
+
+    @PluginMethod
+    public void nativeMediaResume(PluginCall call) {
+        mainHandler.post(() -> {
+            boolean ok = false;
+            if (nativeMediaPlayer != null && nativeMediaPrepared && !nativeMediaPlaying) {
+                try {
+                    nativeMediaPlayer.start();
+                    nativeMediaPlaying = true;
+                    ok = true;
+                } catch (Exception ignored) {
+                }
+            }
+            JSObject ret = new JSObject();
+            ret.put("ok", ok);
+            call.resolve(ret);
+        });
+    }
+
+    @PluginMethod
+    public void nativeMediaStop(PluginCall call) {
+        Integer generationObj = call.getInt("generation", 0);
+        final int generation = generationObj != null ? generationObj : 0;
+        mainHandler.post(() -> {
+            JSObject ret = new JSObject();
+            // A stale stop (from a superseded start) must not kill the
+            // playback a newer start already owns.
+            if (generation > 0 && generation != nativeMediaGeneration) {
+                ret.put("ok", false);
+                call.resolve(ret);
+                return;
+            }
+            nativeMediaGeneration++;
+            supersedeNativeMediaPending("stopped");
+            releaseNativeMediaPlayer();
+            nativeMediaMode = "";
+            ret.put("ok", true);
+            call.resolve(ret);
+        });
+    }
+
+    @PluginMethod
+    public void nativeMediaSeek(PluginCall call) {
+        Integer positionObj = call.getInt("positionMs", 0);
+        final int positionMs = Math.max(0, positionObj != null ? positionObj : 0);
+        mainHandler.post(() -> {
+            boolean ok = false;
+            if (nativeMediaPlayer != null && nativeMediaPrepared) {
+                try {
+                    nativeMediaPlayer.seekTo(positionMs);
+                    ok = true;
+                } catch (Exception ignored) {
+                }
+            }
+            JSObject ret = new JSObject();
+            ret.put("ok", ok);
+            call.resolve(ret);
+        });
+    }
+
+    @PluginMethod
+    public void nativeMediaState(PluginCall call) {
+        mainHandler.post(() -> {
+            JSObject ret = new JSObject();
+            int positionMs = 0;
+            int durationMs = -1;
+            if (nativeMediaPlayer != null && nativeMediaPrepared) {
+                try {
+                    positionMs = Math.max(0, nativeMediaPlayer.getCurrentPosition());
+                } catch (Exception ignored) {
+                }
+                try {
+                    durationMs = nativeMediaPlayer.getDuration();
+                } catch (Exception ignored) {
+                }
+            }
+            ret.put("ok", nativeMediaPlayer != null);
+            ret.put("mode", nativeMediaMode);
+            ret.put("playing", nativeMediaPlaying);
+            ret.put("positionMs", positionMs);
+            ret.put("durationMs", durationMs);
+            ret.put("url", nativeMediaUrl);
+            ret.put("generation", nativeMediaGeneration);
+            call.resolve(ret);
+        });
+    }
+
+    @Override
+    protected void handleOnDestroy() {
+        mainHandler.post(() -> {
+            nativeMediaGeneration++;
+            supersedeNativeMediaPending("destroyed");
+            releaseNativeMediaPlayer();
+            nativeMediaMode = "";
+        });
+        super.handleOnDestroy();
     }
 
     @PluginMethod

@@ -1851,20 +1851,39 @@ function public_api(string $path,string $method): void {
             // never started and the request died on timeout — silent radio.
             @set_time_limit(0); ignore_user_abort(false);
             while(ob_get_level()>0)ob_end_clean();
-            $sent=false;$status=0;
+            $sent=false;$status=0;$contentLength=null;$contentRange=null;$contentType=null;
             $ch=curl_init($target);
-            curl_setopt_array($ch,[CURLOPT_FOLLOWLOCATION=>true,CURLOPT_MAXREDIRS=>3,
+            curl_setopt_array($ch,[CURLOPT_FOLLOWLOCATION=>true,CURLOPT_MAXREDIRS=>5,
                 CURLOPT_CONNECTTIMEOUT=>6,CURLOPT_TIMEOUT=>0,
                 CURLOPT_LOW_SPEED_LIMIT=>512,CURLOPT_LOW_SPEED_TIME=>20,
                 CURLOPT_HTTPHEADER=>array_merge($headers,['User-Agent: Refigho/2.0','Icy-MetaData: 0']),
-                CURLOPT_WRITEFUNCTION=>function($ch,$chunk)use(&$sent,&$status){
+                // Archive.org/Audius answer 302 first: track each response in
+                // the redirect chain and keep only the FINAL response headers.
+                CURLOPT_HEADERFUNCTION=>function($ch,$line)use(&$status,&$contentLength,&$contentRange,&$contentType){
+                    if(preg_match('#^HTTP/\S+\s+(\d{3})#',$line,$mm)){
+                        $status=(int)$mm[1];
+                        $contentLength=null;$contentRange=null;$contentType=null;
+                        return strlen($line);
+                    }
+                    if(in_array($status,[200,206],true)){
+                        if(stripos($line,'Content-Length:')===0)$contentLength=trim(substr($line,15));
+                        if(stripos($line,'Content-Range:')===0)$contentRange=trim(substr($line,14));
+                        if(stripos($line,'Content-Type:')===0)$contentType=trim(substr($line,13));
+                    }
+                    return strlen($line);
+                },
+                CURLOPT_WRITEFUNCTION=>function($ch,$chunk)use(&$sent,&$status,&$contentLength,&$contentRange,&$contentType){
                     if(connection_aborted())return 0;
+                    // Redirect (and interim) bodies are not audio: swallow
+                    // them so curl can follow to the real stream. Returning
+                    // 0 here used to abort every 302 source with a 502.
+                    if(($status>=300&&$status<400)||($status>0&&$status<200))return strlen($chunk);
+                    if(!in_array($status,[200,206],true))return 0;
                     if(!$sent){
-                        $status=(int)curl_getinfo($ch,CURLINFO_RESPONSE_CODE);
-                        if(!in_array($status,[200,206],true))return 0;
-                        $ct=(string)(curl_getinfo($ch,CURLINFO_CONTENT_TYPE)?:'audio/mpeg');
                         http_response_code($status);
-                        header('Content-Type: '.$ct);
+                        header('Content-Type: '.($contentType?:'audio/mpeg'));
+                        if($contentLength!==null&&$contentLength!=='')header('Content-Length: '.$contentLength);
+                        if($contentRange)header('Content-Range: '.$contentRange);
                         header('Access-Control-Allow-Origin: *');
                         header('Accept-Ranges: bytes');
                         header('Cache-Control: no-store');

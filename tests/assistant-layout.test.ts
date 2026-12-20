@@ -45,6 +45,6 @@ describe('assistant page tidy layout', () => {
   });
 
   it('delta baseline stays the provisional 1.0.1680', () => {
-    assert.match(read('.github/workflows/build-apk.yml'), /BASE_TAG="dev-v1.0.1683"/);
+    assert.match(read('.github/workflows/build-apk.yml'), /BASE_TAG="dev-v1.0.1685"/);
   });
 });

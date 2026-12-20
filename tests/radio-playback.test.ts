@@ -2,10 +2,11 @@ import assert from 'node:assert/strict';
 import {describe, it} from 'node:test';
 import {readFileSync} from 'node:fs';
 const client = readFileSync('src/hooks/useMediaPlayer.ts', 'utf8');
+const candidates = readFileSync('src/services/mediaCandidates.ts', 'utf8');
 const php = readFileSync('server/php/index.php', 'utf8');
 describe('radio playback never silent', () => {
   it('falls back to streaming audio gateway', () => {
-    assert.ok(client.includes('/api/audio-proxy?url=${encodeURIComponent(v)}'));
+    assert.ok(candidates.includes('/api/audio-proxy?url=${encodeURIComponent(v)}'));
   });
   it('announces failure and tries next station', () => {
     assert.ok(client.includes('پخش نشد؛ ایستگاه بعدی را امتحان می‌کنم'));
@@ -20,7 +21,7 @@ describe('radio playback never silent', () => {
     assert.ok(!php.includes('curated_somafm'));
   });
   it('tries own gateway first and waits long enough on slow networks', () => {
-    assert.ok(client.includes('values.unshift(...gateway)'));
+    assert.ok(candidates.includes('values.unshift(...gateway)'));
     assert.ok(client.includes('resolve(false), 20000'));
   });
 });

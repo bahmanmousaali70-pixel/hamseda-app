@@ -1,7 +1,21 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {toPersianDigits} from '../data/persianLibrary';
 import {apiUrl, safeReadJsonResponse} from '../services/apiConfig';
+import {directMediaCandidates} from '../services/mediaCandidates';
+import {
+  addNativeMediaEndedListener,
+  isNativeAndroid,
+  nativeMediaPause,
+  nativeMediaPlay,
+  nativeMediaResume,
+  nativeMediaSeek,
+  nativeMediaState,
+  nativeMediaStop,
+  type NativeMediaMode,
+} from '../services/nativeAndroidBridge';
 import type {MusicTrack} from '../types/app';
+
+export {directMediaCandidates};
 
 const RADIO_STORAGE_KEY = 'rmz_radio_stations_v1';
 
@@ -41,37 +55,6 @@ function isHlsStreamUrl(value: string): boolean {
   } catch {
     return /\\.m3u8(?:$|[?#])/i.test(value);
   }
-}
-
-function directMediaCandidates(item: MusicTrack): string[] {
-  const values = [item.streamUrl, ...(item.fallbackStreamUrls || []), ...(item.alternateStreamUrls || [])];
-  // Live radio: if the direct stream is unreachable from the phone, fall back
-  // to Refigho's own streaming audio gateway on tapnfc.ir.
-  if (item.isLiveStream || item.source === 'radio') {
-    // Own gateway FIRST: direct foreign streams are slow/blocked from Iran
-    // and the player gave up before ever reaching the working gateway.
-    const gateway: string[] = [];
-    for (const value of [...values]) {
-      const v = String(value || '').trim();
-      if (/^https?:\/\//i.test(v)) gateway.push(`/api/audio-proxy?url=${encodeURIComponent(v)}`);
-    }
-    values.unshift(...gateway);
-  }
-  return Array.from(new Set(values.map((value) => String(value || '').trim()).filter((value) => {
-    if (!value) return false;
-    // Radio Browser streams are intentionally wrapped by Refigho's same-origin audio gateway.
-    // Reject unknown relative paths, but keep this supported proxy route playable.
-    if (value.startsWith('/api/audio-proxy?url=')) {
-      try {
-        const proxy = new URL(value, 'https://refigho.invalid');
-        const target = proxy.searchParams.get('url');
-        if (!target) return false;
-        const parsedTarget = new URL(target);
-        return parsedTarget.protocol === 'https:' || parsedTarget.protocol === 'http:';
-      } catch { return false; }
-    }
-    try { const parsed = new URL(value); return parsed.protocol === 'https:' || parsed.protocol === 'http:'; } catch { return false; }
-  })));
 }
 
 // Persian Vibe is unreachable from the Iranian gateway server (502), so it
@@ -258,6 +241,12 @@ export function useMediaPlayer(opts: {
   const radioStableTimerRef = useRef<number | null>(null);
   const userStoppedRadioRef = useRef<boolean>(false);
   const wakeLockRef = useRef<{release: () => Promise<void>} | null>(null);
+  // Native (Android MediaPlayer) playback is tried before web <audio>:
+  // the WebView element often never starts gateway streams on the phone.
+  const nativeMediaRef = useRef<{mode: NativeMediaMode; state: 'loading' | 'playing' | 'paused'} | null>(null);
+  const musicPlayAttemptIdRef = useRef<number>(0);
+  const nativeRadioStartedAtRef = useRef<number>(0);
+  const nativeRadioQuickEndRef = useRef<number>(0);
 
   // Default 0 ("پیوسته" continuous) so live radio never auto-stops unless user explicitly chooses a sleep timer
   const [sleepMinutes, setSleepMinutes] = useState<number>(0);
@@ -334,25 +323,52 @@ export function useMediaPlayer(opts: {
     }
   }, []);
 
+  // Pause one mode wherever it is playing. A native player that is still
+  // loading is stopped outright (there is nothing to resume yet); a playing
+  // native player pauses in place so the same button can resume it.
+  const pauseNativeMode = useCallback((mode: NativeMediaMode) => {
+    const native = nativeMediaRef.current;
+    if (!native || native.mode !== mode) return;
+    if (native.state === 'loading') {
+      nativeMediaRef.current = null;
+      void nativeMediaStop();
+    } else if (native.state === 'playing') {
+      nativeMediaRef.current = {mode, state: 'paused'};
+      void nativeMediaPause();
+    }
+  }, []);
+
+  const stopNativeMode = useCallback((mode: NativeMediaMode) => {
+    const native = nativeMediaRef.current;
+    if (!native || native.mode !== mode) return;
+    nativeMediaRef.current = null;
+    void nativeMediaStop();
+  }, []);
+
   const pauseMusicOnly = useCallback(() => {
+    musicPlayAttemptIdRef.current += 1;
+    pauseNativeMode('music');
     const el = musicAudioRef.current;
     if (el) el.pause();
     setIsMusicPlaying(false);
     setIsMusicLoading(false);
-  }, []);
+  }, [pauseNativeMode]);
 
   const pauseRadioOnly = useCallback(() => {
     userStoppedRadioRef.current = true;
     radioNavigationIdRef.current += 1;
     radioPlayAttemptIdRef.current += 1;
     clearRadioTimers();
+    pauseNativeMode('radio');
     const el = radioAudioRef.current;
     if (el) el.pause();
     setIsRadioPlaying(false);
     setIsRadioLoading(false);
-  }, [clearRadioTimers]);
+  }, [clearRadioTimers, pauseNativeMode]);
 
   const stopMusicPlayback = useCallback(() => {
+    musicPlayAttemptIdRef.current += 1;
+    stopNativeMode('music');
     const el = musicAudioRef.current;
     if (el) {
       el.pause();
@@ -364,7 +380,7 @@ export function useMediaPlayer(opts: {
     setMusicTimeSec(0);
     setMusicDurationSec(0);
     setSleepRemainingSec(null);
-  }, []);
+  }, [stopNativeMode]);
 
   const stopRadioPlayback = useCallback(() => {
     userStoppedRadioRef.current = true;
@@ -372,6 +388,7 @@ export function useMediaPlayer(opts: {
     radioPlayAttemptIdRef.current += 1;
     clearRadioTimers();
     radioReconnectAttemptsRef.current = 0;
+    stopNativeMode('radio');
     const el = radioAudioRef.current;
     hlsPlayerRef.current?.destroy();
     hlsPlayerRef.current = null;
@@ -383,7 +400,7 @@ export function useMediaPlayer(opts: {
     setIsRadioPlaying(false);
     setIsRadioLoading(false);
     setSleepRemainingSec(null);
-  }, [clearRadioTimers]);
+  }, [clearRadioTimers, stopNativeMode]);
 
   // Sleep countdown tick
   useEffect(() => {
@@ -420,6 +437,7 @@ export function useMediaPlayer(opts: {
       if (!candidates.length) { onStatusToast(`برای «${track.title}» لینک مستقیم معتبری وجود ندارد.`); return; }
 
       pauseRadioOnly();
+      const attemptId = ++musicPlayAttemptIdRef.current;
       musicSourceCandidatesRef.current = candidates;
       musicSourceIndexRef.current = 0;
       setCurrentMusicIndex(index);
@@ -430,15 +448,26 @@ export function useMediaPlayer(opts: {
       if (sleepMinutes > 0 && sleepRemainingSec === null) setSleepRemainingSec(sleepMinutes * 60);
 
       const tryCandidate = (candidateIndex: number): void => {
+        if (attemptId !== musicPlayAttemptIdRef.current) return;
         musicSourceIndexRef.current = candidateIndex;
         el.src = resolveDirectMediaUrl(musicSourceCandidatesRef.current[candidateIndex]);
         el.load();
-        void el.play().then(() => {
-          consecutiveMusicErrorRef.current = 0;
-          setIsMusicPlaying(true);
-          setIsMusicLoading(false);
-        }).catch(() => {
-          if (candidateIndex + 1 < musicSourceCandidatesRef.current.length) {
+        // A candidate whose play() never settles must not hang the player:
+        // give up on it after a timeout and move to the next source.
+        let timeoutId: number | null = null;
+        const playPromise = el.play().then(() => true).catch(() => false);
+        const timeoutPromise = new Promise<boolean>((resolve) => {
+          timeoutId = window.setTimeout(() => resolve(false), 15000);
+        });
+        void Promise.race([playPromise, timeoutPromise]).then((started) => {
+          if (timeoutId !== null) window.clearTimeout(timeoutId);
+          if (attemptId !== musicPlayAttemptIdRef.current) return;
+          if (started) {
+            consecutiveMusicErrorRef.current = 0;
+            setIsMusicPlaying(true);
+            setIsMusicLoading(false);
+          } else if (candidateIndex + 1 < musicSourceCandidatesRef.current.length) {
+            el.pause();
             tryCandidate(candidateIndex + 1);
           } else {
             setIsMusicLoading(false); setIsMusicPlaying(false);
@@ -446,6 +475,30 @@ export function useMediaPlayer(opts: {
           }
         });
       };
+
+      if (isNativeAndroid()) {
+        // Native MediaPlayer first (same gateway-first candidates); web
+        // <audio> only if every native candidate fails.
+        nativeMediaRef.current = {mode: 'music', state: 'loading'};
+        el.pause();
+        el.removeAttribute('src');
+        el.load();
+        void nativeMediaPlay(candidates.map(resolveDirectMediaUrl), 'music', 12000).then((result) => {
+          if (attemptId !== musicPlayAttemptIdRef.current) return;
+          if (result.ok) {
+            nativeMediaRef.current = {mode: 'music', state: 'playing'};
+            if (typeof result.index === 'number') musicSourceIndexRef.current = result.index;
+            if (result.durationMs && result.durationMs > 0) setMusicDurationSec(result.durationMs / 1000);
+            consecutiveMusicErrorRef.current = 0;
+            setIsMusicPlaying(true);
+            setIsMusicLoading(false);
+          } else {
+            nativeMediaRef.current = null;
+            tryCandidate(0);
+          }
+        });
+        return;
+      }
       tryCandidate(0);
     },
     [tracks, pauseRadioOnly, sleepMinutes, sleepRemainingSec, onStatusToast]
@@ -479,6 +532,28 @@ export function useMediaPlayer(opts: {
       setIsRadioLoading(true);
       setIsRadioPlaying(false);
       if (sleepMinutes > 0 && sleepRemainingSec === null) setSleepRemainingSec(sleepMinutes * 60);
+
+      if (isNativeAndroid()) {
+        // Native MediaPlayer first (same gateway-first candidates). HLS
+        // stations the native player cannot handle fall through to the
+        // web/hls.js loop below.
+        nativeMediaRef.current = {mode: 'radio', state: 'loading'};
+        el.pause();
+        el.removeAttribute('src');
+        el.load();
+        const nativeResult = await nativeMediaPlay(candidates.map(resolveDirectMediaUrl), 'radio', 12000);
+        if (actionId !== radioNavigationIdRef.current || userStoppedRadioRef.current) return false;
+        if (nativeResult.ok) {
+          nativeMediaRef.current = {mode: 'radio', state: 'playing'};
+          if (typeof nativeResult.index === 'number') radioSourceIndexRef.current = nativeResult.index;
+          nativeRadioStartedAtRef.current = Date.now();
+          radioFailChainRef.current = 0;
+          setIsRadioPlaying(true);
+          setIsRadioLoading(false);
+          return true;
+        }
+        nativeMediaRef.current = null;
+      }
 
       for (let candidateIndex = 0; candidateIndex < candidates.length; candidateIndex += 1) {
         if (actionId !== radioNavigationIdRef.current || userStoppedRadioRef.current) return false;
@@ -567,6 +642,8 @@ export function useMediaPlayer(opts: {
   const attemptLiveRadioReconnect = useCallback(
     (reason: 'stalled' | 'ended' | 'error') => {
       if (userStoppedRadioRef.current || !activeRadioStation || currentRadioIndex < 0) return;
+      // Native playback owns the stream; web-element events are stale.
+      if (nativeMediaRef.current?.mode === 'radio') return;
       const el = radioAudioRef.current;
       if (!el) return;
 
@@ -622,6 +699,19 @@ export function useMediaPlayer(opts: {
         if (currentRadioIndex === index) {
           if (isRadioPlaying) {
             pauseRadioOnly();
+          } else if (nativeMediaRef.current?.mode === 'radio' && nativeMediaRef.current.state === 'paused') {
+            userStoppedRadioRef.current = false;
+            pauseMusicOnly();
+            void nativeMediaResume().then((resumed) => {
+              if (resumed) {
+                nativeMediaRef.current = {mode: 'radio', state: 'playing'};
+                setIsRadioPlaying(true);
+                setIsRadioLoading(false);
+              } else {
+                nativeMediaRef.current = null;
+                void startRadioAtIndex(index, radioStations);
+              }
+            });
           } else {
             userStoppedRadioRef.current = false;
             pauseMusicOnly();
@@ -645,6 +735,18 @@ export function useMediaPlayer(opts: {
       if (currentMusicIndex === index) {
         if (isMusicPlaying) {
           pauseMusicOnly();
+        } else if (nativeMediaRef.current?.mode === 'music' && nativeMediaRef.current.state === 'paused') {
+          pauseRadioOnly();
+          void nativeMediaResume().then((resumed) => {
+            if (resumed) {
+              nativeMediaRef.current = {mode: 'music', state: 'playing'};
+              setIsMusicPlaying(true);
+              setIsMusicLoading(false);
+            } else {
+              nativeMediaRef.current = null;
+              startMusicAtIndex(index, tracks);
+            }
+          });
         } else {
           pauseRadioOnly();
           el.play()
@@ -708,8 +810,14 @@ export function useMediaPlayer(opts: {
   }, [radioStations, currentRadioIndex, startRadioAtIndex, onStatusToast]);
 
   const handleSeekMusic = useCallback((val: number) => {
+    if (!Number.isFinite(val)) return;
+    if (nativeMediaRef.current?.mode === 'music') {
+      void nativeMediaSeek(val * 1000);
+      setMusicTimeSec(val);
+      return;
+    }
     const el = musicAudioRef.current;
-    if (el && Number.isFinite(val)) {
+    if (el) {
       el.currentTime = val;
       setMusicTimeSec(val);
     }
@@ -793,6 +901,8 @@ export function useMediaPlayer(opts: {
   );
 
   const handleMusicError = useCallback(() => {
+    // Native playback owns the stream; web-element errors are stale.
+    if (nativeMediaRef.current?.mode === 'music') return;
     const track = activeMusicTrack;
     const el = musicAudioRef.current;
     if (!track || !el) return;
@@ -817,6 +927,89 @@ export function useMediaPlayer(opts: {
       onStatusToast('منبع‌های مستقیم این قطعه پاسخ ندادند؛ شبکه یا لینک دیگری را امتحان کنید.');
     }
   }, [activeMusicTrack, tracks, currentMusicIndex, startMusicAtIndex, onStatusToast]);
+
+  // Native playback end/error: music advances like web onEnded, radio
+  // reconnects (bounded, so a stream that dies instantly cannot loop).
+  const nativeEndedHandlerRef = useRef<(event: {mode: NativeMediaMode; error?: boolean}) => void>(() => {});
+  useEffect(() => {
+    nativeEndedHandlerRef.current = (event) => {
+      if (nativeMediaRef.current?.mode !== event.mode) return;
+      nativeMediaRef.current = null;
+      if (event.mode === 'music') {
+        if (event.error) {
+          consecutiveMusicErrorRef.current += 1;
+          if (tracks.length > 1 && currentMusicIndex >= 0 && consecutiveMusicErrorRef.current < 3) {
+            onStatusToast('پخش این قطعه قطع شد؛ قطعه بعدی را امتحان می‌کنم.');
+            startMusicAtIndex((currentMusicIndex + 1) % tracks.length, tracks);
+          } else {
+            consecutiveMusicErrorRef.current = 0;
+            setIsMusicPlaying(false);
+            setIsMusicLoading(false);
+            onStatusToast('پخش موزیک قطع شد؛ شبکه یا قطعه دیگری را امتحان کنید.');
+          }
+          return;
+        }
+        consecutiveMusicErrorRef.current = 0;
+        if (tracks.length > 1) {
+          handleNextMusic();
+        } else {
+          setIsMusicPlaying(false);
+          setMusicTimeSec(0);
+        }
+        return;
+      }
+      // Radio stream ended/died natively.
+      setIsRadioPlaying(false);
+      if (userStoppedRadioRef.current || currentRadioIndex < 0 || !activeRadioStation) {
+        setIsRadioLoading(false);
+        return;
+      }
+      if (Date.now() - nativeRadioStartedAtRef.current < 15000) {
+        nativeRadioQuickEndRef.current += 1;
+      } else {
+        nativeRadioQuickEndRef.current = 0;
+      }
+      if (nativeRadioQuickEndRef.current >= 3) {
+        nativeRadioQuickEndRef.current = 0;
+        setIsRadioLoading(false);
+        if (radioStations.length > 1) {
+          onStatusToast(`ایستگاه «${activeRadioStation.title}» پاسخ نداد؛ ایستگاه بعدی را امتحان می‌کنم.`);
+          void startRadioAtIndex((currentRadioIndex + 1) % radioStations.length, radioStations);
+        } else {
+          onStatusToast(`اتصال رادیو «${activeRadioStation.title}» برقرار نشد؛ منبع یا شبکه را بررسی کنید.`);
+        }
+        return;
+      }
+      setIsRadioLoading(true);
+      void startRadioAtIndex(currentRadioIndex, radioStations);
+    };
+  });
+  useEffect(() => {
+    let handle: {remove: () => Promise<void>} | null = null;
+    let cancelled = false;
+    void addNativeMediaEndedListener((event) => nativeEndedHandlerRef.current(event)).then((h) => {
+      if (cancelled) void h?.remove();
+      else handle = h;
+    });
+    return () => {
+      cancelled = true;
+      void handle?.remove();
+    };
+  }, []);
+
+  // Native music has no web timeupdate: poll position/duration while it plays.
+  useEffect(() => {
+    if (!isMusicPlaying) return;
+    const id = window.setInterval(() => {
+      if (nativeMediaRef.current?.mode !== 'music' || nativeMediaRef.current.state !== 'playing') return;
+      void nativeMediaState().then((state) => {
+        if (!state || nativeMediaRef.current?.mode !== 'music') return;
+        setMusicTimeSec(state.positionMs / 1000);
+        if (state.durationMs > 0) setMusicDurationSec(state.durationMs / 1000);
+      });
+    }, 500);
+    return () => window.clearInterval(id);
+  }, [isMusicPlaying]);
 
   // Properly scoped MediaSession effect (NEVER re-runs on every musicTimeSec tick!)
   useEffect(() => {
@@ -893,6 +1086,7 @@ export function useMediaPlayer(opts: {
     () => ({
       music: {
         onTimeUpdate: () => {
+          if (nativeMediaRef.current?.mode === 'music') return;
           if (musicAudioRef.current) setMusicTimeSec(musicAudioRef.current.currentTime || 0);
         },
         onLoadedMetadata: () => {
@@ -912,6 +1106,7 @@ export function useMediaPlayer(opts: {
           setIsMusicPlaying(true);
         },
         onEnded: () => {
+          if (nativeMediaRef.current?.mode === 'music') return;
           if (tracks.length > 1) {
             handleNextMusic();
           } else {
