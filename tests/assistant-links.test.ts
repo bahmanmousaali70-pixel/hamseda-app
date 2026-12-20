@@ -177,6 +177,6 @@ describe('اتصال موتور و ایمنی', () => {
   });
 
   it('مبنای دلتا فعلاً 1680 است', () => {
-    assert.match(read('.github/workflows/build-apk.yml'), /BASE_TAG="dev-v1\.0\.1689"/);
+    assert.match(read('.github/workflows/build-apk.yml'), /BASE_TAG="dev-v1\.0\.1690"/);
   });
 });

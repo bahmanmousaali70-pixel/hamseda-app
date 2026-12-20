@@ -755,7 +755,6 @@ export const SyncSettingsView: React.FC<SyncSettingsViewProps> = ({
         </p>
         <div className="flex flex-wrap gap-4 pt-3 border-t border-slate-100 dark:border-emerald-950/60 text-xs">
           <a href="/privacy-policy.html" target="_blank" rel="noreferrer" className="text-emerald-700 dark:text-emerald-300 underline underline-offset-4">سیاست حریم خصوصی</a>
-          <a href="/delete-account.html" target="_blank" rel="noreferrer" className="text-rose-700 dark:text-rose-300 underline underline-offset-4">حذف حساب و داده‌ها</a>
         </div>
       </section>
 

@@ -40,6 +40,6 @@ describe('موقعیت من آب‌وهوا (رگرسیون 1677)', () => {
 
   it('مبنای دلتا نسخه موقت 1680 است', () => {
     const workflow = read('.github/workflows/build-apk.yml');
-    assert.match(workflow, /BASE_TAG="dev-v1\.0\.1689"/);
+    assert.match(workflow, /BASE_TAG="dev-v1\.0\.1690"/);
   });
 });
