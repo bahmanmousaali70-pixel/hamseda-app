@@ -19,4 +19,8 @@ describe('radio playback never silent', () => {
     assert.ok(!php.includes('curated_simorgh'));
     assert.ok(!php.includes('curated_somafm'));
   });
+  it('tries own gateway first and waits long enough on slow networks', () => {
+    assert.ok(client.includes('values.unshift(...gateway)'));
+    assert.ok(client.includes('resolve(false), 20000'));
+  });
 });

@@ -48,10 +48,14 @@ function directMediaCandidates(item: MusicTrack): string[] {
   // Live radio: if the direct stream is unreachable from the phone, fall back
   // to Refigho's own streaming audio gateway on tapnfc.ir.
   if (item.isLiveStream || item.source === 'radio') {
+    // Own gateway FIRST: direct foreign streams are slow/blocked from Iran
+    // and the player gave up before ever reaching the working gateway.
+    const gateway: string[] = [];
     for (const value of [...values]) {
       const v = String(value || '').trim();
-      if (/^https?:\/\//i.test(v)) values.push(`/api/audio-proxy?url=${encodeURIComponent(v)}`);
+      if (/^https?:\/\//i.test(v)) gateway.push(`/api/audio-proxy?url=${encodeURIComponent(v)}`);
     }
+    values.unshift(...gateway);
   }
   return Array.from(new Set(values.map((value) => String(value || '').trim()).filter((value) => {
     if (!value) return false;
@@ -518,7 +522,7 @@ export function useMediaPlayer(opts: {
           playResult = await Promise.race([
             el.play().then(() => true).catch(() => false),
             new Promise<boolean>((resolve) => {
-              timeoutId = window.setTimeout(() => resolve(false), 8000);
+              timeoutId = window.setTimeout(() => resolve(false), 20000);
             }),
           ]);
           if (timeoutId !== null) window.clearTimeout(timeoutId);

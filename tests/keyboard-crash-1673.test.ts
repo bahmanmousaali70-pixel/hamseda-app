@@ -48,6 +48,6 @@ describe('keyboard + entry crash (1.0.1673 regression)', () => {
   });
 
   it('delta baseline is the provisional 1.0.1680', () => {
-    assert.match(read('.github/workflows/build-apk.yml'), /BASE_TAG="dev-v1.0.1680"/);
+    assert.match(read('.github/workflows/build-apk.yml'), /BASE_TAG="dev-v1.0.1682"/);
   });
 });
