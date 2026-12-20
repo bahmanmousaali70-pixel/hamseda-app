@@ -5,12 +5,15 @@ name: Build Myket Release APK
 # (no REQUEST_INSTALL_PACKAGES), explicit versionCode above the installed
 # 1.0.1638 direct baseline, and artifact-only output (no OTA/delta/GitHub release).
 on:
+  push:
+    branches: [fix/refigho-myket-release]
+    paths: ['.github/workflows/build-myket-apk.yml']
   workflow_dispatch:
     inputs:
       version_code:
         description: 'versionCode (must be > 1638, above the latest direct build, and greater than any version already submitted to Myket)'
         required: true
-        default: '1650'
+        default: '1692'
         type: string
 
 permissions:
@@ -25,8 +28,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
-      APP_VERSION_CODE: ${{ inputs.version_code }}
-      APP_VERSION_NAME: 1.0.${{ inputs.version_code }}
+      APP_VERSION_CODE: ${{ inputs.version_code || '1692' }}
+      APP_VERSION_NAME: 1.0.${{ inputs.version_code || '1692' }}
       VITE_DISTRIBUTION: myket
     steps:
       - name: Validate version input
