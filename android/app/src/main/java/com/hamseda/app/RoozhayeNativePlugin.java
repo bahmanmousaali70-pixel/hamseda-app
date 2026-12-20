@@ -10,7 +10,9 @@ import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.ActivityNotFoundException;
 import android.content.ComponentName;
+import android.content.BroadcastReceiver;
 import android.content.Context;
+import android.content.IntentFilter;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
@@ -26,6 +28,7 @@ import android.graphics.Paint;
 import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraManager;
 import android.media.AudioAttributes;
+import android.media.AudioFocusRequest;
 import android.media.AudioManager;
 import android.media.MediaPlayer;
 import android.media.MediaRecorder;
@@ -117,10 +120,22 @@ public class RoozhayeNativePlugin extends Plugin {
     private Runnable nativeMediaTimeoutRunnable = null;
     private boolean nativeMediaPlaying = false;
     private boolean nativeMediaPrepared = false;
+    // Media notification metadata for the current native item; the JS sync
+    // (nativeMediaUpdateNotification) refreshes the same notification for
+    // web-fallback playback, so both paths look identical in the shade.
+    private String nativeMediaTitle = "";
+    private String nativeMediaArtist = "";
+    private String nativeMediaAlbum = "";
+    private String nativeMediaArtworkUrl = "";
+    private AudioFocusRequest nativeMediaFocusRequest = null;
+    private boolean nativeMediaResumeOnFocusGain = false;
+    private BroadcastReceiver nativeMediaNoisyReceiver = null;
 
     @Override
     public void load() {
         super.load();
+        MediaNotificationService.setControlListener((action, mode, positionMs) ->
+                mainHandler.post(() -> handleMediaNotificationControl(action, mode, positionMs)));
         final Context appCtx = getContext().getApplicationContext();
         new Thread(() -> {
             try {
@@ -392,9 +407,203 @@ public class RoozhayeNativePlugin extends Plugin {
     // ok:true only once playback has actually started, so the JS side can
     // fall back to web audio when every candidate fails (incl. HLS).
 
+    // ---- Media notification (shade + lock screen) ----
+    // The foreground MediaNotificationService displays state and forwards
+    // its buttons / MediaSession callbacks here. Native playback is acted on
+    // directly (works with the screen locked); next/previous and any action
+    // while web <audio> owns playback are forwarded to JS, which owns the
+    // playlist and the floating mini player state.
+
+    private void showNativeMediaNotification(boolean playing, boolean loading) {
+        long positionMs = 0;
+        long durationMs = -1;
+        if (nativeMediaPlayer != null && nativeMediaPrepared) {
+            try { positionMs = Math.max(0, nativeMediaPlayer.getCurrentPosition()); } catch (Exception ignored) {}
+            try { durationMs = nativeMediaPlayer.getDuration(); } catch (Exception ignored) {}
+        }
+        MediaNotificationService.show(getContext(), nativeMediaMode, nativeMediaTitle,
+                nativeMediaArtist, nativeMediaAlbum, nativeMediaArtworkUrl,
+                playing, loading, positionMs, durationMs);
+    }
+
+    private void clearNativeMediaNotification() {
+        MediaNotificationService.clear(getContext());
+    }
+
+    /** JS sync entry point: same notification for web-fallback playback. */
+    @PluginMethod
+    public void nativeMediaUpdateNotification(PluginCall call) {
+        final String mode = "radio".equals(call.getString("mode", "music")) ? "radio" : "music";
+        final String title = call.getString("title", "");
+        final String artist = call.getString("artist", "");
+        final String album = call.getString("album", "");
+        final String artworkUrl = call.getString("artworkUrl", "");
+        final boolean playing = Boolean.TRUE.equals(call.getBoolean("playing", false));
+        final boolean loading = Boolean.TRUE.equals(call.getBoolean("loading", false));
+        Integer positionObj = call.getInt("positionMs", 0);
+        Integer durationObj = call.getInt("durationMs", -1);
+        final long positionMs = Math.max(0, positionObj != null ? positionObj : 0);
+        final long durationMs = durationObj != null ? durationObj : -1;
+        mainHandler.post(() -> {
+            // While the native player owns this mode it is the fresher
+            // source for position/state; JS sync still refreshes metadata.
+            if (nativeMediaPlayer != null && mode.equals(nativeMediaMode)) {
+                nativeMediaTitle = title;
+                nativeMediaArtist = artist;
+                nativeMediaAlbum = album;
+                nativeMediaArtworkUrl = artworkUrl;
+                showNativeMediaNotification(nativeMediaPlaying, !nativeMediaPrepared && !nativeMediaPlaying);
+            } else {
+                MediaNotificationService.show(getContext(), mode, title, artist, album,
+                        artworkUrl, playing, loading, positionMs, durationMs);
+            }
+            JSObject ret = new JSObject();
+            ret.put("ok", true);
+            call.resolve(ret);
+        });
+    }
+
+    @PluginMethod
+    public void nativeMediaClearNotification(PluginCall call) {
+        mainHandler.post(() -> {
+            clearNativeMediaNotification();
+            JSObject ret = new JSObject();
+            ret.put("ok", true);
+            call.resolve(ret);
+        });
+    }
+
+    private void handleMediaNotificationControl(String action, String mode, long positionMs) {
+        boolean nativeHandled = false;
+        String effectiveMode = nativeMediaPlayer != null && !nativeMediaMode.isEmpty()
+                ? nativeMediaMode : mode;
+        if ("pause".equals(action) && nativeMediaPlayer != null && nativeMediaPlaying) {
+            try {
+                nativeMediaPlayer.pause();
+                nativeMediaPlaying = false;
+                nativeHandled = true;
+                showNativeMediaNotification(false, false);
+            } catch (Exception ignored) {}
+        } else if ("play".equals(action) && nativeMediaPlayer != null
+                && nativeMediaPrepared && !nativeMediaPlaying) {
+            requestNativeMediaAudioFocus();
+            try {
+                nativeMediaPlayer.start();
+                nativeMediaPlaying = true;
+                nativeHandled = true;
+                showNativeMediaNotification(true, false);
+            } catch (Exception ignored) {}
+        } else if ("stop".equals(action) && nativeMediaPlayer != null) {
+            nativeMediaGeneration++;
+            supersedeNativeMediaPending("stopped");
+            releaseNativeMediaPlayer();
+            nativeMediaMode = "";
+            abandonNativeMediaAudioFocus();
+            clearNativeMediaNotification();
+            nativeHandled = true;
+        } else if ("seek".equals(action) && nativeMediaPlayer != null && nativeMediaPrepared) {
+            try {
+                nativeMediaPlayer.seekTo((int) Math.max(0, positionMs));
+                nativeHandled = true;
+                showNativeMediaNotification(nativeMediaPlaying, false);
+            } catch (Exception ignored) {}
+        }
+        JSObject event = new JSObject();
+        event.put("action", action);
+        event.put("mode", effectiveMode);
+        event.put("nativeHandled", nativeHandled);
+        event.put("positionMs", positionMs);
+        notifyListeners("nativeMediaControl", event);
+    }
+
+    private void requestNativeMediaAudioFocus() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
+        try {
+            AudioManager audioManager = (AudioManager) getContext().getSystemService(Context.AUDIO_SERVICE);
+            if (audioManager == null) return;
+            if (nativeMediaFocusRequest == null) {
+                nativeMediaFocusRequest = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                        .setAudioAttributes(new AudioAttributes.Builder()
+                                .setUsage(AudioAttributes.USAGE_MEDIA)
+                                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                                .build())
+                        .setOnAudioFocusChangeListener(change -> mainHandler.post(() -> {
+                            if (change == AudioManager.AUDIOFOCUS_LOSS
+                                    || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
+                                nativeMediaResumeOnFocusGain =
+                                        change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT
+                                                && nativeMediaPlaying;
+                                if (nativeMediaPlayer != null && nativeMediaPlaying) {
+                                    handleMediaNotificationControl("pause", nativeMediaMode, 0);
+                                }
+                            } else if (change == AudioManager.AUDIOFOCUS_GAIN
+                                    && nativeMediaResumeOnFocusGain) {
+                                nativeMediaResumeOnFocusGain = false;
+                                handleMediaNotificationControl("play", nativeMediaMode, 0);
+                            }
+                        }))
+                        .build();
+            }
+            audioManager.requestAudioFocus(nativeMediaFocusRequest);
+            registerNativeMediaNoisyReceiver();
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void abandonNativeMediaAudioFocus() {
+        nativeMediaResumeOnFocusGain = false;
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            unregisterNativeMediaNoisyReceiver();
+            return;
+        }
+        try {
+            AudioManager audioManager = (AudioManager) getContext().getSystemService(Context.AUDIO_SERVICE);
+            if (audioManager != null && nativeMediaFocusRequest != null) {
+                audioManager.abandonAudioFocusRequest(nativeMediaFocusRequest);
+            }
+        } catch (Exception ignored) {
+        }
+        unregisterNativeMediaNoisyReceiver();
+    }
+
+    private void registerNativeMediaNoisyReceiver() {
+        if (nativeMediaNoisyReceiver != null) return;
+        nativeMediaNoisyReceiver = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                // Headphones unplugged / Bluetooth disconnected: pause like
+                // every professional player instead of blasting the speaker.
+                mainHandler.post(() -> {
+                    if (nativeMediaPlayer != null && nativeMediaPlaying) {
+                        handleMediaNotificationControl("pause", nativeMediaMode, 0);
+                    }
+                });
+            }
+        };
+        try {
+            getContext().registerReceiver(nativeMediaNoisyReceiver,
+                    new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY));
+        } catch (Exception ignored) {
+            nativeMediaNoisyReceiver = null;
+        }
+    }
+
+    private void unregisterNativeMediaNoisyReceiver() {
+        if (nativeMediaNoisyReceiver == null) return;
+        try {
+            getContext().unregisterReceiver(nativeMediaNoisyReceiver);
+        } catch (Exception ignored) {
+        }
+        nativeMediaNoisyReceiver = null;
+    }
+
     @PluginMethod
     public void nativeMediaPlay(PluginCall call) {
         final String mode = "radio".equals(call.getString("mode", "music")) ? "radio" : "music";
+        final String title = call.getString("title", "");
+        final String artist = call.getString("artist", "");
+        final String album = call.getString("album", "");
+        final String artworkUrl = call.getString("artworkUrl", "");
         Integer timeoutObj = call.getInt("timeoutMs", 12000);
         final int timeoutMs = Math.max(3000, Math.min(30000, timeoutObj != null ? timeoutObj : 12000));
         final List<String> urls = new ArrayList<>();
@@ -412,12 +621,19 @@ public class RoozhayeNativePlugin extends Plugin {
             supersedeNativeMediaPending("superseded");
             releaseNativeMediaPlayer();
             nativeMediaMode = mode;
+            nativeMediaTitle = title;
+            nativeMediaArtist = artist;
+            nativeMediaAlbum = album;
+            nativeMediaArtworkUrl = artworkUrl;
+            requestNativeMediaAudioFocus();
+            showNativeMediaNotification(false, true);
             // Never two players at once: silence the widget playback service.
             try {
                 getContext().stopService(new Intent(getContext(), WidgetMediaPlaybackService.class));
             } catch (Exception ignored) {
             }
             if (urls.isEmpty()) {
+                clearNativeMediaNotification();
                 JSObject ret = new JSObject();
                 ret.put("ok", false);
                 ret.put("mode", mode);
@@ -477,6 +693,7 @@ public class RoozhayeNativePlugin extends Plugin {
                 return;
             }
             nativeMediaPlaying = true;
+            showNativeMediaNotification(true, false);
             if (nativeMediaPendingCall == call) nativeMediaPendingCall = null;
             JSObject ret = new JSObject();
             ret.put("ok", true);
@@ -500,6 +717,7 @@ public class RoozhayeNativePlugin extends Plugin {
                 tryNativeMediaCandidate(generation, urls, index + 1, mode, timeoutMs, call);
             } else {
                 // Stream died mid-playback: let JS reconnect / advance.
+                showNativeMediaNotification(false, true);
                 JSObject event = new JSObject();
                 event.put("mode", mode);
                 event.put("url", url);
@@ -511,6 +729,7 @@ public class RoozhayeNativePlugin extends Plugin {
         player.setOnCompletionListener(mp -> {
             if (generation != nativeMediaGeneration || nativeMediaPlayer != mp) return;
             releaseNativeMediaPlayer();
+            showNativeMediaNotification(false, false);
             JSObject event = new JSObject();
             event.put("mode", mode);
             event.put("url", url);
@@ -586,6 +805,7 @@ public class RoozhayeNativePlugin extends Plugin {
                     nativeMediaPlayer.pause();
                     nativeMediaPlaying = false;
                     ok = true;
+                    showNativeMediaNotification(false, false);
                 } catch (Exception ignored) {
                 }
             }
@@ -600,10 +820,12 @@ public class RoozhayeNativePlugin extends Plugin {
         mainHandler.post(() -> {
             boolean ok = false;
             if (nativeMediaPlayer != null && nativeMediaPrepared && !nativeMediaPlaying) {
+                requestNativeMediaAudioFocus();
                 try {
                     nativeMediaPlayer.start();
                     nativeMediaPlaying = true;
                     ok = true;
+                    showNativeMediaNotification(true, false);
                 } catch (Exception ignored) {
                 }
             }
@@ -630,6 +852,8 @@ public class RoozhayeNativePlugin extends Plugin {
             supersedeNativeMediaPending("stopped");
             releaseNativeMediaPlayer();
             nativeMediaMode = "";
+            abandonNativeMediaAudioFocus();
+            clearNativeMediaNotification();
             ret.put("ok", true);
             call.resolve(ret);
         });
@@ -645,6 +869,7 @@ public class RoozhayeNativePlugin extends Plugin {
                 try {
                     nativeMediaPlayer.seekTo(positionMs);
                     ok = true;
+                    showNativeMediaNotification(nativeMediaPlaying, false);
                 } catch (Exception ignored) {
                 }
             }
@@ -688,6 +913,8 @@ public class RoozhayeNativePlugin extends Plugin {
             supersedeNativeMediaPending("destroyed");
             releaseNativeMediaPlayer();
             nativeMediaMode = "";
+            abandonNativeMediaAudioFocus();
+            clearNativeMediaNotification();
         });
         super.handleOnDestroy();
     }

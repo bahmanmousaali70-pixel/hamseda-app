@@ -3,14 +3,18 @@ import {toPersianDigits} from '../data/persianLibrary';
 import {apiUrl, safeReadJsonResponse} from '../services/apiConfig';
 import {directMediaCandidates} from '../services/mediaCandidates';
 import {
+  addNativeMediaControlListener,
   addNativeMediaEndedListener,
   isNativeAndroid,
+  nativeMediaClearNotification,
   nativeMediaPause,
   nativeMediaPlay,
   nativeMediaResume,
   nativeMediaSeek,
   nativeMediaState,
   nativeMediaStop,
+  nativeMediaUpdateNotification,
+  type NativeMediaControlEvent,
   type NativeMediaMode,
 } from '../services/nativeAndroidBridge';
 import type {MusicTrack} from '../types/app';
@@ -18,6 +22,16 @@ import type {MusicTrack} from '../types/app';
 export {directMediaCandidates};
 
 const RADIO_STORAGE_KEY = 'rmz_radio_stations_v1';
+
+// Metadata shown in the Android media notification / lock screen.
+function mediaNotificationMetadata(item: MusicTrack, mode: NativeMediaMode) {
+  return {
+    title: item.title,
+    artist: item.artist || (mode === 'radio' ? 'پخش زنده • رفیقو' : 'رفیقو'),
+    album: item.album || (mode === 'radio' ? 'رادیو رفیقو' : 'موزیک رفیقو'),
+    artworkUrl: item.artworkUrl || '',
+  };
+}
 
 type HlsInstance = {
   attachMedia: (media: HTMLMediaElement) => void;
@@ -249,6 +263,9 @@ export function useMediaPlayer(opts: {
   const nativeRadioQuickEndRef = useRef<number>(0);
 
   // Default 0 ("پیوسته" continuous) so live radio never auto-stops unless user explicitly chooses a sleep timer
+  // Which mode is paused (not stopped): the Android media notification
+  // stays visible with a play button for it, and disappears on stop.
+  const [mediaPausedMode, setMediaPausedMode] = useState<NativeMediaMode | null>(null);
   const [sleepMinutes, setSleepMinutes] = useState<number>(0);
   const [sleepRemainingSec, setSleepRemainingSec] = useState<number | null>(null);
 
@@ -347,6 +364,7 @@ export function useMediaPlayer(opts: {
 
   const pauseMusicOnly = useCallback(() => {
     musicPlayAttemptIdRef.current += 1;
+    setMediaPausedMode('music');
     pauseNativeMode('music');
     const el = musicAudioRef.current;
     if (el) el.pause();
@@ -359,6 +377,7 @@ export function useMediaPlayer(opts: {
     radioNavigationIdRef.current += 1;
     radioPlayAttemptIdRef.current += 1;
     clearRadioTimers();
+    setMediaPausedMode('radio');
     pauseNativeMode('radio');
     const el = radioAudioRef.current;
     if (el) el.pause();
@@ -368,6 +387,7 @@ export function useMediaPlayer(opts: {
 
   const stopMusicPlayback = useCallback(() => {
     musicPlayAttemptIdRef.current += 1;
+    setMediaPausedMode((prev) => (prev === 'music' ? null : prev));
     stopNativeMode('music');
     const el = musicAudioRef.current;
     if (el) {
@@ -388,6 +408,7 @@ export function useMediaPlayer(opts: {
     radioPlayAttemptIdRef.current += 1;
     clearRadioTimers();
     radioReconnectAttemptsRef.current = 0;
+    setMediaPausedMode((prev) => (prev === 'radio' ? null : prev));
     stopNativeMode('radio');
     const el = radioAudioRef.current;
     hlsPlayerRef.current?.destroy();
@@ -437,6 +458,7 @@ export function useMediaPlayer(opts: {
       if (!candidates.length) { onStatusToast(`برای «${track.title}» لینک مستقیم معتبری وجود ندارد.`); return; }
 
       pauseRadioOnly();
+      setMediaPausedMode(null);
       const attemptId = ++musicPlayAttemptIdRef.current;
       musicSourceCandidatesRef.current = candidates;
       musicSourceIndexRef.current = 0;
@@ -483,7 +505,7 @@ export function useMediaPlayer(opts: {
         el.pause();
         el.removeAttribute('src');
         el.load();
-        void nativeMediaPlay(candidates.map(resolveDirectMediaUrl), 'music', 12000).then((result) => {
+        void nativeMediaPlay(candidates.map(resolveDirectMediaUrl), 'music', 12000, mediaNotificationMetadata(track, 'music')).then((result) => {
           if (attemptId !== musicPlayAttemptIdRef.current) return;
           if (result.ok) {
             nativeMediaRef.current = {mode: 'music', state: 'playing'};
@@ -526,6 +548,7 @@ export function useMediaPlayer(opts: {
       hlsPlayerRef.current?.destroy();
       hlsPlayerRef.current = null;
       pauseMusicOnly();
+      setMediaPausedMode(null);
       radioSourceCandidatesRef.current = candidates;
       radioSourceIndexRef.current = 0;
       setCurrentRadioIndex(index);
@@ -541,7 +564,7 @@ export function useMediaPlayer(opts: {
         el.pause();
         el.removeAttribute('src');
         el.load();
-        const nativeResult = await nativeMediaPlay(candidates.map(resolveDirectMediaUrl), 'radio', 12000);
+        const nativeResult = await nativeMediaPlay(candidates.map(resolveDirectMediaUrl), 'radio', 12000, mediaNotificationMetadata(station, 'radio'));
         if (actionId !== radioNavigationIdRef.current || userStoppedRadioRef.current) return false;
         if (nativeResult.ok) {
           nativeMediaRef.current = {mode: 'radio', state: 'playing'};
@@ -1081,6 +1104,112 @@ export function useMediaPlayer(opts: {
     handleNextRadio,
     handleNextMusic,
   ]);
+
+  // Android media notification sync: mirrors the floating mini player in
+  // the notification shade / lock screen for both native and web-fallback
+  // playback. Visible while playing, loading or paused; cleared on stop.
+  useEffect(() => {
+    if (!isNativeAndroid()) return;
+    const mode: NativeMediaMode | null =
+      activePlayerMode === 'radio' ? 'radio' : activePlayerMode === 'tracks' ? 'music' : null;
+    const activeItem = mode === 'radio' ? activeRadioStation : mode === 'music' ? activeMusicTrack : null;
+    const playing = mode === 'radio' ? isRadioPlaying : isMusicPlaying;
+    const loading = mode === 'radio' ? isRadioLoading : isMusicLoading;
+    if (!mode || !activeItem || (!playing && !loading && mediaPausedMode !== mode)) {
+      void nativeMediaClearNotification();
+      return;
+    }
+    void nativeMediaUpdateNotification({
+      mode,
+      ...mediaNotificationMetadata(activeItem, mode),
+      playing,
+      loading,
+      positionMs: mode === 'music' ? Math.round(musicTimeSec * 1000) : 0,
+      durationMs: mode === 'music' && musicDurationSec > 0 ? Math.round(musicDurationSec * 1000) : -1,
+    });
+    // musicTimeSec is read for the position snapshot only; re-notifying on
+    // every tick would spam the shade. Play/pause/seek refresh it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    activePlayerMode,
+    activeRadioStation,
+    activeMusicTrack,
+    isRadioPlaying,
+    isMusicPlaying,
+    isRadioLoading,
+    isMusicLoading,
+    mediaPausedMode,
+    musicDurationSec,
+  ]);
+
+  // Notification / lock-screen / headset controls. Native playback is
+  // already acted on in the plugin (nativeHandled) and only needs UI sync;
+  // next/previous and web-fallback actions run the same logic as the
+  // floating mini player buttons.
+  const nativeControlHandlerRef = useRef<(event: NativeMediaControlEvent) => void>(() => {});
+  useEffect(() => {
+    nativeControlHandlerRef.current = (event) => {
+      const mode = event.mode;
+      if (event.action === 'next') {
+        if (mode === 'radio') void handleNextRadio();
+        else handleNextMusic();
+        return;
+      }
+      if (event.action === 'previous') {
+        if (mode === 'radio') handlePrevRadio();
+        else handlePrevMusic();
+        return;
+      }
+      if (event.action === 'seek') {
+        if (mode === 'music') handleSeekMusic((event.positionMs || 0) / 1000);
+        return;
+      }
+      if (event.action === 'stop') {
+        if (nativeMediaRef.current?.mode === mode) nativeMediaRef.current = null;
+        if (mode === 'radio') stopRadioPlayback();
+        else stopMusicPlayback();
+        return;
+      }
+      if (event.action === 'pause') {
+        if (event.nativeHandled) {
+          if (nativeMediaRef.current?.mode === mode) {
+            nativeMediaRef.current = {mode, state: 'paused'};
+          }
+          setMediaPausedMode(mode);
+          if (mode === 'radio') { setIsRadioPlaying(false); setIsRadioLoading(false); }
+          else { setIsMusicPlaying(false); setIsMusicLoading(false); }
+        } else if (mode === 'radio') pauseRadioOnly();
+        else pauseMusicOnly();
+        return;
+      }
+      if (event.action === 'play') {
+        if (event.nativeHandled) {
+          if (nativeMediaRef.current?.mode === mode) {
+            nativeMediaRef.current = {mode, state: 'playing'};
+          }
+          setMediaPausedMode(null);
+          if (mode === 'radio') { userStoppedRadioRef.current = false; setIsRadioPlaying(true); setIsRadioLoading(false); }
+          else { setIsMusicPlaying(true); setIsMusicLoading(false); }
+        } else if (mode === 'radio' && currentRadioIndex >= 0) {
+          togglePlayItem(currentRadioIndex, 'radio');
+        } else if (mode === 'music' && currentMusicIndex >= 0) {
+          togglePlayItem(currentMusicIndex, 'tracks');
+        }
+      }
+    };
+  });
+  useEffect(() => {
+    let handle: {remove: () => Promise<void>} | null = null;
+    let cancelled = false;
+    void addNativeMediaControlListener((event) => nativeControlHandlerRef.current(event)).then((h) => {
+      if (cancelled) void h?.remove();
+      else handle = h;
+    });
+    return () => {
+      cancelled = true;
+      void handle?.remove();
+    };
+  }, []);
 
   const audioEventHandlers = useMemo(
     () => ({

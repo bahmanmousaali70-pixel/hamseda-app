@@ -106,8 +106,8 @@ describe('native Android playback path', () => {
   });
 
   it('hook tries native first for music and radio, web audio as fallback', () => {
-    assert.ok(hook.includes("nativeMediaPlay(candidates.map(resolveDirectMediaUrl), 'music', 12000)"));
-    assert.ok(hook.includes("nativeMediaPlay(candidates.map(resolveDirectMediaUrl), 'radio', 12000)"));
+    assert.ok(hook.includes("nativeMediaPlay(candidates.map(resolveDirectMediaUrl), 'music', 12000, mediaNotificationMetadata(track, 'music'))"));
+    assert.ok(hook.includes("nativeMediaPlay(candidates.map(resolveDirectMediaUrl), 'radio', 12000, mediaNotificationMetadata(station, 'radio'))"));
     // Web music candidate timeout so a hung play() cannot stick the player.
     assert.ok(hook.includes('window.setTimeout(() => resolve(false), 15000)'));
   });

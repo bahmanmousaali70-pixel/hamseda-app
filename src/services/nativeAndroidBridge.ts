@@ -81,10 +81,35 @@ export interface NativeMediaEndedEvent {
   error?: boolean;
 }
 
+export interface NativeMediaMetadata {
+  title: string;
+  artist?: string;
+  album?: string;
+  artworkUrl?: string;
+}
+
+export interface NativeMediaNotificationState extends NativeMediaMetadata {
+  mode: NativeMediaMode;
+  playing: boolean;
+  loading: boolean;
+  positionMs?: number;
+  durationMs?: number;
+}
+
+export interface NativeMediaControlEvent {
+  action: 'play' | 'pause' | 'stop' | 'next' | 'previous' | 'seek';
+  mode: NativeMediaMode;
+  nativeHandled: boolean;
+  positionMs?: number;
+}
+
 interface RoozhayeNativePlugin {
   addListener(eventName: 'speechLevel', listenerFunc: (event: {rms:number}) => void): Promise<PluginListenerHandle>;
   addListener(eventName: 'nativeMediaEnded', listenerFunc: (event: NativeMediaEndedEvent) => void): Promise<PluginListenerHandle>;
-  nativeMediaPlay(options: {urls: string[]; mode: NativeMediaMode; timeoutMs?: number}): Promise<NativeMediaPlayResult>;
+  addListener(eventName: 'nativeMediaControl', listenerFunc: (event: NativeMediaControlEvent) => void): Promise<PluginListenerHandle>;
+  nativeMediaPlay(options: {urls: string[]; mode: NativeMediaMode; timeoutMs?: number} & NativeMediaMetadata): Promise<NativeMediaPlayResult>;
+  nativeMediaUpdateNotification(options: NativeMediaNotificationState): Promise<{ok: boolean}>;
+  nativeMediaClearNotification(): Promise<{ok: boolean}>;
   nativeMediaPause(): Promise<{ok: boolean}>;
   nativeMediaResume(): Promise<{ok: boolean}>;
   nativeMediaStop(options?: {generation?: number}): Promise<{ok: boolean}>;
@@ -344,13 +369,46 @@ export function isNativeAndroid(): boolean {
 // ok:true once playback has actually started. Every wrapper fails soft
 // (ok:false / null) so callers can fall back to web audio, including on
 // older installed builds that do not have these plugin methods yet.
-export async function nativeMediaPlay(urls: string[], mode: NativeMediaMode, timeoutMs = 12000): Promise<NativeMediaPlayResult> {
+export async function nativeMediaPlay(
+  urls: string[],
+  mode: NativeMediaMode,
+  timeoutMs = 12000,
+  metadata?: NativeMediaMetadata
+): Promise<NativeMediaPlayResult> {
   if (!isNativeAndroid() || urls.length === 0) return {ok: false, error: 'native_unavailable'};
   try {
-    return await RoozhayeNative.nativeMediaPlay({urls, mode, timeoutMs});
+    return await RoozhayeNative.nativeMediaPlay({
+      urls,
+      mode,
+      timeoutMs,
+      title: metadata?.title || '',
+      artist: metadata?.artist || '',
+      album: metadata?.album || '',
+      artworkUrl: metadata?.artworkUrl || '',
+    });
   } catch {
     return {ok: false, error: 'native_unavailable'};
   }
+}
+
+// Android media notification (shade + lock screen). The native player
+// updates it directly; this sync keeps the same notification correct while
+// web <audio> fallback owns playback, and clears it on stop.
+export async function nativeMediaUpdateNotification(state: NativeMediaNotificationState): Promise<boolean> {
+  if (!isNativeAndroid()) return false;
+  try { return Boolean((await RoozhayeNative.nativeMediaUpdateNotification(state)).ok); } catch { return false; }
+}
+
+export async function nativeMediaClearNotification(): Promise<boolean> {
+  if (!isNativeAndroid()) return false;
+  try { return Boolean((await RoozhayeNative.nativeMediaClearNotification()).ok); } catch { return false; }
+}
+
+export async function addNativeMediaControlListener(
+  listener: (event: NativeMediaControlEvent) => void
+): Promise<PluginListenerHandle | null> {
+  if (!isNativeAndroid()) return null;
+  try { return await RoozhayeNative.addListener('nativeMediaControl', listener); } catch { return null; }
 }
 
 export async function nativeMediaPause(): Promise<boolean> {
