@@ -255,6 +255,9 @@ function commandStepLabel(clause: string): string {
   if (/چراغ\s*قوه/.test(clause)) return /خاموش/.test(clause) ? 'خاموش کردن چراغ قوه' : 'روشن کردن چراغ قوه';
   if (/صدا/.test(clause) && /زیاد/.test(clause)) return 'زیاد کردن صدا';
   if (/صدا/.test(clause) && /کم/.test(clause)) return 'کم کردن صدا';
+  if (/(چت|کانال|گروه|پیج)/.test(clause) && /(تلگرام|بله|ایتا|روبیکا|اینستاگرام|اینستا)/.test(clause)) return 'پیدا کردن و باز کردن صفحه';
+  if (/سایت/.test(clause) && /باز/.test(clause)) return 'باز کردن سایت';
+  if (/گوگل/.test(clause) && /(سرچ|جستجو)/.test(clause)) return 'جستجو در گوگل';
   if (/رادیو/.test(clause)) return 'پخش رادیو';
   if (/عکس\s+بگیر/.test(clause)) return 'گرفتن عکس';
   if (/فیلم\s+بگیر/.test(clause)) return 'فیلم‌برداری';
@@ -373,6 +376,7 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
   // Prevent the wake-loop cleanup from cancelling a manually started recording.
   const manualListenRef = useRef(false);
   const lastExternalQueryNonceRef = useRef<number>(0);
+  const listenOnceRef = useRef<((silent?: boolean) => Promise<void>) | null>(null);
 
   // Sync draft when settings.assistantName updates
   useEffect(() => {
@@ -555,20 +559,24 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
           })),
         });
 
-        // Stage SMS and calls for explicit review; neither executes on its first pass.
-        if (result.action === 'send_sms' && pendingIntent?.type !== 'awaiting_sms_confirmation') {
+        // Stage SMS and calls for explicit spoken review; neither executes
+        // on its first pass, and a correction re-stages with the new value.
+        if (result.confirmationStage === 'sms') {
           setPendingIntent({
             type: 'awaiting_sms_confirmation',
             targetName: result.targetName || result.targetPhone || 'مخاطب نامشخص',
             targetPhone: result.targetPhone,
             smsBody: result.smsBody || '',
           });
-        } else if (result.action === 'make_call' && pendingIntent?.type !== 'awaiting_call_confirmation') {
+        } else if (result.confirmationStage === 'call') {
           setPendingIntent({
             type: 'awaiting_call_confirmation',
             targetName: result.targetName || result.targetPhone || 'مخاطب نامشخص',
             targetPhone: result.targetPhone,
           });
+        } else if (result.keepPendingIntent) {
+          // Correction/rejection/unclear answer: keep waiting for the
+          // user's voice instead of silently dropping the confirmation.
         } else if (result.action === 'ask_sms_body') {
           if (result.targetPhone) {
             setPendingIntent({
@@ -579,6 +587,8 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
           } else {
             setPendingIntent({type: 'awaiting_sms_recipient'});
           }
+        } else if (result.linkOptions && result.linkOptions.length > 1) {
+          setPendingIntent({type: 'awaiting_link_choice', linkOptions: result.linkOptions});
         } else if (result.action === 'web_search' && !result.query?.trim()) {
           setPendingIntent({type: 'awaiting_search_query'});
         } else {
@@ -588,12 +598,6 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
         let finalReply = result.replyText;
         let spokeBeforeLaunch = false;
 
-        if (result.action === 'send_sms' && pendingIntent?.type !== 'awaiting_sms_confirmation') {
-          finalReply = `پیامک برای ${result.targetName} به شماره ${result.targetPhone} با متن «${result.smsBody}» آماده است. اگر نام، شماره و متن درست است بگو تأیید؛ برای انصراف بگو لغو کن.`;
-        }
-        if (result.action === 'make_call' && pendingIntent?.type !== 'awaiting_call_confirmation') {
-          finalReply = `با ${result.targetName} به شماره ${result.targetPhone} تماس بگیرم؟ اگر درست است بگو تأیید؛ برای انصراف بگو لغو کن.`;
-        }
 
         // Multi-step photo chain: run each step in order, narrating as we
         // go («دوربین رو باز می‌کنم… حالا سیاه‌وسفیدش می‌کنم… می‌برمش
@@ -644,7 +648,7 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
         }
 
         // Execute Android Hardware/OS Action if applicable
-        if (!chainHandled && NATIVE_DEVICE_ACTIONS.has(result.action) && !(result.action === 'send_sms' && pendingIntent?.type !== 'awaiting_sms_confirmation') && !(result.action === 'make_call' && pendingIntent?.type !== 'awaiting_call_confirmation')) {
+        if (!chainHandled && NATIVE_DEVICE_ACTIONS.has(result.action) && !result.confirmationStage) {
           const shouldSkipAutoDownloadIfSearch =
             result.action === 'download_url' && !result.downloadUrl?.trim();
 
@@ -654,7 +658,7 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
             }
             // Opening another app takes Refigho off screen, so the
             // «باشه … جان، الان … رو برات باز می‌کنم» must be spoken first.
-            if (result.action === 'open_app' && speakReply && autoSpeakReplies) {
+            if ((result.action === 'open_app' || result.action === 'open_url') && speakReply && autoSpeakReplies) {
               spokeBeforeLaunch = true;
               await Promise.race([
                 onSpeakText(finalReply, `پاسخ ${assistantName}`, 'custom', {queue: true, requireComplete: true}).catch(() => {}),
@@ -665,9 +669,8 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
               action: result.action,
               phone: result.targetPhone,
               smsBody: result.smsBody,
-              confirmed:
-                (result.action === 'send_sms' && pendingIntent?.type === 'awaiting_sms_confirmation') ||
-                (result.action === 'make_call' && pendingIntent?.type === 'awaiting_call_confirmation'),
+              // Only the explicit spoken yes («آره همین شماره‌ست») counts.
+              confirmed: result.confirmedExecution === true,
               name: result.downloadTitle || result.targetName || result.goalTitle,
               url: result.downloadUrl,
               query: result.query,
@@ -789,7 +792,7 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
           speakReply &&
           autoSpeakReplies &&
           result.action !== 'record_audio_start' &&
-          !(result.action === 'open_app' && spokeBeforeLaunch && finalReply === result.replyText) &&
+          !((result.action === 'open_app' || result.action === 'open_url') && spokeBeforeLaunch && finalReply === result.replyText) &&
           result.action !== 'stop_audio' &&
           result.action !== 'daily_english' &&
           !(result.action === 'add_reminders' && (result.reminders?.length ?? 0) > 1)
@@ -807,9 +810,10 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
         return {
           action: result.action,
           needsConfirmation:
-            (result.action === 'send_sms' && pendingIntent?.type !== 'awaiting_sms_confirmation') ||
-            (result.action === 'make_call' && pendingIntent?.type !== 'awaiting_call_confirmation') ||
-            result.action === 'ask_sms_body',
+            Boolean(result.confirmationStage) ||
+            Boolean(result.keepPendingIntent) ||
+            result.action === 'ask_sms_body' ||
+            (result.action === 'answer' && pendingIntent?.type === 'awaiting_sms_recipient'),
         };
       } finally {
         if (acknowledgement) await acknowledgement.catch(() => {});
@@ -878,7 +882,17 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
         const clauses = pendingIntent ? [cleaned] : splitAssistantCommands(cleaned);
         if (clauses.length <= 1) {
           setStatus(`در حال انجام: ${commandStepLabel(cleaned)}…`);
-          await executeSingleUtterance(cleaned, speakReply);
+          const outcome = await executeSingleUtterance(cleaned, speakReply);
+          // Hands-free confirmation: after reading the contact/number/text
+          // back, listen for the spoken yes/correction by itself — the
+          // user never has to pick up the phone or tap the mic button.
+          if (outcome?.needsConfirmation && speakReply && autoSpeakReplies && isNativeAndroid() && !callActiveRef.current) {
+            window.setTimeout(() => {
+              const active = document.activeElement;
+              if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA')) return;
+              void listenOnceRef.current?.(true);
+            }, 700);
+          }
           return;
         }
         const total = clauses.length;
@@ -930,6 +944,9 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
             onSpeakText(finalText, `پاسخ ${assistantName}`, 'custom', {queue: true, requireComplete: true}).catch(() => {}),
             new Promise<void>((resolve) => window.setTimeout(resolve, 20000)),
           ]);
+        }
+        if (pausedReason && speakReply && autoSpeakReplies && isNativeAndroid() && !callActiveRef.current) {
+          window.setTimeout(() => void listenOnceRef.current?.(true), 700);
         }
       } finally {
         // Keep the completion status readable for a few seconds, then
@@ -1190,6 +1207,8 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
     }
   };
 
+  listenOnceRef.current = handleListenOnce;
+
   // Live call: keep the conversation going turn by turn, like a phone call.
   useEffect(() => {
     if (!callActive || isBusy || isSpeaking || isListeningOnce) return;
@@ -1437,7 +1456,7 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
                   <strong>بررسی نهایی تماس تلفنی</strong>
                   <div>مخاطب: <b>{pendingIntent.targetName}</b></div>
                   <div className="break-words">شماره: <b dir="ltr">{pendingIntent.targetPhone || 'نامشخص'}</b></div>
-                  <div className="text-xs font-semibold">با تأیید شما، شماره‌گیر گوشی باز می‌شود.</div>
+                  <div className="text-xs font-semibold">بگو «آره همین شماره‌ست» تا خودم تماس بگیرم؛ یا شماره درست رو بگو. دکمه هم هست.</div>
                 </>
               ) : pendingIntent.type === 'awaiting_sms_confirmation' ? (
                 <>
@@ -1445,12 +1464,20 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
                   <div>گیرنده: <b>{pendingIntent.targetName}</b></div>
                   <div className="break-words">شماره: <b dir="ltr">{pendingIntent.targetPhone || 'نامشخص'}</b></div>
                   <div className="whitespace-pre-wrap">متن پیام: «{pendingIntent.smsBody}»</div>
-                  <div className="font-semibold">فقط اگر همه موارد درست است، تأیید و ارسال را بزن.</div>
+                  <div className="font-semibold">بگو «آره همین شماره‌ست» تا خودم بفرستم؛ یا شماره و متن درست رو بگو. دکمه هم هست.</div>
                 </>
               ) : pendingIntent.type === 'awaiting_sms_body' ? (
                 <>
                   <strong>در انتظار متن پیامک به {pendingIntent.targetName}:</strong>{' '}
                   متن پیامک را بگو یا تایپ کن؛ قبل از ارسال تأیید نهایی می‌گیری.
+                </>
+              ) : pendingIntent.type === 'awaiting_link_choice' ? (
+                <>
+                  <strong>کدوم رو باز کنم؟</strong>{' '}
+                  فقط شماره یا آیدی گزینه درست رو بگو تا همونو باز کنم:
+                  {(pendingIntent.linkOptions || []).map((option, i) => (
+                    <div key={option.url}>{i + 1}) <b dir="ltr">{option.label}</b></div>
+                  ))}
                 </>
               ) : pendingIntent.type === 'awaiting_search_query' ? (
                 <>
@@ -1488,20 +1515,22 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
                 type="button"
                 onClick={() => {
                   const isCall = pendingIntent.type === 'awaiting_call_confirmation';
-                  const isSearch = pendingIntent.type === 'awaiting_search_query';
+                  const isSearch = pendingIntent.type === 'awaiting_search_query' || pendingIntent.type === 'awaiting_link_choice';
                   setPendingIntent(null);
                   appendMessage(
                     'assistant',
-                    isCall ? 'تماس لغو شد و شماره‌گیری انجام نمی‌شود.' : isSearch ? 'جستجو لغو شد.' : 'ارسال پیامک لغو شد.'
+                    isCall ? 'تماس لغو شد و شماره‌گیری انجام نمی‌شود.' : pendingIntent.type === 'awaiting_link_choice' ? 'باشه، هیچ صفحه‌ای باز نمی‌کنم.' : isSearch ? 'جستجو لغو شد.' : 'ارسال پیامک لغو شد.'
                   );
                 }}
                 className="min-h-[44px] px-4 rounded-xl border border-amber-400 dark:border-amber-700 text-xs font-semibold text-amber-900 dark:text-amber-200 cursor-pointer shrink-0"
               >
                 {pendingIntent.type === 'awaiting_call_confirmation'
                   ? 'لغو تماس'
-                  : pendingIntent.type === 'awaiting_search_query'
-                    ? 'لغو جستجو'
-                    : 'لغو پیامک'}
+                  : pendingIntent.type === 'awaiting_link_choice'
+                    ? 'هیچ‌کدوم'
+                    : pendingIntent.type === 'awaiting_search_query'
+                      ? 'لغو جستجو'
+                      : 'لغو پیامک'}
               </button>
             </div>
           </div>

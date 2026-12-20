@@ -38,8 +38,8 @@ describe('موقعیت من آب‌وهوا (رگرسیون 1677)', () => {
     assert.doesNotMatch(today, /'موقعیت پیدا نشد: '\+message/);
   });
 
-  it('مبنای دلتا نسخه نصب‌شده 1677 است', () => {
+  it('مبنای دلتا نسخه موقت 1680 است', () => {
     const workflow = read('.github/workflows/build-apk.yml');
-    assert.match(workflow, /BASE_TAG="dev-v1\.0\.1677"/);
+    assert.match(workflow, /BASE_TAG="dev-v1\.0\.1680"/);
   });
 });

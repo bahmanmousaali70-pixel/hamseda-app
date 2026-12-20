@@ -25,6 +25,8 @@ import {IS_MYKET_BUILD} from './distribution';
 import {getCoinProtectedHeaders} from './sponsorAdsService';
 import {compactMemoryForServer, extractMemoryCommand, forgetMemory, loadAssistantMemory, rememberFact} from './assistantMemory';
 import {findLearnedExpression, forgetLearnedExpressions, learnExpression} from './assistantLearning';
+import {decideLinkCandidate, detectLinkCommand, linkSearchQueries, scoreLinkCandidates, type LinkIntent} from '../utils/assistantLinks';
+export {detectLinkCommand};
 
 /**
  * A canonical command the deterministic parser understands, rebuilt from a
@@ -57,10 +59,12 @@ export interface PendingAssistantIntent {
     | 'awaiting_sms_recipient'
     | 'awaiting_sms_confirmation'
     | 'awaiting_call_confirmation'
-    | 'awaiting_search_query';
+    | 'awaiting_search_query'
+    | 'awaiting_link_choice';
   targetName?: string;
   targetPhone?: string;
   smsBody?: string;
+  linkOptions?: {label: string; url: string}[];
 }
 
 export interface AssistantEngineContext {
@@ -304,6 +308,56 @@ function extractCallTarget(command: string): string {
     .trim();
 }
 
+/** Read a phone number back in short groups so TTS says it clearly. */
+export function spokenPhoneNumber(phone?: string): string {
+  const digits = normalizePhoneDigits(phone || '');
+  if (!digits) return 'شماره نامشخص';
+  const body = digits.replace(/^\+/, '');
+  const groups: string[] = [];
+  let rest = body;
+  if (rest.length === 11) { groups.push(rest.slice(0, 4), rest.slice(4, 7), rest.slice(7)); }
+  else { while (rest.length > 4) { groups.push(rest.slice(0, 4)); rest = rest.slice(4); } if (rest) groups.push(rest); }
+  return toPersianDigits(groups.join(' '));
+}
+
+function smsConfirmationReply(name?: string, phone?: string, body?: string): string {
+  return `${name || 'مخاطب'}، شماره ${spokenPhoneNumber(phone)}، متن «${body || ''}». درسته؟ بگو آره همین شماره‌ست تا خودم بفرستم؛ یا شماره و متن درست رو بگو.`;
+}
+
+function callConfirmationReply(name?: string, phone?: string): string {
+  return `${name || 'مخاطب'}، شماره ${spokenPhoneNumber(phone)}. درسته؟ بگو آره همین شماره‌ست تا خودم تماس بگیرم؛ یا شماره درست رو بگو.`;
+}
+
+const DIGIT_WORDS: Record<string, string> = {
+  'صفر': '0', 'یک': '1', 'یه': '1', 'دو': '2', 'سه': '3', 'چهار': '4',
+  'پنج': '5', 'شش': '6', 'شیش': '6', 'هفت': '7', 'هشت': '8', 'نه': '9',
+};
+
+/** A corrected number said as digits or digit-words («صفر نه یک دو …»). */
+function extractSpokenPhone(norm: string): string | null {
+  const digitRun = norm.match(/\+?\d[\d ]{5,}\d/);
+  if (digitRun) {
+    let digits = digitRun[0].replace(/\s/g, '');
+    if (digits.startsWith('+98')) digits = '0' + digits.slice(3);
+    else if (digits.startsWith('98') && digits.length === 12) digits = '0' + digits.slice(2);
+    if (digits.replace(/\D/g, '').length >= 7 && digits.replace(/\D/g, '').length <= 15) return digits;
+  }
+  const words = norm.split(' ');
+  let best = '';
+  let current = '';
+  for (const word of words) {
+    if (DIGIT_WORDS[word] !== undefined) { current += DIGIT_WORDS[word]; if (current.length > best.length) best = current; }
+    else current = '';
+  }
+  if (best.length >= 7 && best.length <= 15) {
+    if (best.startsWith('98') && best.length === 12) best = '0' + best.slice(2);
+    return best;
+  }
+  return null;
+}
+
+const CONFIRM_YES = /^(اره|آره|بله|درسته|درست است|همینه|همین است|همین شماره ست|همین شماره است|اره همین شماره ست|اره همین شماره است|اره همینه|بله همینه|اره درسته|بله درسته|تایید|تایید می کنم|تاییدش می کنم|اوکی|باشه|بفرست|بفرستش|ارسال کن|ارسالش کن|زنگ بزن|زنگش بزن|تماس بگیر|تماس رو بگیر|بگیرش|اره بفرست|اره زنگ بزن|درسته بفرست|درسته زنگ بزن|همینه بفرست|همینه زنگ بزن|درسته بفرستش|همینه بفرستش|اره بفرستش|بله بفرستش|درسته زنگش بزن|همینه زنگش بزن|تایید ارسال پیامک|تایید و ارسال|تایید تماس|تایید و برقراری تماس)( لطفا)?$/;
+
 export function parseOfflineAssistantCommand(
   rawTranscript: string,
   ctx: AssistantEngineContext
@@ -324,29 +378,82 @@ export function parseOfflineAssistantCommand(
   if (!norm) return null;
 
   // Cancellation always wins while a sensitive operation is pending.
-  if (ctx.pendingIntent && /^(لغو(ش)? کن|لغو|کنسل(ش)? کن|کنسل|بی ?خیال|بیخیال|ولش کن|نفرست|زنگ نزن|تماس نگیر|پشیمون شدم|انصراف|نه|خیر)$/.test(norm)) {
+  if (ctx.pendingIntent && /^(لغو(ش)? کن|لغو|کنسل(ش)? کن|کنسل|بی ?خیال|بیخیال|ولش کن|نفرست|زنگ نزن|تماس نگیر|پشیمون شدم|انصراف)$/.test(norm)) {
     return {action: 'answer', replyText: ctx.pendingIntent.type === 'awaiting_call_confirmation'
       ? 'باشه، تماس لغو شد و شماره‌گیری انجام نمی‌دم.'
       : ctx.pendingIntent.type === 'awaiting_search_query'
         ? 'باشه، جستجو لغو شد.'
-        : 'باشه، پیامک لغو شد و هیچ پیامی ارسال نمی‌شه.'};
+        : ctx.pendingIntent.type === 'awaiting_link_choice'
+          ? 'باشه، هیچ صفحه‌ای باز نمی‌کنم.'
+          : 'باشه، پیامک لغو شد و هیچ پیامی ارسال نمی‌شه.'};
   }
-  if (ctx.pendingIntent?.type === 'awaiting_sms_confirmation') {
-    if (/^(تایید|تأیید|بله|آره|اره|درسته|درست است|ارسال کن|بفرست|اوکی|باشه|تایید ارسال پیامک|تأیید ارسال پیامک|تایید و ارسال|تأیید و ارسال)$/.test(norm)) {
-      return {action: 'send_sms', targetName: ctx.pendingIntent.targetName, targetPhone: ctx.pendingIntent.targetPhone, smsBody: ctx.pendingIntent.smsBody, replyText: 'تأیید شد؛ پیامک را ارسال می‌کنم.'};
+  // Ambiguous named page/channel/site: the user picks by number or id;
+  // only the chosen one opens, never a guess.
+  if (ctx.pendingIntent?.type === 'awaiting_link_choice' && ctx.pendingIntent.linkOptions?.length) {
+    const options = ctx.pendingIntent.linkOptions;
+    const numWords: Record<string, number> = {'یک': 1, 'اولی': 1, 'اول': 1, 'دو': 2, 'دومی': 2, 'دوم': 2, 'سه': 3, 'سومی': 3, 'سوم': 3, 'چهار': 4, 'چهارمی': 4, 'چهارم': 4};
+    const digit = norm.match(/\d+/)?.[0];
+    const pickedIndex = digit ? Number(digit) - 1 : (numWords[norm] ?? 0) - 1;
+    const byId = options.find((o) => norm.replace(/\s/g, '').includes(o.label.replace(/^@/, '').replace(/\s*\(رسمی\)$/, '').toLowerCase()));
+    const picked = byId || (pickedIndex >= 0 ? options[pickedIndex] : undefined);
+    if (picked) {
+      return {action: 'open_url', downloadUrl: picked.url, targetName: picked.label, replyText: `باشه ${selfName} جان، الان ${picked.label} رو برات باز می‌کنم.`};
     }
-    return {action: 'answer', replyText: 'پیام هنوز ارسال نشده. برای ارسال بگو «تأیید» و برای انصراف بگو «لغو کن».'};
+    const list = options.map((o, i) => `${toPersianDigits(i + 1)}) ${o.label}`).join('، ');
+    return {action: 'answer', replyText: `کدوم رو باز کنم؟ فقط شماره یا آیدیش رو بگو: ${list}`};
   }
-  if (ctx.pendingIntent?.type === 'awaiting_call_confirmation') {
-    if (/^(تایید|تأیید|بله|آره|اره|درسته|درست است|تماس بگیر|زنگ بزن|اوکی|باشه|تایید تماس|تأیید تماس|تایید و برقراری تماس|تأیید و برقراری تماس)$/.test(norm)) {
+  if (ctx.pendingIntent?.type === 'awaiting_sms_confirmation' || ctx.pendingIntent?.type === 'awaiting_call_confirmation') {
+    const pending = ctx.pendingIntent;
+    const isSms = pending.type === 'awaiting_sms_confirmation';
+    const stage = (patch: Partial<PendingAssistantIntent>): AssistantCommandResult => {
+      const next = {...pending, ...patch};
       return {
-        action: 'make_call',
-        targetName: ctx.pendingIntent.targetName,
-        targetPhone: ctx.pendingIntent.targetPhone,
-        replyText: 'تأیید شد؛ شماره‌گیر را باز می‌کنم.',
+        action: isSms ? 'send_sms' : 'make_call',
+        targetName: next.targetName,
+        targetPhone: next.targetPhone,
+        smsBody: next.smsBody,
+        confirmationStage: isSms ? 'sms' : 'call',
+        replyText: isSms
+          ? smsConfirmationReply(next.targetName, next.targetPhone, next.smsBody)
+          : callConfirmationReply(next.targetName, next.targetPhone),
+      };
+    };
+    // Correction first: a new number, a new text, or a different recipient
+    // is re-read for a fresh confirmation — never executed on the old yes.
+    const correctedPhone = extractSpokenPhone(norm);
+    const wantsPhoneFix = /(شماره|به این شماره|این شماره)/.test(norm) || /^\+?\d[\d ]+$/.test(norm);
+    if (correctedPhone && wantsPhoneFix && correctedPhone !== normalizePhoneDigits(pending.targetPhone || '')) {
+      return stage({targetPhone: correctedPhone});
+    }
+    if (isSms) {
+      const textFix = commandRaw.match(/(?:متن(?:ش| پیامک| پیام)?\s*(?:رو|را)?\s*(?:عوض کن|تغییر بده|درست کن)\s*(?:بگو|بنویس)?|متن جدید(?:ش)?\s*(?:اینه|این است)?|به جاش\s*(?:بگو|بنویس)|نه\s+(?:بگو|بنویس))\s+(.+)$/);
+      if (textFix?.[1]?.trim()) return stage({smsBody: textFix[1].trim()});
+    }
+    const recipientFix = norm.match(/^(?:نه\s+)?(?:گیرنده|مخاطب)\s*(?:رو|را)?\s*(?:عوض کن|تغییر بده)\s*(?:به\s+)?(.+)$/)
+      || norm.match(/^نه\s+به\s+(.+?)(?:\s+(?:بفرست|پیام بده|پیامک بده|زنگ بزن|تماس بگیر))?$/);
+    if (recipientFix?.[1]?.trim()) {
+      const contact = findBestContactMatch(recipientFix[1].trim(), ctx.syncedContacts, ctx.callers, ctx.settings, ctx.deviceOwner);
+      if (contact) return stage({targetName: contact.name, targetPhone: contact.phone});
+      return {action: 'answer', keepPendingIntent: true, replyText: `مخاطبی با نام «${recipientFix[1].trim()}» پیدا نکردم؛ هیچی ${isSms ? 'نفرستادم' : 'نگرفتم'}. اسم دقیق یا شماره درست رو بگو، یا بگو لغو کن.`};
+    }
+    if (CONFIRM_YES.test(norm)) {
+      return {
+        action: isSms ? 'send_sms' : 'make_call',
+        targetName: pending.targetName,
+        targetPhone: pending.targetPhone,
+        smsBody: pending.smsBody,
+        confirmedExecution: true,
+        replyText: isSms ? 'حتماً؛ الان خودم پیامک رو می‌فرستم.' : 'حتماً؛ الان خودم تماس می‌گیرم.',
       };
     }
-    return {action: 'answer', replyText: 'تماس هنوز برقرار نشده. برای تماس بگو «تأیید» و برای انصراف بگو «لغو کن».'};
+    if (/^(نه|خیر|اشتباهه|اشتباه است|همین نیست|شماره اشتباهه|شماره اشتباه است|متن اشتباهه|درست نیست|نه اشتباهه)$/.test(norm)) {
+      return {action: 'answer', keepPendingIntent: true, replyText: isSms
+        ? 'باشه، نفرستادم. شماره یا متن درست رو بگو تا دوباره برات بخونم، یا بگو لغو کن.'
+        : 'باشه، تماس نگرفتم. شماره درست رو بگو تا دوباره برات بخونم، یا بگو لغو کن.'};
+    }
+    return {action: 'answer', keepPendingIntent: true, replyText: isSms
+      ? `هنوز نفرستادم. ${smsConfirmationReply(pending.targetName, pending.targetPhone, pending.smsBody)} برای انصراف بگو لغو کن.`
+      : `هنوز تماس نگرفتم. ${callConfirmationReply(pending.targetName, pending.targetPhone)} برای انصراف بگو لغو کن.`};
   }
 
   // Handle pending SMS conversation turn first
@@ -357,6 +464,25 @@ export function parseOfflineAssistantCommand(
         replyText: 'باشه، ارسال پیامک لغو شد.',
       };
     }
+    const correctedPhone = extractSpokenPhone(norm);
+    if (correctedPhone && /(شماره|به این شماره|این شماره)/.test(norm)) {
+      return {
+        action: 'ask_sms_body',
+        targetName: ctx.pendingIntent.targetName,
+        targetPhone: correctedPhone,
+        replyText: `${ctx.pendingIntent.targetName || 'مخاطب'}، شماره ${spokenPhoneNumber(correctedPhone)}. متن پیام چی باشه؟`,
+      };
+    }
+    const recipientFix = norm.match(/^(?:نه\s+)?(?:گیرنده|مخاطب)\s*(?:رو|را)?\s*(?:عوض کن|تغییر بده)\s*(?:به\s+)?(.+)$/)
+      || norm.match(/^نه\s+به\s+(.+?)(?:\s+(?:بفرست|پیام بده|پیامک بده))?$/);
+    if (recipientFix?.[1]?.trim()) {
+      const contact = findBestContactMatch(recipientFix[1].trim(), ctx.syncedContacts, ctx.callers, ctx.settings, ctx.deviceOwner);
+      if (contact) {
+        return {action: 'ask_sms_body', targetName: contact.name, targetPhone: contact.phone,
+          replyText: `${contact.name}، شماره ${spokenPhoneNumber(contact.phone)}. متن پیام چی باشه؟`};
+      }
+      return {action: 'answer', keepPendingIntent: true, replyText: `مخاطبی با نام «${recipientFix[1].trim()}» پیدا نکردم؛ اسم دقیق یا شماره رو بگو، یا بگو لغو کن.`};
+    }
     const smsBody = commandRaw.replace(/^(بگو|بنویس|بنوس|متنش|پیامش)\s+/i, '').trim();
     if (smsBody) {
       return {
@@ -364,7 +490,8 @@ export function parseOfflineAssistantCommand(
         targetName: ctx.pendingIntent.targetName,
         targetPhone: ctx.pendingIntent.targetPhone,
         smsBody,
-        replyText: `پیامک به ${ctx.pendingIntent.targetName || 'مخاطب'} با متن «${smsBody}» ارسال می‌شود.`,
+        confirmationStage: 'sms',
+        replyText: smsConfirmationReply(ctx.pendingIntent.targetName, ctx.pendingIntent.targetPhone, smsBody),
       };
     }
   }
@@ -375,6 +502,11 @@ export function parseOfflineAssistantCommand(
         action: 'answer',
         replyText: 'باشه، ارسال پیامک لغو شد.',
       };
+    }
+    const directPhone = extractSpokenPhone(norm);
+    if (directPhone && /(شماره|^\+?\d)/.test(norm)) {
+      return {action: 'ask_sms_body', targetName: directPhone, targetPhone: directPhone,
+        replyText: `شماره ${spokenPhoneNumber(directPhone)}. متن پیام چی باشه؟`};
     }
     const matched = findBestContactMatch(
       commandRaw,
@@ -388,12 +520,13 @@ export function parseOfflineAssistantCommand(
         action: 'ask_sms_body',
         targetName: matched.name,
         targetPhone: matched.phone,
-        replyText: `متن پیامک برای ${matched.name} چی باشه؟`,
+        replyText: `${matched.name}، شماره ${spokenPhoneNumber(matched.phone)}. متن پیام چی باشه؟`,
       };
     }
     return {
-      action: 'ask_sms_body',
-      replyText: `مخاطبی با نام «${commandRaw}» در دفترچه همگام‌شده پیدا نشد. لطفاً نام کامل مخاطب را بگویید یا برای انصراف بگویید «لغو کن».`,
+      action: 'answer',
+      keepPendingIntent: true,
+      replyText: `مخاطبی با نام «${commandRaw}» پیدا نکردم؛ اسم دقیق یا شماره‌ش رو بگو، یا بگو لغو کن.`,
     };
   }
 
@@ -617,6 +750,34 @@ export function parseOfflineAssistantCommand(
     }
   }
 
+  // 4g2. Named chat/channel/group/page/site («اینستاگرام پیج سیاوش قمیشی
+  // رو باز کن», «کانال @x تو تلگرام», «سایت دیجی‌کالا», «تو گوگل سرچ کن …»).
+  // An exact id / known site / Google query opens through the official
+  // deep link; a name only is searched and verified in
+  // processAssistantUtterance — here it must never fall through to the
+  // cloud or to opening the bare app and guessing.
+  const linkIntent = detectLinkCommand(commandRaw);
+  if (linkIntent?.url) {
+    const what = linkIntent.kind === 'google_search'
+      ? `تو گوگل دنبال «${linkIntent.query}» می‌گردم`
+      : linkIntent.kind === 'website'
+        ? `سایت ${linkIntent.name} رو برات باز می‌کنم`
+        : `${linkIntent.targetKind} ${linkIntent.username ? `@${linkIntent.username}` : linkIntent.name} رو تو ${linkIntent.platformLabel} برات باز می‌کنم`;
+    return {
+      action: 'open_url',
+      downloadUrl: linkIntent.url,
+      targetName: linkIntent.username ? `@${linkIntent.username}` : linkIntent.name,
+      query: linkIntent.query,
+      replyText: `باشه ${selfName} جان، الان ${what}.${linkIntent.note ? ` ${linkIntent.note}.` : ''}`,
+    };
+  }
+  if (linkIntent?.needsSearch) {
+    return {
+      action: 'answer',
+      replyText: `باشه ${selfName} جان، خودم پیداش می‌کنم؛ فقط اسم کامل‌ترش رو بگو تا اشتباه باز نکنم.`,
+    };
+  }
+
   // 4h. Open an installed app by voice («رفیق اینستاگرام رو باز کن»,
   // «تلگرام رو باز کن», banks, any installed app by Persian/English name).
   // Plain launcher Intent on the native side — no Accessibility and no
@@ -729,14 +890,15 @@ export function parseOfflineAssistantCommand(
         targetName: contact.name,
         targetPhone: contact.phone,
         smsBody: bodyRaw,
-        replyText: `در حال ارسال پیامک به ${contact.name} هستم.`,
+        confirmationStage: 'sms',
+        replyText: smsConfirmationReply(contact.name, contact.phone, bodyRaw),
       };
     }
     return {
       action: 'ask_sms_body',
       targetName: contact.name,
       targetPhone: contact.phone,
-      replyText: `متن پیامک برای ${contact.name} چی باشه؟`,
+      replyText: `${contact.name}، شماره ${spokenPhoneNumber(contact.phone)}. متن پیام چی باشه؟`,
     };
   }
 
@@ -760,7 +922,8 @@ export function parseOfflineAssistantCommand(
       action: 'make_call',
       targetName: contact.name,
       targetPhone: contact.phone,
-      replyText: `با ${contact.name} به شماره ${contact.phone} تماس بگیرم؟ اگر درست است بگو تأیید؛ برای انصراف بگو لغو کن.`,
+      confirmationStage: 'call',
+      replyText: callConfirmationReply(contact.name, contact.phone),
     };
   }
 
@@ -1118,7 +1281,7 @@ function buildOfflineConversationReply(
   const previousUser = [...(ctx.conversationHistory || [])].reverse().find((item) => item.role === 'user')?.text;
 
   if (/^(سلام|درود|صبح بخیر|صبحت بخیر|عصر بخیر|شب بخیر)/.test(text)) {
-    return `سلام ${selfName} جان! خوش اومدی. من ${assistantName} هستم؛ بگو ببینم چه خبر؟`;
+    return `سلام ${selfName} جان! خوش اومدی، چه خبر؟`;
   }
   if (/(اسم تو چیه|اسمت چیه|تو کی هستی|خودتو معرفی کن)/.test(text)) {
     return `من ${assistantName} هستم؛ دستیار شخصی تو. هم برای گفت‌وگو کنارتم، هم برای انجام کارهایی که روی گوشی در دسترسمه.`;
@@ -1130,7 +1293,7 @@ function buildOfflineConversationReply(
     return 'می‌تونم بهت جواب بدم و در کارهای گوشی مثل تماس، پیامک با تأیید، باز کردن برنامه‌ها، آلارم و تنظیمات کمکت کنم. وقتی اینترنت وصل باشه، گفت‌وگوی آزاد و پرسش‌های گسترده‌تری هم دارم.';
   }
   if (/(خوبی|حالت چطوره|چه خبر)/.test(text)) {
-    return `خوبم، ممنون که پرسیدی ${selfName} جان! تو چطوری؟ امروز اوضاع چطوره؟`;
+    return `خوبم ${selfName} جان، ممنون! تو چطوری؟`;
   }
   if (/(یادت هست|یادته|درباره چی حرف می زدیم|چی گفتم)/.test(text) && previousUser) {
     return `آخرین چیزی که در این گفت‌وگو گفتی این بود: «${previousUser}». منظورت همون موضوعه؟`;
@@ -1138,7 +1301,50 @@ function buildOfflineConversationReply(
   if (/^(ممنون|مرسی|دمت گرم|تشکر)/.test(text)) {
     return `قربونت ${selfName} جان؛ هر وقت خواستی من اینجام.`;
   }
-  return `${selfName} جان، حرفت رو شنیدم. الان موتور گفت‌وگوی آفلاینم هنوز نسخه پایه‌ست و برای جواب دقیق‌تر به اینترنت نیاز دارم. می‌تونی یکم واضح‌تر بگی منظورت چیه؟`;
+  return `شنیدم ${selfName} جان. یکم واضح‌تر بگو منظورت چیه تا درست جواب بدم؟`;
+}
+
+async function resolveNamedLink(intent: LinkIntent, selfName: string): Promise<AssistantCommandResult | null> {
+  if (!isNativeAndroid()) return null;
+  const results: {title: string; url: string; snippet?: string}[] = [];
+  for (const query of linkSearchQueries(intent)) {
+    try {
+      const found = await searchWebNative(query);
+      for (const link of found.links || []) results.push(link);
+      // URLs mentioned in the answer text count as weak evidence too.
+      for (const url of (found.replyText || '').match(/https?:\/\/\S+/g) || []) {
+        results.push({title: '', url: url.replace(/[)\].,،]+$/, '')});
+      }
+    } catch {
+      // A failed lookup must not become a guessed page; ask instead.
+    }
+    const early = decideLinkCandidate(scoreLinkCandidates(intent, results));
+    if (early.open) break;
+  }
+  const candidates = scoreLinkCandidates(intent, results);
+  const decision = decideLinkCandidate(candidates);
+  const where = intent.kind === 'website' ? 'سایت' : `${intent.targetKind} ${intent.platformLabel}`;
+  if (decision.open) {
+    return {
+      action: 'open_url',
+      downloadUrl: decision.open.url,
+      targetName: decision.open.label,
+      replyText: `پیداش کردم ${selfName} جان؛ ${where} «${intent.name}» ${decision.open.label}ه، الان بازش می‌کنم.${intent.note ? ` ${intent.note}.` : ''}`,
+    };
+  }
+  if (decision.ask?.length) {
+    const options = decision.ask.map((c) => ({label: c.label, url: c.url}));
+    const list = options.map((o, i) => `${toPersianDigits(i + 1)}) ${o.label}`).join('، ');
+    return {
+      action: 'answer',
+      linkOptions: options,
+      replyText: `${selfName} جان، چند تا شبیه «${intent.name}» پیدا کردم و نمی‌خوام اشتباه باز کنم. کدومه؟ فقط شماره‌ش رو بگو: ${list}`,
+    };
+  }
+  return {
+    action: 'answer',
+    replyText: `${selfName} جان، ${where} «${intent.name}» رو با اطمینان پیدا نکردم. اسم کامل‌ترش رو بگو، خودم دوباره می‌گردم و بازش می‌کنم.`,
+  };
 }
 
 export async function processAssistantUtterance(
@@ -1163,6 +1369,16 @@ export async function processAssistantUtterance(
       query: '',
       replyText: 'حتماً، درباره چه موضوعی در اینترنت جستجو کنم؟',
     };
+  }
+
+  // Named page/channel/group/site without an exact id: Refigho searches
+  // itself, prefers the official/verified result over fan pages and
+  // look-alikes, asks briefly when unsure, and only then opens. The user
+  // is never sent to find the id, and a wrong page is never opened.
+  const namedLink = !ctx.pendingIntent ? detectLinkCommand(cleanedUtterance) : null;
+  if (namedLink?.needsSearch && namedLink.name) {
+    const resolved = await resolveNamedLink(namedLink, selfName);
+    if (resolved) return resolved;
   }
 
   const memoryCommand = extractMemoryCommand(cleanedUtterance);
@@ -1290,7 +1506,26 @@ export async function processAssistantUtterance(
       };
     }
 
+    // A server result can never carry the user's confirmation: SMS/call
+    // from the cloud are staged and read back exactly like local ones.
+    delete result.confirmedExecution;
+    delete result.keepPendingIntent;
+    if (result.action === 'send_sms') {
+      result.confirmationStage = 'sms';
+      result.replyText = smsConfirmationReply(result.targetName, result.targetPhone, result.smsBody);
+    } else if (result.action === 'make_call') {
+      result.confirmationStage = 'call';
+      result.replyText = callConfirmationReply(result.targetName, result.targetPhone);
+    } else if (result.action === 'ask_sms_body' && result.targetPhone) {
+      result.replyText = `${result.targetName || 'مخاطب'}، شماره ${spokenPhoneNumber(result.targetPhone)}. متن پیام چی باشه؟`;
+    }
     result.replyText = cleanAssistantReply(result.replyText || '');
+    // Soft natural conversation: a plain chat answer stays short and
+    // fluent (two sentences at most) instead of a long lecture read aloud.
+    if (result.action === 'answer' && result.replyText.length > 340) {
+      const sentences = result.replyText.split(/(?<=[.!؟?])\s+/).filter(Boolean);
+      if (sentences.length > 2) result.replyText = sentences.slice(0, 2).join(' ');
+    }
     delete result.links;
     const learnedCanonical = canonicalCommandForResult(result);
     if (learnedCanonical && !ctx.pendingIntent) {

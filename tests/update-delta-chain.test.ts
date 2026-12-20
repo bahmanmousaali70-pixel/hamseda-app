@@ -107,7 +107,7 @@ describe('مرکز به‌روزرسانی: دلتای مستقیم/زنجیره
     assert.doesNotMatch(worker, /falling back to full APK/);
   });
 
-  it('مبنای دلتای نسخه بعدی مستقیماً نسخه نصب‌شده 1677 است', () => {
-    assert.match(read('.github/workflows/build-apk.yml'), /BASE_TAG="dev-v1\.0\.1677"/);
+  it('مبنای دلتای نسخه بعدی مستقیماً نسخه موقت 1680 است', () => {
+    assert.match(read('.github/workflows/build-apk.yml'), /BASE_TAG="dev-v1\.0\.1680"/);
   });
 });

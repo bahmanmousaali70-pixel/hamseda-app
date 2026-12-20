@@ -63,8 +63,14 @@ public final class NativeWebSearchHelper {
                 }
             }
 
+            // A site:-scoped lookup (finding the official page/channel/site
+            // for a name the user said) must go straight to web results;
+            // a Wikipedia summary would hide the candidate links.
+            boolean linkLookup = query.toLowerCase(Locale.ROOT).contains("site:")
+                    || query.contains("رسمی");
+
             // 2. Persian Wikipedia -> English Wikipedia factual summary
-            if (answerBuilder.length() == 0) {
+            if (!linkLookup && answerBuilder.length() == 0) {
                 JSONObject wikiFa = queryWikipedia("fa", query);
                 if (wikiFa != null) {
                     answerBuilder.append(wikiFa.optString("summary", ""));
@@ -79,7 +85,7 @@ public final class NativeWebSearchHelper {
             }
 
             // 3. Only search further when weather/Wikipedia did not answer.
-            if (answerBuilder.length() == 0) {
+            if (linkLookup || answerBuilder.length() == 0) {
                 fetchDuckDuckGo(query, answerBuilder, links, seenUrls);
             }
 
@@ -92,7 +98,7 @@ public final class NativeWebSearchHelper {
             out.put("offline", false);
             out.put("query", query);
             out.put("replyText", finalText);
-            out.put("linksJson", "[]");
+            out.put("linksJson", links.toString());
             return out;
         } catch (Exception e) {
             try {
@@ -321,14 +327,14 @@ public final class NativeWebSearchHelper {
                 StringBuilder snippetsSummary = new StringBuilder();
                 int count = 0;
 
-                while (mLink.find() && count < 4) {
+                while (mLink.find() && count < 8) {
                     String rawHref = decodeHtmlEntities(mLink.group(1));
                     String cleanTitle = stripHtmlTags(decodeHtmlEntities(mLink.group(2))).trim();
                     String resolvedUrl = extractDuckDuckGoTarget(rawHref);
                     String snip = mSnip.find() ? stripHtmlTags(decodeHtmlEntities(mSnip.group(1))).trim() : "";
 
                     if (!cleanTitle.isEmpty() && resolvedUrl.startsWith("http")) {
-                        addLink(links, seenUrls, cleanTitle, resolvedUrl);
+                        addLink(links, seenUrls, cleanTitle, resolvedUrl, snip);
                         if (answerBuilder.length() == 0 && !snip.isEmpty() && count < 2) {
                             if (snippetsSummary.length() > 0) snippetsSummary.append(" · ");
                             snippetsSummary.append(snip);
@@ -357,7 +363,7 @@ public final class NativeWebSearchHelper {
                     if (!abs.isEmpty()) {
                         answerBuilder.append(abs.length() > 400 ? abs.substring(0, 397) + "..." : abs);
                         if (absUrl.startsWith("http")) {
-                            addLink(links, seenUrls, ddg.optString("Heading", query), absUrl);
+                            addLink(links, seenUrls, ddg.optString("Heading", query), absUrl, "");
                         }
                     }
                 }
@@ -383,17 +389,21 @@ public final class NativeWebSearchHelper {
         return clean;
     }
 
-    private static void addLink(JSONArray links, Set<String> seenUrls, String title, String url) {
+    private static void addLink(JSONArray links, Set<String> seenUrls, String title, String url, String snippet) {
         if (url == null || url.trim().isEmpty()) return;
         String cleanUrl = url.trim();
         if (!(cleanUrl.startsWith("https://") || cleanUrl.startsWith("http://"))) return;
-        if (seenUrls.contains(cleanUrl) || links.length() >= 6) return;
+        if (seenUrls.contains(cleanUrl) || links.length() >= 10) return;
         seenUrls.add(cleanUrl);
         try {
             JSONObject obj = new JSONObject();
             String t = (title != null && !title.trim().isEmpty()) ? title.trim() : cleanUrl;
-            obj.put("title", t.length() > 70 ? t.substring(0, 67) + "..." : t);
+            obj.put("title", t.length() > 120 ? t.substring(0, 117) + "..." : t);
             obj.put("url", cleanUrl);
+            if (snippet != null && !snippet.trim().isEmpty()) {
+                String sn = snippet.trim();
+                obj.put("snippet", sn.length() > 240 ? sn.substring(0, 237) + "..." : sn);
+            }
             links.put(obj);
         } catch (Exception ignored) {
         }

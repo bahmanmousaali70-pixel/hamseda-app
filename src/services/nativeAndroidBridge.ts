@@ -1319,7 +1319,7 @@ export async function searchWebNative(query: string): Promise<{
   needsQuery?: boolean;
   query?: string;
   replyText?: string;
-  links?: {title: string; url: string}[];
+  links?: {title: string; url: string; snippet?: string}[];
   error?: string;
 }> {
   if (!isNativeAndroid()) {
@@ -1327,16 +1327,17 @@ export async function searchWebNative(query: string): Promise<{
   }
   try {
     const res = await RoozhayeNative.searchWebNative({query});
-    let links: {title: string; url: string}[] = [];
+    let links: {title: string; url: string; snippet?: string}[] = [];
     if (res.linksJson) {
       try {
-        const parsed = JSON.parse(res.linksJson) as {title?: string; url?: string}[];
+        const parsed = JSON.parse(res.linksJson) as {title?: string; url?: string; snippet?: string}[];
         if (Array.isArray(parsed)) {
           links = parsed
             .filter((item) => item && typeof item.url === 'string' && item.url.trim())
             .map((item) => ({
               title: (item.title || item.url || 'نتیجه جستجو').trim(),
               url: String(item.url).trim(),
+              snippet: item.snippet ? String(item.snippet).trim() : undefined,
             }));
         }
       } catch {

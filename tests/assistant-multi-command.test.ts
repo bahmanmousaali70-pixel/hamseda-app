@@ -117,7 +117,7 @@ describe('multi-command utterance (owner screenshot)', () => {
     });
   });
 
-  it('delta baseline is the installed 1.0.1677', () => {
-    assert.match(read('.github/workflows/build-apk.yml'), /BASE_TAG="dev-v1\.0\.1677"/);
+  it('delta baseline is the provisional 1.0.1680', () => {
+    assert.match(read('.github/workflows/build-apk.yml'), /BASE_TAG="dev-v1\.0\.1680"/);
   });
 });

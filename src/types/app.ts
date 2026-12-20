@@ -492,6 +492,18 @@ export interface AssistantCommandResult {
   updateAutoStart?: boolean;
   downloadUrl?: string;
   downloadTitle?: string;
+  /** Ambiguous named page/channel/site: short options for the user to pick
+   * from instead of Refigho guessing and opening the wrong one. */
+  linkOptions?: {label: string; url: string}[];
+  /** SMS/call is only staged: read it back and wait for the user's spoken
+   * confirmation («آره همین شماره‌ست») before any native execution. */
+  confirmationStage?: 'sms' | 'call';
+  /** True only on the turn where the user explicitly confirmed by voice;
+   * the native layer must refuse send/call without it. */
+  confirmedExecution?: boolean;
+  /** Keep the pending confirmation alive (correction/rejection/unclear
+   * answer) instead of silently dropping it. */
+  keepPendingIntent?: boolean;
   alarmHour?: number;
   alarmMinute?: number;
   timerMinutes?: number;
