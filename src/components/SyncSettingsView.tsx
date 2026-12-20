@@ -243,7 +243,7 @@ export const SyncSettingsView: React.FC<SyncSettingsViewProps> = ({
 
   const exportPayload = JSON.stringify(
     {
-      app: 'roozhaye-man-o-zari',
+      app: 'refigho',
       exportedAt: new Date().toISOString(),
       goals,
       habits,
@@ -265,14 +265,14 @@ export const SyncSettingsView: React.FC<SyncSettingsViewProps> = ({
   );
 
   const handleDownloadJson = async (shareAfter = false) => {
-    const filename = `man-o-zari-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    const filename = `refigho-backup-${new Date().toISOString().slice(0, 10)}.json`;
     if (isNativeAndroid()) {
       const res = await saveBackupJsonNative(filename, exportPayload, shareAfter);
       if (res.ok) {
         onStatusToast(
           shareAfter
             ? `فایل پشتیبان (${filename}) ذخیره و پنجره اشتراک‌گذاری باز شد.`
-            : `فایل پشتیبان با نام ${filename} در پوشه Download/RoozhayeManOZari ذخیره شد.`
+            : `فایل پشتیبان با نام ${filename} در پوشه Download/Refigho ذخیره شد.`
         );
       } else {
         onStatusToast(res.error || 'خطا در ذخیره فایل پشتیبان؛ از «کپی کد پشتیبان» نیز می‌توانید استفاده کنید.');

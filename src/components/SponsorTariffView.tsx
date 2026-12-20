@@ -61,7 +61,7 @@ export const SponsorTariffView: React.FC<SponsorTariffViewProps> = ({
 
   const openPendingEmail = (draft = pendingEmailDraft) => {
     if (!draft) return;
-    window.location.href = `mailto:bahman.mousaali70@gmail.com?subject=${encodeURIComponent(draft.subject)}&body=${encodeURIComponent(draft.body)}`;
+    window.location.href = `mailto:info.tapnfc@gmail.com?subject=${encodeURIComponent(draft.subject)}&body=${encodeURIComponent(draft.body)}`;
   };
 
   useEffect(() => {

@@ -631,7 +631,7 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
           <section className="rounded-2xl luxury-surface-subtle p-4 sm:p-5 space-y-2">
             <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">روند دریافت سفارش‌های تبلیغاتی</h3>
             <p className="text-xs leading-6 text-slate-600 dark:text-slate-300">پس از پرداخت مایکت، خریدار پیش‌نویس ایمیل را به نشانی زیر ارسال می‌کند. پیش از شروع تبلیغ، شماره سفارش و پرداخت را در پنل مایکت بررسی کن؛ سپس از همین پنل آگهی را بساز، زمان‌بندی کن، فعال یا متوقف کن و آمارش را مدیریت کن.</p>
-            <a href="mailto:bahman.mousaali70@gmail.com" className="inline-flex text-sm font-bold text-amber-700 dark:text-amber-300" dir="ltr">bahman.mousaali70@gmail.com</a>
+            <a href="mailto:info.tapnfc@gmail.com" className="inline-flex text-sm font-bold text-amber-700 dark:text-amber-300" dir="ltr">info.tapnfc@gmail.com</a>
           </section>
 
           {liveExclusiveAd && (

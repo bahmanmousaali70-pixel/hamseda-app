@@ -4,7 +4,7 @@ import {auth} from './firebaseClient';
 import type {CoinGatedFeatureKey, SponsorAdItem, SponsorPackageTier, SponsorAdPlacement} from '../types/app';
 import {sponsorAdminGet, sponsorAdminSend, sponsorPublicGet} from './sponsorApiClient';
 
-export const SPONSOR_CONTACT_PROFILE_URL = 'https://tapnfc.ir/bahman-mousaali';
+export const SPONSOR_CONTACT_PROFILE_URL = 'https://tapnfc.ir';
 
 export {
   DEFAULT_SPONSOR_PRICING,

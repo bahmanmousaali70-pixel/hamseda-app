@@ -1999,10 +1999,10 @@ public class RoozhayeNativePlugin extends Plugin {
                     req.setTitle(!name.trim().isEmpty() ? name.trim() : safeFileName);
                     req.setDescription("دانلود با دستیار رفیقو");
                     req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-                    req.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "RoozhayeManOZari/" + safeFileName);
+                    req.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "Refigho/" + safeFileName);
                     dm.enqueue(req);
                     ret.put("ok", true);
-                    ret.put("message", "دانلود در نوار اعلان گوشی شروع شد و در پوشه Download/RoozhayeManOZari ذخیره می‌شود.");
+                    ret.put("message", "دانلود در نوار اعلان گوشی شروع شد و در پوشه Download/Refigho ذخیره می‌شود.");
                     call.resolve(ret);
                     return;
                 }
@@ -2509,7 +2509,7 @@ public class RoozhayeNativePlugin extends Plugin {
                 ContentValues values = new ContentValues();
                 values.put(MediaStore.Audio.Media.DISPLAY_NAME, fileName);
                 values.put(MediaStore.Audio.Media.MIME_TYPE, "audio/mp4");
-                values.put(MediaStore.Audio.Media.RELATIVE_PATH, Environment.DIRECTORY_MUSIC + "/RoozhayeManOZari");
+                values.put(MediaStore.Audio.Media.RELATIVE_PATH, Environment.DIRECTORY_MUSIC + "/Refigho");
                 values.put(MediaStore.Audio.Media.IS_PENDING, 1);
                 Uri uri = resolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values);
                 if (uri != null) {
@@ -2527,10 +2527,10 @@ public class RoozhayeNativePlugin extends Plugin {
                     values.clear();
                     values.put(MediaStore.Audio.Media.IS_PENDING, 0);
                     resolver.update(uri, values, null, null);
-                    return "Music/RoozhayeManOZari/" + fileName;
+                    return "Music/Refigho/" + fileName;
                 }
             } else {
-                File outDir = new File(ctx.getExternalFilesDir(Environment.DIRECTORY_MUSIC), "RoozhayeManOZari");
+                File outDir = new File(ctx.getExternalFilesDir(Environment.DIRECTORY_MUSIC), "Refigho");
                 if (!outDir.exists()) outDir.mkdirs();
                 File dest = new File(outDir, fileName);
                 try (FileInputStream fis = new FileInputStream(recordedFile);
@@ -3039,7 +3039,7 @@ public class RoozhayeNativePlugin extends Plugin {
 
     @PluginMethod
     public void saveBackupJson(PluginCall call) {
-        String filename = call.getString("filename", "man-o-zari-backup.json");
+        String filename = call.getString("filename", "refigho-backup.json");
         String content = call.getString("content", "");
         boolean shareAfter = Boolean.TRUE.equals(call.getBoolean("shareAfter", false));
 
@@ -3054,11 +3054,11 @@ public class RoozhayeNativePlugin extends Plugin {
         Context ctx = getContext();
         String safeName = (filename != null && !filename.trim().isEmpty())
                 ? filename.replaceAll("[^A-Za-z0-9._-]", "_")
-                : "man-o-zari-backup.json";
+                : "refigho-backup.json";
 
         byte[] bytes = content.getBytes(StandardCharsets.UTF_8);
         boolean savedToDownloads = false;
-        String displayPath = "Download/RoozhayeManOZari/" + safeName;
+        String displayPath = "Download/Refigho/" + safeName;
 
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -3066,7 +3066,7 @@ public class RoozhayeNativePlugin extends Plugin {
                 ContentValues values = new ContentValues();
                 values.put(MediaStore.Downloads.DISPLAY_NAME, safeName);
                 values.put(MediaStore.Downloads.MIME_TYPE, "application/json");
-                values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/RoozhayeManOZari");
+                values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Refigho");
                 values.put(MediaStore.Downloads.IS_PENDING, 1);
 
                 Uri itemUri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
@@ -3083,7 +3083,7 @@ public class RoozhayeNativePlugin extends Plugin {
                     resolver.update(itemUri, values, null, null);
                 }
             } else {
-                File dir = new File(ctx.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "RoozhayeManOZari");
+                File dir = new File(ctx.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "Refigho");
                 if (!dir.exists()) dir.mkdirs();
                 File outFile = new File(dir, safeName);
                 try (FileOutputStream fos = new FileOutputStream(outFile)) {
