@@ -1,0 +1,22 @@
+import assert from 'node:assert/strict';
+import {describe, it} from 'node:test';
+import {readFileSync} from 'node:fs';
+const client = readFileSync('src/hooks/useMediaPlayer.ts', 'utf8');
+const php = readFileSync('server/php/index.php', 'utf8');
+describe('radio playback never silent', () => {
+  it('falls back to streaming audio gateway', () => {
+    assert.ok(client.includes('/api/audio-proxy?url=${encodeURIComponent(v)}'));
+  });
+  it('announces failure and tries next station', () => {
+    assert.ok(client.includes('پخش نشد؛ ایستگاه بعدی را امتحان می‌کنم'));
+    assert.ok(client.includes('radioFailChainRef'));
+  });
+  it('server proxy streams chunks instead of buffering live radio', () => {
+    assert.ok(php.includes('CURLOPT_WRITEFUNCTION'));
+    assert.ok(php.includes('echo $chunk; flush();'));
+  });
+  it('dead curated stations removed', () => {
+    assert.ok(!php.includes('curated_simorgh'));
+    assert.ok(!php.includes('curated_somafm'));
+  });
+});

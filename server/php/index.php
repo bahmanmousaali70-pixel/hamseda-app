@@ -946,11 +946,8 @@ function curated_radio(): array { return [
     // (IRIB Ava/Javan/Varzesh and Radio Hamsafar did not respond and were removed).
     ['id'=>'curated_navahang','title'=>'رادیو نواهنگ (موزیک پاپ و آرام ایرانی)','artist'=>'Radio Navahang · پخش زنده شبانه‌روزی','streamUrl'=>'https://navairan.com/;stream.nsv','isLiveStream'=>true,'country'=>'ایران / فارسی','countrycode'=>'IR','language'=>'persian','tags'=>'persian, pop, iranian music, music','source'=>'radio','externalUrl'=>'https://navahang.com'],
     ['id'=>'curated_persian_vibe','title'=>'رادیو پرشین وایب (موزیک شاد و مدرن ایرانی)','artist'=>'Persian Vibe Radio · موسیقی فارسی','streamUrl'=>'https://radio.aydayazdani.com/stream','isLiveStream'=>true,'country'=>'ایران / فارسی','countrycode'=>'IR','language'=>'persian','tags'=>'persian, pop, music','source'=>'radio'],
-    ['id'=>'curated_simorgh','title'=>'رادیو سیمرغ (آهنگ‌های فارسی و دلنشین)','artist'=>'Radio Simorgh · پخش زنده فارسی','streamUrl'=>'https://stream.zeno.fm/9svfnobkrxrvv','isLiveStream'=>true,'country'=>'ایران / فارسی','countrycode'=>'IR','language'=>'persian','tags'=>'persian, music, nostalgic, oldies','source'=>'radio'],
     ['id'=>'curated_faaz','title'=>'رادیو فاز (آهنگ‌های جدید ایرانی)','artist'=>'Radio Faaz · موزیک فارسی','streamUrl'=>'https://free.rcast.net/230792','isLiveStream'=>true,'country'=>'ایران / فارسی','countrycode'=>'IR','language'=>'persian','tags'=>'persian, pop, music','source'=>'radio'],
-    ['id'=>'curated_somafm_groove','title'=>'SomaFM Groove Salad (امبینت و آرامش)','artist'=>'آمریکا · پخش زنده بدون تبلیغ','streamUrl'=>'https://ice2.somafm.com/groovesalad-128-mp3','isLiveStream'=>true,'country'=>'United States','countrycode'=>'US','language'=>'english','tags'=>'ambient, chillout, downtempo, chill, instrumental','source'=>'radio','externalUrl'=>'https://somafm.com/groovesalad/'],
     ['id'=>'curated_smooth_chill','title'=>'Smooth Chill (موزیک آرامش‌بخش شبانه)','artist'=>'بریتانیا · پخش زنده لایت','streamUrl'=>'https://media-ssl.musicradio.com/SmoothChill','isLiveStream'=>true,'country'=>'United Kingdom','countrycode'=>'GB','language'=>'english','tags'=>'chill, lounge, relaxing, easy listening','source'=>'radio'],
-    ['id'=>'curated_somafm_drone','title'=>'SomaFM Drone Zone (مدیتیشن و خواب آرام)','artist'=>'آمریکا · صدای فضایی و آرام','streamUrl'=>'https://ice1.somafm.com/dronezone-128-mp3','isLiveStream'=>true,'country'=>'United States','countrycode'=>'US','language'=>'english','tags'=>'ambient, sleep, meditation, chill, instrumental','source'=>'radio'],
 ];}
 /** Normalize Persian/Arabic + Latin text for strict radio/music matching. */
 function media_norm(string $s): string {
@@ -1847,6 +1844,41 @@ function public_api(string $path,string $method): void {
             ||filter_var($host,FILTER_VALIDATE_IP)&&(filter_var($host,FILTER_VALIDATE_IP,FILTER_FLAG_NO_PRIV_RANGE|FILTER_FLAG_NO_RES_RANGE)===false))
             json_out(['error'=>'نشانی صوتی نامعتبر است.'],400);
         $headers=[]; if(!empty($_SERVER['HTTP_RANGE']))$headers[]='Range: '.$_SERVER['HTTP_RANGE'];
+        $isHls=str_ends_with(strtolower((string)($parts['path']??'')),'.m3u8');
+        if(!$isHls&&function_exists('curl_init')){
+            // Live radio never ends: stream chunks through immediately.
+            // Buffering the whole body (old http_fetch path) meant playback
+            // never started and the request died on timeout — silent radio.
+            @set_time_limit(0); ignore_user_abort(false);
+            while(ob_get_level()>0)ob_end_clean();
+            $sent=false;$status=0;
+            $ch=curl_init($target);
+            curl_setopt_array($ch,[CURLOPT_FOLLOWLOCATION=>true,CURLOPT_MAXREDIRS=>3,
+                CURLOPT_CONNECTTIMEOUT=>6,CURLOPT_TIMEOUT=>0,
+                CURLOPT_LOW_SPEED_LIMIT=>512,CURLOPT_LOW_SPEED_TIME=>20,
+                CURLOPT_HTTPHEADER=>array_merge($headers,['User-Agent: Refigho/2.0','Icy-MetaData: 0']),
+                CURLOPT_WRITEFUNCTION=>function($ch,$chunk)use(&$sent,&$status){
+                    if(connection_aborted())return 0;
+                    if(!$sent){
+                        $status=(int)curl_getinfo($ch,CURLINFO_RESPONSE_CODE);
+                        if(!in_array($status,[200,206],true))return 0;
+                        $ct=(string)(curl_getinfo($ch,CURLINFO_CONTENT_TYPE)?:'audio/mpeg');
+                        http_response_code($status);
+                        header('Content-Type: '.$ct);
+                        header('Access-Control-Allow-Origin: *');
+                        header('Accept-Ranges: bytes');
+                        header('Cache-Control: no-store');
+                        header('X-Accel-Buffering: no');
+                        $sent=true;
+                    }
+                    echo $chunk; flush();
+                    return strlen($chunk);
+                }]);
+            curl_exec($ch);
+            if(!$sent){$status=(int)curl_getinfo($ch,CURLINFO_RESPONSE_CODE);curl_close($ch);
+                json_out(['error'=>'پخش جریان صوتی در دسترس نیست.'],502);}
+            curl_close($ch); exit;
+        }
         $r=http_fetch($target,'GET',null,$headers,20);
         if(!$r||!in_array($r['status'],[200,206],true))json_out(['error'=>'پخش جریان صوتی در دسترس نیست.'],502);
         $ct=$r['contentType']?:'audio/mpeg';

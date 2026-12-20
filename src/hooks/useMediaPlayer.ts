@@ -45,6 +45,14 @@ function isHlsStreamUrl(value: string): boolean {
 
 function directMediaCandidates(item: MusicTrack): string[] {
   const values = [item.streamUrl, ...(item.fallbackStreamUrls || []), ...(item.alternateStreamUrls || [])];
+  // Live radio: if the direct stream is unreachable from the phone, fall back
+  // to Refigho's own streaming audio gateway on tapnfc.ir.
+  if (item.isLiveStream || item.source === 'radio') {
+    for (const value of [...values]) {
+      const v = String(value || '').trim();
+      if (/^https?:\/\//i.test(v)) values.push(`/api/audio-proxy?url=${encodeURIComponent(v)}`);
+    }
+  }
   return Array.from(new Set(values.map((value) => String(value || '').trim()).filter((value) => {
     if (!value) return false;
     // Radio Browser streams are intentionally wrapped by Refigho's same-origin audio gateway.
@@ -232,6 +240,7 @@ export function useMediaPlayer(opts: {
   const radioPlayAttemptIdRef = useRef<number>(0);
   const radioNavigationIdRef = useRef<number>(0);
   const radioReconnectAttemptsRef = useRef<number>(0);
+  const radioFailChainRef = useRef<number>(0);
   const radioReconnectTimerRef = useRef<number | null>(null);
   const radioStableTimerRef = useRef<number | null>(null);
   const userStoppedRadioRef = useRef<boolean>(false);
@@ -516,6 +525,7 @@ export function useMediaPlayer(opts: {
         }
         if (attemptId !== radioPlayAttemptIdRef.current || actionId !== radioNavigationIdRef.current || userStoppedRadioRef.current) return false;
         if (playResult) {
+          radioFailChainRef.current = 0;
           setIsRadioPlaying(true);
           setIsRadioLoading(false);
           return true;
@@ -527,6 +537,15 @@ export function useMediaPlayer(opts: {
       el.pause();
       el.removeAttribute('src');
       el.load();
+      // Never fail silently: say so and try the next station (bounded).
+      radioFailChainRef.current += 1;
+      if (list.length > 1 && radioFailChainRef.current < Math.min(list.length, 4)) {
+        const nextIndex = (index + 1) % list.length;
+        onStatusToast(`ایستگاه «${station.title}» پخش نشد؛ ایستگاه بعدی را امتحان می‌کنم.`);
+        return startRadioAtIndex(nextIndex, list);
+      }
+      radioFailChainRef.current = 0;
+      onStatusToast(`پخش رادیو «${station.title}» برقرار نشد؛ اینترنت یا ایستگاه دیگری را امتحان کنید.`);
       return false;
     },
     [radioStations, clearRadioTimers, pauseMusicOnly, sleepMinutes, sleepRemainingSec, onStatusToast]
