@@ -71,6 +71,9 @@ export function detectSelfUpdateCommand(raw: string): SelfUpdateIntent | null {
 export function isEchoOfAssistant(heard: string, recentAssistantTexts: string[]): boolean {
   const h = normalizeAssistantText(heard).replace(/[^\u0600-\u06FFa-z0-9 ]/gi, ' ').replace(/\s+/g, ' ').trim();
   if (h.length < 8) return false;
+  // Live multi-command narration («دارم انجام می‌دم: چراغ قوه…», «گام دو از
+  // نه انجام شد») is our own voice; hearing it back must never re-run it.
+  if (/^(دارم انجام می دم|در حال انجام گام|گام \S+ از \S+ انجام شد|همه \S+ درخواست انجام شد)/.test(h)) return true;
   const ackPhrases = ['یه لحظه صبر کن برم درخواستت رو انجام بدم بیام', 'بذار چک کنم چند لحظه صبر کن', 'این یکی رو انجام دادم', 'حالا دارم یادآوری بعدی رو ثبت می کنم'];
   const candidates = [...recentAssistantTexts, ...ackPhrases];
   for (const text of candidates) {
@@ -438,4 +441,139 @@ export function detectPhotoChainCommand(raw: string): AssistantChainStep[] | nul
   }
   steps.sort((a, b) => a.at - b.at);
   return steps.map(({at: _at, ...step}) => step);
+}
+
+/**
+ * Split one utterance holding several requests into its separate commands,
+ * in spoken order: «ساعت چنده؟ امروز چندمه؟ یادت باشه که قهوه دوست دارم،
+ * چراغ قوه رو روشن کن، صداشو زیاد کن» -> five commands. A boundary is only
+ * accepted where the next clause clearly starts a new request (a known
+ * command starter), so ordinary sentences, memory facts («قهوه و چای دوست
+ * دارم»), SMS bodies and the photo chain stay in one piece. The caller
+ * executes the clauses one by one and narrates each step, instead of the
+ * first matching branch (memory, reminders...) swallowing the rest.
+ */
+const COMMAND_STARTER = new RegExp(
+  '^(?:لطفاً|لطفا|رفیقو|رفیق)?\\s*(?:' +
+    [
+      'ساعت\\s+(?:چنده|چیه|چند\\s+است)',
+      'امروز\\s+(?:چندمه|چه\\s+روزی|چنده)',
+      'تاریخ\\s+امروز',
+      // Timed reminder clause: «برای ساعت نه صبح یادآور بذار…» /
+      // «ساعت ده یادآور بذار…» (یادآور within the next few words).
+      '(?:برای\\s+)?ساعت\\s+\\S+(?:\\s+و\\s+(?:نیم|ربع))?(?:\\s+\\S+){0,2}?\\s+(?:یاد[اآ]ور|یادم\\s+بنداز)',
+      'یاد[اآ]ور(?:ی)?\\s+(?:بذار|بزار|بگذار|کن)',
+      'یادم\\s+بنداز',
+      'یادت\\s+باشه',
+      'به\\s+خاطر\\s+بسپار',
+      'فراموش\\s+کن',
+      'چی\\s+یادته',
+      'آب[‌\\s]?و?هوا',
+      'اب\\s+و\\s+هوا',
+      'هواشناسی',
+      'دمای\\s+هوا',
+      'چراغ\\s*قوه',
+      'فلش\\s+(?:رو|را)',
+      'صدا(?:شو|\\s+رو|\\s+را)?\\s+(?:زیاد|کم)\\s+کن',
+      'صدا\\s+را\\s+(?:زیاد|کم)',
+      'بلندتر\\s+کن',
+      'آروم[‌\\s]?تر\\s+کن',
+      'نور\\s+صفحه',
+      'روشنایی\\s+صفحه',
+      'گوشی\\s+(?:رو|را)\\s+(?:سایلنت|بی[‌\\s]?صدا)',
+      'سایلنت\\s+کن',
+      'روی\\s+ویبره',
+      'عکس\\s+(?:بگیر|بنداز)',
+      'فیلم\\s+بگیر',
+      'ضبط\\s+صدا',
+      'صدا\\s+ضبط\\s+کن',
+      'رادیو\\s+\\S+(?:\\s+\\S+)?\\s+(?:رو\\s+|را\\s+)?(?:باز\\s+کن|بذار|بزار|پخش\\s+کن)',
+      'رادیو\\s+(?:بذار|بزار|پخش\\s+کن)',
+      '(?:آهنگ|اهنگ|موزیک|موسیقی)(?:\\s+\\S+){0,3}?\\s+(?:بذار|بزار|پخش\\s+کن)',
+      '(?:اینستاگرام|اینستا|تلگرام|واتساپ|روبیکا|ایتا|بله|سروش|آپارات|فیلیمو|نماوا|یوتیوب|دیوار|شیپور|اسنپ|تپسی|مایکت|کافه[‌\\s]?بازار|گالری|تنظیمات)\\s+(?:رو|را)\\s+(?:باز\\s+کن|اجرا\\s+کن)',
+      'به\\s+\\S+(?:\\s+\\S+)?\\s+(?:زنگ\\s+بزن|تماس\\s+بگیر|پیامک\\s+بده)',
+      'پیامک\\s+(?:بده|بفرست)',
+      'تماس\\s+بگیر',
+      'زنگ\\s+بزن',
+      'تایمر\\s+\\S+',
+      'آلارم\\s+(?:بذار|بزار|تنظیم)',
+      'رفیقو\\s+(?:رو|را)\\s+آپدیت\\s+کن',
+      'خودت\\s+رو\\s+آپدیت\\s+کن',
+      'سلام(?:\\s+رفیقو|\\s+رفیق)?(?=$|[،,؟?])',
+    ].join('|') +
+    ')',
+);
+
+function startsNewCommand(clause: string): boolean {
+  return COMMAND_STARTER.test(clause.trim());
+}
+
+/** A clause that already reads as a finished request, so a following
+ * command starter is a new request even without punctuation between. */
+const FINISHED_CLAUSE = /(?:کن|بذار|بزار|بگیر|بده|بزن|چنده|چندمه|چطوره|دارم|دوست\s+دارم|باز\s+کن|روشن\s+کن|خاموش\s+کن|زیاد\s+کن|کم\s+کن|است|هست|بخورم|بخرم|بیارمش|بدم|برم|باشه)\s*$/;
+
+export function splitAssistantCommands(raw: string): string[] {
+  const text = raw.trim().replace(/\s+/g, ' ');
+  if (!text) return [];
+
+  const clauses: string[] = [];
+  let current = '';
+  // Walk word by word; a new clause starts at a word where the remainder
+  // begins a known command and what came before is a finished request or
+  // ends with a separator (، ؟ ؛ بعد و ...).
+  const words = text.split(' ');
+  for (let i = 0; i < words.length; i++) {
+    const word = words[i];
+    const remainder = words.slice(i).join(' ');
+    const bareWord = word.replace(/^[،,؛;؟?.!]+|[،,؛;؟?.!]+$/g, '');
+    const isConnector = /^(و|بعدش|بعد|سپس|همچنین)$/.test(bareWord);
+    const afterConnector = words.slice(i + 1).join(' ');
+
+    if (current.trim() && i > 0) {
+      // Separator word («…، بعد چراغ قوه…» / «… و صداشو زیاد کن»):
+      // drop the connector itself, start the next clause after it.
+      if (isConnector && startsNewCommand(afterConnector) && !smsBodyGuard(current)) {
+        clauses.push(cleanClause(current));
+        current = '';
+        continue;
+      }
+      const prevEndedWithSeparator = /[،,؛;؟?.!]$/.test(words[i - 1]);
+      if (
+        startsNewCommand(remainder) &&
+        !smsBodyGuard(current) &&
+        (prevEndedWithSeparator || FINISHED_CLAUSE.test(cleanClause(current))) &&
+        // Inside a reminder title («یادآور بذار که چراغ قوه رو روشن کنم»)
+        // a command-looking phrase is the reminder's subject, not a new
+        // request — unless punctuation separated it.
+        // …but a new timed-reminder clause («…نان بخرم برای ساعت ده
+        // یادآور بزار…») is always a separate request.
+        !(prevEndedWithSeparator === false && reminderGuard(current) && !/^(?:برای\s+)?ساعت\s+\S+(?:\s+و\s+(?:نیم|ربع))?(?:\s+\S+){0,2}?\s+(?:یاد[اآ]ور|یادم\s+بنداز)/.test(remainder))
+      ) {
+        clauses.push(cleanClause(current));
+        current = '';
+      }
+    }
+    current = current ? `${current} ${word}` : word;
+  }
+  if (current.trim()) clauses.push(cleanClause(current));
+  return clauses.filter((c) => c.length > 0);
+}
+
+function cleanClause(clause: string): string {
+  return clause
+    .trim()
+    .replace(/^[،,؛;؟?.!\s]+/, '')
+    .replace(/[،,؛;؟?.!\s]+$/, '')
+    .replace(/\s+(و|بعدش|بعد|سپس)$/, '')
+    .trim();
+}
+
+/** «به محمد پیامک بده بگو سلام، چراغ قوه رو روشن کن»: everything after
+ * «بگو» is the message body and must never be split off as a command. */
+function smsBodyGuard(current: string): boolean {
+  return /(پیامک|مسیج|اس\s*ام\s*اس)/.test(current) && /(بگو|بنویس|متنش)/.test(current);
+}
+
+function reminderGuard(current: string): boolean {
+  return /(یاد[اآ]ور|یادم\s+بنداز|بیدارم\s+کن)/.test(current) && !/[،,؛;؟?]/.test(current.slice(current.search(/یاد[اآ]ور|یادم\s+بنداز|بیدارم\s+کن/)));
 }

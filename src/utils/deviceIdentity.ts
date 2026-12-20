@@ -152,10 +152,12 @@ export function extractCommandAfterWakeWord(
   if (!norm) return {matched: false, onlyWakeWord: false, command: ''};
 
   const aliases = new Set<string>([cleanName]);
-  if (cleanName === 'رفیقو' || cleanName === 'همصدا') {
+  if (cleanName === 'رفیقو' || cleanName === 'همصدا' || cleanName === 'رفیق') {
+    // «رفیق» (a chosen assistant name) and «رفیقو» (the app) are both wake
+    // words; longest first so «سلام رفیقو» is a greeting, not the command «و».
     aliases.add('رفیقو');
+    aliases.add('رفیق');
     aliases.add('همصدا');
-    aliases.add('رفیقو');
     aliases.add('hamseda');
   }
   if (cleanName === 'اوا' || cleanName === 'آوا') {
@@ -164,7 +166,7 @@ export function extractCommandAfterWakeWord(
     aliases.add('ava');
   }
 
-  for (const alias of aliases) {
+  for (const alias of [...aliases].sort((a, b) => b.length - a.length)) {
     if (!alias) continue;
     if (norm === alias || norm === `سلام ${alias}` || norm === `جانم ${alias}` || norm === `هی ${alias}`) {
       return {matched: true, onlyWakeWord: true, command: ''};

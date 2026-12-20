@@ -39,6 +39,7 @@ import {
   isEchoOfAssistant,
   parseOfflineAssistantCommand,
   processAssistantUtterance,
+  splitAssistantCommands,
   type PendingAssistantIntent,
 } from '../services/assistantEngine';
 import {
@@ -243,6 +244,24 @@ const NATIVE_DEVICE_ACTIONS = new Set<AssistantActionType>([
   'record_audio_stop',
 ]);
 
+/** Short spoken/visible label for one step of a multi-command utterance. */
+function commandStepLabel(clause: string): string {
+  if (/^سلام/.test(clause)) return 'سلام و احوال‌پرسی';
+  if (/ساعت\s+(چنده|چیه)/.test(clause)) return 'گفتن ساعت';
+  if (/امروز\s+چندمه|تاریخ\s+امروز/.test(clause)) return 'گفتن تاریخ امروز';
+  if (/یاد[اآ]ور|یادم\s+بنداز/.test(clause)) return 'ثبت یادآوری';
+  if (/آب[‌\s]?و?هوا|اب\s+و\s+هوا|هواشناسی/.test(clause)) return 'بررسی آب‌وهوا';
+  if (/یادت\s+باشه|به\s+خاطر\s+بسپار/.test(clause)) return 'ثبت در حافظه';
+  if (/چراغ\s*قوه/.test(clause)) return /خاموش/.test(clause) ? 'خاموش کردن چراغ قوه' : 'روشن کردن چراغ قوه';
+  if (/صدا/.test(clause) && /زیاد/.test(clause)) return 'زیاد کردن صدا';
+  if (/صدا/.test(clause) && /کم/.test(clause)) return 'کم کردن صدا';
+  if (/رادیو/.test(clause)) return 'پخش رادیو';
+  if (/عکس\s+بگیر/.test(clause)) return 'گرفتن عکس';
+  if (/فیلم\s+بگیر/.test(clause)) return 'فیلم‌برداری';
+  if (/باز\s+کن/.test(clause)) return 'باز کردن برنامه';
+  return clause.length > 42 ? `${clause.slice(0, 42)}…` : clause;
+}
+
 function nowTimeClock(): string {
   const d = new Date();
   return toPersianDigits(
@@ -307,6 +326,10 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
   const lastAppendRef = useRef<{key: string; at: number}>({key: '', at: 0});
   const lastUtteranceRef = useRef<{text: string; at: number}>({text: '', at: 0});
   const [isBusy, setIsBusy] = useState(false);
+  // Live, visible progress while requests run («در حال انجام گام ۲ از ۹:
+  // ثبت یادآوری…»), so the user always knows work is happening, which step
+  // it is on, and when everything is finished — never silence/ambiguity.
+  const [liveExecutionStatus, setLiveExecutionStatus] = useState('');
   const [isListeningOnce, setIsListeningOnce] = useState(false);
   const [speechRms,setSpeechRms] = useState(0);
   const [isWakeListening, setIsWakeListening] = useState(false);
@@ -475,24 +498,14 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
     [onStatusToast]
   );
 
-  const executeUtterance = useCallback(
-    async (rawUtterance: string, speakReply = true) => {
-      const cleaned = rawUtterance.trim();
-      if (!cleaned) return;
-      const nowMs = Date.now();
-      if (lastUtteranceRef.current.text === cleaned && nowMs - lastUtteranceRef.current.at < 3000) return;
-      lastUtteranceRef.current = {text: cleaned, at: nowMs};
-      // Never execute our own voice echoed back through the microphone.
-      const recentAssistant = messages.filter(m => m.sender === 'assistant').slice(-4).map(m => m.text);
-      if (isEchoOfAssistant(cleaned, recentAssistant)) return;
-      if (processingRef.current) {
-        utteranceQueueRef.current.push({text: cleaned, speak: speakReply});
-        return;
-      }
-      processingRef.current = true;
-      setIsBusy(true);
-
-      appendMessage('user', cleaned);
+  // Executes ONE clause. The wrapper below owns dedupe/echo/queue/busy and
+  // splits multi-command utterances into clauses run one by one.
+  const executeSingleUtterance = useCallback(
+    async (
+      cleaned: string,
+      speakReply = true,
+      options?: {inSequence?: boolean}
+    ): Promise<{action: AssistantActionType; needsConfirmation: boolean} | null> => {
 
       // Never leave silence while a cloud answer is being prepared. Local
       // instant commands skip the acknowledgement so they stay instant.
@@ -507,7 +520,7 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
           morningMessage,
           pendingIntent,
         });
-        if (speakReply && autoSpeakReplies && (!localPreview || localPreview.action === 'add_reminders')) {
+        if (!options?.inSequence && speakReply && autoSpeakReplies && (!localPreview || localPreview.action === 'add_reminders')) {
           const ackText = localPreview?.action === 'add_reminders'
             ? (localPreview.reminders && localPreview.reminders.length > 1
               ? `باشه ${selfName}، یه لحظه صبر کن برم درخواستات رو انجام بدم بیام`
@@ -713,7 +726,7 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
           // register each one while narrating, one complete sentence at a
           // time through the serial speech queue (nothing cuts anything).
           if (acknowledgement) await acknowledgement.catch(() => {});
-          onOpenTodaySection('reminders');
+          if (!options?.inSequence) onOpenTodaySection('reminders');
           for (let i = 0; i < result.reminders.length; i++) {
             const reminder = result.reminders[i];
             onAddReminder({title: reminder.title, time: reminder.time, dateKey: reminder.dateKey});
@@ -791,12 +804,15 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
             new Promise<void>((resolve) => window.setTimeout(resolve, 75000)),
           ]);
         }
+        return {
+          action: result.action,
+          needsConfirmation:
+            (result.action === 'send_sms' && pendingIntent?.type !== 'awaiting_sms_confirmation') ||
+            (result.action === 'make_call' && pendingIntent?.type !== 'awaiting_call_confirmation') ||
+            result.action === 'ask_sms_body',
+        };
       } finally {
         if (acknowledgement) await acknowledgement.catch(() => {});
-        setIsBusy(false);
-        processingRef.current = false;
-        const nextUtterance = utteranceQueueRef.current.shift();
-        if (nextUtterance) void Promise.resolve().then(() => executeUtterance(nextUtterance.text, nextUtterance.speak));
       }
     },
     [
@@ -826,6 +842,111 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
       settings,
       syncedContacts,
     ]
+  );
+
+  /**
+   * Entry point for every utterance. Several requests in one sentence
+   * («ساعت چنده؟ امروز چندمه؟ یادت باشه که قهوه دوست دارم، چراغ قوه رو
+   * روشن کن، صداشو زیاد کن») are split and executed strictly in order,
+   * each step announced live — visible status + toast + spoken
+   * «دارم انجام می‌دم: …» — and each step's own reply confirms it. The
+   * end of the whole sequence is stated explicitly; a step that needs
+   * confirmation (call/SMS) or leaves the app pauses the rest instead of
+   * silently dropping it.
+   */
+  const executeUtterance = useCallback(
+    async (rawUtterance: string, speakReply = true) => {
+      const cleaned = rawUtterance.trim();
+      if (!cleaned) return;
+      const nowMs = Date.now();
+      if (lastUtteranceRef.current.text === cleaned && nowMs - lastUtteranceRef.current.at < 3000) return;
+      lastUtteranceRef.current = {text: cleaned, at: nowMs};
+      // Never execute our own voice echoed back through the microphone.
+      const recentAssistant = messages.filter(m => m.sender === 'assistant').slice(-4).map(m => m.text);
+      if (isEchoOfAssistant(cleaned, recentAssistant)) return;
+      if (processingRef.current) {
+        utteranceQueueRef.current.push({text: cleaned, speak: speakReply});
+        return;
+      }
+      processingRef.current = true;
+      setIsBusy(true);
+      appendMessage('user', cleaned);
+      let lastStatus = '';
+      const setStatus = (text: string) => { lastStatus = text; setLiveExecutionStatus(text); };
+      try {
+        // A pending confirmation/body turn is one answer, never a sequence.
+        const clauses = pendingIntent ? [cleaned] : splitAssistantCommands(cleaned);
+        if (clauses.length <= 1) {
+          setStatus(`در حال انجام: ${commandStepLabel(cleaned)}…`);
+          await executeSingleUtterance(cleaned, speakReply);
+          return;
+        }
+        const total = clauses.length;
+        let completed = 0;
+        let pausedReason = '';
+        for (let i = 0; i < total; i++) {
+          const clause = clauses[i];
+          const label = commandStepLabel(clause);
+          const stepStatus = `در حال انجام گام ${toPersianDigits(i + 1)} از ${toPersianDigits(total)}: ${label}…`;
+          setStatus(stepStatus);
+          onStatusToast(stepStatus);
+          if (speakReply && autoSpeakReplies) {
+            await Promise.race([
+              onSpeakText(`دارم انجام می‌دم: ${label}`, `پاسخ ${assistantName}`, 'custom', {queue: true, requireComplete: true}).catch(() => {}),
+              new Promise<void>((resolve) => window.setTimeout(resolve, 20000)),
+            ]);
+          }
+          let outcome: {action: AssistantActionType; needsConfirmation: boolean} | null = null;
+          try {
+            outcome = await executeSingleUtterance(clause, speakReply, {inSequence: true});
+          } catch {
+            const failText = `گام ${toPersianDigits(i + 1)} (${label}) انجام نشد؛ می‌رم سراغ بعدی.`;
+            appendMessage('assistant', failText);
+            setStatus(failText);
+            onStatusToast(failText);
+            continue;
+          }
+          completed++;
+          const doneStatus = `گام ${toPersianDigits(i + 1)} از ${toPersianDigits(total)} انجام شد: ${label}`;
+          setStatus(doneStatus);
+          onStatusToast(doneStatus);
+          if (outcome?.needsConfirmation) {
+            pausedReason = 'برای ادامه، اول این یکی رو تأیید یا لغو کن؛ بقیه درخواست‌ها رو فعلاً انجام ندادم.';
+            break;
+          }
+          if (outcome && ['open_app', 'open_url', 'open_navigation', 'open_update_center', 'stop_audio'].includes(outcome.action) && i < total - 1) {
+            pausedReason = 'از برنامه بیرون رفتیم؛ بقیه درخواست‌ها رو فعلاً انجام ندادم، برگشتی دوباره بگو.';
+            break;
+          }
+        }
+        const finalText = pausedReason
+          ? `${toPersianDigits(completed)} درخواست از ${toPersianDigits(total)} انجام شد. ${pausedReason}`
+          : `همه ${toPersianDigits(total)} درخواست انجام شد ${selfName} جان.`;
+        setStatus(finalText);
+        onStatusToast(finalText);
+        appendMessage('assistant', finalText);
+        if (speakReply && autoSpeakReplies && !pausedReason) {
+          await Promise.race([
+            onSpeakText(finalText, `پاسخ ${assistantName}`, 'custom', {queue: true, requireComplete: true}).catch(() => {}),
+            new Promise<void>((resolve) => window.setTimeout(resolve, 20000)),
+          ]);
+        }
+      } finally {
+        // Keep the completion status readable for a few seconds, then
+        // return the status line to its waiting text.
+        const statusAtEnd = lastStatus;
+        if (statusAtEnd) {
+          window.setTimeout(() => {
+            setLiveExecutionStatus((prev) => (prev === statusAtEnd ? '' : prev));
+          }, 6000);
+        }
+        setIsBusy(false);
+        processingRef.current = false;
+        const nextUtterance = utteranceQueueRef.current.shift();
+        if (nextUtterance) void Promise.resolve().then(() => executeUtterance(nextUtterance.text, nextUtterance.speak));
+      }
+    },
+    [appendMessage, assistantName, autoSpeakReplies, executeSingleUtterance, messages, onSpeakText, onStatusToast, pendingIntent, selfName]
   );
 
   useEffect(() => {
@@ -1190,7 +1311,7 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
               با صدای خودت یا تایپ فرمان بگو: ساعت چنده، به {partnerOtherName} پیامک بده، تماس بگیر یا قطع کن، عکس و فیلم بگیر، صدا ضبط کن، سایلنت/ویبره بگذار یا هر سوالی بپرس.
             </p>
             <p className="rf-assistant-status mt-2 text-xs font-bold text-emerald-700 dark:text-emerald-300" aria-live="polite">
-              {isListeningOnce ? 'دارم گوش می‌دم…' : isSpeaking ? 'دارم جواب می‌دم…' : isBusy ? 'بذار چک کنم، چند لحظه صبر کن…' : 'منتظر فرمان توام رفیق'}
+              {liveExecutionStatus || (isListeningOnce ? 'دارم گوش می‌دم…' : isSpeaking ? 'دارم جواب می‌دم…' : isBusy ? 'بذار چک کنم، چند لحظه صبر کن…' : 'منتظر فرمان توام رفیق')}
             </p>
             </div>
           </div>
@@ -1557,7 +1678,7 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
           <div className="text-center">
             <p className="text-sm text-teal-300 font-bold">{assistantName} · تماس زنده</p>
             <p className="mt-1 text-xs text-slate-300">
-              {isListeningOnce ? 'دارم گوش می‌دم…' : isSpeaking ? 'دارم جواب می‌دم…' : isBusy ? 'بذار چک کنم، چند لحظه صبر کن…' : 'متصل شدیم، بگو رفیق'}
+              {liveExecutionStatus || (isListeningOnce ? 'دارم گوش می‌دم…' : isSpeaking ? 'دارم جواب می‌دم…' : isBusy ? 'بذار چک کنم، چند لحظه صبر کن…' : 'متصل شدیم، بگو رفیق')}
               {' · '}{toPersianDigits(`${String(Math.floor(callSeconds / 60)).padStart(2, '0')}:${String(callSeconds % 60).padStart(2, '0')}`)}
             </p>
           </div>

@@ -18,9 +18,9 @@ import {
 } from '../utils/deviceIdentity';
 import {apiUrl, fetchWithRetry, safeReadJsonResponse} from './apiConfig';
 import {isNativeAndroid, searchWebNative} from './nativeAndroidBridge';
-import {detectOpenAppCommand, detectPhotoChainCommand, detectSelfUpdateCommand, extractRadioStationQuery, isEchoOfAssistant, parseReminderRequests, persianNumberWords, spokenClock} from '../utils/assistantText';
+import {detectOpenAppCommand, detectPhotoChainCommand, detectSelfUpdateCommand, extractRadioStationQuery, isEchoOfAssistant, parseReminderRequests, persianNumberWords, spokenClock, splitAssistantCommands} from '../utils/assistantText';
 export {parseReminderRequests, persianNumberWords, spokenClock};
-export {detectOpenAppCommand, detectPhotoChainCommand, detectSelfUpdateCommand, extractRadioStationQuery, isEchoOfAssistant};
+export {detectOpenAppCommand, detectPhotoChainCommand, detectSelfUpdateCommand, extractRadioStationQuery, isEchoOfAssistant, splitAssistantCommands};
 import {IS_MYKET_BUILD} from './distribution';
 import {getCoinProtectedHeaders} from './sponsorAdsService';
 import {compactMemoryForServer, extractMemoryCommand, forgetMemory, loadAssistantMemory, rememberFact} from './assistantMemory';
