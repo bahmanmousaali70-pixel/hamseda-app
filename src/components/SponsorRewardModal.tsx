@@ -733,15 +733,20 @@ export const SponsorRewardModal: React.FC<SponsorRewardModalProps> = ({
           )}
         </div>
       </div>
-      <PrizeWheelModal
-        open={wheelOpen}
-        status={wheelStatus}
-        loading={wheelLoading}
-        currentCoins={currentCoins}
-        onClose={() => setWheelOpen(false)}
-        onSpin={handleSpinWheel}
-        onFinished={handleWheelFinished}
-      />
+      {/* Myket build: gate the wheel modal itself, not just its button, so
+          the bundler drops the wheel UI code/strings from the store bundle.
+          The status fetch above already returns early on Myket. */}
+      {!IS_MYKET_BUILD && (
+        <PrizeWheelModal
+          open={wheelOpen}
+          status={wheelStatus}
+          loading={wheelLoading}
+          currentCoins={currentCoins}
+          onClose={() => setWheelOpen(false)}
+          onSpin={handleSpinWheel}
+          onFinished={handleWheelFinished}
+        />
+      )}
     </div>
   );
 };

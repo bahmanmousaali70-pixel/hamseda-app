@@ -1284,7 +1284,7 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
     {label: 'آب‌وهوای امروز', command: 'آب و هوای امروز تهران چطوره؟', icon: Globe},
     {label: 'قیمت طلا و دلار', command: 'قیمت روز طلا و دلار امروز چنده؟', icon: Globe},
     {label: 'پادکست آرامش', command: 'پادکست آرامش و روانشناسی پخش کن', icon: Radio},
-    {label: 'رادیو ایران', command: 'رادیو ایران بگذار', icon: Radio},
+    {label: 'رادیو نواهنگ', command: 'رادیو نواهنگ بگذار', icon: Radio},
     {label: 'موزیک آرام', command: 'موزیک آرام بگذار', icon: Music2},
     {label: 'آلارم ۷ صبح', command: 'آلارم ساعت ۷ صبح بگذار', icon: AlarmClock},
     {label: 'چراغ قوه روشن', command: 'چراغ قوه را روشن کن', icon: Flashlight},
