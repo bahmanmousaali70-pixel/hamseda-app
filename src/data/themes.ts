@@ -1,4 +1,18 @@
-import type {HamsedaThemeId} from '../types/app';
+import type {HamsedaThemeId, RefighoColorMode} from '../types/app';
+
+/**
+ * هویت یگانه رفیقو — هم‌رنگ آیکن برنامه
+ * آبی عمیق، فیروزه‌ای و کهربایی؛ ظاهر چندبعدی حرفه‌ای، نه یک تم قابل انتخاب.
+ * هیچ انتخاب‌گر تم و هیچ تم دیگری در برنامه وجود ندارد.
+ */
+export const SIGNATURE_THEME_ID: HamsedaThemeId = 'refigho-signature';
+export const SIGNATURE_THEME_COLOR = '#04122E';
+export const DAY_THEME_COLOR = '#EAF4FF';
+
+/** مقدار نامعتبر یا قدیمی = شب، همان ظاهر تأییدشده فعلی. */
+export function normalizeColorMode(raw?: unknown): RefighoColorMode {
+  return raw === 'day' ? 'day' : 'night';
+}
 
 export interface ThemeMeta {
   id: HamsedaThemeId;
@@ -11,39 +25,22 @@ export interface ThemeMeta {
   themeColorMeta: string;
 }
 
-export const APP_THEMES: ThemeMeta[] = [
-  {id:'emerald-pearl',label:'فضای عمیق',hint:'پیش‌فرض · سرمه‌ای کیهانی، فیروزه و بنفش نئونی',isDark:true,accentColor:'#22D3EE',secondaryColor:'#8B5CF6',bgPreview:'#070B18',themeColorMeta:'#070B18'},
-  {id:'velvet-night',label:'مشکی طلایی',hint:'مشکی مات، طلای شامپاینی و ستاره',isDark:true,accentColor:'#D4AF37',secondaryColor:'#F0D98C',bgPreview:'#050505',themeColorMeta:'#050505'},
-  {id:'plum-noir',label:'سحابی بنفش',hint:'بنفش عمیق، سرخابی و صورتی نئونی',isDark:true,accentColor:'#D946EF',secondaryColor:'#EC4899',bgPreview:'#0D0618',themeColorMeta:'#0D0618'},
-  {id:'nordic-linen',label:'اقیانوس فضایی',hint:'آبی عمیق، فیروزه یخی و نیلی',isDark:true,accentColor:'#38BDF8',secondaryColor:'#FB7185',bgPreview:'#06182E',themeColorMeta:'#06182E'},
-  {id:'espresso-sand',label:'مروارید روشن',hint:'روشن و تمیز، نیلی و بنفش ملایم',isDark:false,accentColor:'#4F46E5',secondaryColor:'#A855F7',bgPreview:'#F6F7FB',themeColorMeta:'#F6F7FB'},
-];
-
-export const DARK_THEME_IDS: ReadonlySet<string> = new Set(
-  APP_THEMES.filter((t) => t.isDark).map((t) => t.id)
-);
-
-const LEGACY_THEME_MAP: Record<string, HamsedaThemeId> = {
-  light: 'emerald-pearl',
-  'ivory-champagne': 'espresso-sand',
-  'arctic-silver': 'nordic-linen',
-  dark: 'velvet-night',
-  'obsidian-gold': 'velvet-night',
-  'royal-navy': 'velvet-night',
-  graphite: 'velvet-night',
-  'midnight-purple': 'plum-noir',
-  'rose-sakura': 'espresso-sand',
+export const SIGNATURE_THEME: ThemeMeta = {
+  id: SIGNATURE_THEME_ID,
+  label: 'هویت رفیقو',
+  hint: 'هویت یگانه رفیقو',
+  isDark: true,
+  accentColor: '#FF9A1F',
+  secondaryColor: '#00D5C8',
+  bgPreview: SIGNATURE_THEME_COLOR,
+  themeColorMeta: SIGNATURE_THEME_COLOR,
 };
 
-export function normalizeThemeId(raw: unknown): HamsedaThemeId {
-  if (typeof raw === 'string') {
-    const found = APP_THEMES.find((t) => t.id === raw);
-    if (found) return found.id;
-    if (LEGACY_THEME_MAP[raw]) return LEGACY_THEME_MAP[raw];
-  }
-  return 'emerald-pearl';
+/** مقدارهای قدیمی هرچه باشند، به هویت یگانه تبدیل می‌شوند. */
+export function normalizeThemeId(_raw?: unknown): HamsedaThemeId {
+  return SIGNATURE_THEME_ID;
 }
 
-export function getThemeMeta(id: HamsedaThemeId): ThemeMeta {
-  return APP_THEMES.find((t) => t.id === id) ?? APP_THEMES[0];
+export function getThemeMeta(_id?: HamsedaThemeId): ThemeMeta {
+  return SIGNATURE_THEME;
 }

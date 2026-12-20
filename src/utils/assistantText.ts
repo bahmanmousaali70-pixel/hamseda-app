@@ -319,11 +319,15 @@ export function parseReminderRequests(commandRaw: string): AssistantReminderRequ
       .replace(/(پس\s*فردا|فردا|امروز|امشب)/g, ' ')
       .replace(new RegExp(`ساعت\\s*(?:[\\d۰-۹]{1,2}|${HOUR_WORD_PATTERN})(?:\\s*[:٫.]\\s*[\\d۰-۹]{1,2})?(?:\\s+و\\s+(?:نیم|ربع|[\\d۰-۹]{1,2}\\s*دقیقه))?\\s*(?:صبح|عصر|شب|ظهر|بعد از ظهر)?`), ' ')
       .replace(REMINDER_TRIGGER_RAW, ' ')
+      .replace(/^\s*(رفیقو|رفیق|همصدا)\s+/, '')
       .replace(/^\s*(که|برای|هم|برام|برای من|واسم|یه|یک)\s+/, '')
-      .replace(/\s+(هم)$/, '')
       .replace(/[؟?!.,،؛:]+\s*$/, '')
       .replace(/\s+/g, ' ')
       .trim();
+    // Multi-reminder dictation splits before the next «ساعت», so the
+    // connector that introduced it («…بخرم برای» / «…بیارمش و») lands at
+    // the end of this title. Drop trailing connectors, repeatedly.
+    title = title.replace(/(?:\s+(?:برای|و|که|هم|بعدش|بعد|سپس|برام|واسم))+$/, '').trim();
     if (isWake && title.length < 2) title = 'بیدار شدن';
     if (title.length < 2) continue;
 
@@ -347,7 +351,7 @@ export function parseReminderRequests(commandRaw: string): AssistantReminderRequ
 
 
 /**
- * Multi-step photo chain, like the video بهمن sent: «دوربین رو باز کن، عکس
+ * Multi-step photo chain, like the reference video: «دوربین رو باز کن، عکس
  * بگیر، بعد ببرش اینستاگرام و استوری کن» or «عکس آخر رو سیاه‌سفید کن و
  * استوری کن». Only what Android officially allows without Accessibility:
  * the camera app opens and the user taps the shutter, edits are applied by

@@ -87,23 +87,20 @@ public class ScheduleAlarmReceiver extends BroadcastReceiver {
             boolean announceSchedules = prefs.getBoolean("announce_schedules_enabled", true);
             if (announceSchedules && spokenText != null && !spokenText.trim().isEmpty()) {
                 if (voiceName != null && !voiceName.trim().isEmpty()) {
-                    CallAnnouncerService.announce(
+                    CallAnnouncerService.announceReminder(
                             context,
                             title != null ? title : "رفیقو",
                             spokenText,
                             voiceName.trim(),
-                            isMale,
-                            1,
-                            false
+                            isMale
                     );
                 } else {
-                    CallAnnouncerService.announce(
+                    CallAnnouncerService.announceReminder(
                             context,
                             title != null ? title : "رفیقو",
                             spokenText,
-                            isMale,
-                            1,
-                            false
+                            null,
+                            isMale
                     );
                 }
             }

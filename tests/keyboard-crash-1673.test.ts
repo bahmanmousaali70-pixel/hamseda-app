@@ -28,7 +28,8 @@ describe('keyboard + entry crash (1.0.1673 regression)', () => {
 
   it('spoken greeting/intro never starts while typing', () => {
     const app = read('src/App.tsx');
-    const guards = app.match(/tag === 'INPUT' \|\| tag === 'TEXTAREA'/g) ?? [];
+    const modal = read('src/components/OnboardingGuideModal.tsx');
+    const guards = (app + modal).match(/tag === 'INPUT' \|\| tag === 'TEXTAREA'/g) ?? [];
     assert.ok(guards.length >= 2);
   });
 
@@ -45,7 +46,7 @@ describe('keyboard + entry crash (1.0.1673 regression)', () => {
     assert.match(main, /recreate\(\)/);
   });
 
-  it('delta baseline is the installed 1.0.1674', () => {
-    assert.match(read('.github/workflows/build-apk.yml'), /BASE_TAG="dev-v1\.0\.1674"/);
+  it('delta baseline is the installed 1.0.1676', () => {
+    assert.match(read('.github/workflows/build-apk.yml'), /BASE_TAG="dev-v1\.0\.1676"/);
   });
 });

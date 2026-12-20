@@ -62,3 +62,18 @@ describe('colloquial time and date words', () => {
     assert.equal(`${persianNumberWords(28)} آذر ${persianNumberWords(1405)}`, 'بیست و هشت آذر هزار و چهارصد و پنج');
   });
 });
+
+describe('owner three-reminder sentence titles stay clean (1.0.1676 screenshot)', () => {
+  it('drops trailing «برای» / «و» connectors from titles', () => {
+    const r = parseReminderRequests(
+      'رفیق برای ساعت 7 صبح یادآور بزار که برم نان بخرم برای ساعت ۱۰ صبح یادآور بزار که برم دنبال خانومم از آرایشگاه بیارمش و ساعت ۶ عصر یادآور بزار که با مادرم تماس بگیرم',
+    );
+    assert.equal(r.length, 3);
+    assert.deepEqual(r.map((x) => x.time), ['07:00', '10:00', '18:00']);
+    assert.deepEqual(r.map((x) => x.title), [
+      'برم نان بخرم',
+      'برم دنبال خانومم از آرایشگاه بیارمش',
+      'با مادرم تماس بگیرم',
+    ]);
+  });
+});

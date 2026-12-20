@@ -2041,6 +2041,7 @@ public class RoozhayeNativePlugin extends Plugin {
         boolean preferOfflineSpeech = Boolean.TRUE.equals(call.getBoolean("preferOfflineSpeech", false));
         String preferredOfflineEngine = call.getString("preferredOfflineEngine", "ava_gyro");
         boolean notificationsEnabled = Boolean.TRUE.equals(call.getBoolean("notificationsEnabled", true));
+        boolean reminderVolumeBoost = Boolean.TRUE.equals(call.getBoolean("reminderVolumeBoost", true));
         Double rateDouble = call.getDouble("speechRate", 1.0);
         float speechRate = rateDouble != null ? Math.max(0.65f, Math.min(1.5f, rateDouble.floatValue())) : 1.0f;
 
@@ -2056,6 +2057,7 @@ public class RoozhayeNativePlugin extends Plugin {
                 .putString("preferred_offline_engine", preferredOfflineEngine != null && !preferredOfflineEngine.trim().isEmpty() ? preferredOfflineEngine.trim() : "ava_gyro")
                 .putFloat("speech_rate", speechRate)
                 .putBoolean("notifications_enabled", notificationsEnabled)
+                .putBoolean("reminder_volume_boost_enabled", reminderVolumeBoost)
                 .apply();
 
         JSObject ret = new JSObject();

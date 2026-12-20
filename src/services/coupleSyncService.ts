@@ -950,9 +950,9 @@ export async function pushSettingsToCloud(spaceId: string, settings: AppSettings
   if (!uid) return;
   const path = `spaces/${spaceId}/config/settings`;
   const ref = doc(db, 'spaces', spaceId, 'config', 'settings');
-  const validThemes = new Set(['emerald-pearl', 'nordic-linen', 'espresso-sand', 'velvet-night', 'plum-noir', 'light', 'dark']);
   const payload = {
-    theme: validThemes.has(settings.theme) ? settings.theme : 'emerald-pearl',
+    theme: 'refigho-signature',
+    colorMode: settings.colorMode === 'day' ? 'day' : 'night',
     defaultVoice: settings.defaultVoice,
     speechRate: Math.max(0.5, Math.min(2, Number(settings.speechRate || 1))),
     myName: clampStr(settings.myName, 60, 'من'),

@@ -85,6 +85,7 @@ interface RoozhayeNativePlugin {
     preferredOfflineEngine?: string;
     speechRate?: number;
     notificationsEnabled?: boolean;
+    reminderVolumeBoost?: boolean;
   }): Promise<{ok: boolean}>;
   setSmsAnnouncementPolicy(options: {
     blockedSenders: string;
@@ -561,6 +562,7 @@ async function syncAnnounceTogglesToNativeNow(options: {
   preferredOfflineEngine?: string;
   speechRate?: number;
   notificationsEnabled?: boolean;
+  reminderVolumeBoost?: boolean;
 }): Promise<void> {
   if (!isNativeAndroid()) return;
   try {
@@ -575,6 +577,7 @@ async function syncAnnounceTogglesToNativeNow(options: {
       preferredOfflineEngine: options.preferredOfflineEngine ?? 'ava_gyro',
       speechRate: options.speechRate ?? 1.0,
       notificationsEnabled: options.notificationsEnabled ?? true,
+      reminderVolumeBoost: options.reminderVolumeBoost ?? true,
     });
   } catch {
     // ignore

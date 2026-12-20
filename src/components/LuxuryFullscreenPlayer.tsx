@@ -39,8 +39,8 @@ function formatClock(seconds: number): string {
 
 /**
  * Fullscreen luxury player, rebuilt from scratch for radio + music.
- * Harmonised with the main theme through the --rf-* variables, so it
- * follows whichever of the five themes is active.
+ * Uses the single Refigho signature identity
+ * through the --rf-* variables; there are no other themes.
  */
 export const LuxuryFullscreenPlayer: React.FC<LuxuryFullscreenPlayerProps> = ({
   item,

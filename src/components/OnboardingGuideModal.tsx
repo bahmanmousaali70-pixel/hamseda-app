@@ -11,6 +11,9 @@ import {
   Smartphone,
   Sparkles,
   Download,
+  Volume2,
+  VolumeX,
+  Square,
   X,
 } from 'lucide-react';
 
@@ -19,6 +22,8 @@ interface OnboardingGuideModalProps {
   initialMyName: string;
   initialPartnerName: string;
   onOpenStep: (step: number) => void | Promise<void>;
+  onSpeakText: (text: string, title: string, replace?: boolean) => Promise<void>;
+  onStopSpeaking: () => void;
   onComplete: (names: {myName?: string; partnerName?: string}, openVoiceLibrary?: boolean) => void;
 }
 
@@ -27,6 +32,7 @@ const GUIDE_STEPS = [
     id: 1,
     title: 'دستیار پیش‌فرض گوشی (اختیاری)',
     description: 'اگر می‌خواهی رفیقو تماس و پیامک را با صدا اعلام کند، آن را دستیار پیش‌فرض گوشی کن. بدون این مرحله هم بقیه برنامه کامل کار می‌کند.',
+    spoken: 'گام اول، دستیار پیش‌فرض گوشی. اگر من را دستیار پیش‌فرض کنی، می‌توانم تماس و پیامک را با صدا برایت اعلام کنم. این مرحله اختیاری است و بدون آن هم بقیه برنامه کامل کار می‌کند.',
     action: 'انتخاب دستیار پیش‌فرض',
     icon: Smartphone,
   },
@@ -34,6 +40,7 @@ const GUIDE_STEPS = [
     id: 2,
     title: 'مجوزهای قابلیت‌هایی که می‌خواهی',
     description: 'اندروید برای هر قابلیت جداگانه اجازه می‌خواهد. فقط همان‌هایی را تأیید کن که استفاده می‌کنی؛ رد کردن هرکدام مشکلی برای بقیه برنامه ایجاد نمی‌کند.',
+    spoken: 'گام دوم، مجوزها. اندروید برای هر قابلیت جداگانه اجازه می‌خواهد؛ مثلاً میکروفون برای شنیدن صدایت و مخاطبین برای پیدا کردن شماره‌ها. فقط همان‌هایی را تأیید کن که می‌خواهی استفاده کنی.',
     action: 'درخواست مجوزهای اصلی',
     icon: ShieldCheck,
   },
@@ -41,6 +48,7 @@ const GUIDE_STEPS = [
     id: 3,
     title: 'اگر اندروید محدودیت گذاشت',
     description: 'بعضی گوشی‌ها اول کار محدودیت می‌گذارند. اگر پیامی دیدی، از این دکمه به تنظیمات برنامه برو و محدودیت را بردار.',
+    spoken: 'گام سوم، محدودیت اندروید. بعضی گوشی‌ها اول کار برای برنامه‌های تازه محدودیت می‌گذارند. اگر چنین پیامی دیدی، از این دکمه به تنظیمات برنامه برو و محدودیت را بردار تا قابلیت‌ها درست کار کنند.',
     action: 'باز کردن تنظیمات برنامه',
     icon: ShieldCheck,
   },
@@ -48,6 +56,7 @@ const GUIDE_STEPS = [
     id: 4,
     title: 'گوشی شیائومی داری؟',
     description: 'برای پنجره یادآور و آلارم، نمایش پنجره بازشو را فعال کن. گوشی‌ات شیائومی نیست؟ این مرحله را رد کن.',
+    spoken: 'گام چهارم، گوشی شیائومی. شیائومی برای پنجره یادآور و آلارم اجازه جداگانه می‌خواهد. اگر گوشی‌ات شیائومی نیست، این گام را رد کن.',
     action: 'باز کردن مجوزهای شیائومی',
     icon: Smartphone,
   },
@@ -55,6 +64,7 @@ const GUIDE_STEPS = [
     id: 5,
     title: 'باتری و اجرای خودکار',
     description: 'اگر یادآورها دیر می‌رسند، محدودیت باتری رفیقو را بردار و اجرای خودکار را روشن کن.',
+    spoken: 'گام پنجم، باتری و اجرای خودکار. اگر گوشی محدودیت باتری بگذارد، یادآورها دیر می‌رسند یا اصلاً نمی‌رسند. با برداشتن این محدودیت، یادآورها سر وقت اعلام می‌شوند.',
     action: 'تنظیم باتری و Autostart',
     icon: BatteryCharging,
   },
@@ -62,6 +72,7 @@ const GUIDE_STEPS = [
     id: 7,
     title: 'دانلود کتابخانه صوتی آفلاین',
     description: 'برای اینکه رفیقو بدون اینترنت هم با صدای طبیعی حرف بزند، مدل صدای آفلاین را یک بار دانلود کن. پیشنهاد ویژه ما موتور چهارم Pocket TTS فارسی است که دو مدل دانلود دارد: مدل سبک q4 حدود ۱۶۹ مگابایت و مدل دقیق ۱۶ بیتی با کیفیت بالاتر. بقیه صداهای آفلاین هم در کتابخانه صوتی هستند: Mana حدود ۶۳٫۵ مگابایت، Amir حدود ۶۰٫۶ مگابایت و AvaCore که همراه برنامه نصب است و دانلود نمی‌خواهد. نگین صدای آنلاین گرم و صمیمی است و دانلود نمی‌خواهد؛ برای حرف زدن بدون اینترنت، یکی از مدل‌های آفلاین بالا را دانلود کن.',
+    spoken: 'گام ششم، کتابخانه صوتی آفلاین. اگر مدل صدا را یک بار دانلود کنی، بدون اینترنت هم با صدای طبیعی حرف می‌زنم. پیشنهاد من موتور چهارم فارسی است؛ اگر حجمش زیاد است، این گام را فعلاً رد کن و بعداً انجام بده.',
     action: 'دانلود از کتابخانه صوتی',
     icon: Download,
     featured: true,
@@ -70,6 +81,7 @@ const GUIDE_STEPS = [
     id: 6,
     title: 'اعلان‌ها',
     description: 'برای یادآور و خبرهای برنامه، اعلان رفیقو را مجاز کن. هر وقت هم خواستی، از تنظیمات برنامه اعلان‌های رفیقو را خاموش یا دوباره روشن کن؛ خاموش باشد هیچ اعلانی از رفیقو نمی‌بینی.',
+    spoken: 'گام آخر، اعلان‌ها. با اجازه اعلان، یادآور و خبرهای برنامه را می‌بینی. هر وقت خواستی از تنظیمات برنامه اعلان‌های رفیقو را خاموش یا روشن کن.',
     action: 'روشن و خاموش کردن اعلان‌ها',
     icon: BellRing,
   },
@@ -77,11 +89,62 @@ const GUIDE_STEPS = [
 
 const PROGRESS_KEY = 'refigho_setup_guide_completed_v2';
 
+const SPEAKER_KEY = 'refigho_setup_speaker_v1';
+const INTRO_SPOKEN =
+  'سلام، من رفیقو هستم. در این چند گام کوتاه، هر تنظیم را برایت توضیح می‌دهم تا بدانی برای چیست و چرا لازم است. هیچ‌کدام اجباری نیست؛ هر گام را خواستی انجام بده و بقیه را رد کن. برای شنیدن توضیح هر گام، دکمه توضیح صوتی همان گام را بزن.';
+
 export const OnboardingGuideModal: React.FC<OnboardingGuideModalProps> = ({
   open,
   onOpenStep,
   onComplete,
+  onSpeakText,
+  onStopSpeaking,
 }) => {
+  const [speakerEnabled, setSpeakerEnabled] = useState<boolean>(() => {
+    try { return localStorage.getItem(SPEAKER_KEY) !== '0'; } catch { return true; }
+  });
+  const [speakingId, setSpeakingId] = useState<number | 'intro' | null>(null);
+  const spokenIntroRef = React.useRef(false);
+
+  const speak = React.useCallback(async (id: number | 'intro', text: string, title: string) => {
+    if (!speakerEnabled) return;
+    setSpeakingId(id);
+    try { await onSpeakText(text, title, id !== 'intro'); } finally {
+      setSpeakingId((cur) => (cur === id ? null : cur));
+    }
+  }, [onSpeakText, speakerEnabled]);
+
+  const stopSpeaking = React.useCallback(() => {
+    setSpeakingId(null);
+    onStopSpeaking();
+  }, [onStopSpeaking]);
+
+  // سخنگوی راهنما: در اولین باز شدن، کوتاه خودش و روش کار را معرفی می‌کند.
+  useEffect(() => {
+    if (!open) { spokenIntroRef.current = false; return; }
+    if (!speakerEnabled || spokenIntroRef.current) return;
+    spokenIntroRef.current = true;
+    const timer = window.setTimeout(() => {
+      const tag = document.activeElement?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      void speak('intro', INTRO_SPOKEN, 'معرفی راهنمای راه‌اندازی رفیقو');
+    }, 900);
+    return () => window.clearTimeout(timer);
+  }, [open, speakerEnabled, speak]);
+
+  const toggleSpeaker = () => {
+    setSpeakerEnabled((cur) => {
+      const next = !cur;
+      try { localStorage.setItem(SPEAKER_KEY, next ? '1' : '0'); } catch { /* ignore */ }
+      if (!next) stopSpeaking();
+      return next;
+    });
+  };
+
+  const finish = (names: {myName?: string; partnerName?: string}, openVoiceLibrary?: boolean) => {
+    stopSpeaking();
+    onComplete(names, openVoiceLibrary);
+  };
   const [completed, setCompleted] = useState<number[]>(() => {
     try {
       const value = JSON.parse(localStorage.getItem(PROGRESS_KEY) || '[]');
@@ -129,7 +192,7 @@ export const OnboardingGuideModal: React.FC<OnboardingGuideModalProps> = ({
               <h2 className="break-words text-sm font-extrabold text-slate-900 dark:text-white min-[380px]:text-base sm:text-lg">شروع آسان، بدون اجبار</h2>
             </div>
           </div>
-          <button type="button" onClick={() => onComplete({})} aria-label="بستن راهنما" className="min-h-10 min-w-10 shrink-0 rounded-xl border border-[var(--luxury-border)] text-slate-600 dark:text-slate-300 flex items-center justify-center cursor-pointer">
+          <button type="button" onClick={() => finish({})} aria-label="بستن راهنما" className="min-h-10 min-w-10 shrink-0 rounded-xl border border-[var(--luxury-border)] text-slate-600 dark:text-slate-300 flex items-center justify-center cursor-pointer">
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -138,6 +201,21 @@ export const OnboardingGuideModal: React.FC<OnboardingGuideModalProps> = ({
           <p className="text-xs sm:text-sm leading-6 text-slate-600 dark:text-slate-300">
             رفیقو بدون هیچ مجوزی هم کار می‌کند: برنامه‌ریزی امروز، رسانه و گفت‌وگو همین حالا در دسترس‌اند. مراحل زیر فقط برای قابلیت‌های اضافه‌اند؛ هرکدام را خواستی فعال کن، بقیه را رد کن و بعداً از تنظیمات برگرد. هیچ مجوزی اجباری نیست و هر وقت خواستی از تنظیمات گوشی پسش می‌گیری.
           </p>
+
+          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="سخنگوی راهنمای راه‌اندازی">
+            <button type="button" onClick={toggleSpeaker} aria-pressed={speakerEnabled} className="min-h-[42px] px-3 rounded-xl border border-[var(--luxury-border)] text-xs font-bold flex items-center gap-1.5 cursor-pointer">
+              {speakerEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+              سخنگوی راهنما: {speakerEnabled ? 'روشن' : 'خاموش'}
+            </button>
+            <button type="button" disabled={!speakerEnabled} onClick={() => void speak('intro', INTRO_SPOKEN, 'معرفی راهنمای راه‌اندازی رفیقو')} className="min-h-[42px] px-3 rounded-xl border border-[var(--luxury-border)] text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50">
+              <Volume2 className="w-4 h-4" />
+              {speakingId === 'intro' ? 'در حال توضیح…' : 'توضیح صوتی شروع'}
+            </button>
+            <button type="button" onClick={stopSpeaking} className="min-h-[42px] px-3 rounded-xl border border-[var(--luxury-border)] text-xs font-bold flex items-center gap-1.5 cursor-pointer">
+              <Square className="w-4 h-4" />
+              قطع صدا
+            </button>
+          </div>
 
           <div className="rounded-2xl border border-emerald-300/70 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/35 p-3">
             <div className="flex items-center justify-between gap-3 text-xs font-extrabold text-emerald-800 dark:text-emerald-200">
@@ -169,11 +247,15 @@ export const OnboardingGuideModal: React.FC<OnboardingGuideModalProps> = ({
                   </div>
                   {isDone ? <Check className="w-5 h-5 text-emerald-600 shrink-0" /> : <Circle className="w-5 h-5 text-slate-300 dark:text-slate-600 shrink-0" />}
                 </div>
-                <div className="flex min-w-0 flex-col gap-2 min-[380px]:flex-row">
-                  <button type="button" onClick={() => void onOpenStep(step.id)} className="min-h-[42px] w-full min-w-0 flex-1 whitespace-normal break-words px-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold flex items-center justify-center gap-2 cursor-pointer">
+                <div className="grid min-w-0 grid-cols-2 gap-2">
+                  <button type="button" disabled={!speakerEnabled} onClick={() => void speak(step.id, step.spoken, `توضیح صوتی: ${step.title}`)} aria-label={`توضیح صوتی ${step.title}`} className="min-h-[42px] w-full min-w-0 whitespace-normal break-words px-3 rounded-xl border border-[var(--luxury-border)] text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50">
+                    <Volume2 className="w-4 h-4" />
+                    {speakingId === step.id ? 'در حال توضیح…' : 'توضیح صوتی'}
+                  </button>
+                  <button type="button" onClick={() => { stopSpeaking(); void onOpenStep(step.id); }} className="order-first col-span-2 min-h-[42px] w-full min-w-0 whitespace-normal break-words px-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold flex items-center justify-center gap-2 cursor-pointer">
                     {step.action}<ChevronLeft className="w-4 h-4" />
                   </button>
-                  <button type="button" onClick={() => toggleCompleted(step.id)} className={`min-h-[42px] w-full min-[380px]:w-auto min-w-0 shrink-0 whitespace-normal break-words px-3 rounded-xl border text-xs font-bold cursor-pointer ${isDone ? 'border-emerald-500 text-emerald-800 dark:text-emerald-200 bg-white/70 dark:bg-emerald-950/40' : 'border-[var(--luxury-border)] text-slate-700 dark:text-slate-200'}`}>
+                  <button type="button" onClick={() => toggleCompleted(step.id)} className={`min-h-[42px] w-full min-w-0 whitespace-normal break-words px-3 rounded-xl border text-xs font-bold cursor-pointer ${isDone ? 'border-emerald-500 text-emerald-800 dark:text-emerald-200 bg-white/70 dark:bg-emerald-950/40' : 'border-[var(--luxury-border)] text-slate-700 dark:text-slate-200'}`}>
                     {isDone ? 'لغو ثبت' : 'ثبت انجام شد'}
                   </button>
                 </div>
@@ -183,10 +265,10 @@ export const OnboardingGuideModal: React.FC<OnboardingGuideModalProps> = ({
         </div>
 
         <div className="shrink-0 border-t px-3 py-3 min-[380px]:px-4 sm:px-5 sm:py-4 border-[var(--luxury-border)] bg-[var(--luxury-subtle)] flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 shrink-0">
-          <button type="button" onClick={() => onComplete({})} className="flex-1 min-h-[44px] rounded-xl bg-emerald-700 hover:bg-emerald-800 px-4 py-3 text-center text-white text-xs sm:text-sm font-extrabold cursor-pointer" aria-live="polite">
+          <button type="button" onClick={() => finish({})} className="flex-1 min-h-[44px] rounded-xl bg-emerald-700 hover:bg-emerald-800 px-4 py-3 text-center text-white text-xs sm:text-sm font-extrabold cursor-pointer" aria-live="polite">
             شروع استفاده از رفیقو
           </button>
-          <button type="button" onClick={() => onComplete({})} className="min-h-[44px] w-full sm:w-auto shrink-0 px-4 sm:px-5 rounded-xl border border-[var(--luxury-border)] text-slate-700 dark:text-slate-200 text-xs font-bold cursor-pointer">
+          <button type="button" onClick={() => finish({})} className="min-h-[44px] w-full sm:w-auto shrink-0 px-4 sm:px-5 rounded-xl border border-[var(--luxury-border)] text-slate-700 dark:text-slate-200 text-xs font-bold cursor-pointer">
             فعلاً رد کن
           </button>
         </div>

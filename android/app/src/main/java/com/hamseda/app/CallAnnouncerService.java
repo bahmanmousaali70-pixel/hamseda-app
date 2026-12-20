@@ -57,6 +57,7 @@ public class CallAnnouncerService extends Service {
     public static final String EXTRA_REPEAT = "repeat_count";
     public static final String EXTRA_IS_CALL = "is_call";
     public static final String EXTRA_FORCE_OFFLINE = "force_offline";
+    public static final String EXTRA_IS_REMINDER = "is_reminder";
     public static final String EXTRA_CANCEL_PROMPT_NOTIF_ID = "cancel_prompt_notif_id";
     public static final String ACTION_STOP_READING = "com.refigho.app.action.STOP_READING";
     public static final int READING_NOTIF_ID = 7004;
@@ -107,6 +108,9 @@ public class CallAnnouncerService extends Service {
     private PowerManager.WakeLock wakeLock = null;
     private AudioManager audioManager = null;
     private AudioFocusRequest focusRequest = null;
+    // Previous STREAM_MUSIC volume while a reminder announcement temporarily
+    // raises it; -1 = nothing to restore.
+    private int reminderVolumeToRestore = -1;
 
     static String resolveVoiceName(Context context, @Nullable String requestedVoice, boolean fallbackIsMale) {
         if (requestedVoice != null && !requestedVoice.trim().isEmpty()) {
@@ -181,6 +185,11 @@ public class CallAnnouncerService extends Service {
 
     public static void announce(Context context, String title, String text, String voiceName, boolean isMale, int repeatCount, boolean isCall) {
         announceInternal(context, title, text, voiceName, isMale, repeatCount, isCall, isCall);
+    }
+
+    /** Reminder announcement: media volume is raised to about half while speaking, then restored. */
+    public static void announceReminder(Context context, String title, String text, String voiceName, boolean isMale) {
+        announceInternal(context, title, text, voiceName, isMale, 1, false, false, true);
     }
 
     /** Announces sensitive SMS content on-device without calling Refigho's remote TTS endpoint. */
@@ -267,6 +276,10 @@ public class CallAnnouncerService extends Service {
     }
 
     private static void announceInternal(Context context, String title, String text, String voiceName, boolean isMale, int repeatCount, boolean isCall, boolean forceOffline) {
+        announceInternal(context, title, text, voiceName, isMale, repeatCount, isCall, forceOffline, false);
+    }
+
+    private static void announceInternal(Context context, String title, String text, String voiceName, boolean isMale, int repeatCount, boolean isCall, boolean forceOffline, boolean isReminder) {
         final Context appCtx = context.getApplicationContext();
         if (isPhoneCallActive(appCtx)) {
             // Never speak over an active phone conversation. Caller announcements are dropped once answered;
@@ -285,6 +298,7 @@ public class CallAnnouncerService extends Service {
         intent.putExtra(EXTRA_REPEAT, safeRepeat);
         intent.putExtra(EXTRA_IS_CALL, isCall);
         intent.putExtra(EXTRA_FORCE_OFFLINE, forceOffline);
+        intent.putExtra(EXTRA_IS_REMINDER, isReminder);
 
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -601,6 +615,9 @@ public class CallAnnouncerService extends Service {
         }
 
         acquireWakeLock();
+        if (intent != null && intent.getBooleanExtra(EXTRA_IS_REMINDER, false)) {
+            boostReminderVolume();
+        }
 
         final String voiceName = resolveVoiceName(this, extraVoice, extraIsMale);
         final boolean isMale = isMaleVoice(voiceName, extraIsMale);
@@ -955,7 +972,51 @@ public class CallAnnouncerService extends Service {
         }
     }
 
+    /**
+     * هنگام اعلام یادآور: اگر صدای مدیا کمتر از حدود نصف است، موقتاً تا
+     * حدود ۵۰٪ بالا می‌رود و بعد از اعلام به مقدار قبلی برمی‌گردد.
+     * حالت بی‌صدا/لرزش گوشی محترم شمرده می‌شود و در تنظیمات قابل خاموش‌کردن است.
+     */
+    private void boostReminderVolume() {
+        try {
+            SharedPreferences prefs = getSharedPreferences("rmz_native_prefs", MODE_PRIVATE);
+            if (!prefs.getBoolean("reminder_volume_boost_enabled", true)) return;
+            if (audioManager == null) audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+            if (audioManager == null) return;
+            if (audioManager.getRingerMode() != AudioManager.RINGER_MODE_NORMAL) return;
+            int max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+            if (max <= 0) return;
+            int current = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC);
+            int target = Math.max(1, (int) Math.ceil(max * 0.5));
+            if (current < target) {
+                reminderVolumeToRestore = current;
+                audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0);
+            }
+        } catch (Throwable ignored) {
+            reminderVolumeToRestore = -1;
+        }
+    }
+
+    private void restoreReminderVolume() {
+        if (reminderVolumeToRestore < 0) return;
+        try {
+            if (audioManager == null) audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+            if (audioManager != null) {
+                // Only restore if the volume is still where we left it; a
+                // manual change during the announcement wins.
+                int max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+                int target = Math.max(1, (int) Math.ceil(max * 0.5));
+                if (audioManager.getStreamVolume(AudioManager.STREAM_MUSIC) == target) {
+                    audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, reminderVolumeToRestore, 0);
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        reminderVolumeToRestore = -1;
+    }
+
     private void stopSelfSafely() {
+        restoreReminderVolume();
         abandonAudioFocus();
         releaseWakeLock();
         stopSelf();

@@ -19,7 +19,7 @@ import {TodayView} from './components/TodayView';
 import {TopBar} from './components/TopBar';
 import {VoiceLibraryView} from './components/VoiceLibraryView';
 import {UpdateCenter} from './components/UpdateCenter';
-import {DARK_THEME_IDS, getThemeMeta, normalizeThemeId} from './data/themes';
+import {DAY_THEME_COLOR, SIGNATURE_THEME_COLOR, normalizeColorMode, normalizeThemeId} from './data/themes';
 import {
   addDaysKey,
   DEFAULT_CALLERS,
@@ -223,7 +223,8 @@ const STORAGE_KEYS = {
 };
 
 const DEFAULT_SETTINGS: AppSettings = {
-  theme: 'emerald-pearl',
+  theme: 'refigho-signature',
+  colorMode: 'night',
   defaultVoice: 'Kore',
   speechRate: 1,
   myName: 'من',
@@ -240,37 +241,12 @@ const DEFAULT_SETTINGS: AppSettings = {
   autoOpenMorning: true,
   autoGreetingEnabled: true,
   notificationsEnabled: true,
+  reminderVolumeBoost: true,
   nightMovieAutoCheck: false,
   nightMovieTime: '22:00',
 };
 
-/* ===== Appearance themes (presentation layer) =====
-   Ids stay stable so saved/cloud settings keep working; labels, previews and
-   dark/light behaviour are defined here + index.css ([data-theme] variables). */
-interface RfThemeOption {
-  id: HamsedaThemeId;
-  label: string;
-  hint: string;
-  isDark: boolean;
-  /** [background, accent, gold/secondary] for the settings preview swatch */
-  swatch: [string, string, string];
-  themeColorMeta: string;
-}
-const RF_THEME_OPTIONS: RfThemeOption[] = [
-  {id: 'emerald-pearl', label: 'فضای عمیق', hint: 'پیش‌فرض · سرمه‌ای کیهانی، فیروزه و بنفش نئونی', isDark: true, swatch: ['#070B18', '#22D3EE', '#8B5CF6'], themeColorMeta: '#070B18'},
-  {id: 'velvet-night', label: 'مشکی طلایی', hint: 'مشکی مات، طلای شامپاینی و ستاره', isDark: true, swatch: ['#050505', '#D4AF37', '#F0D98C'], themeColorMeta: '#050505'},
-  {id: 'plum-noir', label: 'سحابی بنفش', hint: 'بنفش عمیق، سرخابی و صورتی نئونی', isDark: true, swatch: ['#0D0618', '#D946EF', '#EC4899'], themeColorMeta: '#0D0618'},
-  {id: 'nordic-linen', label: 'اقیانوس فضایی', hint: 'آبی عمیق، فیروزه یخی و نیلی', isDark: true, swatch: ['#06182E', '#38BDF8', '#FB7185'], themeColorMeta: '#06182E'},
-  {id: 'espresso-sand', label: 'مروارید روشن', hint: 'روشن و تمیز، نیلی و بنفش ملایم', isDark: false, swatch: ['#F6F7FB', '#4F46E5', '#A855F7'], themeColorMeta: '#F6F7FB'},
-];
-const RF_DARK_THEME_IDS: ReadonlySet<string> = new Set([
-  ...RF_THEME_OPTIONS.filter((t) => t.isDark).map((t) => t.id),
-  // Legacy saved theme (not in the picker) keeps its dark behaviour.
-  ...DARK_THEME_IDS,
-]);
-const rfThemeLabel = (id: HamsedaThemeId): string =>
-  RF_THEME_OPTIONS.find((t) => t.id === id)?.label ?? getThemeMeta(id).label;
-
+/* هویت بصری یگانه رفیقو، هم‌رنگ آیکن برنامه — هیچ تم و انتخاب‌گری وجود ندارد. */
 const SYSTEM_GREETING_SCHEDULE_IDS = new Set(['sch-morning', 'sch-goals', 'sch-energy', 'sch-gratitude']);
 const DELETED_SYSTEM_SCHEDULES_KEY = 'refigho_deleted_system_schedules_v1';
 
@@ -442,22 +418,14 @@ export default function App() {
       weatherCity: typeof saved.weatherCity === 'string' && !['گلبهار، مشهد', 'تهران'].includes(saved.weatherCity.trim()) ? saved.weatherCity : '',
       weatherRefreshMinutes: saved.weatherRefreshMinutes === 60 ? 60 : 30,
       nightMovieAutoCheck: reminderPolicyMigrated ? Boolean(saved.nightMovieAutoCheck) : false,
-      theme: (() => {
-        const savedTheme = normalizeThemeId(saved.theme);
-        try {
-          if (savedTheme === 'espresso-sand' && !localStorage.getItem('refigho_shell_v12')) {
-            localStorage.setItem('refigho_shell_v12', '1');
-            return 'emerald-pearl' as const;
-          }
-          localStorage.setItem('refigho_shell_v12', '1');
-        } catch { /* ignore */ }
-        return savedTheme;
-      })(),
+      theme: normalizeThemeId(saved.theme),
+      colorMode: normalizeColorMode(saved.colorMode),
       autoGreetingEnabled:
         typeof saved.autoGreetingEnabled === 'boolean'
           ? saved.autoGreetingEnabled
           : saved.autoOpenMorning !== false,
       notificationsEnabled: saved.notificationsEnabled !== false,
+      reminderVolumeBoost: saved.reminderVolumeBoost !== false,
       defaultVoice: sanitizeVoiceName(saved.defaultVoice, DEFAULT_SETTINGS.defaultVoice),
       myName: normalizedMyName,
       partnerName: normalizedPartnerName,
@@ -815,17 +783,12 @@ export default function App() {
 
   useEffect(() => {
     const root = document.documentElement;
-    const normalizedTheme = normalizeThemeId(settings.theme);
-    const themeMeta = getThemeMeta(normalizedTheme);
-    root.dataset.theme = normalizedTheme;
-    root.classList.toggle('dark', RF_DARK_THEME_IDS.has(normalizedTheme));
+    root.dataset.theme = normalizeThemeId(settings.theme);
+    const colorMode = normalizeColorMode(settings.colorMode);
+    root.dataset.colorMode = colorMode;
+    root.classList.toggle('dark', colorMode === 'night');
     const themeColorTag = document.querySelector('meta[name="theme-color"]');
-    if (themeColorTag) {
-      themeColorTag.setAttribute(
-        'content',
-        RF_THEME_OPTIONS.find((t) => t.id === normalizedTheme)?.themeColorMeta ?? themeMeta.themeColorMeta
-      );
-    }
+    if (themeColorTag) themeColorTag.setAttribute('content', colorMode === 'day' ? DAY_THEME_COLOR : SIGNATURE_THEME_COLOR);
     localStorage.setItem(STORAGE_KEYS.settings, JSON.stringify(settings));
     try { localStorage.setItem('refigho_notifications_enabled_v1', String(settings.notificationsEnabled !== false)); } catch { /* ignore */ }
     syncAnnounceTogglesToNative({
@@ -845,6 +808,7 @@ export default function App() {
       preferredOfflineEngine,
       speechRate: settings.speechRate,
       notificationsEnabled: settings.notificationsEnabled !== false,
+      reminderVolumeBoost: settings.reminderVolumeBoost !== false,
     });
   }, [settings, localVoiceControls, preferOfflineSpeech, preferredOfflineEngine]);
 
@@ -1311,26 +1275,14 @@ export default function App() {
     [settings.defaultVoice, settings.speechRate, refreshClips, showToast]
   );
 
-  // Explain the setup guide aloud once on the first launch, after the welcome greeting.
-  useEffect(() => {
-    if (!onboardingOpen) return;
-    try {
-      if (localStorage.getItem('refigho_setup_intro_spoken_v1') === '1') return;
-      localStorage.setItem('refigho_setup_intro_spoken_v1', '1');
-    } catch {
-      // Continue with the spoken introduction if storage is unavailable.
-    }
-
-    const intro = 'رفیق عزیز، برای اینکه بتوانم قابلیت‌هایی را که از من می‌خواهی درست و کامل انجام بدهم، لازم است چند تنظیم و مجوز را با راهنمایی خودت فعال کنیم. هر مجوز برای یک قابلیت مشخص است؛ مثلاً کمک می‌کند تماس‌ها، پیام‌ها یا اجرای برنامه در پس‌زمینه را، در صورت انتخاب و اجازه تو، مدیریت کنم. این مراحل را به‌ترتیب انجام بده. اول من را دستیار پیش‌فرض گوشی انتخاب کن، بعد مجوزهای لازم را یکی‌یکی بررسی و تأیید کن. اگر هر مرحله چند پنجره مجوز داشت، همه موارد موردنیازت را تأیید کن و در صورت لزوم همان دکمه را دوباره بزن. هر زمان هم نخواستی، می‌توانی مجوزها را از تنظیمات گوشی تغییر بدهی.';
-    const timer = window.setTimeout(() => {
-      // Never start the long spoken intro while the user is typing; heavy
-      // TTS starting mid-typing is what killed the app seconds after entry.
-      const tag = document.activeElement?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
-      void handleSpeakText(intro, 'معرفی راهنمای راه‌اندازی رفیقو', 'custom');
-    }, settings.autoGreetingEnabled ? 7000 : 1200);
-    return () => window.clearTimeout(timer);
-  }, [handleSpeakText, onboardingOpen, settings.autoGreetingEnabled]);
+  // قطع فوری صدا برای سخنگوی راهنمای راه‌اندازی: صف و موتور جاری هر دو می‌ایستند.
+  const handleStopSpeaking = useCallback(() => {
+    speechGenerationRef.current += 1;
+    speechQueueRef.current = Promise.resolve();
+    speechPendingRef.current = 0;
+    stopAllSpeech();
+    setIsSpeaking(false);
+  }, []);
 
   // One friendly, randomized spoken welcome per app session, using the user's current voice.
   // Armed only from the state at app entry: toggling the switch mid-session
@@ -2997,12 +2949,9 @@ export default function App() {
         deviceOwner={deviceOwner}
         selfName={selfName}
         assistantName={settings.assistantName?.trim() || 'رفیقو'}
-        theme={settings.theme}
+        colorMode={normalizeColorMode(settings.colorMode)}
+        onToggleColorMode={() => handleUpdateSettings({colorMode: normalizeColorMode(settings.colorMode) === 'day' ? 'night' : 'day'})}
         masterSpeakerEnabled={localVoiceControls.masterSpeakerEnabled}
-        onSelectTheme={(theme) => {
-          handleUpdateSettings({theme});
-          showToast(`تم ${rfThemeLabel(theme)} فعال شد.`);
-        }}
         onToggleMasterSpeaker={handleToggleMasterSpeaker}
         onRefreshApp={handleRefreshApp}
         onSelectTab={handleSelectTab}
@@ -3380,57 +3329,10 @@ export default function App() {
 
         {activeTab === 'sync' && (
           <>
-          {/* ظاهر و سلام ورود — انتخاب تم با پیش‌نمایش + کلید سلام خودکار */}
-          <section className="luxury-card mb-4 p-5 sm:p-6" aria-label="ظاهر و سلام ورود">
-            <h2 className="text-base font-extrabold">ظاهر برنامه</h2>
-            <p className="mt-1 text-xs leading-6 text-slate-500 dark:text-slate-400">
-              تم دلخواه را انتخاب کنید؛ همان لحظه در همه بخش‌های برنامه اعمال و روی همین گوشی ذخیره می‌شود.
-            </p>
-            <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5" role="group" aria-label="انتخاب تم">
-              {RF_THEME_OPTIONS.map((t) => {
-                const selected = settings.theme === t.id;
-                return (
-                  <button
-                    key={t.id}
-                    type="button"
-                    aria-pressed={selected}
-                    onClick={() => {
-                      handleUpdateSettings({theme: t.id});
-                      showToast(`تم ${t.label} فعال شد.`);
-                    }}
-                    className={`group overflow-hidden rounded-2xl border text-right transition hover:-translate-y-0.5 ${
-                      selected
-                        ? 'border-amber-400 ring-2 ring-amber-400/60 shadow-[0_14px_34px_-16px_rgba(255,122,89,0.65)]'
-                        : 'border-[var(--luxury-border)] hover:border-amber-400/50'
-                    }`}
-                  >
-                    <span
-                      className="relative block h-16 w-full"
-                      style={{background: `radial-gradient(ellipse at 18% 0%, ${t.swatch[1]}55, transparent 60%), radial-gradient(ellipse at 88% 100%, ${t.swatch[2]}4d, transparent 55%), ${t.swatch[0]}`}}
-                      aria-hidden="true"
-                    >
-                      <span className="absolute right-3 top-3 block h-2 w-10 rounded-full" style={{background: t.swatch[1]}} />
-                      <span className="absolute right-3 top-6 block h-1.5 w-14 rounded-full opacity-70" style={{background: t.isDark ? '#ffffff' : '#334155'}} />
-                      <span className="absolute bottom-3 right-3 flex items-end gap-1">
-                        {[7, 12, 9, 15, 8].map((h, i) => (
-                          <i key={i} className="block w-1 rounded-full" style={{height: h, background: `linear-gradient(to top, ${t.swatch[1]}, ${t.swatch[2]})`}} />
-                        ))}
-                      </span>
-                      <span className="absolute bottom-3 left-3 block h-5 w-5 rounded-full border" style={{background: `linear-gradient(135deg, ${t.swatch[2]}, ${t.swatch[1]})`, borderColor: `${t.swatch[2]}99`}} />
-                      {selected && (
-                        <span className="absolute left-2 top-2 rounded-full bg-amber-400 px-2 py-0.5 text-[10px] font-black text-slate-950">فعال</span>
-                      )}
-                    </span>
-                    <span className="block bg-[var(--luxury-surface)] px-3 py-2.5">
-                      <span className="block text-[13px] font-extrabold leading-5">{t.label}</span>
-                      <span className="block text-[11px] leading-5 text-slate-500 dark:text-slate-400">{t.hint}</span>
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="mt-5 flex items-center justify-between gap-4 rounded-2xl border border-[var(--luxury-border)] bg-[var(--luxury-subtle)] px-4 py-3.5">
+          {/* سلام ورود */}
+          <section className="luxury-card mb-4 p-5 sm:p-6" aria-label="سلام ورود">
+            <h2 className="text-base font-extrabold">سلام ورود</h2>
+            <div className="mt-4 flex items-center justify-between gap-4 rounded-2xl border border-[var(--luxury-border)] bg-[var(--luxury-subtle)] px-4 py-3.5">
               <div className="min-w-0">
                 <div className="text-sm font-extrabold">سلام خودکار هنگام ورود</div>
                 <p className="mt-0.5 text-xs leading-6 text-slate-500 dark:text-slate-400">
@@ -3629,6 +3531,8 @@ export default function App() {
         initialMyName={settings.myName}
         initialPartnerName={settings.partnerName}
         onOpenStep={handleOpenGuideStep}
+        onSpeakText={(text, title, replace) => handleSpeakText(text, title, 'custom', {replace: Boolean(replace)})}
+        onStopSpeaking={handleStopSpeaking}
         onComplete={(names, openVoiceLibrary) => {
           try {
             localStorage.setItem('hamseda_onboarding_seen_v1', '1');

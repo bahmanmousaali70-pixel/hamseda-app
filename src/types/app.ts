@@ -233,19 +233,13 @@ export type PersonalityFocusId = 'analytical' | 'creative' | 'sensitive' | 'acti
 export type TodaySubSection = 'planner' | 'reminders' | 'shopping_meals' | 'finance_bills' | 'health_vault' | 'growth_lab';
 
 /**
- * Theme ids are kept stable for saved settings / cloud payloads.
- * Current presentation (see index.css + App theme picker):
- * emerald-pearl = زمردی طلایی (پیش‌فرض), velvet-night = مشکی طلایی,
- * plum-noir = بنفش شب, nordic-linen = آبی اقیانوسی,
- * espresso-sand = روشن مینیمال, rose-sakura = legacy (still honoured if saved).
+ * رفیقو فقط یک هویت بصری دارد: هم‌رنگ آیکن برنامه.
+ * هیچ تم دیگری وجود ندارد؛ مقدارهای قدیمی ذخیره‌شده هنگام خواندن به همین تبدیل می‌شوند.
  */
-export type HamsedaThemeId =
-  | 'emerald-pearl'
-  | 'nordic-linen'
-  | 'espresso-sand'
-  | 'rose-sakura'
-  | 'velvet-night'
-  | 'plum-noir';
+export type HamsedaThemeId = 'refigho-signature';
+
+/** فقط شب/روز همان هویت یگانه؛ هیچ تم یا رنگ دیگری وجود ندارد. */
+export type RefighoColorMode = 'night' | 'day';
 
 export type CoinGatedFeatureKey =
   | 'ai_morning_message'
@@ -288,6 +282,8 @@ export interface SponsorAdItem {
 
 export interface AppSettings {
   theme: HamsedaThemeId;
+  /** شب (پیش‌فرض) یا روز؛ انتخاب کاربر ذخیره می‌شود. */
+  colorMode: RefighoColorMode;
   defaultVoice: VoiceName;
   speechRate: number;
   myName: string;
@@ -306,6 +302,8 @@ export interface AppSettings {
   autoGreetingEnabled: boolean;
   /** اعلان‌های رفیقو روشن/خاموش (پیش‌فرض روشن). خاموش = هیچ اعلان برنامه نمایش داده نمی‌شود. */
   notificationsEnabled: boolean;
+  /** هنگام اعلام صوتی یادآور، صدای مدیای کم موقتاً تا حدود نصف بالا برود و بعد برگردد (پیش‌فرض روشن). */
+  reminderVolumeBoost: boolean;
   nightMovieAutoCheck: boolean;
   nightMovieTime: string;
 }

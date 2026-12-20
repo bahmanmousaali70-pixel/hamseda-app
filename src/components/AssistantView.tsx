@@ -33,6 +33,7 @@ import {
 import {toPersianDigits, VOICE_PERSONAS} from '../data/persianLibrary';
 import {RefighoCharacter} from './RefighoCharacter';
 import {useAssistantPhoto} from '../services/assistantPhoto';
+import {loadAssistantChat, saveAssistantChat} from '../services/assistantChatHistory';
 import {apiUrl, safeReadJsonResponse} from '../services/apiConfig';
 import {
   isEchoOfAssistant,
@@ -323,14 +324,24 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
   const callActiveRef = useRef(false);
   const lastListenEndRef = useRef(0);
   const [pendingIntent, setPendingIntent] = useState<PendingAssistantIntent | null>(null);
-  const [messages, setMessages] = useState<ChatMessage[]>(() => [
-    {
-      id: 'welcome-msg',
-      sender: 'assistant',
-      text: `سلام ${selfName} جان! من ${assistantName}م؛ بگو چی کار کنم برات؟`,
-      timestamp: nowTimeClock(),
-    },
-  ]);
+  // Restore the conversation from this phone: switching tabs unmounts this
+  // view, and the chat from moments earlier must still be here on return.
+  const [messages, setMessages] = useState<ChatMessage[]>(() => {
+    const restored = loadAssistantChat() as ChatMessage[];
+    if (restored.length) return restored;
+    return [
+      {
+        id: 'welcome-msg',
+        sender: 'assistant',
+        text: `سلام ${selfName} جان! من ${assistantName}م؛ بگو چی کار کنم برات؟`,
+        timestamp: nowTimeClock(),
+      },
+    ];
+  });
+
+  useEffect(() => {
+    saveAssistantChat(messages);
+  }, [messages]);
 
   const webRecRef = useRef<WebSpeechRecognitionInstance | null>(null);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
@@ -1072,7 +1083,7 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
     callActiveRef.current = true;
     setCallActive(true);
     if (wakeLoopEnabled) await stopNativeWakeWordService();
-    const greet = `سلام ${selfName} جان، من ${assistantName}م، گوشم با توئه؛ بگو چی کار کنم برات؟`;
+    const greet = selfName && selfName !== 'من' ? `سلام ${selfName} جان، من ${assistantName}م، گوشم با توئه؛ بگو چی کار کنم برات؟` : `سلام، من ${assistantName}م، گوشم با توئه؛ بگو چی کار کنم برات؟`;
     appendMessage('assistant', greet);
     if (autoSpeakReplies) {
       await onSpeakText(greet, `پاسخ ${assistantName}`, 'custom', {queue: true, requireComplete: true}).catch(() => {});
@@ -1173,7 +1184,7 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
               <span>دستیار شخصی صوتی و هوشمند روی گوشی {selfName}</span>
             </div>
             <h1 className="mt-2 text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white text-balance">
-              سلام {selfName} جان، من {assistantName}م
+              {selfName && selfName !== 'من' ? `سلام ${selfName} جان، من ${assistantName}م` : `سلام، من ${assistantName}م`}
             </h1>
             <p className="rf-assistant-desc mt-1 text-xs leading-6 text-slate-600 dark:text-slate-300 max-w-2xl">
               با صدای خودت یا تایپ فرمان بگو: ساعت چنده، به {partnerOtherName} پیامک بده، تماس بگیر یا قطع کن، عکس و فیلم بگیر، صدا ضبط کن، سایلنت/ویبره بگذار یا هر سوالی بپرس.

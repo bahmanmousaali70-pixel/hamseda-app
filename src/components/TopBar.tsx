@@ -23,11 +23,10 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import {APP_THEMES, getThemeMeta} from '../data/themes';
 import {toPersianDigits, VOICE_PERSONAS} from '../data/persianLibrary';
 import type {VoiceName} from '../types/app';
 import type {OfflineEngineId} from '../services/speechEngine';
-import type {AppTab, DeviceOwner} from '../types/app';
+import type {AppTab, DeviceOwner, RefighoColorMode} from '../types/app';
 import {usePWAInstall} from '../hooks/usePWAInstall';
 import {RefighoCharacter} from './RefighoCharacter';
 import {openVoiceInputSettingsNative} from '../services/nativeAndroidBridge';
@@ -39,9 +38,9 @@ interface TopBarProps {
   deviceOwner: DeviceOwner;
   selfName: string;
   assistantName: string;
-  theme: AppSettings['theme'];
+  colorMode: RefighoColorMode;
+  onToggleColorMode: () => void;
   masterSpeakerEnabled: boolean;
-  onSelectTheme: (theme: AppSettings['theme']) => void;
   onToggleMasterSpeaker: () => void;
   onRefreshApp: () => void;
   onSelectTab: (tab: AppTab) => void;
@@ -94,9 +93,9 @@ export const TopBar: React.FC<TopBarProps> = ({
   deviceOwner: _deviceOwner,
   selfName,
   assistantName,
-  theme,
+  colorMode,
+  onToggleColorMode,
   masterSpeakerEnabled,
-  onSelectTheme,
   onToggleMasterSpeaker,
   onRefreshApp,
   onSelectTab,
@@ -119,7 +118,6 @@ export const TopBar: React.FC<TopBarProps> = ({
   const {isInstallable, isInstalled, isIOS, install} = usePWAInstall();
   const [showIOSGuide, setShowIOSGuide] = useState(false);
   const [showMoreSheet, setShowMoreSheet] = useState(false);
-  const [showThemeMenu, setShowThemeMenu] = useState(false);
   const [showSettingsMenu, setShowSettingsMenu] = useState(false);
   const [assistantNameDraft, setAssistantNameDraft] = useState('');
   const assistantPhoto = useAssistantPhoto();
@@ -144,7 +142,6 @@ export const TopBar: React.FC<TopBarProps> = ({
     }
   };
 
-  const activeThemeMeta = getThemeMeta(theme);
   const isDrawerTabActive =
     activeTab === 'gratitude' ||
     activeTab === 'voice' ||
@@ -217,6 +214,16 @@ export const TopBar: React.FC<TopBarProps> = ({
           <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-1.5 sm:gap-2">
             <button
               type="button"
+              onClick={onToggleColorMode}
+              aria-label={colorMode === 'day' ? 'حالت شب' : 'حالت روز'}
+              aria-pressed={colorMode === 'day'}
+              title={colorMode === 'day' ? 'حالت شب' : 'حالت روز'}
+              className="rf-color-mode-toggle min-h-[40px] min-w-[40px] px-2 rounded-xl border border-[var(--luxury-border)] bg-[var(--luxury-surface)] text-slate-700 dark:text-amber-300 flex items-center justify-center cursor-pointer shrink-0"
+            >
+              {colorMode === 'day' ? <Moon className="w-5 h-5" /> : <Sun className="w-5 h-5" />}
+            </button>
+            <button
+              type="button"
               onClick={() => { setAssistantNameDraft(assistantName); setShowSettingsMenu(true); }}
               aria-label="تنظیمات و صدای دستیار"
               title="تنظیمات و صدای دستیار"
@@ -224,21 +231,6 @@ export const TopBar: React.FC<TopBarProps> = ({
             >
               <MoreVertical className="w-5 h-5" />
             </button>
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setShowThemeMenu((open) => !open)}
-                aria-label="انتخاب پوسته"
-                aria-expanded={showThemeMenu}
-                title="انتخاب تم و رنگ برنامه"
-                className="min-h-[40px] px-2.5 sm:px-3 rounded-xl border border-[#DFDBD0] dark:border-amber-700/50 bg-white/90 dark:bg-[#171512] text-slate-800 dark:text-amber-200 flex items-center justify-center gap-2 text-xs font-bold cursor-pointer shrink-0 shadow-sm"
-              >
-                <span className="w-3 h-3 rounded-full ring-2 ring-offset-1 ring-current" style={{background: activeThemeMeta.accentColor}} />
-                <span className="hidden sm:inline">پوسته</span>
-                <Moon className="w-4 h-4" />
-              </button>
-            </div>
-
             <button
               type="button"
               onClick={onToggleMasterSpeaker}
@@ -332,8 +324,8 @@ export const TopBar: React.FC<TopBarProps> = ({
 
 
       {showSettingsMenu && (
-        <div className="rf-theme-overlay" role="dialog" aria-label="تنظیمات دستیار" onClick={() => setShowSettingsMenu(false)}>
-          <div className="rf-theme-sheet rf-settings-sheet" onClick={(e) => e.stopPropagation()}>
+        <div className="rf-sheet-overlay" role="dialog" aria-label="تنظیمات دستیار" onClick={() => setShowSettingsMenu(false)}>
+          <div className="rf-sheet rf-settings-sheet" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between gap-3 mb-3">
               <h2 className="text-base font-extrabold">تنظیمات دستیار</h2>
               <button type="button" aria-label="بستن" onClick={() => setShowSettingsMenu(false)} className="min-h-[38px] min-w-[38px] flex items-center justify-center cursor-pointer"><X className="w-5 h-5" /></button>
@@ -386,7 +378,6 @@ export const TopBar: React.FC<TopBarProps> = ({
               <button type="button" className="min-h-[44px] px-4 rounded-xl bg-cyan-600 text-white text-xs font-bold cursor-pointer" onClick={() => { if (assistantNameDraft.trim()) onRenameAssistant(assistantNameDraft.trim()); }}>ثبت</button>
             </div>
             <div className="grid grid-cols-2 gap-2">
-              <button type="button" className="min-h-[46px] rounded-2xl border border-[var(--luxury-border)] text-xs font-bold cursor-pointer" onClick={() => { setShowSettingsMenu(false); setShowThemeMenu(true); }}>پوسته و تم</button>
               <button type="button" className="min-h-[46px] rounded-2xl border border-[var(--luxury-border)] text-xs font-bold cursor-pointer" onClick={() => { setShowSettingsMenu(false); onToggleMasterSpeaker(); }}>{masterSpeakerEnabled ? 'سخنگو: روشن' : 'سخنگو: دستی'}</button>
               <button type="button" className="min-h-[46px] rounded-2xl border border-[var(--luxury-border)] text-xs font-bold cursor-pointer" onClick={() => { setShowSettingsMenu(false); onSelectTab('voice'); }}>کتابخانه صوتی</button>
               <button type="button" className="min-h-[46px] rounded-2xl border border-[var(--luxury-border)] text-xs font-bold cursor-pointer" onClick={() => { setShowSettingsMenu(false); onSelectTab('sync'); }}>همه تنظیمات</button>
@@ -526,7 +517,7 @@ export const TopBar: React.FC<TopBarProps> = ({
               })}
             </div>
 
-            <div className="grid grid-cols-3 gap-2 pt-1">
+            <div className="grid grid-cols-2 gap-2 pt-1">
               <button
                 type="button"
                 onClick={() => {
@@ -542,18 +533,6 @@ export const TopBar: React.FC<TopBarProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  setShowMoreSheet(false);
-                  setShowThemeMenu(true);
-                }}
-                className="min-h-[48px] px-2.5 rounded-xl border border-[#E6E2D8] dark:border-amber-800/50 bg-white dark:bg-[#171512] text-xs font-bold text-slate-800 dark:text-amber-200 flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <Moon className="w-4 h-4" />
-                <span>انتخاب پوسته</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
                   onQuickPlayMorning();
                   setShowMoreSheet(false);
                 }}
@@ -562,48 +541,6 @@ export const TopBar: React.FC<TopBarProps> = ({
                 <Volume2 className="w-4 h-4 text-amber-200 shrink-0" />
                 <span>پیام امروز</span>
               </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {showThemeMenu && (
-        <div className="rf-theme-overlay" role="dialog" aria-modal="true" aria-label="انتخاب پوسته" onClick={() => setShowThemeMenu(false)}>
-          <div className="rf-theme-sheet" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between gap-3 pb-1">
-              <div>
-                <h3 className="text-lg font-black">انتخاب پوسته رفیقو</h3>
-                <p className="text-xs opacity-70 mt-0.5">یک تم انتخاب کنید؛ همان لحظه اعمال می‌شود.</p>
-              </div>
-              <button type="button" onClick={() => setShowThemeMenu(false)} aria-label="بستن انتخاب پوسته" className="min-h-[44px] min-w-[44px] rounded-full border border-[var(--luxury-border)] flex items-center justify-center cursor-pointer">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <div className="mt-4 grid gap-3">
-              {APP_THEMES.map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  aria-pressed={theme === t.id}
-                  onClick={() => { onSelectTheme(t.id); setShowThemeMenu(false); }}
-                  className={`rf-theme-card ${theme === t.id ? 'is-active' : ''}`}
-                >
-                  <span className="rf-theme-preview" style={{background: `radial-gradient(circle at 82% 12%, ${t.accentColor}66, transparent 55%), radial-gradient(circle at 12% 92%, ${t.secondaryColor}59, transparent 55%), ${t.bgPreview}`}} aria-hidden="true">
-                    <span className="absolute right-2.5 top-2.5 block h-2 w-9 rounded-full" style={{background: t.accentColor}} />
-                    <span className="absolute right-2.5 top-5 block h-1.5 w-12 rounded-full" style={{background: t.isDark ? 'rgba(255,255,255,.75)' : 'rgba(23,26,46,.55)'}} />
-                    <span className="absolute bottom-2.5 right-2.5 flex items-end gap-1">
-                      {[7, 12, 9, 15].map((h, i) => (
-                        <i key={i} className="block w-1 rounded-full" style={{height: h, background: `linear-gradient(to top, ${t.accentColor}, ${t.secondaryColor})`}} />
-                      ))}
-                    </span>
-                  </span>
-                  <span className="flex-1 min-w-0">
-                    <span className="block text-[15px] font-black leading-6">{t.label}</span>
-                    <span className="block text-xs leading-6 opacity-70">{t.hint}</span>
-                  </span>
-                  {theme === t.id && <span className="shrink-0 rounded-full px-3 py-1 text-[11px] font-black text-white" style={{background: `linear-gradient(135deg, ${t.accentColor}, ${t.secondaryColor})`}}>فعال</span>}
-                </button>
-              ))}
             </div>
           </div>
         </div>

@@ -6,10 +6,9 @@
 @custom-variant dark (&:where(.dark,.dark *));
 
 /* =====================================================================
-   REFIGHO SHELL v8 — هویت تازه «کاشی و غروب»
-   جوهر عمیق + فیروزه‌ی کاشی ایرانی + مرجان زعفرانی + عاج گرم.
-   فرم امضادار: گوشه‌های طاقی نامتقارن، خط باریک روشن، تایپوگرافی درشت.
-   هیچ رنگ و فرم سبک قبلی (زمرد/طلا/شیشه) نمانده است.
+   هویت یگانه رفیقو — «شب انار و زعفران»
+   جوهر اناری عمیق + عاج گرم + زعفران + پسته. هیچ تم دیگری وجود ندارد.
+   فرم امضادار: گوشه طاقی نامتقارن، دانه‌های انار، نخ زعفرانی، تایپوگرافی درشت.
    ===================================================================== */
 :root{
   --font-sans:"Vazirmatn",system-ui,-apple-system,sans-serif;
@@ -43,8 +42,8 @@ pre,code{max-width:100%;overflow-wrap:anywhere;white-space:pre-wrap}
 .app-shell::before{
   content:"";position:fixed;inset:0;pointer-events:none;z-index:0;opacity:.5;
   background-image:
-    linear-gradient(color-mix(in srgb,var(--luxury-text) 3.5%,transparent) 1px,transparent 1px),
-    linear-gradient(90deg,color-mix(in srgb,var(--luxury-text) 3.5%,transparent) 1px,transparent 1px);
+    radial-gradient(circle 2.2px at 11px 11px,color-mix(in srgb,var(--rf-accent) 42%,transparent) 98%,transparent),
+    radial-gradient(circle 1.6px at 33px 33px,color-mix(in srgb,var(--rf-gold) 38%,transparent) 98%,transparent);
   background-size:44px 44px;
   mask-image:radial-gradient(ellipse 90% 60% at 50% 0%,#000 30%,transparent 78%);
   -webkit-mask-image:radial-gradient(ellipse 90% 60% at 50% 0%,#000 30%,transparent 78%);
@@ -174,10 +173,10 @@ input[type="range"]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;b
 ::-webkit-scrollbar-track{background:transparent}
 
 /* سطح‌های ثابت قدیمی در کد، تابع تم */
-:root[data-theme] .bg-white{background-color:var(--luxury-surface)}
-:root[data-theme] .bg-\[\#FAF9F6\],:root[data-theme] .bg-\[\#F7F6F2\],:root[data-theme] .bg-\[\#F0EEE8\],:root[data-theme] .bg-\[\#F6F8F7\]{background-color:var(--luxury-bg)}
-:root[data-theme] [class*="dark:bg-[#"]{background-color:var(--luxury-subtle)}
-:root[data-theme] .border-\[\#DFDBD0\],:root[data-theme] .border-\[\#E6E2D8\],:root[data-theme] .border-\[\#D9D4C8\]{border-color:var(--luxury-border)}
+:root .bg-white{background-color:var(--luxury-surface)}
+:root .bg-\[\#FAF9F6\],:root .bg-\[\#F7F6F2\],:root .bg-\[\#F0EEE8\],:root .bg-\[\#F6F8F7\]{background-color:var(--luxury-bg)}
+:root [class*="dark:bg-[#"]{background-color:var(--luxury-subtle)}
+:root .border-\[\#DFDBD0\],:root .border-\[\#E6E2D8\],:root .border-\[\#D9D4C8\]{border-color:var(--luxury-border)}
 .dark .bg-slate-50,.dark .bg-slate-100{background-color:var(--luxury-subtle)}
 .dark .bg-emerald-50,.dark .bg-amber-50,.dark .bg-rose-50,.dark .bg-sky-50,.dark .bg-teal-50{background-color:color-mix(in srgb,var(--rf-accent) 17%,var(--luxury-surface))}
 .dark .text-slate-900,.dark .text-slate-800,.dark .text-slate-700{color:var(--luxury-text)}
@@ -185,7 +184,6 @@ input[type="range"]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;b
 .dark .text-emerald-900,.dark .text-emerald-800,.dark .text-emerald-700{color:var(--rf-accent-2)}
 .dark .border-slate-100,.dark .border-slate-200,.dark .border-slate-300{border-color:var(--luxury-border)}
 .dark input,.dark select,.dark textarea{color:var(--luxury-text)}
-:root[data-theme="espresso-sand"] .text-slate-400{color:#8A7860}
 html,body,.app-shell,.luxury-card,.luxury-header,.luxury-dock{transition:background-color .35s ease,border-color .35s ease,color .35s ease}
 
 /* ===== پلیر تازه: صحنه غروب، کاور طاقی، موج زنده ===== */
@@ -295,11 +293,8 @@ html,body,.app-shell,.luxury-card,.luxury-header,.luxury-dock{transition:backgro
   *,*::before,*::after{animation-duration:.01ms !important;animation-iteration-count:1 !important;transition-duration:.01ms !important}
   .rf-eq i{transform:scaleY(.45)}
 }
-:root[data-theme="emerald-pearl"]{color-scheme:dark;--luxury-bg:#0A0F1E;--luxury-surface:#121A30;--luxury-subtle:#18233F;--luxury-border:rgba(94,234,212,.22);--luxury-header:rgba(10,15,30,.9);--luxury-dock:rgba(10,15,30,.94);--luxury-accent:#19B8A6;--luxury-gold:#FF7A59;--luxury-text:#F5EFE4;--luxury-muted:#A8B2CC;--rf-accent:#0E9484;--rf-accent-2:#5EEAD4;--rf-gold:#FF7A59;--rf-player-base:#0B1226;--color-emerald-50:#ECFDF9;--color-emerald-100:#CCFBF1;--color-emerald-200:#99F6E4;--color-emerald-300:#5EEAD4;--color-emerald-400:#2DD4BF;--color-emerald-500:#19B8A6;--color-emerald-600:#0E9484;--color-emerald-700:#0B7A6E;--color-emerald-800:#096357;--color-emerald-900:#074F46;--color-emerald-950:#05332E;--color-amber-50:#FFF4ED;--color-amber-100:#FFE6D5;--color-amber-200:#FFCBA8;--color-amber-300:#FFA87A;--color-amber-400:#FF7A59;--color-amber-500:#F95D3B;--color-amber-600:#E04A2B;--color-amber-700:#B93A21;--color-amber-800:#93301D;--color-amber-900:#772A1B;--color-amber-950:#40150C;--color-slate-50:#F4F6FB;--color-slate-100:#E6EAF4;--color-slate-200:#CBD5EA;--color-slate-300:#A8B2CC;--color-slate-400:#7E8CAE;--color-slate-500:#5F6E8F;--color-slate-600:#495672;--color-slate-700:#39445C;--color-slate-800:#2A3247;--color-slate-900:#1C2334;--color-slate-950:#101625;--color-teal-50:#ECFEFF;--color-teal-100:#CFFAFE;--color-teal-200:#A5F3FC;--color-teal-300:#67E8F9;--color-teal-400:#22D3EE;--color-teal-500:#06B6D4;--color-teal-600:#0891B2;--color-teal-700:#0E7490;--color-teal-800:#155E75;--color-teal-900:#164E63;--color-teal-950:#083344}
-:root[data-theme="velvet-night"]{color-scheme:dark;--luxury-bg:#160A12;--luxury-surface:#22101B;--luxury-subtle:#2E1624;--luxury-border:rgba(251,113,133,.26);--luxury-header:rgba(22,10,18,.9);--luxury-dock:rgba(22,10,18,.94);--luxury-accent:#F43F5E;--luxury-gold:#FFB25E;--luxury-text:#FFF1E6;--luxury-muted:#C4A3B0;--rf-accent:#E11D48;--rf-accent-2:#FB7185;--rf-gold:#FFB25E;--rf-player-base:#1D0B16;--color-emerald-50:#FFF1F2;--color-emerald-100:#FFE4E6;--color-emerald-200:#FECDD3;--color-emerald-300:#FDA4AF;--color-emerald-400:#FB7185;--color-emerald-500:#F43F5E;--color-emerald-600:#E11D48;--color-emerald-700:#BE123C;--color-emerald-800:#9F1239;--color-emerald-900:#881337;--color-emerald-950:#4C0519;--color-amber-50:#FFF7ED;--color-amber-100:#FFEDD5;--color-amber-200:#FED7AA;--color-amber-300:#FFB25E;--color-amber-400:#FB923C;--color-amber-500:#F97316;--color-amber-600:#EA580C;--color-amber-700:#C2410C;--color-amber-800:#9A3412;--color-amber-900:#7C2D12;--color-amber-950:#431407;--color-slate-50:#FAF5F7;--color-slate-100:#F0E4E9;--color-slate-200:#DECBD3;--color-slate-300:#C4A3B0;--color-slate-400:#A37E8D;--color-slate-500:#82616F;--color-slate-600:#664C57;--color-slate-700:#4E3A43;--color-slate-800:#392A31;--color-slate-900:#261C21;--color-slate-950:#170F13;--color-teal-50:#FFF1F2;--color-teal-100:#FFE4E6;--color-teal-200:#FECDD3;--color-teal-300:#F9A8D4;--color-teal-400:#F472B6;--color-teal-500:#EC4899;--color-teal-600:#DB2777;--color-teal-700:#BE185D;--color-teal-800:#9D174D;--color-teal-900:#831843;--color-teal-950:#500724}
-:root[data-theme="plum-noir"]{color-scheme:dark;--luxury-bg:#100B24;--luxury-surface:#1A1236;--luxury-subtle:#241A47;--luxury-border:rgba(167,139,250,.28);--luxury-header:rgba(16,11,36,.9);--luxury-dock:rgba(16,11,36,.94);--luxury-accent:#8B5CF6;--luxury-gold:#6EE7B7;--luxury-text:#F1EDFF;--luxury-muted:#B3A8D9;--rf-accent:#7C3AED;--rf-accent-2:#A78BFA;--rf-gold:#6EE7B7;--rf-player-base:#150E30;--color-emerald-50:#F5F3FF;--color-emerald-100:#EDE9FE;--color-emerald-200:#DDD6FE;--color-emerald-300:#C4B5FD;--color-emerald-400:#A78BFA;--color-emerald-500:#8B5CF6;--color-emerald-600:#7C3AED;--color-emerald-700:#6D28D9;--color-emerald-800:#5B21B6;--color-emerald-900:#4C1D95;--color-emerald-950:#2E1065;--color-amber-50:#ECFDF5;--color-amber-100:#D1FAE5;--color-amber-200:#A7F3D0;--color-amber-300:#6EE7B7;--color-amber-400:#34D399;--color-amber-500:#10B981;--color-amber-600:#059669;--color-amber-700:#047857;--color-amber-800:#065F46;--color-amber-900:#064E3B;--color-amber-950:#022C22;--color-slate-50:#F5F4FB;--color-slate-100:#E9E6F5;--color-slate-200:#D2CBE8;--color-slate-300:#B3A8D9;--color-slate-400:#8F82B8;--color-slate-500:#6E6196;--color-slate-600:#554A75;--color-slate-700:#423A5C;--color-slate-800:#302A44;--color-slate-900:#201B30;--color-slate-950:#130F1F;--color-teal-50:#FDF4FF;--color-teal-100:#FAE8FF;--color-teal-200:#F5D0FE;--color-teal-300:#F0ABFC;--color-teal-400:#E879F9;--color-teal-500:#D946EF;--color-teal-600:#C026D3;--color-teal-700:#A21CAF;--color-teal-800:#86198F;--color-teal-900:#701A75;--color-teal-950:#4A044E}
-:root[data-theme="nordic-linen"]{color-scheme:dark;--luxury-bg:#06182E;--luxury-surface:#0B2440;--luxury-subtle:#10304F;--luxury-border:rgba(56,189,248,.26);--luxury-header:rgba(6,24,46,.9);--luxury-dock:rgba(6,24,46,.94);--luxury-accent:#38BDF8;--luxury-gold:#FB7185;--luxury-text:#EEF7FF;--luxury-muted:#9DBBD6;--rf-accent:#0284C7;--rf-accent-2:#38BDF8;--rf-gold:#FB7185;--rf-player-base:#081E38;--color-emerald-50:#F0F9FF;--color-emerald-100:#E0F2FE;--color-emerald-200:#BAE6FD;--color-emerald-300:#7DD3FC;--color-emerald-400:#38BDF8;--color-emerald-500:#0EA5E9;--color-emerald-600:#0284C7;--color-emerald-700:#0369A1;--color-emerald-800:#075985;--color-emerald-900:#0C4A6E;--color-emerald-950:#082F49;--color-amber-50:#FFF1F2;--color-amber-100:#FFE4E6;--color-amber-200:#FECDD3;--color-amber-300:#FDA4AF;--color-amber-400:#FB7185;--color-amber-500:#F43F5E;--color-amber-600:#E11D48;--color-amber-700:#BE123C;--color-amber-800:#9F1239;--color-amber-900:#881337;--color-amber-950:#4C0519;--color-slate-50:#F2F7FC;--color-slate-100:#E2EDF7;--color-slate-200:#C3D7EA;--color-slate-300:#9DBBD6;--color-slate-400:#7496B5;--color-slate-500:#577691;--color-slate-600:#435D75;--color-slate-700:#33475B;--color-slate-800:#253646;--color-slate-900:#182634;--color-slate-950:#0E1926;--color-teal-50:#ECFEFF;--color-teal-100:#CFFAFE;--color-teal-200:#A5F3FC;--color-teal-300:#67E8F9;--color-teal-400:#22D3EE;--color-teal-500:#06B6D4;--color-teal-600:#0891B2;--color-teal-700:#0E7490;--color-teal-800:#155E75;--color-teal-900:#164E63;--color-teal-950:#083344}
-:root[data-theme="espresso-sand"]{color-scheme:light;--luxury-bg:#FAF3E7;--luxury-surface:#FFFDF8;--luxury-subtle:#F3E8D7;--luxury-border:#E4D3B8;--luxury-header:rgba(250,243,231,.92);--luxury-dock:rgba(255,253,248,.96);--luxury-accent:#C2410C;--luxury-gold:#65A30D;--luxury-text:#2B2118;--luxury-muted:#7A6A58;--rf-accent:#C2410C;--rf-accent-2:#EA580C;--rf-gold:#65A30D;--rf-player-base:#2B1A12;--color-emerald-50:#FFF7ED;--color-emerald-100:#FFEDD5;--color-emerald-200:#FED7AA;--color-emerald-300:#FDBA74;--color-emerald-400:#FB923C;--color-emerald-500:#F97316;--color-emerald-600:#EA580C;--color-emerald-700:#C2410C;--color-emerald-800:#9A3412;--color-emerald-900:#7C2D12;--color-emerald-950:#431407;--color-amber-50:#F7FEE7;--color-amber-100:#ECFCCB;--color-amber-200:#D9F99D;--color-amber-300:#BEF264;--color-amber-400:#A3E635;--color-amber-500:#84CC16;--color-amber-600:#65A30D;--color-amber-700:#4D7C0F;--color-amber-800:#3F6212;--color-amber-900:#365314;--color-amber-950:#1A2E05;--color-slate-50:#FAF6EF;--color-slate-100:#F3EAD9;--color-slate-200:#E4D3B8;--color-slate-300:#C9B18C;--color-slate-400:#A98F68;--color-slate-500:#87714F;--color-slate-600:#6B583E;--color-slate-700:#54452F;--color-slate-800:#3E3323;--color-slate-900:#2B2118;--color-slate-950:#1A130D;--color-teal-50:#F0FDF9;--color-teal-100:#CCFBF1;--color-teal-200:#99F6E4;--color-teal-300:#5EEAD4;--color-teal-400:#2DD4BF;--color-teal-500:#14B8A6;--color-teal-600:#0D9488;--color-teal-700:#0F766E;--color-teal-800:#115E59;--color-teal-900:#134E4A;--color-teal-950:#042F2E}
+/* پالت یگانه «شب انار و زعفران» — همه رنگ‌های برنامه از همین‌جا می‌آیند */
+:root{color-scheme:dark;--luxury-bg:#170B12;--luxury-surface:#24121E;--luxury-subtle:#2F1828;--luxury-border:rgba(255,176,58,.22);--luxury-header:rgba(23,11,18,.92);--luxury-dock:rgba(23,11,18,.96);--luxury-accent:#E63B5C;--luxury-gold:#FFB03A;--luxury-text:#FFF6EA;--luxury-muted:#D8BCC6;--rf-accent:#C21847;--rf-accent-2:#A8D97A;--rf-gold:#FFB03A;--rf-player-base:#1E0D17;--color-emerald-50:#FFF1F4;--color-emerald-100:#FFE0E8;--color-emerald-200:#FFC2D1;--color-emerald-300:#FF94AC;--color-emerald-400:#F95D80;--color-emerald-500:#E63B5C;--color-emerald-600:#C21847;--color-emerald-700:#A1123B;--color-emerald-800:#7E0E30;--color-emerald-900:#5C0A24;--color-emerald-950:#3A0616;--color-amber-50:#FFF8EC;--color-amber-100:#FFEECB;--color-amber-200:#FFDC99;--color-amber-300:#FFC65C;--color-amber-400:#FFB03A;--color-amber-500:#F59300;--color-amber-600:#D97706;--color-amber-700:#B45309;--color-amber-800:#92400E;--color-amber-900:#78350F;--color-amber-950:#451A03;--color-slate-50:#FBF5F0;--color-slate-100:#F3E6DC;--color-slate-200:#E4CFC2;--color-slate-300:#D8BCC6;--color-slate-400:#B893A3;--color-slate-500:#96707F;--color-slate-600:#75525F;--color-slate-700:#573C47;--color-slate-800:#3B2831;--color-slate-900:#24121E;--color-slate-950:#170B12;--color-teal-50:#F4FBEA;--color-teal-100:#E4F5CE;--color-teal-200:#CDEBA6;--color-teal-300:#A8D97A;--color-teal-400:#8CC653;--color-teal-500:#6FA83A;--color-teal-600:#57872C;--color-teal-700:#446A22;--color-teal-800:#33511A;--color-teal-900:#223812;--color-teal-950:#14240A;--color-cyan-50:#F4FBEA;--color-cyan-100:#E4F5CE;--color-cyan-200:#CDEBA6;--color-cyan-300:#A8D97A;--color-cyan-400:#8CC653;--color-cyan-500:#6FA83A;--color-cyan-600:#57872C;--color-cyan-700:#446A22;--color-cyan-800:#33511A;--color-cyan-900:#223812;--color-cyan-950:#14240A;--color-violet-50:#FFF1F4;--color-violet-100:#FFE0E8;--color-violet-200:#FFC2D1;--color-violet-300:#FF94AC;--color-violet-400:#F95D80;--color-violet-500:#E63B5C;--color-violet-600:#C21847;--color-violet-700:#A1123B;--color-violet-800:#7E0E30;--color-violet-900:#5C0A24;--color-violet-950:#3A0616;--color-indigo-50:#FFF8EC;--color-indigo-100:#FFEECB;--color-indigo-200:#FFDC99;--color-indigo-300:#FFC65C;--color-indigo-400:#FFB03A;--color-indigo-500:#F59300;--color-indigo-600:#D97706;--color-indigo-700:#B45309;--color-indigo-800:#92400E;--color-indigo-900:#78350F;--color-indigo-950:#451A03;--color-purple-50:#FFF1F4;--color-purple-100:#FFE0E8;--color-purple-200:#FFC2D1;--color-purple-300:#FF94AC;--color-purple-400:#F95D80;--color-purple-500:#E63B5C;--color-purple-600:#C21847;--color-purple-700:#A1123B;--color-purple-800:#7E0E30;--color-purple-900:#5C0A24;--color-purple-950:#3A0616;--color-blue-50:#FFF8EC;--color-blue-100:#FFEECB;--color-blue-200:#FFDC99;--color-blue-300:#FFC65C;--color-blue-400:#FFB03A;--color-blue-500:#F59300;--color-blue-600:#D97706;--color-blue-700:#B45309;--color-blue-800:#92400E;--color-blue-900:#78350F;--color-blue-950:#451A03;--color-sky-50:#F4FBEA;--color-sky-100:#E4F5CE;--color-sky-200:#CDEBA6;--color-sky-300:#A8D97A;--color-sky-400:#8CC653;--color-sky-500:#6FA83A;--color-sky-600:#57872C;--color-sky-700:#446A22;--color-sky-800:#33511A;--color-sky-900:#223812;--color-sky-950:#14240A}
 
 @keyframes rf2-halo{0%,100%{transform:scale(1);opacity:.75}50%{transform:scale(1.09);opacity:1}}
 @keyframes rf2-spin{to{transform:rotate(360deg)}}
@@ -319,7 +314,7 @@ html,body,.app-shell,.luxury-card,.luxury-header,.luxury-dock{transition:backgro
 .rf2-ring-inner{ inset:5px; border:1.5px solid color-mix(in srgb,var(--rf-gold) 55%,transparent); }
 .rf2-portrait{ position:relative; width:86%; height:86%; border-radius:50%; overflow:hidden;
   box-shadow:0 14px 34px -12px rgba(2,20,18,.55), inset 0 0 0 2px rgba(255,255,255,.25);
-  animation:rf2-float 3.6s ease-in-out infinite; }
+}
 .rf2-portrait img{ width:100%; height:100%; object-fit:cover; display:block; }
 .rf2-shine{ position:absolute; inset:0; border-radius:50%; pointer-events:none;
   background:linear-gradient(135deg, rgba(255,255,255,.35) 0%, transparent 42%); }
@@ -343,17 +338,10 @@ html,body,.app-shell,.luxury-card,.luxury-header,.luxury-dock{transition:backgro
 .rf2-orbit i:nth-child(2){ bottom:8%; left:4%; opacity:.75; }
 .rf2-orbit i:nth-child(3){ bottom:8%; right:4%; opacity:.5; }
 .refigho-character.mood-listening .rf2-halo{ animation-duration:1.2s; }
-.refigho-character.mood-listening .rf2-portrait{ animation:rf2-listen 1.2s ease-in-out infinite; }
-.refigho-character.mood-speaking .rf2-portrait{ animation:rf2-talk-bob .9s ease-in-out infinite; }
-.refigho-character.mood-thinking .rf2-portrait{ animation:rf2-think 1.8s ease-in-out infinite; }
-@keyframes rf2-halo{ 0%,100%{ transform:scale(1); opacity:.75; } 50%{ transform:scale(1.09); opacity:1; } }
+@keyframes rf2-halo{ 0%,100%{ opacity:.7; } 50%{ opacity:1; } }
 @keyframes rf2-spin{ to{ transform:rotate(360deg); } }
-@keyframes rf2-float{ 0%,100%{ transform:translateY(0) scale(1); } 50%{ transform:translateY(-4px) scale(1.015); } }
 @keyframes rf2-shadow{ 0%,100%{ transform:scaleX(1); opacity:.8; } 50%{ transform:scaleX(.86); opacity:.55; } }
 @keyframes rf2-wave{ 0%{ transform:scale(.92); opacity:.75; } 100%{ transform:scale(1.28); opacity:0; } }
-@keyframes rf2-listen{ 0%,100%{ transform:rotate(-2.5deg) translateY(0); } 50%{ transform:rotate(2.5deg) translateY(-3px); } }
-@keyframes rf2-talk-bob{ 0%,100%{ transform:translateY(0) scale(1); } 50%{ transform:translateY(-2.5px) scale(1.02); } }
-@keyframes rf2-think{ 0%,100%{ transform:rotate(-3deg); } 50%{ transform:rotate(2deg) translateY(-2px); } }
 @media (prefers-reduced-motion: reduce){
   .refigho-character *, .refigho-character{ animation:none !important; }
 }
@@ -384,8 +372,6 @@ html,body,.app-shell,.luxury-card,.luxury-header,.luxury-dock{transition:backgro
 .rf3.mood-happy .rf3-arm-right{ animation:rf3-wave-r .55s ease-in-out infinite; }
 @keyframes rf3-wave-l{ 0%,100%{ transform:rotate(-38deg) translateY(-10px);} 50%{ transform:rotate(-18deg) translateY(-12px);} }
 @keyframes rf3-wave-r{ 0%,100%{ transform:rotate(18deg) translateY(-12px);} 50%{ transform:rotate(38deg) translateY(-10px);} }
-.rf3.mood-happy .rf3-body{ animation:rf3-bounce .55s ease-in-out infinite; }
-@keyframes rf3-bounce{ 0%,100%{ transform:translateY(0) scale(1);} 50%{ transform:translateY(-6px) scale(1.02);} }
 .rf3-sparkles{ position:absolute; inset:-10%; pointer-events:none; z-index:3; }
 .rf3-sparkles i{ position:absolute; width:9px; height:9px; border-radius:2px; transform:rotate(45deg);
   background:linear-gradient(135deg,var(--rf-gold),var(--rf-accent)); box-shadow:0 0 12px color-mix(in srgb,var(--rf-gold) 85%,transparent);
@@ -573,11 +559,6 @@ html,body,.app-shell,.luxury-card,.luxury-header,.luxury-dock{transition:backgro
 }
 .rf-full-arch{border-color:color-mix(in srgb,var(--rf-accent-2) 52%,transparent);box-shadow:inset 0 0 70px color-mix(in srgb,var(--rf-accent-2) 22%,transparent),0 0 34px -12px color-mix(in srgb,var(--rf-accent-2) 70%,transparent)}
 .rf-scroll-jump button{background:rgba(10,16,34,.66);border-color:color-mix(in srgb,var(--rf-accent-2) 42%,transparent);color:#F5EFE4;box-shadow:0 14px 32px -12px rgba(0,0,0,.75),0 0 22px -10px color-mix(in srgb,var(--rf-accent-2) 80%,transparent)}
-:root[data-theme="espresso-sand"] .app-shell{background:
-  radial-gradient(ellipse 70% 42% at 85% -6%,rgba(234,88,12,.18),transparent 62%),
-  radial-gradient(ellipse 60% 38% at 6% 10%,rgba(101,163,13,.16),transparent 60%),
-  linear-gradient(180deg,#FDF8EE,#FAF3E7 48%,#F6EBD8)}
-:root[data-theme="espresso-sand"] .app-shell::before{opacity:.35}
 @media (prefers-reduced-motion:reduce){.app-shell::before{animation:none}}
 
 /* ===== Shell v11: stacking fix + opaque surfaces + refined palettes =====
@@ -591,12 +572,6 @@ html,body,.app-shell,.luxury-card,.luxury-header,.luxury-dock{transition:backgro
 .app-shell>nav.rf-shell-dock{position:fixed;left:0;right:0;bottom:0;z-index:50}
 .rf-mini-player{position:fixed;z-index:80}
 .rf-scroll-jump{position:fixed;z-index:70;bottom:calc(188px + env(safe-area-inset-bottom,0px))}
-.rf-theme-overlay{position:fixed;inset:0;z-index:120;display:flex;align-items:flex-end;justify-content:center;background:rgba(3,6,16,.72);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);padding:12px}
-@media (min-width:640px){.rf-theme-overlay{align-items:center}}
-.rf-theme-sheet{width:min(100%,560px);max-height:min(88dvh,720px);overflow-y:auto;overscroll-behavior:contain;border-radius:28px;padding:20px;color:var(--luxury-text);background:var(--luxury-surface);border:1px solid var(--luxury-border);box-shadow:0 40px 90px -30px rgba(0,0,0,.8);animation:rf-player-in .32s var(--ease)}
-.rf-theme-card{display:flex;align-items:center;gap:14px;width:100%;text-align:right;padding:14px;border-radius:20px;border:1.5px solid var(--luxury-border);background:var(--luxury-subtle);color:var(--luxury-text);cursor:pointer}
-.rf-theme-card.is-active{border-color:var(--rf-accent-2);box-shadow:0 0 0 3px color-mix(in srgb,var(--rf-accent-2) 28%,transparent)}
-.rf-theme-preview{width:74px;height:56px;border-radius:14px;flex-shrink:0;position:relative;overflow:hidden;border:1px solid rgba(255,255,255,.18)}
 /* Opaque, calm cards: no see-through stacking, no raw green/brown */
 .luxury-card{backdrop-filter:none;-webkit-backdrop-filter:none;background:linear-gradient(160deg,color-mix(in srgb,var(--luxury-surface) 94%,var(--luxury-text) 4%),var(--luxury-surface) 60%)}
 .rf-shell-header,.rf-shell-dock{background:var(--luxury-header)}
@@ -606,31 +581,18 @@ html,body,.app-shell,.luxury-card,.luxury-header,.luxury-dock{transition:backgro
   box-shadow:0 16px 34px -16px color-mix(in srgb,var(--rf-gold) 75%,transparent),inset 0 1px 0 rgba(255,255,255,.35)}
 .app-shell button.bg-amber-400,.app-shell button.bg-amber-500,.app-shell button.bg-teal-500,.app-shell button.bg-teal-600{
   background:linear-gradient(135deg,var(--rf-gold),var(--rf-accent));color:#fff}
-/* Deep-space default palette */
-:root[data-theme="emerald-pearl"]{--luxury-bg:#070B18;--luxury-surface:#101830;--luxury-subtle:#16203E;--luxury-border:rgba(103,232,249,.20);--luxury-header:rgba(9,13,28,.97);--luxury-dock:rgba(9,13,28,.98);--luxury-accent:#22D3EE;--luxury-gold:#8B5CF6;--luxury-text:#F2F5FF;--luxury-muted:#A5B0D0;--rf-accent:#0891B2;--rf-accent-2:#67E8F9;--rf-gold:#8B5CF6;--rf-player-base:#0A1024;
---color-emerald-50:#ECFEFF;--color-emerald-100:#CFFAFE;--color-emerald-200:#A5F3FC;--color-emerald-300:#67E8F9;--color-emerald-400:#22D3EE;--color-emerald-500:#06B6D4;--color-emerald-600:#0891B2;--color-emerald-700:#0E7490;--color-emerald-800:#155E75;--color-emerald-900:#164E63;--color-emerald-950:#083344;
---color-amber-50:#F5F3FF;--color-amber-100:#EDE9FE;--color-amber-200:#DDD6FE;--color-amber-300:#C4B5FD;--color-amber-400:#A78BFA;--color-amber-500:#8B5CF6;--color-amber-600:#7C3AED;--color-amber-700:#6D28D9;--color-amber-800:#5B21B6;--color-amber-900:#4C1D95;--color-amber-950:#2E1065}
-/* Pearl light palette: clean, indigo/violet, readable */
-:root[data-theme="espresso-sand"]{--luxury-bg:#F6F7FB;--luxury-surface:#FFFFFF;--luxury-subtle:#EEF0F8;--luxury-border:#DDE1F0;--luxury-header:rgba(255,255,255,.97);--luxury-dock:rgba(255,255,255,.98);--luxury-accent:#4F46E5;--luxury-gold:#7C3AED;--luxury-text:#171A2E;--luxury-muted:#5B6280;--rf-accent:#4F46E5;--rf-accent-2:#6366F1;--rf-gold:#7C3AED;--rf-player-base:#141736;
---color-emerald-50:#EEF2FF;--color-emerald-100:#E0E7FF;--color-emerald-200:#C7D2FE;--color-emerald-300:#A5B4FC;--color-emerald-400:#818CF8;--color-emerald-500:#6366F1;--color-emerald-600:#4F46E5;--color-emerald-700:#4338CA;--color-emerald-800:#3730A3;--color-emerald-900:#312E81;--color-emerald-950:#1E1B4B;
---color-amber-50:#FAF5FF;--color-amber-100:#F3E8FF;--color-amber-200:#E9D5FF;--color-amber-300:#D8B4FE;--color-amber-400:#C084FC;--color-amber-500:#A855F7;--color-amber-600:#9333EA;--color-amber-700:#7E22CE;--color-amber-800:#6B21A8;--color-amber-900:#581C87;--color-amber-950:#3B0764;
---color-slate-50:#F8F9FC;--color-slate-100:#EEF0F8;--color-slate-200:#DDE1F0;--color-slate-300:#C3C9E2;--color-slate-400:#98A0C2;--color-slate-500:#6E76A0;--color-slate-600:#545B84;--color-slate-700:#40466B;--color-slate-800:#2C3050;--color-slate-900:#1D2038;--color-slate-950:#12142A}
-:root[data-theme="espresso-sand"] .app-shell{background:radial-gradient(ellipse 70% 42% at 85% -6%,rgba(99,102,241,.16),transparent 62%),radial-gradient(ellipse 60% 38% at 6% 10%,rgba(168,85,247,.12),transparent 60%),linear-gradient(180deg,#FBFCFF,#F6F7FB 48%,#EFF1F9)}
-:root[data-theme="espresso-sand"] .app-shell::before{opacity:.18}
-:root[data-theme="espresso-sand"] .luxury-card{box-shadow:0 24px 48px -30px rgba(49,46,129,.35),inset 0 1px 0 #fff}
-@media (prefers-reduced-motion:reduce){.rf-theme-sheet{animation:none}}
 
 /* ===== Shell v12 FINAL: approved samples =====
-   1) Deep-space navy/black + turquoise nebula, dark glass, cyan luminous edge
-   2) Full player: violet/magenta nebula, orbital ring cover, live wave
-   3) Black-gold theme at same quality. Other themes same level. */
+   1) شب انار و زعفران
+   2) پلیر با همان هویت امضادار
+   3) هیچ تم دیگری وجود ندارد. */
 :root{--arch:28px;--arch-sm:18px;--arch-lg:34px}
 .app-shell{
   background:
     radial-gradient(ellipse 78% 44% at 88% -8%,color-mix(in srgb,var(--rf-accent-2) 34%,transparent),transparent 62%),
     radial-gradient(ellipse 62% 40% at 2% 8%,color-mix(in srgb,var(--rf-gold) 26%,transparent),transparent 60%),
     radial-gradient(ellipse 84% 48% at 50% 116%,color-mix(in srgb,var(--rf-accent) 30%,transparent),transparent 66%),
-    linear-gradient(180deg,#02040A,color-mix(in srgb,var(--luxury-bg) 78%,#02040A) 44%,#03050C);
+    linear-gradient(180deg,#120710,color-mix(in srgb,var(--luxury-bg) 78%,#120710) 44%,#120710);
 }
 .luxury-card{
   border-radius:28px;
@@ -664,72 +626,57 @@ html,body,.app-shell,.luxury-card,.luxury-header,.luxury-dock{transition:backgro
 /* Inline + full player: violet/magenta nebula scene */
 .rf-player,.rf-full-player{color:#FBF7FF}
 .rf-player{
-  border-radius:34px;border:1px solid rgba(217,70,239,.42);
+  border-radius:34px;border:1px solid rgba(230,59,92,.42);
   background:
-    radial-gradient(ellipse 82% 62% at 88% -10%,rgba(217,70,239,.38),transparent 62%),
-    radial-gradient(ellipse 72% 56% at 2% 108%,rgba(124,58,237,.42),transparent 64%),
-    radial-gradient(circle 60% at 50% 30%,rgba(236,72,153,.20),transparent 70%),
+    radial-gradient(ellipse 82% 62% at 88% -10%,rgba(230,59,92,.38),transparent 62%),
+    radial-gradient(ellipse 72% 56% at 2% 108%,rgba(194,24,71,.42),transparent 64%),
+    radial-gradient(circle 60% at 50% 30%,rgba(255,176,58,.20),transparent 70%),
     linear-gradient(164deg,#0B0618,#160B2E 52%,#0A0516);
-  box-shadow:0 42px 88px -28px rgba(0,0,0,.88),0 0 64px -22px rgba(217,70,239,.75),inset 0 1px 0 rgba(255,255,255,.15);
+  box-shadow:0 42px 88px -28px rgba(0,0,0,.88),0 0 64px -22px rgba(230,59,92,.75),inset 0 1px 0 rgba(255,255,255,.15);
 }
 .rf-full-player{
   background:
     radial-gradient(1.6px 1.6px at 40px 70px,rgba(255,255,255,.95),transparent 60%),
     radial-gradient(1.2px 1.2px at 150px 180px,rgba(255,255,255,.7),transparent 60%),
-    radial-gradient(1px 1px at 260px 90px,rgba(240,171,252,.95),transparent 60%),
+    radial-gradient(1px 1px at 260px 90px,rgba(255,201,140,.95),transparent 60%),
     radial-gradient(1.4px 1.4px at 340px 220px,rgba(255,255,255,.85),transparent 60%),
-    radial-gradient(circle 58vw at 50% 27%,rgba(217,70,239,.42),transparent 68%),
-    radial-gradient(ellipse 92% 54% at 90% -8%,rgba(236,72,153,.34),transparent 62%),
-    radial-gradient(ellipse 82% 50% at 0% 106%,rgba(124,58,237,.46),transparent 64%),
-    linear-gradient(180deg,#05030F,#140A2A 52%,#060310);
+    radial-gradient(circle 58vw at 50% 27%,rgba(230,59,92,.42),transparent 68%),
+    radial-gradient(ellipse 92% 54% at 90% -8%,rgba(255,176,58,.34),transparent 62%),
+    radial-gradient(ellipse 82% 50% at 0% 106%,rgba(194,24,71,.46),transparent 64%),
+    linear-gradient(180deg,#170B12,#2A1422 52%,#120710);
   background-size:420px 300px,420px 300px,420px 300px,420px 300px,auto,auto,auto,auto;
 }
-.rf-full-sun{background:radial-gradient(circle,rgba(240,171,252,.75) 0%,rgba(217,70,239,.38) 42%,transparent 70%)}
-.rf-full-arch{border-color:rgba(217,70,239,.5);box-shadow:inset 0 0 72px rgba(168,85,247,.24),0 0 38px -12px rgba(217,70,239,.8)}
+.rf-full-sun{background:radial-gradient(circle,rgba(255,201,140,.75) 0%,rgba(230,59,92,.38) 42%,transparent 70%)}
+.rf-full-arch{border-color:rgba(230,59,92,.5);box-shadow:inset 0 0 72px rgba(230,59,92,.24),0 0 38px -12px rgba(230,59,92,.8)}
 /* Large cover with orbital luminous ring */
 .rf-full-cover,.rf-full-cover-v9{
   border-radius:38px;overflow:visible;
-  border:2px solid rgba(240,171,252,.72);
-  box-shadow:0 52px 104px -32px rgba(0,0,0,.85),0 0 0 7px rgba(255,255,255,.045),0 0 84px -14px rgba(217,70,239,.72);
+  border:2px solid rgba(255,201,140,.72);
+  box-shadow:0 52px 104px -32px rgba(0,0,0,.85),0 0 0 7px rgba(255,255,255,.045),0 0 84px -14px rgba(230,59,92,.72);
 }
 .rf-full-cover img{border-radius:36px}
 .rf-full-cover::before,.rf-full-cover::after{content:"";position:absolute;border-radius:50%;pointer-events:none}
-.rf-full-cover::before{inset:-26px;border:1.5px solid rgba(217,70,239,.5);
-  border-top-color:rgba(255,255,255,.95);border-bottom-color:rgba(236,72,153,.9);
-  box-shadow:0 0 34px -8px rgba(217,70,239,.85),inset 0 0 34px -14px rgba(168,85,247,.8);
+.rf-full-cover::before{inset:-26px;border:1.5px solid rgba(230,59,92,.5);
+  border-top-color:rgba(255,255,255,.95);border-bottom-color:rgba(255,176,58,.9);
+  box-shadow:0 0 34px -8px rgba(230,59,92,.85),inset 0 0 34px -14px rgba(230,59,92,.8);
   animation:rf-orbit-spin 14s linear infinite}
-.rf-full-cover::after{inset:-48px;border:1px dashed rgba(167,139,250,.42);animation:rf-orbit-spin 26s linear infinite reverse}
+.rf-full-cover::after{inset:-48px;border:1px dashed rgba(255,176,58,.42);animation:rf-orbit-spin 26s linear infinite reverse}
 @keyframes rf-orbit-spin{to{transform:rotate(360deg)}}
-.rf-cover-frame{border-radius:34px;background:conic-gradient(from 215deg,#E879F9,#FDF4FF,#EC4899,#8B5CF6,#22D3EE,#E879F9);
-  box-shadow:0 30px 62px -18px rgba(0,0,0,.72),0 0 46px -10px rgba(217,70,239,.68)}
+.rf-cover-frame{border-radius:34px;background:conic-gradient(from 215deg,#F95D80,#FFF6EA,#FFB03A,#C21847,#A8D97A,#F95D80);
+  box-shadow:0 30px 62px -18px rgba(0,0,0,.72),0 0 46px -10px rgba(230,59,92,.68)}
 .rf-cover-inner{border-radius:31px}
-.rf-cover-halo{background:radial-gradient(circle,rgba(217,70,239,.58) 0%,rgba(124,58,237,.36) 50%,transparent 72%)}
-.rf-eq i,.rf-eq-xl i{background:linear-gradient(to top,#7C3AED,#D946EF 58%,#F9A8D4)}
+.rf-cover-halo{background:radial-gradient(circle,rgba(230,59,92,.58) 0%,rgba(194,24,71,.36) 50%,transparent 72%)}
+.rf-eq i,.rf-eq-xl i{background:linear-gradient(to top,#C21847,#E63B5C 58%,#FFC65C)}
 .rf-btn-play{color:#FFF;border:1px solid rgba(249,168,212,.85);
-  background:radial-gradient(circle at 32% 26%,#FBCFE8,#D946EF 52%,#86198F);
-  box-shadow:0 18px 42px -10px rgba(217,70,239,.72),inset 0 1px 0 rgba(255,255,255,.72)}
+  background:radial-gradient(circle at 32% 26%,#FFE0E8,#E63B5C 52%,#7E0E30);
+  box-shadow:0 18px 42px -10px rgba(230,59,92,.72),inset 0 1px 0 rgba(255,255,255,.72)}
 .rf-btn-play.is-playing{animation:rf-play-glow-nebula 2.6s ease-in-out infinite}
-@keyframes rf-play-glow-nebula{0%,100%{box-shadow:0 18px 42px -10px rgba(217,70,239,.65),0 0 0 0 rgba(217,70,239,.42)}50%{box-shadow:0 18px 46px -10px rgba(217,70,239,.85),0 0 0 12px transparent}}
-.rf-btn-lux{border-color:rgba(217,70,239,.42)}
-.rf-btn-lux:hover{border-color:rgba(240,171,252,.78)}
-.rf-progress-fill{background:linear-gradient(to left,#EC4899,#D946EF,#8B5CF6)}
-.rf-player-accent{color:#F0ABFC}
-.rf-live-badge{border-color:rgba(240,171,252,.55)}
-/* Theme palettes at same quality */
-:root[data-theme="velvet-night"]{color-scheme:dark;--luxury-bg:#050505;--luxury-surface:#11100E;--luxury-subtle:#1A1813;--luxury-border:rgba(212,175,55,.34);--luxury-header:rgba(8,8,7,.96);--luxury-dock:rgba(8,8,7,.98);--luxury-accent:#D4AF37;--luxury-gold:#F0D98C;--luxury-text:#F7EFDA;--luxury-muted:#B9AC8D;--rf-accent:#B8912A;--rf-accent-2:#D4AF37;--rf-gold:#F0D98C;--rf-player-base:#0D0B07;
---color-emerald-50:#FBF6E3;--color-emerald-100:#F6EBC4;--color-emerald-200:#EDD98F;--color-emerald-300:#E3C35E;--color-emerald-400:#D4AF37;--color-emerald-500:#BE9A2B;--color-emerald-600:#A37F1F;--color-emerald-700:#856418;--color-emerald-800:#6B4F14;--color-emerald-900:#544010;--color-emerald-950:#2E2308;
---color-amber-50:#FDF9EC;--color-amber-100:#FAF0CF;--color-amber-200:#F3E0A0;--color-amber-300:#EAD07A;--color-amber-400:#E0BE55;--color-amber-500:#D4AF37;--color-amber-600:#B8912A;--color-amber-700:#96731F;--color-amber-800:#785A19;--color-amber-900:#5E4714;--color-amber-950:#33270A;
---color-slate-50:#FAF7EF;--color-slate-100:#F0E9D8;--color-slate-200:#DCD0B4;--color-slate-300:#B9AC8D;--color-slate-400:#978A6C;--color-slate-500:#776B52;--color-slate-600:#5C5240;--color-slate-700:#463E30;--color-slate-800:#322B21;--color-slate-900:#201B14;--color-slate-950:#12100B;
---color-teal-50:#FBF6E3;--color-teal-100:#F6EBC4;--color-teal-200:#EDD98F;--color-teal-300:#E3C35E;--color-teal-400:#D4AF37;--color-teal-500:#BE9A2B;--color-teal-600:#A37F1F;--color-teal-700:#856418;--color-teal-800:#6B4F14;--color-teal-900:#544010;--color-teal-950:#2E2308}
-:root[data-theme="velvet-night"] .app-shell{background:
-  radial-gradient(ellipse 74% 42% at 88% -8%,rgba(212,175,55,.26),transparent 62%),
-  radial-gradient(ellipse 60% 38% at 2% 10%,rgba(240,217,140,.14),transparent 60%),
-  radial-gradient(ellipse 82% 46% at 50% 116%,rgba(184,145,42,.20),transparent 66%),
-  linear-gradient(180deg,#020202,#0A0906 46%,#030302)}
-:root[data-theme="plum-noir"]{--luxury-bg:#0D0618;--luxury-surface:#190D30;--luxury-subtle:#231243;--luxury-border:rgba(217,70,239,.34);--luxury-header:rgba(13,6,24,.96);--luxury-dock:rgba(13,6,24,.98);--luxury-accent:#D946EF;--luxury-gold:#EC4899;--luxury-text:#F8F0FF;--luxury-muted:#C0A8DE;--rf-accent:#A21CAF;--rf-accent-2:#E879F9;--rf-gold:#EC4899;--rf-player-base:#150A2A}
-:root[data-theme="nordic-linen"]{--luxury-bg:#04101F;--luxury-surface:#0A1E36;--luxury-subtle:#0F2A49;--luxury-border:rgba(56,189,248,.34);--luxury-header:rgba(4,16,31,.96);--luxury-dock:rgba(4,16,31,.98);--luxury-accent:#38BDF8;--luxury-gold:#818CF8;--luxury-text:#EEF7FF;--luxury-muted:#9DBBD6;--rf-accent:#0369A1;--rf-accent-2:#7DD3FC;--rf-gold:#818CF8;--rf-player-base:#071A30}
-:root[data-theme="espresso-sand"] .luxury-card{background:linear-gradient(158deg,#FFFFFF,#F8F9FF 60%,#EEF0FF);border-color:#D8DCF2;backdrop-filter:none;box-shadow:0 28px 54px -32px rgba(49,46,129,.38),inset 0 1px 0 #fff}
-:root[data-theme="espresso-sand"] .rf-shell-header,:root[data-theme="espresso-sand"] .rf-shell-dock{background:rgba(255,255,255,.94);border-color:#D8DCF2;box-shadow:0 30px 58px -34px rgba(49,46,129,.4)}
+@keyframes rf-play-glow-nebula{0%,100%{box-shadow:0 18px 42px -10px rgba(230,59,92,.65),0 0 0 0 rgba(230,59,92,.42)}50%{box-shadow:0 18px 46px -10px rgba(230,59,92,.85),0 0 0 12px transparent}}
+.rf-btn-lux{border-color:rgba(230,59,92,.42)}
+.rf-btn-lux:hover{border-color:rgba(255,201,140,.78)}
+.rf-progress-fill{background:linear-gradient(to left,#FFB03A,#E63B5C,#C21847)}
+.rf-player-accent{color:#FFC65C}
+.rf-live-badge{border-color:rgba(255,201,140,.55)}
 @media (prefers-reduced-motion:reduce){.rf-full-cover::before,.rf-full-cover::after,.rf-btn-play.is-playing{animation:none !important}}
 
 /* ===== کم‌اسکرول: دستیار در یک صفحه گوشی ===== */
@@ -790,43 +737,46 @@ html,body,.app-shell,.luxury-card,.luxury-header,.luxury-dock{transition:backgro
 @media(max-height:740px){.rf-assistant-hero .refigho-character{width:118px !important;height:118px !important}}
 @media(max-height:640px){.rf-assistant-hero .refigho-character{width:96px !important;height:96px !important}}
 
-/* ===== دستیار: تیره لوکس، یک صفحه، بدون اسکرول (اصلاح اسکرین‌شات بهمن) ===== */
-.app-shell.rf-shell-assistant{height:100dvh;min-height:0;overflow:hidden;color:#F2F5FF;
-  background:radial-gradient(ellipse 78% 42% at 88% -8%,rgba(103,232,249,.30),transparent 62%),radial-gradient(ellipse 62% 38% at 2% 8%,rgba(139,92,246,.26),transparent 60%),linear-gradient(180deg,#02040A,#070B18 46%,#03050C)}
-.app-shell.rf-shell-assistant>header.rf-shell-header{margin:6px 8px 0;border-radius:24px;background:rgba(9,13,28,.96);border:1px solid rgba(103,232,249,.35);color:#F2F5FF}
+/* ===== دستیار: تیره لوکس، یک صفحه، بدون اسکرول  ===== */
+.app-shell.rf-shell-assistant{height:100dvh;min-height:0;overflow:hidden;color:#FFF6EA;
+  background:radial-gradient(ellipse 78% 42% at 88% -8%,rgba(255,176,58,.30),transparent 62%),radial-gradient(ellipse 62% 38% at 2% 8%,rgba(230,59,92,.26),transparent 60%),linear-gradient(180deg,#120710,#170B12 46%,#120710)}
+.app-shell.rf-shell-assistant>header.rf-shell-header{margin:6px 8px 0;border-radius:24px;background:rgba(23,11,18,.96);border:1px solid rgba(255,176,58,.35);color:#FFF6EA}
 .app-shell.rf-shell-assistant>header>div{padding:.45rem .7rem !important;gap:.4rem !important}
 .app-shell.rf-shell-assistant>header button{min-height:38px !important}
-.app-shell.rf-shell-assistant>nav.rf-shell-dock{background:rgba(9,13,28,.98);border-color:rgba(103,232,249,.35);color:#F2F5FF}
+.app-shell.rf-shell-assistant>nav.rf-shell-dock{background:rgba(23,11,18,.98);border-color:rgba(255,176,58,.35);color:#FFF6EA}
 .app-shell>main.rf-main-assistant{flex:1 1 auto;min-height:0;padding:.5rem .6rem calc(74px + env(safe-area-inset-bottom,0px));overflow:hidden}
-.rf-assistant-page{height:100%;min-height:0;gap:.5rem;color:#F2F5FF;
-  --luxury-surface:#101830;--luxury-subtle:#16203E;--luxury-border:rgba(103,232,249,.22);--luxury-text:#F2F5FF;--luxury-muted:#A5B0D0;--rf-accent:#0891B2;--rf-accent-2:#67E8F9;--rf-gold:#8B5CF6}
-.rf-assistant-page .luxury-card{background:linear-gradient(158deg,rgba(16,24,48,.96),rgba(10,16,36,.97) 60%,rgba(18,24,54,.96));border:1px solid rgba(103,232,249,.30);color:#F2F5FF;box-shadow:0 24px 48px -28px rgba(0,0,0,.85),inset 0 1px 0 rgba(255,255,255,.10)}
+.rf-assistant-page{height:100%;min-height:0;gap:.5rem;color:#FFF6EA;
+  --luxury-surface:#24121E;--luxury-subtle:#2F1828;--luxury-border:rgba(255,176,58,.22);--luxury-text:#FFF6EA;--luxury-muted:#D8BCC6;--rf-accent:#C21847;--rf-accent-2:#A8D97A;--rf-gold:#FFB03A}
+.rf-assistant-page .luxury-card{background:linear-gradient(158deg,rgba(36,18,30,.96),rgba(23,11,18,.97) 60%,rgba(47,24,40,.96));border:1px solid rgba(255,176,58,.30);color:#FFF6EA;box-shadow:0 24px 48px -28px rgba(0,0,0,.85),inset 0 1px 0 rgba(255,255,255,.10)}
 .rf-assistant-hero{padding:.55rem .75rem .65rem !important;overflow:visible}
 .rf-assistant-hero>div:first-child{gap:.35rem !important}
 .rf-assistant-hero .refigho-character{width:104px !important;height:104px !important;margin:0 auto;overflow:visible}
 .rf4-svg{width:100%;height:100%}
 .rf-assistant-hero h1{font-size:1.05rem !important;line-height:1.5 !important;color:#fff !important;margin-top:.1rem !important}
-.rf-assistant-hero p{color:#A5B0D0 !important}
+.rf-assistant-hero p{color:#D8BCC6 !important}
 .rf-assistant-hero .rf-assistant-desc{display:none}
-.rf-assistant-settings-toggle{min-height:32px !important;margin-top:.25rem;color:#CFFAFE;background:rgba(22,32,62,.8)}
-.rf-assistant-hero>div:nth-child(2){margin-top:.5rem !important;padding-top:.5rem !important;border-top-color:rgba(103,232,249,.18) !important;flex-direction:column !important;gap:.45rem !important}
+.rf-assistant-settings-toggle{min-height:32px !important;margin-top:.25rem;color:#FFEECB;background:rgba(47,24,40,.8)}
+.rf-assistant-hero>div:nth-child(2){margin-top:.5rem !important;padding-top:.5rem !important;border-top-color:rgba(255,176,58,.18) !important;flex-direction:column !important;gap:.45rem !important}
 .rf-assistant-hero>div:nth-child(2)>div:first-child{display:grid !important;grid-template-columns:1fr 1fr;gap:.45rem;width:100%}
 .rf-assistant-hero>div:nth-child(2)>div:first-child>button{min-height:46px !important;width:100% !important;padding:.45rem .5rem !important;font-size:.88rem !important;border-radius:16px}
 .rf-assistant-hero>div:nth-child(2)>div:last-child{width:100%}
-.rf-assistant-hero>div:nth-child(2)>div:last-child button{min-height:38px !important;width:100%;justify-content:center;font-size:.78rem;color:#CFFAFE;background:rgba(22,32,62,.75);border-color:rgba(103,232,249,.30)}
+.rf-assistant-hero>div:nth-child(2)>div:last-child button{min-height:38px !important;width:100%;justify-content:center;font-size:.78rem;color:#FFEECB;background:rgba(47,24,40,.75);border-color:rgba(255,176,58,.30)}
 .rf-assistant-body{gap:.5rem}
 .rf-assistant-chat{padding:.55rem .7rem !important}
 .rf-assistant-chat h2,.rf-assistant-quick h2{color:#fff !important}
-.rf-assistant-chat p,.rf-assistant-quick p{color:#A5B0D0 !important}
+.rf-assistant-chat p,.rf-assistant-quick p{color:#D8BCC6 !important}
 .rf-assistant-messages{min-height:0}
-.rf-assistant-chat form input{background:rgba(9,13,28,.9) !important;color:#fff !important;border-color:rgba(103,232,249,.30) !important;min-height:44px !important}
+.rf-assistant-chat form input{background:rgba(23,11,18,.9) !important;color:#fff !important;border-color:rgba(255,176,58,.30) !important;min-height:44px !important}
 .rf-assistant-chat form button{min-height:44px !important}
 .rf-assistant-quick{padding:.5rem .7rem !important}
 @media(max-height:740px){.rf-assistant-hero .refigho-character{width:88px !important;height:88px !important}}
 @media(max-height:640px){.rf-assistant-hero .refigho-character{width:74px !important;height:74px !important}.rf-assistant-hero h1{font-size:.98rem !important}}
 .rf-assistant-chat>div:first-child span{display:none}
 .rf-assistant-chat>div:first-child h2{font-size:.95rem !important;white-space:nowrap}
-.rf-settings-sheet{background:linear-gradient(160deg,#101830,#0A1024);color:#F2F5FF;border-color:rgba(103,232,249,.35)}
+.rf-sheet-overlay{position:fixed;inset:0;z-index:120;display:flex;align-items:flex-end;justify-content:center;background:rgba(10,4,8,.72);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);padding:12px}
+@media (min-width:640px){.rf-sheet-overlay{align-items:center}}
+.rf-sheet{width:min(100%,560px);max-height:min(88dvh,720px);overflow-y:auto;overscroll-behavior:contain;border-radius:28px;padding:20px;color:var(--luxury-text);background:var(--luxury-surface);border:1px solid var(--luxury-border);box-shadow:0 40px 90px -30px rgba(0,0,0,.8);animation:rf-player-in .32s var(--ease)}
+.rf-settings-sheet{background:linear-gradient(160deg,#2A1422,#170B12);color:#FFF6EA;border-color:rgba(255,176,58,.32)}
 
 /* کیبورد: صفحه به ارتفاع دیدنی جمع می‌شود و کادر تایپ بالای کیبورد می‌نشیند */
 .app-shell.rf-shell-assistant{height:var(--rf-visual-height,100dvh)}
@@ -844,7 +794,7 @@ html,body,.app-shell,.luxury-card,.luxury-header,.luxury-dock{transition:backgro
 .rf-assistant-page.rf-keyboard-open .rf-assistant-body{flex:1 1 auto;min-height:0}
 .rf-assistant-page.rf-keyboard-open .rf-assistant-chat{flex:1 1 auto;min-height:0}
 .rf-assistant-page.rf-keyboard-open .rf-assistant-messages{flex:1 1 auto;min-height:0}
-.rf-assistant-page.rf-keyboard-open .rf-chat-form{flex:0 0 auto;background:rgba(9,13,28,.97);z-index:5;padding-bottom:.35rem}
+.rf-assistant-page.rf-keyboard-open .rf-chat-form{flex:0 0 auto;background:rgba(23,11,18,.97);z-index:5;padding-bottom:.35rem}
 .rf-chat-input{caret-color:#67E8F9}
 .rf-chat-input::placeholder{color:#8FA0C4 !important;opacity:1}
 
@@ -863,12 +813,12 @@ html,body,.app-shell,.luxury-card,.luxury-header,.luxury-dock{transition:backgro
 .rf-assistant-hero .refigho-character{width:96px !important;height:96px !important}
 .rf-assistant-hero h1{font-size:1rem !important;line-height:1.45 !important}
 .rf-assistant-status{margin-top:.1rem !important;font-size:.8rem}
-.rf-assistant-actions{margin-top:.5rem !important;padding-top:.5rem !important;border-top-color:rgba(103,232,249,.16) !important}
+.rf-assistant-actions{margin-top:.5rem !important;padding-top:.5rem !important;border-top-color:rgba(255,176,58,.16) !important}
 .rf-primary-actions{display:grid !important;grid-template-columns:1fr 1fr;gap:.5rem;width:100%}
 .rf-primary-actions>button{min-height:48px !important;width:100% !important;padding:.5rem .6rem !important;font-size:.92rem !important;border-radius:16px;white-space:nowrap}
 .rf-wake-wrap{position:absolute;top:.55rem;inset-inline-start:.55rem;width:auto !important;z-index:3}
 .rf-assistant-hero>div:nth-child(2)>div:last-child{width:auto}
-.rf-wake-toggle{min-height:34px !important;width:auto !important;padding:.2rem .65rem !important;font-size:.72rem !important;border-radius:999px;justify-content:center;color:#CFFAFE;background:rgba(22,32,62,.82);border-color:rgba(103,232,249,.32)}
+.rf-wake-toggle{min-height:34px !important;width:auto !important;padding:.2rem .65rem !important;font-size:.72rem !important;border-radius:999px;justify-content:center;color:#FFEECB;background:rgba(47,24,40,.82);border-color:rgba(255,176,58,.32)}
 .rf-wake-dot{width:8px;height:8px;border-radius:999px;background:#64748B;flex:0 0 auto}
 .rf-wake-dot.is-on{background:#34D399;box-shadow:0 0 8px rgba(52,211,153,.9)}
 .rf-stop-chip{grid-column:1 / -1;min-height:38px !important;justify-content:center;font-size:.78rem !important}
@@ -878,7 +828,7 @@ html,body,.app-shell,.luxury-card,.luxury-header,.luxury-dock{transition:backgro
 .rf-assistant-chat{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:.45rem}
 .rf-assistant-messages{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain}
 .rf-assistant-quick{flex:0 0 auto;padding:0 !important;background:transparent;border:0;box-shadow:none}
-.rf-quick-toggle{display:inline-flex !important;align-items:center;gap:.4rem;min-height:36px !important;padding:.2rem .8rem !important;font-size:.78rem;border-radius:999px;border:1px solid rgba(103,232,249,.32);color:#CFFAFE;background:rgba(22,32,62,.75);cursor:pointer}
+.rf-quick-toggle{display:inline-flex !important;align-items:center;gap:.4rem;min-height:36px !important;padding:.2rem .8rem !important;font-size:.78rem;border-radius:999px;border:1px solid rgba(255,176,58,.32);color:#FFEECB;background:rgba(47,24,40,.75);cursor:pointer}
 .rf-quick-chevron{font-size:.85rem;line-height:1}
 .rf-quick-grid{display:none}
 .rf-assistant-quick.rf-open .rf-quick-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.45rem;margin-top:.5rem;max-height:27dvh;overflow-y:auto;overscroll-behavior:contain;padding-inline-end:.15rem}
@@ -905,7 +855,7 @@ html,body,.app-shell,.luxury-card,.luxury-header,.luxury-dock{transition:backgro
 .rf-assistant-page.rf-keyboard-open .rf-assistant-hero .refigho-character{width:42px !important;height:42px !important;margin:0}
 .rf-assistant-page.rf-keyboard-open .rf-assistant-hero h1{display:none}
 .rf-assistant-page.rf-keyboard-open .rf-assistant-status{margin:0 !important}
-.rf-assistant-page.rf-keyboard-open .rf-chat-form{background:rgba(9,13,28,.97);padding-bottom:.3rem}
+.rf-assistant-page.rf-keyboard-open .rf-chat-form{background:rgba(23,11,18,.97);padding-bottom:.3rem}
 /* Live call follows the visible height too, so its type box stays
    above the keyboard and the character steps aside while typing. */
 .rf-live-call{height:var(--rf-visual-height,100dvh);inset:auto;top:0;left:0;right:0}
@@ -942,44 +892,256 @@ html,body,.app-shell,.luxury-card,.luxury-header,.luxury-dock{transition:backgro
 .rf-wake-wrap{position:static;width:100% !important;display:flex;justify-content:flex-end;margin-top:.4rem}
 .rf-assistant-identity>div>div:last-child{max-width:none}
 
-/* ===== چهره عکس دلخواه از گالری =====
-   Round portrait inside the same living ring: breathes when idle, tilts
-   while listening/thinking, nods with a pulsing ring while speaking and
-   bounces when happy. The photo itself is only on this phone. */
-.rf-photo-face{overflow:visible}
+/* چهره عکس دلخواه: دایره تمیز در حلقه ظریف امضادار */
 .rf-photo-disc{position:relative;z-index:2;width:92%;height:92%;border-radius:50%;overflow:hidden;display:block;
-  box-shadow:0 16px 30px -12px rgba(2,32,26,.55),inset 0 0 0 2px rgba(255,255,255,.28);
-  animation:rf2-float 3.6s ease-in-out infinite}
+  box-shadow:0 16px 30px -12px rgba(0,0,0,.6),inset 0 0 0 2px rgba(255,255,255,.22)}
 .rf-photo-disc img{width:100%;height:100%;object-fit:cover;display:block}
-.rf-photo-face.mood-listening .rf-photo-disc{animation:rf2-listen 1.2s ease-in-out infinite}
-.rf-photo-face.mood-listening .rf4-halo{animation-duration:1.2s}
-.rf-photo-face.mood-speaking .rf-photo-disc{animation:rf-photo-talk .8s ease-in-out infinite}
-.rf-photo-face.mood-speaking .rf4-ring{animation:rf2-spin 3.2s linear infinite}
-.rf-photo-face.mood-speaking .rf4-halo{animation-duration:1s}
-.rf-photo-face.mood-thinking .rf-photo-disc{animation:rf2-think 2s ease-in-out infinite}
-.rf-photo-face.mood-happy .rf-photo-disc{animation:rf3-bounce .55s ease-in-out infinite}
-@keyframes rf-photo-talk{0%,100%{transform:rotate(-1.6deg) translateY(0) scale(1)}50%{transform:rotate(1.6deg) translateY(2.5px) scale(1.02)}}
-@media (prefers-reduced-motion: reduce){
-  .rf-photo-face *, .rf-photo-face{animation:none !important}
-}
-/* Living arms + typing hands around the custom photo face */
-.rf-photo-arms{position:absolute;inset:-13% -13% -4% -13%;width:126%;height:117%;pointer-events:none;z-index:3;overflow:visible}
-.rf-photo-arm{transform-box:fill-box}
-.rf-photo-arm-left{transform-origin:92% 92%;animation:rf3-arm-idle-l 3.6s ease-in-out infinite}
-.rf-photo-arm-right{transform-origin:8% 92%;animation:rf3-arm-idle-r 3.6s ease-in-out infinite}
-.rf-photo-face.mood-speaking .rf-photo-arm-left{animation:rf3-gesture-l .72s ease-in-out infinite}
-.rf-photo-face.mood-speaking .rf-photo-arm-right{animation:rf3-gesture-r .72s ease-in-out infinite}
-.rf-photo-face.mood-listening .rf-photo-arm-right{animation:rf3-ear 1.4s ease-in-out infinite}
-.rf-photo-face.mood-happy .rf-photo-arm-left{animation:rf3-wave-l .55s ease-in-out infinite}
-.rf-photo-face.mood-happy .rf-photo-arm-right{animation:rf3-wave-r .55s ease-in-out infinite}
-/* Thinking = typing: both hands come down to an invisible keyboard and tap */
-.rf-photo-face.mood-thinking .rf-photo-arm-left{animation:rf-photo-type-l .38s ease-in-out infinite}
-.rf-photo-face.mood-thinking .rf-photo-arm-right{animation:rf-photo-type-r .38s ease-in-out infinite}
-@keyframes rf-photo-type-l{0%,100%{transform:rotate(38deg) translate(6px,10px)}50%{transform:rotate(44deg) translate(8px,16px)}}
-@keyframes rf-photo-type-r{0%,100%{transform:rotate(-44deg) translate(-8px,16px)}50%{transform:rotate(-38deg) translate(-6px,10px)}}
-.rf-photo-typing{position:absolute;bottom:-4%;left:50%;transform:translateX(-50%);z-index:4;
+/* Living avatar gets room to be seen in the hero (was shrunk to 68px) */
+.rf-assistant-hero .refigho-character{width:124px !important;height:124px !important}
+@media(max-height:760px){.rf-assistant-hero .refigho-character{width:98px !important;height:98px !important}}
+@media(max-height:640px){.rf-assistant-hero .refigho-character{width:78px !important;height:78px !important}}
+
+/* آواتار عکس تمیز: حلقه ظریف زعفرانی و حرکت بسیار ملایم */
+.rf-photo-clean{overflow:visible}
+.rf-photo-halo{position:absolute;inset:-9%;border-radius:50%;pointer-events:none;
+  background:radial-gradient(circle,color-mix(in srgb,var(--rf-gold) 34%,transparent),transparent 68%);
+  animation:rf2-halo 4.6s ease-in-out infinite}
+.rf-photo-ring{position:absolute;inset:0;border-radius:50%;pointer-events:none;z-index:3;
+  border:2px solid color-mix(in srgb,var(--rf-gold) 82%,transparent);
+  box-shadow:0 0 0 5px color-mix(in srgb,var(--rf-accent) 20%,transparent),0 18px 36px -16px rgba(0,0,0,.65)}
+.rf-photo-clean .rf-photo-disc{width:100%;height:100%}
+.rf-photo-typing{position:absolute;bottom:-3%;left:50%;transform:translateX(-50%);z-index:4;
   display:flex;gap:4px;padding:5px 10px;border-radius:99px;
   background:color-mix(in srgb,var(--rf-player-base) 85%,transparent);backdrop-filter:blur(4px)}
 .rf-photo-typing i{width:6px;height:6px;border-radius:50%;background:var(--rf-gold);animation:rf-dot .9s ease-in-out infinite}
 .rf-photo-typing i:nth-child(2){animation-delay:.18s}
 .rf-photo-typing i:nth-child(3){animation-delay:.36s}
+@media (prefers-reduced-motion: reduce){.rf-photo-clean *{animation:none !important}}
+
+/* دانه انار امضادار گوشه کارت‌ها و نخ زعفرانی داک */
+.luxury-card::after{content:"";position:absolute;top:14px;inset-inline-end:14px;width:7px;height:7px;border-radius:50%;
+  background:radial-gradient(circle at 35% 30%,#FFD9A0,var(--rf-gold) 60%,#B45309);
+  box-shadow:0 0 10px color-mix(in srgb,var(--rf-gold) 75%,transparent);pointer-events:none}
+
+/* =====================================================================
+   هویت چندبعدی رفیقو — هم‌رنگ آیکن: آبی عمیق، فیروزه‌ای، کهربایی
+   عمق واقعی: لایه‌های نور، شیشه، لبه روشن، سایه عمیق و برجستگی دکمه‌ها.
+   ===================================================================== */
+:root{
+  --arch:24px;--arch-sm:16px;--arch-lg:30px;
+  --luxury-bg:#04122E;--luxury-surface:#0A2148;--luxury-subtle:#0E2C5C;
+  --luxury-border:rgba(0,213,200,.24);--luxury-header:rgba(4,18,46,.9);--luxury-dock:rgba(4,18,46,.95);
+  --luxury-accent:#1E7BFF;--luxury-gold:#FF9A1F;--luxury-text:#F2F8FF;--luxury-muted:#A9C4E4;
+  --rf-accent:#1E7BFF;--rf-accent-2:#00D5C8;--rf-gold:#FF9A1F;--rf-player-base:#061A3E;
+  --color-emerald-50:#E6FFFB;--color-emerald-100:#C2FFF6;--color-emerald-200:#8FF5EA;--color-emerald-300:#4DE8DB;--color-emerald-400:#1ED8C9;--color-emerald-500:#00C4B8;--color-emerald-600:#00A69C;--color-emerald-700:#00857E;--color-emerald-800:#066B67;--color-emerald-900:#0A4F52;--color-emerald-950:#06333A;
+  --color-teal-50:#E6FFFB;--color-teal-100:#C2FFF6;--color-teal-200:#8FF5EA;--color-teal-300:#4DE8DB;--color-teal-400:#1ED8C9;--color-teal-500:#00C4B8;--color-teal-600:#00A69C;--color-teal-700:#00857E;--color-teal-800:#066B67;--color-teal-900:#0A4F52;--color-teal-950:#06333A;
+  --color-cyan-50:#E6FFFB;--color-cyan-100:#C2FFF6;--color-cyan-200:#8FF5EA;--color-cyan-300:#4DE8DB;--color-cyan-400:#1ED8C9;--color-cyan-500:#00C4B8;--color-cyan-600:#00A69C;--color-cyan-700:#00857E;--color-cyan-800:#066B67;--color-cyan-900:#0A4F52;--color-cyan-950:#06333A;
+  --color-amber-50:#FFF7EA;--color-amber-100:#FFECCB;--color-amber-200:#FFD894;--color-amber-300:#FFBE55;--color-amber-400:#FFA92E;--color-amber-500:#FF9A1F;--color-amber-600:#F07D00;--color-amber-700:#C86400;--color-amber-800:#9C4F04;--color-amber-900:#7A3E08;--color-amber-950:#451F02;
+  --color-slate-50:#F2F8FF;--color-slate-100:#DFECFB;--color-slate-200:#C3D9F2;--color-slate-300:#A9C4E4;--color-slate-400:#84A6CC;--color-slate-500:#6488B3;--color-slate-600:#476B96;--color-slate-700:#315379;--color-slate-800:#1D3A5E;--color-slate-900:#0A2148;--color-slate-950:#04122E;
+  --color-blue-50:#EBF4FF;--color-blue-100:#D6E8FF;--color-blue-200:#ADD1FF;--color-blue-300:#7AB3FF;--color-blue-400:#4A94FF;--color-blue-500:#1E7BFF;--color-blue-600:#0F63E6;--color-blue-700:#0B4DB5;--color-blue-800:#0A3D8C;--color-blue-900:#0A316B;--color-blue-950:#061F47;
+  --color-sky-50:#EBF4FF;--color-sky-100:#D6E8FF;--color-sky-200:#ADD1FF;--color-sky-300:#7AB3FF;--color-sky-400:#4A94FF;--color-sky-500:#1E7BFF;--color-sky-600:#0F63E6;--color-sky-700:#0B4DB5;--color-sky-800:#0A3D8C;--color-sky-900:#0A316B;--color-sky-950:#061F47;
+  --color-violet-50:#EBF4FF;--color-violet-100:#D6E8FF;--color-violet-200:#ADD1FF;--color-violet-300:#7AB3FF;--color-violet-400:#4A94FF;--color-violet-500:#1E7BFF;--color-violet-600:#0F63E6;--color-violet-700:#0B4DB5;--color-violet-800:#0A3D8C;--color-violet-900:#0A316B;--color-violet-950:#061F47;
+  --color-indigo-50:#EBF4FF;--color-indigo-100:#D6E8FF;--color-indigo-200:#ADD1FF;--color-indigo-300:#7AB3FF;--color-indigo-400:#4A94FF;--color-indigo-500:#1E7BFF;--color-indigo-600:#0F63E6;--color-indigo-700:#0B4DB5;--color-indigo-800:#0A3D8C;--color-indigo-900:#0A316B;--color-indigo-950:#061F47;
+  --color-purple-50:#EBF4FF;--color-purple-100:#D6E8FF;--color-purple-200:#ADD1FF;--color-purple-300:#7AB3FF;--color-purple-400:#4A94FF;--color-purple-500:#1E7BFF;--color-purple-600:#0F63E6;--color-purple-700:#0B4DB5;--color-purple-800:#0A3D8C;--color-purple-900:#0A316B;--color-purple-950:#061F47;
+}
+html,body{background:#04122E}
+.app-shell{
+  background:
+    radial-gradient(ellipse 90% 52% at 92% -10%,rgba(0,213,200,.34),transparent 62%),
+    radial-gradient(ellipse 80% 48% at -8% 8%,rgba(30,123,255,.4),transparent 62%),
+    radial-gradient(ellipse 72% 44% at 50% 116%,rgba(255,154,31,.22),transparent 64%),
+    linear-gradient(172deg,#071D47 0%,#04122E 46%,#030D24 100%);
+  background-attachment:fixed;
+}
+.app-shell::before{opacity:.55;
+  background-image:
+    radial-gradient(1.5px 1.5px at 22px 30px,rgba(255,255,255,.9),transparent 60%),
+    radial-gradient(1.1px 1.1px at 96px 112px,rgba(0,213,200,.85),transparent 60%),
+    radial-gradient(1px 1px at 170px 54px,rgba(255,255,255,.65),transparent 60%),
+    radial-gradient(1.3px 1.3px at 248px 140px,rgba(255,190,85,.8),transparent 60%),
+    radial-gradient(1px 1px at 330px 76px,rgba(255,255,255,.6),transparent 60%);
+  background-size:380px 190px;
+  mask-image:radial-gradient(ellipse 100% 70% at 50% 0%,#000 25%,transparent 82%);
+  -webkit-mask-image:radial-gradient(ellipse 100% 70% at 50% 0%,#000 25%,transparent 82%);
+}
+/* کارت شیشه‌ای چندلایه با لبه نورانی و سایه عمیق */
+.luxury-card{
+  border-radius:24px;
+  background:
+    linear-gradient(155deg,rgba(255,255,255,.13),rgba(255,255,255,.03) 34%,transparent 55%),
+    radial-gradient(ellipse 90% 70% at 100% 0%,rgba(0,213,200,.16),transparent 58%),
+    radial-gradient(ellipse 80% 70% at 0% 110%,rgba(255,154,31,.1),transparent 58%),
+    linear-gradient(168deg,#102F63 0%,#0A2148 52%,#071A3C 100%);
+  border:1px solid rgba(122,179,255,.32);
+  box-shadow:
+    0 30px 60px -28px rgba(0,0,0,.78),
+    0 12px 28px -18px rgba(30,123,255,.45),
+    inset 0 1px 0 rgba(255,255,255,.22),
+    inset 0 -1px 0 rgba(0,0,0,.45),
+    inset 1px 0 0 rgba(255,255,255,.06);
+}
+.luxury-card::before{background:linear-gradient(118deg,rgba(255,255,255,.14),transparent 38%,transparent 74%,rgba(0,213,200,.1))}
+.luxury-card::after{background:radial-gradient(circle at 35% 30%,#FFE3B3,#FF9A1F 60%,#C86400);
+  box-shadow:0 0 12px rgba(255,154,31,.8)}
+.app-shell .luxury-card .luxury-card{
+  border-radius:18px;
+  background:linear-gradient(160deg,rgba(255,255,255,.09),rgba(255,255,255,.02) 45%),linear-gradient(168deg,#0E2C5C,#0A2148);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.14),inset 0 -10px 22px -16px rgba(0,0,0,.7),0 14px 28px -20px rgba(0,0,0,.65);
+}
+.luxury-surface-subtle{border-radius:18px;
+  background:linear-gradient(160deg,rgba(255,255,255,.08),rgba(255,255,255,.02)),#0E2C5C;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.13),inset 0 -8px 18px -14px rgba(0,0,0,.65)}
+/* هدر و داک: شیشه شناور با عمق */
+.rf-shell-header,.rf-shell-dock{border-radius:26px;border:1px solid rgba(122,179,255,.34);
+  background:linear-gradient(165deg,rgba(255,255,255,.12),rgba(255,255,255,.02) 42%),linear-gradient(180deg,rgba(13,42,92,.88),rgba(4,18,46,.94));
+  backdrop-filter:blur(22px) saturate(1.45);-webkit-backdrop-filter:blur(22px) saturate(1.45);
+  box-shadow:0 30px 60px -26px rgba(0,0,0,.82),0 10px 30px -18px rgba(0,213,200,.4),inset 0 1px 0 rgba(255,255,255,.24),inset 0 -1px 0 rgba(0,0,0,.5)}
+.rf-shell-header::after{background:linear-gradient(90deg,transparent,#00D5C8,#1E7BFF,#FF9A1F,transparent)}
+.rf-shell-logo{border-radius:16px !important;border:1.5px solid rgba(0,213,200,.65);
+  box-shadow:0 14px 28px -12px rgba(0,0,0,.7),0 0 26px -8px rgba(0,213,200,.75),inset 0 1px 0 rgba(255,255,255,.4)}
+.app-shell nav[aria-label="ناوبری پایین"] button{border-radius:18px}
+.app-shell nav[aria-label="ناوبری پایین"] button[aria-current="page"],
+.app-shell nav[aria-label="ناوبری پایین"] button.bg-amber-400{
+  background:linear-gradient(160deg,#FFBE55,#FF9A1F 55%,#F07D00);color:#2A1602;
+  box-shadow:0 14px 28px -12px rgba(255,154,31,.75),inset 0 1px 0 rgba(255,255,255,.55),inset 0 -2px 0 rgba(0,0,0,.22)}
+/* دکمه‌های برجسته سه‌بعدی */
+.app-shell button{border-radius:16px;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.16),inset 0 -2px 0 rgba(0,0,0,.28),0 12px 24px -16px rgba(0,0,0,.7)}
+.app-shell button:not(:disabled):active{transform:translateY(1.5px) scale(.985);
+  box-shadow:inset 0 2px 8px rgba(0,0,0,.35),0 6px 14px -12px rgba(0,0,0,.7)}
+.app-shell button.bg-emerald-600,.app-shell button.bg-emerald-700,.app-shell button.bg-emerald-800,
+.app-shell button.bg-teal-500,.app-shell button.bg-teal-600{
+  background:linear-gradient(160deg,#4DE8DB 0%,#00C4B8 38%,#1E7BFF 115%);
+  border:1px solid rgba(143,245,234,.65);color:#03222B;
+  box-shadow:0 18px 36px -16px rgba(0,196,184,.8),inset 0 1px 0 rgba(255,255,255,.6),inset 0 -3px 0 rgba(0,0,0,.25)}
+.app-shell button.bg-amber-400,.app-shell button.bg-amber-500{
+  background:linear-gradient(160deg,#FFD894 0%,#FF9A1F 52%,#F07D00 100%);
+  border:1px solid rgba(255,216,148,.7);color:#2A1602;
+  box-shadow:0 18px 36px -16px rgba(255,154,31,.85),inset 0 1px 0 rgba(255,255,255,.65),inset 0 -3px 0 rgba(0,0,0,.25)}
+/* ورودی فرورفته */
+.app-shell input,.app-shell select,.app-shell textarea{border-radius:16px;
+  background:linear-gradient(180deg,rgba(0,0,0,.28),rgba(255,255,255,.04)),#0A2148;
+  border:1px solid rgba(122,179,255,.3);
+  box-shadow:inset 0 3px 10px rgba(0,0,0,.5),inset 0 -1px 0 rgba(255,255,255,.1)}
+.app-shell input:focus,.app-shell select:focus,.app-shell textarea:focus{
+  outline:2px solid rgba(0,213,200,.75);box-shadow:inset 0 3px 10px rgba(0,0,0,.5),0 0 0 4px rgba(0,213,200,.14),0 0 24px -8px rgba(0,213,200,.7)}
+:focus-visible{outline-color:rgba(0,213,200,.85)}
+/* سطح‌های تیره ثابت قدیمی به آبی آیکن برگردند */
+:root .bg-\[\#0E1715\],:root .bg-\[\#121E1C\],:root .bg-\[\#0D1614\],:root .bg-\[\#162724\],
+:root .bg-\[\#111E1B\],:root .bg-\[\#0B1312\]{background-color:#071A3C}
+/* شخصیت پیش‌فرض: ربات چندبعدی آیکن روی صحنه شیشه‌ای، ثابت */
+.rf-hero{position:relative;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;perspective:600px}
+.rf-hero-glow{position:absolute;inset:-22%;border-radius:50%;pointer-events:none;
+  background:radial-gradient(circle,rgba(0,213,200,.5) 0%,rgba(30,123,255,.3) 46%,transparent 72%);
+  animation:rf2-halo 3.4s ease-in-out infinite}
+.rf-hero-orbit{position:absolute;inset:-5%;border-radius:32%;pointer-events:none;
+  border:2px solid transparent;
+  background:conic-gradient(from 210deg,#FF9A1F,#00D5C8,#1E7BFF,#FF9A1F) border-box;
+  -webkit-mask:linear-gradient(#fff 0 0) padding-box,linear-gradient(#fff 0 0);
+  -webkit-mask-composite:xor;mask-composite:exclude;opacity:.9}
+.rf-hero-frame{position:relative;width:100%;height:100%;border-radius:29%;overflow:hidden;
+  transform:rotateX(4deg);
+  box-shadow:0 30px 54px -22px rgba(0,0,0,.85),0 16px 34px -18px rgba(30,123,255,.65),
+    inset 0 1px 0 rgba(255,255,255,.45),inset 0 -14px 26px -18px rgba(0,0,0,.55)}
+.rf-hero-frame img{width:100%;height:100%;object-fit:cover;display:block}
+.rf-hero-glass{position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(122deg,rgba(255,255,255,.34) 0%,rgba(255,255,255,.05) 34%,transparent 52%,rgba(0,213,200,.12) 100%)}
+.rf-hero-floor{position:absolute;bottom:-9%;left:16%;right:16%;height:10%;border-radius:50%;pointer-events:none;
+  background:radial-gradient(ellipse,rgba(0,0,0,.55),transparent 70%)}
+.rf-hero.mood-listening .rf-hero-glow{animation-duration:1.3s}
+.rf-hero.mood-speaking .rf-hero-glow{animation-duration:1.6s}
+@media (prefers-reduced-motion:reduce){.rf-hero-glow{animation:none !important}}
+/* دستیار هم در همان هویت چندبعدی آیکن */
+.app-shell.rf-shell-assistant{color:#F2F8FF;
+  background:radial-gradient(ellipse 85% 46% at 92% -10%,rgba(0,213,200,.36),transparent 62%),radial-gradient(ellipse 75% 42% at -6% 8%,rgba(30,123,255,.42),transparent 62%),radial-gradient(ellipse 70% 40% at 50% 116%,rgba(255,154,31,.2),transparent 64%),linear-gradient(172deg,#071D47,#04122E 48%,#030D24)}
+.app-shell.rf-shell-assistant>header.rf-shell-header{background:linear-gradient(165deg,rgba(255,255,255,.12),rgba(255,255,255,.02) 42%),linear-gradient(180deg,rgba(13,42,92,.9),rgba(4,18,46,.95));border-color:rgba(122,179,255,.34);color:#F2F8FF}
+.app-shell.rf-shell-assistant>nav.rf-shell-dock{background:linear-gradient(165deg,rgba(255,255,255,.1),rgba(255,255,255,.02) 42%),linear-gradient(180deg,rgba(13,42,92,.92),rgba(4,18,46,.97));border-color:rgba(122,179,255,.34);color:#F2F8FF}
+.rf-assistant-page{color:#F2F8FF;--luxury-surface:#0A2148;--luxury-subtle:#0E2C5C;--luxury-border:rgba(0,213,200,.24);--luxury-text:#F2F8FF;--luxury-muted:#A9C4E4;--rf-accent:#1E7BFF;--rf-accent-2:#00D5C8;--rf-gold:#FF9A1F}
+.rf-assistant-page .luxury-card{
+  background:linear-gradient(155deg,rgba(255,255,255,.13),rgba(255,255,255,.03) 34%,transparent 55%),radial-gradient(ellipse 90% 70% at 100% 0%,rgba(0,213,200,.16),transparent 58%),linear-gradient(168deg,#102F63,#0A2148 52%,#071A3C);
+  border:1px solid rgba(122,179,255,.32);color:#F2F8FF;
+  box-shadow:0 30px 60px -28px rgba(0,0,0,.8),0 12px 28px -18px rgba(30,123,255,.45),inset 0 1px 0 rgba(255,255,255,.22),inset 0 -1px 0 rgba(0,0,0,.45)}
+.rf-assistant-hero p{color:#A9C4E4 !important}
+.rf-assistant-settings-toggle{color:#FFE3B3;background:rgba(14,44,92,.85)}
+.rf-assistant-hero>div:nth-child(2){border-top-color:rgba(0,213,200,.2) !important}
+
+/* =====================================================================
+   حالت روز — همان هویت آیکنی رفیقو، فقط روشن
+   آبی عمیق نوشته، فیروزه‌ای و کهربایی آیکن روی آسمان روشن.
+   هیچ تم یا رنگ دیگری وجود ندارد؛ فقط شب/روز.
+   ===================================================================== */
+:root:not(.dark){
+  color-scheme:light;
+  --luxury-bg:#EAF4FF;--luxury-surface:#FFFFFF;--luxury-subtle:#E3F0FF;
+  --luxury-border:rgba(11,77,181,.18);--luxury-header:rgba(244,250,255,.9);--luxury-dock:rgba(244,250,255,.95);
+  --luxury-accent:#0F63E6;--luxury-gold:#F07D00;--luxury-text:#0A2148;--luxury-muted:#476B96;
+  --rf-accent:#0F63E6;--rf-accent-2:#00A69C;--rf-gold:#F07D00;--rf-player-base:#0A316B;
+}
+html:not(.dark),html:not(.dark) body{background:#EAF4FF;color:#0A2148}
+html:not(.dark) .app-shell{color:#0A2148;
+  background:
+    radial-gradient(ellipse 90% 52% at 92% -10%,rgba(0,213,200,.28),transparent 62%),
+    radial-gradient(ellipse 80% 48% at -8% 8%,rgba(30,123,255,.24),transparent 62%),
+    radial-gradient(ellipse 72% 44% at 50% 116%,rgba(255,154,31,.2),transparent 64%),
+    linear-gradient(172deg,#F4FAFF 0%,#EAF4FF 46%,#DCEEFF 100%)}
+html:not(.dark) .app-shell::before{opacity:.35;
+  background-image:
+    radial-gradient(1.5px 1.5px at 22px 30px,rgba(11,77,181,.5),transparent 60%),
+    radial-gradient(1.1px 1.1px at 96px 112px,rgba(0,166,156,.55),transparent 60%),
+    radial-gradient(1px 1px at 170px 54px,rgba(11,77,181,.4),transparent 60%),
+    radial-gradient(1.3px 1.3px at 248px 140px,rgba(240,125,0,.5),transparent 60%)}
+html:not(.dark) .luxury-card{color:#0A2148;border:1px solid rgba(122,179,255,.45);
+  background:
+    linear-gradient(155deg,rgba(255,255,255,.95),rgba(255,255,255,.55) 34%,transparent 55%),
+    radial-gradient(ellipse 90% 70% at 100% 0%,rgba(0,213,200,.16),transparent 58%),
+    radial-gradient(ellipse 80% 70% at 0% 110%,rgba(255,154,31,.12),transparent 58%),
+    linear-gradient(168deg,#FFFFFF 0%,#F0F7FF 52%,#E2F0FF 100%);
+  box-shadow:0 26px 52px -30px rgba(10,49,107,.42),0 10px 24px -18px rgba(30,123,255,.35),
+    inset 0 1px 0 rgba(255,255,255,.95),inset 0 -1px 0 rgba(11,77,181,.1)}
+html:not(.dark) .luxury-card::before{background:linear-gradient(118deg,rgba(255,255,255,.7),transparent 38%,transparent 74%,rgba(0,213,200,.12))}
+html:not(.dark) .app-shell .luxury-card .luxury-card{
+  background:linear-gradient(160deg,rgba(255,255,255,.85),rgba(227,240,255,.6)),#EAF4FF;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 12px 24px -20px rgba(10,49,107,.4)}
+html:not(.dark) .luxury-surface-subtle{
+  background:linear-gradient(160deg,rgba(255,255,255,.85),rgba(227,240,255,.55)),#E3F0FF;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 10px 20px -18px rgba(10,49,107,.35)}
+html:not(.dark) .rf-shell-header,html:not(.dark) .rf-shell-dock{
+  border:1px solid rgba(122,179,255,.5);
+  background:linear-gradient(165deg,rgba(255,255,255,.85),rgba(255,255,255,.35) 42%),linear-gradient(180deg,rgba(244,250,255,.92),rgba(227,240,255,.94));
+  box-shadow:0 26px 52px -28px rgba(10,49,107,.45),0 10px 26px -18px rgba(0,166,156,.35),
+    inset 0 1px 0 rgba(255,255,255,.95),inset 0 -1px 0 rgba(11,77,181,.1)}
+html:not(.dark) .app-shell button{box-shadow:inset 0 1px 0 rgba(255,255,255,.7),inset 0 -2px 0 rgba(11,77,181,.14),0 10px 20px -16px rgba(10,49,107,.45)}
+html:not(.dark) .app-shell input,html:not(.dark) .app-shell select,html:not(.dark) .app-shell textarea{
+  background:linear-gradient(180deg,rgba(11,77,181,.06),rgba(255,255,255,.75)),#F7FBFF;color:#0A2148;
+  border:1px solid rgba(122,179,255,.55);
+  box-shadow:inset 0 2px 8px rgba(10,49,107,.12),inset 0 -1px 0 rgba(255,255,255,.9)}
+html:not(.dark) .app-shell input::placeholder,html:not(.dark) .app-shell textarea::placeholder{color:#6488B3}
+html:not(.dark) :root .bg-white{background-color:#FFFFFF}
+html:not(.dark) .bg-\[\#0E1715\],html:not(.dark) .bg-\[\#121E1C\],html:not(.dark) .bg-\[\#0D1614\],
+html:not(.dark) .bg-\[\#162724\],html:not(.dark) .bg-\[\#111E1B\],html:not(.dark) .bg-\[\#0B1312\]{background-color:#EAF4FF}
+html:not(.dark) .rf-scroll-jump button{background:rgba(244,250,255,.85);color:#0A2148;border-color:rgba(122,179,255,.5)}
+/* دستیار در حالت روز */
+html:not(.dark) .app-shell.rf-shell-assistant{color:#0A2148;
+  background:radial-gradient(ellipse 85% 46% at 92% -10%,rgba(0,213,200,.3),transparent 62%),radial-gradient(ellipse 75% 42% at -6% 8%,rgba(30,123,255,.26),transparent 62%),radial-gradient(ellipse 70% 40% at 50% 116%,rgba(255,154,31,.18),transparent 64%),linear-gradient(172deg,#F4FAFF,#EAF4FF 48%,#DCEEFF)}
+html:not(.dark) .app-shell.rf-shell-assistant>header.rf-shell-header,
+html:not(.dark) .app-shell.rf-shell-assistant>nav.rf-shell-dock{
+  background:linear-gradient(165deg,rgba(255,255,255,.85),rgba(255,255,255,.35) 42%),linear-gradient(180deg,rgba(244,250,255,.94),rgba(227,240,255,.96));
+  border-color:rgba(122,179,255,.5);color:#0A2148}
+html:not(.dark) .rf-assistant-page{color:#0A2148;--luxury-surface:#FFFFFF;--luxury-subtle:#E3F0FF;--luxury-border:rgba(11,77,181,.18);--luxury-text:#0A2148;--luxury-muted:#476B96;--rf-accent:#0F63E6;--rf-accent-2:#00A69C;--rf-gold:#F07D00}
+html:not(.dark) .rf-assistant-page .luxury-card{color:#0A2148;border:1px solid rgba(122,179,255,.45);
+  background:linear-gradient(155deg,rgba(255,255,255,.95),rgba(255,255,255,.55) 34%,transparent 55%),radial-gradient(ellipse 90% 70% at 100% 0%,rgba(0,213,200,.16),transparent 58%),linear-gradient(168deg,#FFFFFF,#F0F7FF 52%,#E2F0FF);
+  box-shadow:0 26px 52px -30px rgba(10,49,107,.42),inset 0 1px 0 rgba(255,255,255,.95)}
+html:not(.dark) .rf-assistant-hero h1,html:not(.dark) .rf-assistant-chat h2,html:not(.dark) .rf-assistant-quick h2{color:#0A2148 !important}
+html:not(.dark) .rf-assistant-hero p,html:not(.dark) .rf-assistant-chat p,html:not(.dark) .rf-assistant-quick p{color:#476B96 !important}
+html:not(.dark) .rf-assistant-settings-toggle{color:#7A3E08;background:rgba(255,236,203,.85)}
+html:not(.dark) .rf-wake-toggle,html:not(.dark) .rf-quick-toggle{color:#0A316B;background:rgba(255,255,255,.85);border-color:rgba(122,179,255,.55)}
+html:not(.dark) .rf-assistant-chat form input{background:#F7FBFF !important;color:#0A2148 !important;border-color:rgba(122,179,255,.55) !important}
+html:not(.dark) .rf-chat-input{color:#0A2148 !important;caret-color:#0F63E6}
+html:not(.dark) .rf-chat-input::placeholder{color:#6488B3 !important}
+html:not(.dark) .rf-assistant-page.rf-keyboard-open .rf-chat-form{background:rgba(234,244,255,.97)}
+html:not(.dark) .rf-sheet{background:#FFFFFF;color:#0A2148;border-color:rgba(122,179,255,.45)}
+html:not(.dark) .rf-settings-sheet{background:linear-gradient(160deg,#FFFFFF,#EAF4FF);color:#0A2148;border-color:rgba(122,179,255,.45)}
+html:not(.dark) .rf-sheet-overlay{background:rgba(10,49,107,.4)}
+html:not(.dark) .rf-assistant-hero>div:nth-child(2)>div:last-child button.rf-wake-toggle{color:#0A316B;background:rgba(255,255,255,.88);border-color:rgba(122,179,255,.55)}
+html:not(.dark) .rf-assistant-messages .bg-emerald-700{color:#FFFFFF}
+html:not(.dark) .rf-assistant-messages .bg-emerald-700 p{color:#FFFFFF !important}

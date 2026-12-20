@@ -27,7 +27,6 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import {APP_THEMES} from '../data/themes';
 import {IS_MYKET_BUILD} from '../services/distribution';
 import {toPersianDigits, VOICE_PERSONAS} from '../data/persianLibrary';
 import {usePWAInstall} from '../hooks/usePWAInstall';
@@ -872,6 +871,14 @@ export const SyncSettingsView: React.FC<SyncSettingsViewProps> = ({
             </button>
             <button
               type="button"
+              onClick={() => onUpdateSettings({reminderVolumeBoost: settings.reminderVolumeBoost === false})}
+              aria-pressed={settings.reminderVolumeBoost !== false}
+              className={`min-h-[42px] px-4 rounded-xl text-xs font-bold text-white cursor-pointer ${settings.reminderVolumeBoost !== false ? 'bg-emerald-700 hover:bg-emerald-800' : 'bg-slate-600 hover:bg-slate-700'}`}
+            >
+              {settings.reminderVolumeBoost !== false ? 'بالا بردن صدا هنگام یادآور روشن است · خاموش کردن' : 'بالا بردن صدا هنگام یادآور خاموش است · روشن کردن'}
+            </button>
+            <button
+              type="button"
               onClick={onRequestNotificationPermission}
               className="min-h-[42px] px-4 rounded-xl border border-emerald-700/40 bg-white dark:bg-[#0B1312] text-emerald-800 dark:text-emerald-200 text-xs font-bold cursor-pointer"
             >
@@ -1131,38 +1138,6 @@ export const SyncSettingsView: React.FC<SyncSettingsViewProps> = ({
             </select>
           </div>
 
-          <div>
-            <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-2">
-              انتخاب پوسته و رنگ نمایش
-            </label>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {APP_THEMES.map((t) => {
-                const selected = settings.theme === t.id;
-                return (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => onUpdateSettings({theme: t.id})}
-                    className={`min-h-[46px] px-3 py-2 rounded-xl border text-right flex items-center gap-2.5 transition-all cursor-pointer ${
-                      selected
-                        ? 'border-emerald-700 bg-emerald-50/90 dark:bg-emerald-950/60 dark:border-amber-400/60 shadow-xs'
-                        : 'border-slate-200 dark:border-emerald-900/60 bg-slate-50/70 dark:bg-[#0B1312]'
-                    }`}
-                  >
-                    <span
-                      className="w-5 h-5 rounded-full shrink-0 border border-black/15"
-                      style={{background: `linear-gradient(135deg, ${t.accentColor}, ${t.secondaryColor})`}}
-                    />
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-xs font-bold text-slate-900 dark:text-white truncate">{t.label}</span>
-                      <span className="block text-[10px] text-slate-500 dark:text-slate-400 truncate">{t.hint}</span>
-                    </span>
-                    {selected && <Check className="w-4 h-4 text-emerald-700 dark:text-amber-300 shrink-0" />}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
         </section>
 
         {/* Manual JSON Backup (Secondary offline method) */}

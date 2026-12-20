@@ -73,26 +73,22 @@ describe('assistant gallery photo face', () => {
     assert.match(top, /removeAssistantPhoto\(\); onChangeAssistantFace\(id\)/);
   });
 
-  it('assistant page and live call both show the living photo face', () => {
+  it('assistant page and live call both show the clean photo avatar', () => {
     const view = read('src/components/AssistantView.tsx');
     assert.equal((view.match(/photoUrl=\{assistantPhoto\}/g) || []).length, 2);
     const character = read('src/components/RefighoCharacter.tsx');
-    assert.match(character, /rf-photo-face/);
+    assert.match(character, /rf-photo-clean/);
+    assert.match(character, /rf-photo-ring/);
     assert.match(character, /rf2-wave/);
-    assert.match(character, /rf2-orbit/);
     assert.match(character, /rf2-eq/);
+    assert.match(character, /rf-photo-typing/);
+    // The cartoon scene (body/laptop/arms) was rejected and must stay gone.
+    assert.doesNotMatch(character, /rf5-|rf-photo-arms|FaceDetector/);
     const css = read('src/index.css');
     assert.match(css, /\.rf-photo-disc\{[^}]*border-radius:50%/);
-    assert.match(css, /\.rf-photo-face\.mood-listening \.rf-photo-disc\{animation:rf2-listen/);
-    assert.match(css, /\.rf-photo-face\.mood-speaking \.rf-photo-disc\{animation:rf-photo-talk/);
-    assert.match(css, /\.rf-photo-face\.mood-thinking \.rf-photo-disc\{animation:rf2-think/);
-    assert.match(css, /\.rf-photo-face\.mood-happy \.rf-photo-disc\{animation:rf3-bounce/);
-    // Living arms: gesture / ear / typing / wave around the untouched photo.
-    assert.match(character, /rf-photo-arms/);
-    assert.match(character, /rf-photo-typing/);
-    assert.match(css, /\.rf-photo-face\.mood-speaking \.rf-photo-arm-left\{animation:rf3-gesture-l/);
-    assert.match(css, /\.rf-photo-face\.mood-listening \.rf-photo-arm-right\{animation:rf3-ear/);
-    assert.match(css, /\.rf-photo-face\.mood-thinking \.rf-photo-arm-left\{animation:rf-photo-type-l/);
-    assert.match(css, /\.rf-photo-face\.mood-happy \.rf-photo-arm-right\{animation:rf3-wave-r/);
+    assert.match(css, /\.rf-photo-clean \.rf-photo-disc\{width:100%;height:100%\}/);
+    // Avatar is completely still: no float/bob/bounce/breathe jump.
+    assert.doesNotMatch(css, /rf2-float|rf2-talk-bob|rf3-bounce|rf-photo-breathe/);
+    assert.doesNotMatch(css, /\.rf5-|\.rf-photo-arms/);
   });
 });
