@@ -1,4 +1,4 @@
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useMemo, useState} from 'react';
 import {SectionHelp} from './SectionHelp';
 import {
   CalendarClock,
@@ -15,6 +15,7 @@ import {
   Play,
   Plus,
   RotateCcw,
+  Search,
   ShieldCheck,
   Sparkles,
   Trash2,
@@ -44,6 +45,16 @@ import {
   subscribeSponsorPlacementSettings,
 } from '../services/sponsorAdsService';
 import type {SponsorPlacementSettings} from '../services/sponsorAdsService';
+import {
+  filterSponsorAds,
+  getSponsorAdDaysRemaining,
+  getSponsorAdElapsedPercent,
+  getSponsorAdStatus,
+  sortSponsorAds,
+  summarizeSponsorAds,
+  SPONSOR_AD_STATUS_LABELS,
+} from '../services/sponsorAdminList';
+import type {SponsorAdSortKey, SponsorAdStatusFilter} from '../services/sponsorAdminList';
 import type {SponsorAdItem, SponsorPackageTier, SponsorAdPlacement} from '../types/app';
 import type {SponsorPricing, MyketCampaignOrder} from '../services/sponsorAdsService';
 
@@ -80,6 +91,9 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
   const [pricingSaving, setPricingSaving] = useState(false);
   const [placements, setPlacements] = useState<SponsorPlacementSettings>(DEFAULT_SPONSOR_PLACEMENTS);
   const [placementsSaving, setPlacementsSaving] = useState(false);
+  const [adSearch, setAdSearch] = useState('');
+  const [adStatusFilter, setAdStatusFilter] = useState<SponsorAdStatusFilter>('all');
+  const [adSortKey, setAdSortKey] = useState<SponsorAdSortKey>('newest');
 
   // Ad Form State
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -523,6 +537,14 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
   };
 
   const liveExclusiveAd = ads.find((a) => isSponsorAdLive(a) && a.packageTier === 'exclusive');
+  const adSummary = useMemo(() => summarizeSponsorAds(ads), [ads]);
+  const visibleAds = useMemo(
+    () => sortSponsorAds(filterSponsorAds(ads, adStatusFilter, adSearch), adSortKey),
+    [ads, adStatusFilter, adSearch, adSortKey]
+  );
+  const formatAdDate = (ms?: number) => (ms && ms > 0 ? new Date(ms).toLocaleDateString('fa-IR') : '—');
+  const placementLabel = (ad: SponsorAdItem) =>
+    ad.placement === 'footer' ? 'فوتر برنامه' : ad.placement === 'both' ? 'امروز + فوتر' : 'صفحه امروز';
 
   return (
     <section className="luxury-card p-6 sm:p-7 space-y-5 border border-amber-400/35">
@@ -1021,9 +1043,79 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
 
             {/* Existing Ads List & Stats */}
             <div className="lg:col-span-6 space-y-3">
-              <div className="text-xs font-bold text-slate-600 dark:text-slate-300">
-                آگهی‌های ثبت‌شده ({toPersianDigits(ads.length)})
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
+                  تبلیغ‌ها ({toPersianDigits(adSummary.total)})
+                </h3>
+                <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+                  {toPersianDigits(adSummary.live)} در حال پخش
+                </span>
               </div>
+
+              <div className="grid grid-cols-3 gap-2 text-center">
+                {[
+                  {label: 'در حال پخش', value: adSummary.live, cls: 'text-emerald-700 dark:text-emerald-300'},
+                  {label: 'در انتظار', value: adSummary.pending, cls: 'text-amber-700 dark:text-amber-300'},
+                  {label: 'تمام‌شده', value: adSummary.finished, cls: 'text-rose-600 dark:text-rose-300'},
+                  {label: 'مجموع نمایش', value: adSummary.impressions, cls: 'text-slate-800 dark:text-slate-100'},
+                  {label: 'مجموع کلیک', value: adSummary.clicks, cls: 'text-slate-800 dark:text-slate-100'},
+                  {label: 'نرخ کلیک', value: `${toPersianDigits(adSummary.ctrPercent)}٪`, cls: 'text-slate-800 dark:text-slate-100'},
+                ].map((item) => (
+                  <div key={item.label} className="rounded-xl border border-[var(--luxury-border)] bg-[var(--luxury-surface)] px-2 py-2.5">
+                    <div className={`text-base font-extrabold ${item.cls}`}>
+                      {typeof item.value === 'number' ? toPersianDigits(item.value) : item.value}
+                    </div>
+                    <div className="mt-0.5 text-[10px] font-semibold text-slate-500 dark:text-slate-400">{item.label}</div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="space-y-2">
+                <label className="relative block">
+                  <Search className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="search"
+                    value={adSearch}
+                    onChange={(e) => setAdSearch(e.target.value)}
+                    placeholder="جستجو در عنوان، برند یا لینک تبلیغ…"
+                    className="min-h-[44px] w-full rounded-xl border border-[var(--luxury-border)] bg-[var(--luxury-surface)] pr-9 pl-3 text-sm text-slate-900 dark:text-white"
+                  />
+                </label>
+                <div className="flex items-center gap-1.5">
+                  {([
+                    {key: 'all', label: 'همه'},
+                    {key: 'live', label: 'فعال'},
+                    {key: 'pending', label: 'در انتظار'},
+                    {key: 'finished', label: 'تمام‌شده'},
+                  ] as Array<{key: SponsorAdStatusFilter; label: string}>).map((tab) => (
+                    <button
+                      key={tab.key}
+                      type="button"
+                      onClick={() => setAdStatusFilter(tab.key)}
+                      className={`min-h-[38px] flex-1 whitespace-nowrap rounded-xl border px-1 text-[11px] font-bold cursor-pointer ${
+                        adStatusFilter === tab.key
+                          ? 'border-emerald-700 bg-emerald-800 text-white dark:border-amber-400 dark:bg-emerald-700'
+                          : 'border-[var(--luxury-border)] bg-[var(--luxury-surface)] text-slate-700 dark:text-slate-200'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                  <select
+                    value={adSortKey}
+                    onChange={(e) => setAdSortKey(e.target.value as SponsorAdSortKey)}
+                    aria-label="مرتب‌سازی تبلیغ‌ها"
+                    className="min-h-[38px] rounded-xl border border-[var(--luxury-border)] bg-[var(--luxury-surface)] px-2 text-xs font-semibold text-slate-800 dark:text-slate-100"
+                  >
+                    <option value="newest">جدیدترین</option>
+                    <option value="endingSoon">نزدیک‌ترین پایان</option>
+                    <option value="mostClicks">بیشترین کلیک</option>
+                    <option value="mostImpressions">بیشترین نمایش</option>
+                    <option value="priority">اولویت نمایش</option>
+                  </select>
+                </div>
+              </div>
+
               {loadingAds ? (
                 <div className="py-10 flex items-center justify-center text-slate-500 gap-2 text-xs">
                   <Loader2 className="w-4 h-4 animate-spin" />
@@ -1033,87 +1125,116 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
                 <div className="rounded-2xl border border-dashed border-[var(--luxury-border)] p-8 text-center text-xs text-slate-500 dark:text-slate-400">
                   هنوز آگهی اسپانسری ثبت نشده است؛ فعلاً بنر پیش‌فرض TapNFC.ir نمایش داده می‌شود.
                 </div>
+              ) : visibleAds.length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-[var(--luxury-border)] p-8 text-center text-xs leading-6 text-slate-500 dark:text-slate-400">
+                  تبلیغی با این جستجو و فیلتر پیدا نشد.
+                  <button
+                    type="button"
+                    onClick={() => { setAdSearch(''); setAdStatusFilter('all'); }}
+                    className="mx-auto mt-2 block font-bold text-emerald-700 dark:text-amber-300 cursor-pointer"
+                  >
+                    پاک‌کردن جستجو و فیلتر
+                  </button>
+                </div>
               ) : (
-                <div className="space-y-3 max-h-[620px] overflow-y-auto pr-0.5">
-                  {ads.map((ad) => {
+                <div className="space-y-3 max-h-[720px] overflow-y-auto pr-0.5">
+                  {visibleAds.map((ad) => {
                     const tierMeta = SPONSOR_PACKAGE_PRESETS[ad.packageTier ?? 'standard'];
-                    const remaining = getDaysRemainingLabel(ad);
+                    const status = getSponsorAdStatus(ad);
+                    const daysRemaining = getSponsorAdDaysRemaining(ad);
+                    const elapsedPercent = getSponsorAdElapsedPercent(ad);
                     const ctr =
                       ad.impressions > 0 ? Math.round((ad.clicks / ad.impressions) * 1000) / 10 : 0;
-                    const liveNow = isSponsorAdLive(ad);
+                    const thumb = sanitizeHttpUrl(ad.imageUrl || '');
 
                     return (
-                      <div
+                      <article
                         key={ad.id}
-                        className={`rounded-2xl border p-4 space-y-3 bg-[var(--luxury-surface)] ${
-                          ad.packageTier === 'exclusive' && liveNow
+                        className={`rounded-2xl border p-3.5 space-y-3 bg-[var(--luxury-surface)] ${
+                          ad.packageTier === 'exclusive' && status === 'live'
                             ? 'border-amber-400/75 ring-1 ring-amber-400/30'
                             : 'border-[var(--luxury-border)]'
                         }`}
                       >
-                        <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-start gap-3">
+                          {thumb ? (
+                            <img src={thumb} alt="" referrerPolicy="no-referrer" className="h-14 w-14 shrink-0 rounded-xl object-cover" />
+                          ) : (
+                            <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-amber-500/80 to-emerald-800 text-lg font-extrabold text-white">
+                              {(ad.brandLabel?.trim() || ad.title).slice(0, 1)}
+                            </div>
+                          )}
                           <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-1.5">
                               <span className="text-sm font-extrabold text-slate-900 dark:text-white truncate">
                                 {ad.title}
                               </span>
                               <span
-                                className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${
-                                  liveNow
+                                className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md ${
+                                  status === 'live'
                                     ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300'
-                                    : remaining.expired
+                                    : status === 'finished'
                                       ? 'bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300'
-                                      : 'bg-slate-200 dark:bg-white/10 text-slate-600 dark:text-slate-400'
+                                      : 'bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300'
                                 }`}
                               >
-                                {liveNow ? 'در حال پخش' : remaining.expired ? 'منقضی شده' : 'متوقف'}
+                                <span className={`h-1.5 w-1.5 rounded-full ${status === 'live' ? 'bg-emerald-500' : status === 'finished' ? 'bg-rose-500' : 'bg-amber-500'}`} />
+                                {SPONSOR_AD_STATUS_LABELS[status]}
                               </span>
                               <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-800 dark:text-amber-200 inline-flex items-center gap-1">
-                                {ad.packageTier === 'exclusive' ? (
-                                  <Crown className="w-3 h-3" />
-                                ) : (
-                                  <Sparkles className="w-3 h-3" />
-                                )}
+                                {ad.packageTier === 'exclusive' ? <Crown className="w-3 h-3" /> : <Sparkles className="w-3 h-3" />}
                                 <span>{tierMeta.shortLabel}</span>
                               </span>
-                              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-[var(--luxury-subtle)] text-slate-600 dark:text-slate-300">
-                                اولویت {toPersianDigits(ad.priority ?? tierMeta.priority)}
-                              </span>
                             </div>
-                            <p className="mt-1 text-xs text-slate-600 dark:text-slate-300 line-clamp-2">
+                            <p className="mt-1 text-xs leading-5 text-slate-600 dark:text-slate-300 line-clamp-2">
                               {ad.description}
                             </p>
+                            <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                              <span>{placementLabel(ad)}</span>
+                              <span>اولویت {toPersianDigits(ad.priority ?? tierMeta.priority)}</span>
+                              {ad.rewarded && <span>پاداشی · {toPersianDigits(ad.rewardCoins)} سکه</span>}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleToggleActive(ad)}
+                            aria-label={ad.active ? 'غیرفعال‌کردن تبلیغ' : 'فعال‌کردن تبلیغ'}
+                            className={`relative h-7 w-12 shrink-0 rounded-full transition-colors cursor-pointer ${ad.active ? 'bg-emerald-600' : 'bg-slate-300 dark:bg-white/20'}`}
+                          >
+                            <span className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow transition-all ${ad.active ? 'right-6' : 'right-1'}`} />
+                          </button>
+                        </div>
+
+                        <div className="grid grid-cols-3 gap-2 text-center">
+                          <div className="rounded-lg bg-[var(--luxury-subtle)] px-1 py-1.5">
+                            <div className="inline-flex items-center gap-1 text-xs font-extrabold text-slate-800 dark:text-slate-100"><Eye className="h-3.5 w-3.5" />{toPersianDigits(ad.impressions)}</div>
+                            <div className="text-[9px] text-slate-500">نمایش</div>
+                          </div>
+                          <div className="rounded-lg bg-[var(--luxury-subtle)] px-1 py-1.5">
+                            <div className="inline-flex items-center gap-1 text-xs font-extrabold text-slate-800 dark:text-slate-100"><MousePointerClick className="h-3.5 w-3.5" />{toPersianDigits(ad.clicks)}</div>
+                            <div className="text-[9px] text-slate-500">کلیک · {toPersianDigits(ctr)}٪</div>
+                          </div>
+                          <div className="rounded-lg bg-[var(--luxury-subtle)] px-1 py-1.5">
+                            <div className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
+                              {daysRemaining === null ? 'دائم' : daysRemaining > 0 ? `${toPersianDigits(daysRemaining)} روز` : 'تمام‌شده'}
+                            </div>
+                            <div className="text-[9px] text-slate-500">باقی‌مانده</div>
                           </div>
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500 dark:text-slate-400">
-                          <span className="inline-flex items-center gap-1">
-                            <Eye className="w-3.5 h-3.5" />
-                            <span>{toPersianDigits(ad.impressions)} نمایش</span>
-                          </span>
-                          <span className="inline-flex items-center gap-1">
-                            <MousePointerClick className="w-3.5 h-3.5" />
-                            <span>
-                              {toPersianDigits(ad.clicks)} کلیک ({toPersianDigits(ctr)}٪)
-                            </span>
-                          </span>
-                          <span className="inline-flex items-center gap-1 text-[10px]">
-                            اولویت {toPersianDigits(ad.priority ?? 5)} · {toPersianDigits(ad.durationDays ?? 0)} روز
-                          </span>
-                          <span className="inline-flex items-center gap-1">
-                            <CalendarClock className="w-3.5 h-3.5" />
-                            <span>{remaining.text}</span>
-                          </span>
-                          <a
-                            href={sanitizeHttpUrl(ad.linkUrl) || '#'}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 text-emerald-700 dark:text-amber-300 hover:underline mr-auto"
-                            dir="ltr"
-                          >
-                            <span>{ad.linkUrl.replace(/^https?:\/\//i, '').slice(0, 24)}</span>
-                            <ExternalLink className="w-3 h-3" />
-                          </a>
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                            <span className="inline-flex items-center gap-1"><CalendarClock className="h-3.5 w-3.5" />شروع: {formatAdDate(ad.createdAt)}</span>
+                            <span>پایان: {ad.expiresAt ? formatAdDate(ad.expiresAt) : 'بدون پایان'}</span>
+                          </div>
+                          {elapsedPercent !== null && (
+                            <div className="h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-white/10" aria-hidden="true">
+                              <div
+                                className={`h-full rounded-full ${status === 'finished' ? 'bg-rose-500' : daysRemaining !== null && daysRemaining <= 2 ? 'bg-amber-500' : 'bg-emerald-500'}`}
+                                style={{width: `${elapsedPercent}%`}}
+                              />
+                            </div>
+                          )}
                         </div>
 
                         <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-[var(--luxury-border)]">
@@ -1121,58 +1242,61 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
                             <button
                               type="button"
                               onClick={() => onPreviewAd(ad)}
-                              className="min-h-[36px] px-2.5 rounded-lg bg-emerald-700/10 dark:bg-amber-400/15 text-xs font-bold text-emerald-800 dark:text-amber-300 flex items-center gap-1 cursor-pointer"
+                              className="min-h-[38px] px-3 rounded-lg bg-emerald-700/10 dark:bg-amber-400/15 text-xs font-bold text-emerald-800 dark:text-amber-300 flex items-center gap-1 cursor-pointer"
                             >
                               <Eye className="w-3.5 h-3.5" />
-                              <span>پیش‌نمایش</span>
+                              <span>پیش‌نمایش کاربر</span>
                             </button>
                           )}
                           <button
                             type="button"
-                            onClick={() => handleToggleActive(ad)}
-                            className="min-h-[36px] px-2.5 rounded-lg bg-[var(--luxury-subtle)] text-xs font-semibold text-slate-700 dark:text-slate-200 flex items-center gap-1 cursor-pointer"
+                            onClick={() => startEditing(ad)}
+                            className="min-h-[38px] px-3 rounded-lg bg-[var(--luxury-subtle)] text-xs font-semibold text-slate-700 dark:text-slate-200 flex items-center gap-1 cursor-pointer"
                           >
-                            {ad.active ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-                            <span>{ad.active ? 'توقف' : 'فعال'}</span>
+                            <Edit3 className="w-3.5 h-3.5" />
+                            <span>ویرایش</span>
                           </button>
-                          {[1, 7, 14, 30].map((days) => (
+                          {[7, 30].map((days) => (
                             <button
                               key={days}
                               type="button"
                               onClick={() => handleExtendDays(ad, days)}
-                              className="min-h-[36px] px-2.5 rounded-lg bg-[var(--luxury-subtle)] text-xs font-semibold text-emerald-700 dark:text-emerald-300 flex items-center gap-1 cursor-pointer"
+                              className="min-h-[38px] px-2.5 rounded-lg bg-[var(--luxury-subtle)] text-xs font-semibold text-emerald-700 dark:text-emerald-300 flex items-center gap-1 cursor-pointer"
                             >
-                              {days === 30 && <CalendarClock className="w-3.5 h-3.5" />}
-                              <span>+{toPersianDigits(days)} روز</span>
+                              <CalendarClock className="w-3.5 h-3.5" />
+                              <span>تمدید {toPersianDigits(days)} روز</span>
                             </button>
                           ))}
                           <button
                             type="button"
                             onClick={() => handleResetStats(ad)}
-                            className="min-h-[36px] px-2.5 rounded-lg bg-[var(--luxury-subtle)] text-xs font-semibold text-slate-600 dark:text-slate-300 flex items-center gap-1 cursor-pointer"
+                            className="min-h-[38px] px-2.5 rounded-lg bg-[var(--luxury-subtle)] text-xs font-semibold text-slate-600 dark:text-slate-300 flex items-center gap-1 cursor-pointer"
                             title="صفر کردن آمار نمایش و کلیک"
                           >
                             <RotateCcw className="w-3.5 h-3.5" />
                             <span>ریست آمار</span>
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => startEditing(ad)}
-                            className="min-h-[36px] px-2.5 rounded-lg bg-[var(--luxury-subtle)] text-xs font-semibold text-slate-700 dark:text-slate-200 flex items-center gap-1 cursor-pointer"
-                          >
-                            <Edit3 className="w-3.5 h-3.5" />
-                            <span>ویرایش</span>
-                          </button>
+                          {sanitizeHttpUrl(ad.linkUrl) && (
+                            <a
+                              href={sanitizeHttpUrl(ad.linkUrl) || '#'}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="min-h-[38px] px-2.5 rounded-lg bg-[var(--luxury-subtle)] text-xs font-semibold text-emerald-700 dark:text-amber-300 flex items-center gap-1"
+                            >
+                              <ExternalLink className="w-3.5 h-3.5" />
+                              <span>مقصد</span>
+                            </a>
+                          )}
                           <button
                             type="button"
                             onClick={() => handleDelete(ad)}
-                            className="min-h-[36px] px-2.5 rounded-lg text-xs font-semibold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 flex items-center gap-1 cursor-pointer mr-auto"
+                            className="min-h-[38px] px-2.5 rounded-lg text-xs font-semibold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 flex items-center gap-1 cursor-pointer mr-auto"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                             <span>حذف</span>
                           </button>
                         </div>
-                      </div>
+                      </article>
                     );
                   })}
                 </div>

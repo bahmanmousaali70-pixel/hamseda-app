@@ -766,6 +766,12 @@ function mapDocToSponsorAd(id: string, data: Record<string, unknown>): SponsorAd
     impressions: typeof data.impressions === 'number' ? data.impressions : 0,
     clicks: typeof data.clicks === 'number' ? data.clicks : 0,
     createdByUid: String(data.createdByUid || 'php-admin'),
+    createdAt: (() => {
+      const raw = data.createdAt ?? data.created_at;
+      if (typeof raw === 'number') return raw > 0 && raw < 1e12 ? raw * 1000 : raw;
+      if (typeof raw === 'string' && raw) return Date.parse(raw.replace(' ', 'T') + (raw.includes('Z') ? '' : 'Z')) || 0;
+      return 0;
+    })(),
   };
 }
 
