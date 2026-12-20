@@ -24,3 +24,11 @@ describe('radio playback never silent', () => {
     assert.ok(client.includes('resolve(false), 20000'));
   });
 });
+describe('all curated stations play via the internal gateway', () => {
+  it('dead Persian Vibe swapped for gateway-reachable station in client and server', () => {
+    assert.ok(client.includes('replaceDeadCuratedStation'));
+    assert.ok(client.includes('https://www.miblradio.com.au/mibl3'));
+    assert.ok(php.includes('curated_mibl_persian'));
+    assert.ok(!php.includes('aydayazdani'));
+  });
+});

@@ -74,6 +74,15 @@ function directMediaCandidates(item: MusicTrack): string[] {
   })));
 }
 
+// Persian Vibe is unreachable from the Iranian gateway server (502), so it
+// can never play without a VPN. Swap it for a station the gateway serves.
+export function replaceDeadCuratedStation(station: MusicTrack): MusicTrack {
+  if (station.id === 'curated_persian_vibe' || String(station.streamUrl || '').includes('aydayazdani.com')) {
+    return {...station, id: 'curated_mibl_persian', title: 'رادیو فارسی (موزیک ایرانی)', artist: 'MIBL Persian · موسیقی فارسی', streamUrl: 'https://www.miblradio.com.au/mibl3'};
+  }
+  return station;
+}
+
 function resolveDirectMediaUrl(url: string): string {
   // Resolve the server-provided audio gateway against the configured Cloud Run API host.
   // A relative /api path would otherwise point at the local Capacitor WebView origin.
@@ -216,7 +225,7 @@ export function useMediaPlayer(opts: {
   const [radioStations, setRadioStations] = useState<MusicTrack[]>(() => {
     try {
       const raw = localStorage.getItem(RADIO_STORAGE_KEY);
-      return raw ? (JSON.parse(raw) as MusicTrack[]).filter((station)=>!isRestrictedRadioStation(station) && directMediaCandidates(station).length > 0) : [];
+      return raw ? (JSON.parse(raw) as MusicTrack[]).map(replaceDeadCuratedStation).filter((station)=>!isRestrictedRadioStation(station) && directMediaCandidates(station).length > 0) : [];
     } catch {
       return [];
     }
@@ -749,7 +758,7 @@ export function useMediaPlayer(opts: {
         // Blocked (political/religious/news/talk) and unplayable stations
         // never show; Parsa only on exact full-name search, and then alone.
         const seenStreamUrls = new Set<string>();
-        let list = (Array.isArray(parsed.data.stations) ? parsed.data.stations : []).filter((station) => {
+        let list = (Array.isArray(parsed.data.stations) ? parsed.data.stations : []).map(replaceDeadCuratedStation).filter((station) => {
           if (isRestrictedRadioStation(station, allowParsa) || directMediaCandidates(station).length === 0) return false;
           const key = station.streamUrl || station.id;
           if (seenStreamUrls.has(key)) return false;
