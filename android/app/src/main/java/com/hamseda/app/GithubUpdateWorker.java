@@ -23,6 +23,9 @@ import java.io.*;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -74,8 +77,7 @@ public class GithubUpdateWorker extends Worker {
 
             JSONArray assets=selected.optJSONArray("assets");
             JSONObject manifestAsset=findAsset(assets,"update-manifest.json");
-            JSONObject fullAsset=findAsset(assets,"refigho.apk");
-            if(manifestAsset==null || fullAsset==null) return Result.success();
+            if(manifestAsset==null) return Result.success();
             // Keep the prepared APK under the cache root declared in
             // file_paths.xml; FileProvider rejects paths outside its roots.
             work=new File(new File(context.getCacheDir(),"refigho-apk-update"),"background-"+System.currentTimeMillis());
@@ -98,32 +100,79 @@ public class GithubUpdateWorker extends Worker {
             }
 
             File readyApk=null;
-            String mode=manifest.optString("mode","full");
-            if("bsdiff".equals(mode)){
-                try {
-                    File base=new File(context.getPackageManager().getApplicationInfo(context.getPackageName(),0).sourceDir);
-                    if(!sha256(base).equalsIgnoreCase(manifest.optString("baseSha256",""))) throw new IOException("Installed base APK hash mismatch");
-                    JSONObject patchAsset=findAsset(assets,manifest.optString("patchAsset","refigho.apk.patch"));
-                    if(patchAsset==null) throw new IOException("Patch asset missing");
-                    File patch=new File(work,"update.patch");
-                    downloadWithFallback(patchAsset,patch,MAX_APK_BYTES);
-                    if(!sha256(patch).equalsIgnoreCase(manifest.optString("patchSha256",""))) throw new IOException("Patch hash mismatch");
-                    File reconstructed=new File(work,"refigho-reconstructed.apk");
-                    ApkDeltaPatcher.apply(base,patch,reconstructed);
-                    verifyTarget(context,reconstructed,manifest);
-                    readyApk=reconstructed;
-                } catch(Throwable patchError) {
-                    // Error (e.g. NoClassDefFoundError from R8-stripped delta
-                    // classes) must fall back, never kill the process.
-                    android.util.Log.w("RefighoUpdater","Delta update failed; falling back to full APK",patchError);
+            try {
+                // Exact direct or chained delta only. For example an installed
+                // 1677 phone follows 1677 -> 1678 -> 1679. The background
+                // worker can never ask for full-download confirmation, so it
+                // must never silently download the full APK.
+                List<JSONObject> edges=new ArrayList<>();
+                for(int i=0;i<releases.length();i++){
+                    JSONObject release=releases.getJSONObject(i);
+                    String releaseTag=release.optString("tag_name","");
+                    if(!release.optBoolean("prerelease",false) || release.optBoolean("draft",false) ||
+                       !releaseTag.startsWith("dev-v")) continue;
+                    String version=releaseTag.substring("dev-v".length());
+                    if(!isNewer(version,installedVersion) || isNewer(version,targetVersion)) continue;
+                    JSONArray releaseAssets=release.optJSONArray("assets");
+                    JSONObject edgeManifestAsset=findAsset(releaseAssets,"update-manifest.json");
+                    JSONObject edgePatchAsset=findAsset(releaseAssets,"refigho.apk.patch");
+                    if(edgeManifestAsset==null || edgePatchAsset==null) continue;
+                    try {
+                        File edgeManifestFile=new File(work,"manifest-"+version+".json");
+                        downloadWithFallback(edgeManifestAsset,edgeManifestFile,2*1024*1024);
+                        JSONObject edge=new JSONObject(readText(new FileInputStream(edgeManifestFile),2*1024*1024));
+                        if(!"refigho-apk-delta-v1".equals(edge.optString("format","")) ||
+                           !context.getPackageName().equals(edge.optString("packageName","")) ||
+                           !"bsdiff".equals(edge.optString("mode","")) ||
+                           !version.equals(edge.optString("targetVersion",""))) continue;
+                        edge.put("_patchAsset",edgePatchAsset);
+                        edges.add(edge);
+                    } catch(Throwable edgeError) {
+                        android.util.Log.w("RefighoUpdater","Delta manifest unavailable for "+version,edgeError);
+                    }
                 }
+                edges.sort(Comparator.comparing(edge -> edge.optString("targetVersion",""),
+                        (a,b) -> isNewer(a,b) ? 1 : isNewer(b,a) ? -1 : 0));
+
+                File chainCurrent=new File(context.getPackageManager().getApplicationInfo(context.getPackageName(),0).sourceDir);
+                String chainVersion=installedVersion;
+                String chainSha=sha256(chainCurrent);
+                while(!targetVersion.equals(chainVersion)){
+                    JSONObject edge=null;
+                    for(JSONObject candidate:edges){
+                        String candidateTarget=candidate.optString("targetVersion","");
+                        if(chainVersion.equals(candidate.optString("baseVersion","")) &&
+                           isNewer(candidateTarget,chainVersion) && !isNewer(candidateTarget,targetVersion)){
+                            edge=candidate;
+                            break;
+                        }
+                    }
+                    if(edge==null) throw new IOException("No exact delta path from "+installedVersion+" to "+targetVersion);
+                    if(!chainSha.equalsIgnoreCase(edge.optString("baseSha256","")))
+                        throw new IOException("Delta base APK hash mismatch at "+chainVersion);
+                    JSONObject patchAsset=edge.getJSONObject("_patchAsset");
+                    File patch=new File(work,"update-"+edge.optString("targetVersion","")+".patch");
+                    downloadWithFallback(patchAsset,patch,MAX_APK_BYTES);
+                    if(patch.length()<1 || patch.length()>=edge.optLong("targetSize",0) ||
+                       !sha256(patch).equalsIgnoreCase(edge.optString("patchSha256","")))
+                        throw new IOException("Patch verification failed at "+chainVersion);
+                    File reconstructed=new File(work,"refigho-"+edge.optString("targetVersion","")+".apk");
+                    ApkDeltaPatcher.apply(chainCurrent,patch,reconstructed);
+                    verifyTarget(context,reconstructed,edge);
+                    chainCurrent=reconstructed;
+                    chainVersion=edge.optString("targetVersion","");
+                    chainSha=edge.optString("targetSha256","");
+                }
+                verifyTarget(context,chainCurrent,manifest);
+                readyApk=chainCurrent;
+            } catch(Throwable patchError) {
+                // Error (e.g. NoClassDefFoundError from R8-stripped delta
+                // classes) must stop here, never kill the process and never
+                // fall back silently to the full APK.
+                android.util.Log.w("RefighoUpdater","Exact delta path unavailable; full APK not downloaded in background",patchError);
+                return Result.success();
             }
-            if(readyApk==null){
-                File full=new File(work,"refigho-full.apk");
-                downloadWithFallback(fullAsset,full,MAX_APK_BYTES);
-                verifyTarget(context,full,manifest);
-                readyApk=full;
-            }
+            if(readyApk==null) return Result.success();
             showInstallNotification(context,readyApk,targetVersion,tag);
             return Result.success();
         } catch(Throwable error) {

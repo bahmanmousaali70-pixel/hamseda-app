@@ -16,13 +16,28 @@ export interface RefighoDownloadState {
   patchPartBytes: number;
   fullPartBytes: number;
   targetVersion: string;
+  mode?: 'delta' | 'full' | '';
+  baseVersion?: string;
+}
+
+export interface RefighoApkDeltaStep {
+  baseVersion: string;
+  targetVersion: string;
+  manifestUrl: string;
+  patchUrl: string;
 }
 
 interface RefighoUpdaterPlugin {
   addListener(eventName: 'downloadProgress', listenerFunc: (event: RefighoDownloadProgress) => void): Promise<PluginListenerHandle>;
   fetchReleases(): Promise<{json: string}>;
   getInstalledAppVersion(): Promise<{version: string; versionCode: number}>;
-  downloadAndInstallApk(options: {manifestUrl: string; patchUrl?: string; fullUrl: string}): Promise<{version: string; mode: 'delta' | 'full'; size: number; installerOpened: boolean}>;
+  downloadAndInstallApk(options: {
+    manifestUrl: string;
+    patchUrl?: string;
+    fullUrl: string;
+    steps?: RefighoApkDeltaStep[];
+    allowFullDownload?: boolean;
+  }): Promise<{version: string; mode: 'delta' | 'full'; size: number; installerOpened: boolean}>;
   pauseDownload(): Promise<{paused: boolean; active: boolean}>;
   getDownloadState(): Promise<RefighoDownloadState>;
   installBundle(options: {
@@ -84,6 +99,8 @@ export async function installRefighoApkUpdate(options: {
   manifestUrl: string;
   patchUrl?: string;
   fullUrl: string;
+  steps?: RefighoApkDeltaStep[];
+  allowFullDownload?: boolean;
 }): Promise<{version: string; mode: 'delta' | 'full'; size: number}> {
   if (!Capacitor.isNativePlatform()) {
     throw new Error('نصب مستقیم APK فقط در نسخه اندروید رفیقو در دسترس است.');

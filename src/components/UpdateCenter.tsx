@@ -3,6 +3,7 @@ import type {PluginListenerHandle} from '@capacitor/core';
 import {Bell, CheckCircle2, Download, Pause, Play, RefreshCw, ShieldCheck} from 'lucide-react';
 import {IS_MYKET_BUILD, MYKET_APP_INTENT_URL, MYKET_APP_URL} from '../services/distribution';
 import {addRefighoDownloadProgressListener, fetchRefighoReleases, getRefighoDownloadState, getRefighoInstalledVersion, installRefighoApkUpdate, installRefighoWebUpdate, isDownloadPausedError, isNativeUpdaterAvailable, pauseRefighoDownload, type RefighoDownloadProgress, type WebUpdateMode} from '../services/nativeUpdater';
+import {compareUpdateVersions, planApkUpdate, resumablePartialBytes, type ApkDeltaStep, type ApkUpdatePlan} from '../services/updatePlanner';
 
 type ReleaseAsset = {id?: number; name: string; browser_download_url: string; size: number};
 const TAP_UPDATE_BASE = 'https://tapnfc.ir/refigho-api/api/updates';
@@ -78,17 +79,22 @@ const DirectUpdateCenter: React.FC<UpdateCenterProps> = ({requestNonce = 0, auto
   const [paused, setPaused] = useState(false);
   const [apkManifestInfo, setApkManifestInfo] = useState<{baseVersion: string; patchSize: number; targetSize: number; mode: string} | null>(null);
   const [partialBytes, setPartialBytes] = useState(0);
+  const [apkPlan, setApkPlan] = useState<ApkUpdatePlan | null>(null);
+  const [showFullConfirmation, setShowFullConfirmation] = useState(false);
+  const [explicitFullConfirmed, setExplicitFullConfirmed] = useState(false);
   const current = document.querySelector('meta[name="app-version"]')?.getAttribute('content') || '0.0.0';
   const native = isNativeUpdaterAvailable();
 
   const check = useCallback(async () => {
-    setBusy(true); setError('');
+    setBusy(true); setError(''); setShowFullConfirmation(false); setExplicitFullConfirmed(false);
     try {
       // On Android, use the native HTTP client to avoid WebView CORS/network fetch failures.
       // The current development release is always within the first 100 GitHub releases.
+      let installedVersion = current;
       if (native) {
         const installed = await getRefighoInstalledVersion();
-        setInstalledNativeVersion(installed.version);
+        installedVersion = installed.version || current;
+        setInstalledNativeVersion(installedVersion);
       }
       const releases: Release[] = withProxiedAssets(native
         ? await fetchRefighoReleases() as Release[]
@@ -113,8 +119,6 @@ const DirectUpdateCenter: React.FC<UpdateCenterProps> = ({requestNonce = 0, auto
       const candidates = releases
         .filter(item =>
           item.prerelease && item.tag_name.startsWith('dev-v') &&
-          item.assets?.some(asset => asset.name === 'refigho-web-full.zip') &&
-          item.assets?.some(asset => asset.name === 'refigho-web-delta.zip') &&
           item.assets?.some(asset => asset.name === 'update-manifest.json') &&
           item.assets?.some(asset => asset.name === 'refigho.apk')
         )
@@ -122,27 +126,78 @@ const DirectUpdateCenter: React.FC<UpdateCenterProps> = ({requestNonce = 0, auto
       const latest = candidates[0] || null;
       setRelease(latest || null);
       setChecked(true);
-      const manifestAsset = latest?.assets?.find(asset => asset.name === 'update-manifest.json');
-      if (manifestAsset) {
-        try {
-          const manifestResponse = await fetch(proxiedAssetUrl(manifestAsset), {cache: 'no-store'});
-          if (manifestResponse.ok) {
-            const info = await manifestResponse.json() as {baseVersion?: string; patchSize?: number; targetSize?: number; mode?: string};
-            setApkManifestInfo({baseVersion: info.baseVersion || '', patchSize: info.patchSize || 0, targetSize: info.targetSize || 0, mode: info.mode || ''});
+      const latestVersion = latest?.tag_name.replace(/^dev-v/, '') || '';
+      let nextPlan: ApkUpdatePlan | null = null;
+      if (latest && compareUpdateVersions(latestVersion, installedVersion) > 0) {
+        // Read every intermediate manifest, not only the newest one. An
+        // installed 1677 phone can then follow 1677 -> 1678 -> 1679 even
+        // though the newest manifest alone is based on 1678.
+        const relevant = candidates.filter(item => {
+          const version = item.tag_name.replace(/^dev-v/, '');
+          return compareUpdateVersions(version, installedVersion) > 0 &&
+            compareUpdateVersions(version, latestVersion) <= 0;
+        });
+        let manifestFailures = 0;
+        const stepResults = await Promise.all(relevant.map(async item => {
+          const version = item.tag_name.replace(/^dev-v/, '');
+          const manifestAsset = item.assets?.find(asset => asset.name === 'update-manifest.json');
+          const patchAsset = item.assets?.find(asset => asset.name === 'refigho.apk.patch');
+          if (!manifestAsset) { manifestFailures++; return null; }
+          try {
+            const manifestResponse = await fetch(proxiedAssetUrl(manifestAsset), {cache: 'no-store'});
+            if (!manifestResponse.ok) throw new Error('manifest HTTP ' + manifestResponse.status);
+            const info = await manifestResponse.json() as {
+              baseVersion?: string; targetVersion?: string; patchSize?: number;
+              targetSize?: number; mode?: string;
+            };
+            if (version === latestVersion) {
+              setApkManifestInfo({
+                baseVersion: info.baseVersion || '', patchSize: info.patchSize || 0,
+                targetSize: info.targetSize || 0, mode: info.mode || '',
+              });
+            }
+            if (info.mode !== 'bsdiff' || info.targetVersion !== version || !patchAsset) return null;
+            return {
+              baseVersion: info.baseVersion || '',
+              targetVersion: version,
+              manifestUrl: proxiedAssetUrl(manifestAsset),
+              patchUrl: proxiedAssetUrl(patchAsset),
+              patchSize: info.patchSize || patchAsset.size || 0,
+              targetSize: info.targetSize || 0,
+            } satisfies ApkDeltaStep;
+          } catch {
+            manifestFailures++;
+            return null;
           }
-        } catch { /* size line falls back to asset sizes */ }
+        }));
+        const steps = stepResults.filter((step): step is ApkDeltaStep => !!step);
+        nextPlan = planApkUpdate(installedVersion, latestVersion, steps);
+        if (nextPlan.kind === 'full-confirmation' && manifestFailures > 0) {
+          // An unread manifest might contain the missing delta link. Do not
+          // claim that only the full APK exists, and never start it silently.
+          nextPlan = null;
+          setNotice('بررسی دلتای نسخه نصب‌شده کامل نشد؛ دانلود کامل خودکار شروع نمی‌شود. اتصال را بررسی کن و دوباره «بررسی مجدد» را بزن.');
+        }
+      } else {
+        setApkManifestInfo(null);
       }
+      setApkPlan(nextPlan);
       const state = await getRefighoDownloadState();
       if (state?.active) setInstalling(true);
-      if (state && latest && state.targetVersion === latest.tag_name.replace(/^dev-v/, '')) {
-        setPartialBytes(Math.max(state.patchPartBytes || 0, state.fullPartBytes || 0));
+      // Only a partial belonging to the selected delta plan is resumable.
+      // An old paused full APK (for example 0.3 MB of 151.6 MB) is ignored
+      // here and is never resumed automatically.
+      setPartialBytes(resumablePartialBytes(state, nextPlan, false));
+      if (nextPlan?.kind === 'delta') {
+        setPaused(false);
+        setDownloadProgress(previous => previous?.stage === 'apk-full' ? null : previous);
       }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'خطا در بررسی به‌روزرسانی');
     } finally {
       setBusy(false);
     }
-  }, [native]);
+  }, [native, current]);
 
   useEffect(() => {
     if (!native) return;
@@ -185,23 +240,43 @@ const DirectUpdateCenter: React.FC<UpdateCenterProps> = ({requestNonce = 0, auto
   const apkUpdateAvailable = !!release && !!apkManifest && !!apkFull &&
     compareVersions(release.tag_name.replace(/^dev-v/, ''), native ? (installedNativeVersion || current) : current) > 0;
 
-  const installApk = async () => {
+  const installApk = async (allowFullDownload = false) => {
     if (!apkManifest || !apkFull) return;
+    if (!apkPlan || apkPlan.kind === 'none') {
+      setError('مسیر دلتای نسخه نصب‌شده هنوز مشخص نیست؛ دانلود کامل خودکار شروع نمی‌شود. دوباره بررسی کن.');
+      return;
+    }
+    if (apkPlan.kind === 'full-confirmation' && !allowFullDownload) {
+      setShowFullConfirmation(true);
+      return;
+    }
     setInstalling(true); setPaused(false); setError(''); setNotice('');
+    setDownloadProgress(null);
+    if (apkPlan.kind === 'delta') setPartialBytes(0);
     try {
       const result = await installRefighoApkUpdate({
         manifestUrl: proxiedAssetUrl(apkManifest),
         patchUrl: apkPatch ? proxiedAssetUrl(apkPatch) : undefined,
         fullUrl: proxiedAssetUrl(apkFull),
+        steps: apkPlan.kind === 'delta' ? apkPlan.steps : undefined,
+        allowFullDownload,
       });
       const mb = (result.size / (1024 * 1024)).toFixed(1);
       setNotice('نسخه ' + result.version + ' آماده نصب است (' + (result.mode === 'delta' ? 'دلتا' : 'بسته کامل') + '، ' + mb + ' مگابایت). پنجره نصب اندروید باز شد.');
     } catch (cause) {
+      const message = cause instanceof Error ? cause.message : '';
       if (isDownloadPausedError(cause)) setPaused(true);
-      else setError(cause instanceof Error ? cause.message : 'دریافت یا آماده‌سازی APK ناموفق بود.');
+      else if (/FULL_CONFIRMATION_REQUIRED/.test(message)) setShowFullConfirmation(true);
+      else setError(message || 'دریافت یا آماده‌سازی APK ناموفق بود.');
     } finally {
       setInstalling(false);
     }
+  };
+
+  const confirmFullDownload = () => {
+    setExplicitFullConfirmed(true);
+    setShowFullConfirmation(false);
+    void installApk(true);
   };
 
   const install = async () => {
@@ -243,14 +318,24 @@ const DirectUpdateCenter: React.FC<UpdateCenterProps> = ({requestNonce = 0, auto
     }
   };
 
-  const deltaApplies = !!apkManifestInfo && apkManifestInfo.mode === 'bsdiff' &&
-    apkManifestInfo.baseVersion === (installedNativeVersion || current) && apkManifestInfo.patchSize > 0;
-  const apkDownloadBytes = deltaApplies ? apkManifestInfo!.patchSize
-    : (apkManifestInfo?.targetSize || apkFull?.size || 0);
+  const deltaApplies = apkPlan?.kind === 'delta';
+  const fullBytes = apkManifestInfo?.targetSize || apkFull?.size || 0;
+  const apkDownloadBytes = deltaApplies ? apkPlan.totalPatchSize : fullBytes;
+  const progressBelongsToPlan = !!downloadProgress && (
+    downloadProgress.stage === 'web' ||
+    (apkPlan?.kind === 'delta' && downloadProgress.stage === 'apk-delta') ||
+    (apkPlan?.kind === 'full-confirmation' && explicitFullConfirmed && downloadProgress.stage === 'apk-full')
+  );
   const pauseDownload = async () => { await pauseRefighoDownload(); };
   const resumeDownload = () => {
-    if (downloadProgress?.stage === 'web') void install();
-    else void installApk();
+    if (downloadProgress?.stage === 'web') { void install(); return; }
+    if (apkPlan?.kind === 'delta') { void installApk(false); return; }
+    if (apkPlan?.kind === 'full-confirmation' && explicitFullConfirmed) { void installApk(true); return; }
+    // A stale paused full download is not resumed. Show the transparent
+    // confirmation instead, or start the delta plan selected above.
+    setPaused(false);
+    setDownloadProgress(null);
+    if (apkPlan?.kind === 'full-confirmation') setShowFullConfirmation(true);
   };
 
   // Voice self-update: once the check finishes, start the same download the
@@ -263,11 +348,14 @@ const DirectUpdateCenter: React.FC<UpdateCenterProps> = ({requestNonce = 0, auto
     if (!autoStart || requestNonce === 0 || consumedUpdateRequests.has(requestNonce)) return;
     if (busy || installing || !checked || !native) return;
     consumedUpdateRequests.add(requestNonce);
-    if (apkUpdateAvailable) void installApk();
-    else if (update) void install();
+    if (apkUpdateAvailable && apkPlan?.kind === 'delta') void installApk(false);
+    else if (apkUpdateAvailable && apkPlan?.kind === 'full-confirmation') {
+      setNotice('برای نسخه نصب‌شده دلتای مستقیم یا زنجیره‌ای پیدا نشد؛ دانلود کامل بدون تأیید خودت شروع نمی‌شود.');
+      setShowFullConfirmation(true);
+    } else if (!apkUpdateAvailable && update) void install();
     // install/installApk are re-created each render; the consumed set is the guard.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoStart, requestNonce, busy, installing, checked, native, apkUpdateAvailable, update]);
+  }, [autoStart, requestNonce, busy, installing, checked, native, apkUpdateAvailable, apkPlan, update]);
 
   useEffect(() => {
     if (requestNonce === 0 || scrolledUpdateRequests.has(requestNonce)) return;
@@ -287,7 +375,7 @@ const DirectUpdateCenter: React.FC<UpdateCenterProps> = ({requestNonce = 0, auto
         </button>
       </div>
       {busy && <p className="text-xs text-slate-500">در حال بررسی نسخه جدید…</p>}
-      {(installing || paused) && downloadProgress && (
+      {(installing || paused) && downloadProgress && progressBelongsToPlan && (
         <div className="space-y-2 rounded-xl bg-white/70 dark:bg-black/20 p-3" aria-live="polite">
           <div className="flex items-center justify-between gap-2 text-xs">
             <span>{paused ? 'دانلود متوقف است' : downloadProgress.stage === 'web' ? 'دریافت فایل‌های برنامه' : downloadProgress.stage === 'apk-delta' ? 'دریافت دلتا APK' : 'دریافت APK کامل'}</span>
@@ -322,21 +410,52 @@ const DirectUpdateCenter: React.FC<UpdateCenterProps> = ({requestNonce = 0, auto
               <p className="text-xs leading-6 text-slate-700 dark:text-slate-200 whitespace-pre-line">{releaseSummary(release?.body || '')}</p>
             </div>
           )}
-          {native && apkUpdateAvailable && apkDownloadBytes > 0 && (
+          {native && apkUpdateAvailable && apkPlan?.kind === 'delta' && (
             <p className="text-xs font-bold text-slate-700 dark:text-slate-200">
-              حجم دانلود: {faMb(apkDownloadBytes)} ({deltaApplies ? 'دلتا، فقط تغییرات' : 'بسته کامل'})
-              {partialBytes > 0 && !installing && !paused ? ' · ' + faMb(partialBytes) + ' از قبل دانلود شده و ادامه پیدا می‌کند' : ''}
+              {apkPlan.steps.length > 1
+                ? 'دلتای زنجیره‌ای از نسخه نصب‌شده ' + apkPlan.installedVersion + ' تا ' + apkPlan.targetVersion + ' در ' + faNumber(apkPlan.steps.length, 0) + ' گام'
+                : 'دلتای مستقیم از نسخه نصب‌شده ' + apkPlan.installedVersion + ' تا ' + apkPlan.targetVersion}
+              {' · حجم مجموع دانلود: ' + faMb(apkDownloadBytes)}
+              {partialBytes > 0 && !installing && !paused ? ' · ' + faMb(partialBytes) + ' از دلتا از قبل دانلود شده و ادامه پیدا می‌کند' : ''}
             </p>
           )}
-          {native && apkUpdateAvailable ? (
-            <button onClick={() => void installApk()} disabled={installing} className="inline-flex items-center gap-2 rounded-xl bg-emerald-800 text-white px-4 py-2.5 text-sm font-bold disabled:opacity-60">
-              <Download className="w-4 h-4"/>{installing ? 'در حال دریافت و آماده‌سازی APK…' : partialBytes > 0 || paused ? 'ادامه دانلود و بازکردن نصب' : deltaApplies ? 'دریافت دلتا APK و بازکردن نصب' : 'دریافت APK و بازکردن نصب'}
+          {native && apkUpdateAvailable && apkPlan?.kind === 'full-confirmation' && (
+            <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 space-y-2 dark:border-amber-900 dark:bg-amber-950/30">
+              <p className="text-xs leading-6 font-bold text-amber-900 dark:text-amber-100">
+                برای نسخه نصب‌شده {apkPlan.installedVersion} تا {apkPlan.targetVersion} دلتای مستقیم یا زنجیره‌ای پیدا نشد.
+                تنها گزینه فعلی بسته کامل {faMb(fullBytes)} است و بدون تأیید خودت دانلود نمی‌شود.
+              </p>
+              {!showFullConfirmation ? (
+                <button onClick={() => setShowFullConfirmation(true)} disabled={installing} className="inline-flex items-center gap-2 rounded-xl border border-amber-700 px-4 py-2.5 text-sm font-bold text-amber-900 disabled:opacity-60 dark:text-amber-100">
+                  <Download className="w-4 h-4"/> بررسی دانلود بسته کامل
+                </button>
+              ) : (
+                <div className="space-y-2">
+                  <p className="text-xs leading-6 text-amber-900 dark:text-amber-100">مطمئنی بسته کامل {faMb(fullBytes)} دانلود شود؟ دانلود متوقف قدیمی فقط با همین تأیید ادامه پیدا می‌کند.</p>
+                  <div className="flex flex-wrap gap-2">
+                    <button onClick={confirmFullDownload} disabled={installing} className="inline-flex items-center gap-2 rounded-xl bg-amber-700 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60">
+                      <Download className="w-4 h-4"/> بله، دانلود کامل را تأیید می‌کنم
+                    </button>
+                    <button onClick={() => setShowFullConfirmation(false)} disabled={installing} className="rounded-xl border border-amber-700 px-4 py-2.5 text-sm font-bold text-amber-900 disabled:opacity-60 dark:text-amber-100">
+                      نه، دانلود نکن
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+          {native && apkUpdateAvailable && !apkPlan && (
+            <p className="text-xs font-bold text-amber-700 dark:text-amber-300">مسیر دلتا هنوز مشخص نیست؛ برای جلوگیری از دانلود کامل ناخواسته، دانلود شروع نمی‌شود. دوباره بررسی کن.</p>
+          )}
+          {native && apkUpdateAvailable && apkPlan?.kind === 'delta' ? (
+            <button onClick={() => void installApk(false)} disabled={installing} className="inline-flex items-center gap-2 rounded-xl bg-emerald-800 text-white px-4 py-2.5 text-sm font-bold disabled:opacity-60">
+              <Download className="w-4 h-4"/>{installing ? 'در حال دریافت و آماده‌سازی APK…' : partialBytes > 0 || (paused && progressBelongsToPlan) ? 'ادامه دانلود دلتا و بازکردن نصب' : apkPlan.steps.length > 1 ? 'دریافت دلتای زنجیره‌ای و بازکردن نصب' : 'دریافت دلتا APK و بازکردن نصب'}
             </button>
           ) : !native ? (
             <a className="inline-flex items-center gap-2 rounded-xl bg-emerald-800 text-white px-4 py-2.5 text-sm font-bold" href={release?.html_url} target="_blank" rel="noreferrer">
               <Download className="w-4 h-4"/> مشاهده نسخه
             </a>
-          ) : <p className="text-xs text-amber-700">فایل نصبی این انتشار هنوز آماده یا کامل نیست.</p>}
+          ) : native ? null : <p className="text-xs text-amber-700">فایل نصبی این انتشار هنوز آماده یا کامل نیست.</p>}
           {native && update && (
             <button onClick={() => void install()} disabled={installing} className="block text-xs underline text-slate-600 dark:text-slate-300 disabled:opacity-50">
               فقط به‌روزرسانی محتوای داخل برنامه
@@ -351,9 +470,9 @@ const DirectUpdateCenter: React.FC<UpdateCenterProps> = ({requestNonce = 0, auto
       {error && <p className="text-xs text-rose-600">{error}</p>}
       <div className="flex items-start gap-2 rounded-xl bg-white/60 dark:bg-black/10 p-3">
         <ShieldCheck className="w-4 h-4 mt-0.5 shrink-0 text-emerald-700"/>
-        <p className="text-[11px] text-slate-600 dark:text-slate-300">دلتا APK فقط وقتی استفاده می‌شود که نسخه و اثرانگشت فایل پایه دقیقاً با APK نصب‌شده یکی باشد؛ در غیر این صورت بسته کامل دریافت می‌شود. فایل نهایی از نظر SHA-256، شناسه برنامه، شماره نسخه و امضای دیجیتال بررسی می‌شود و سپس پنجره نصب اندروید باز می‌شود.</p>
+        <p className="text-[11px] text-slate-600 dark:text-slate-300">دلتا APK فقط وقتی استفاده می‌شود که نسخه و اثرانگشت هر گام دقیقاً با فایل قبلی یکی باشد؛ اگر مسیر مستقیم یا زنجیره‌ای نباشد، بسته کامل فقط با تأیید روشن خودت دانلود می‌شود. فایل نهایی از نظر SHA-256، شناسه برنامه، شماره نسخه و امضای دیجیتال بررسی می‌شود و سپس پنجره نصب اندروید باز می‌شود.</p>
       </div>
-      {apkFull && <p className="text-[10px] text-slate-500">در صورت ناسازگاری دلتا، APK کامل به‌صورت خودکار جایگزین می‌شود.</p>}
+      {apkFull && <p className="text-[10px] text-slate-500">APK کامل هیچ‌وقت خودکار جایگزین دلتا نمی‌شود و دانلود متوقف قدیمی هم بدون تأیید تازه ادامه پیدا نمی‌کند.</p>}
     </section>
   );
 };

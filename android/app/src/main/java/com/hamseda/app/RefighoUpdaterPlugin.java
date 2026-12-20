@@ -16,6 +16,7 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.Bridge;
+import com.getcapacitor.JSArray;
 import com.getcapacitor.plugin.WebView;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -61,6 +62,8 @@ public class RefighoUpdaterPlugin extends Plugin {
         result.put("active", downloadActive);
         long patchPart = 0, fullPart = 0;
         String targetVersion = "";
+        String mode = "";
+        String baseVersion = "";
         try {
             File work = new File(getContext().getFilesDir(), "refigho-apk-update");
             File[] files = work.listFiles();
@@ -69,11 +72,18 @@ public class RefighoUpdaterPlugin extends Plugin {
                 if (f.getName().startsWith("full-") && f.getName().endsWith(".part")) fullPart = Math.max(fullPart, f.length());
             }
             File meta = new File(work, "download-meta.json");
-            if (meta.isFile()) targetVersion = new JSONObject(new String(readLimited(meta, 65536), "UTF-8")).optString("targetVersion", "");
+            if (meta.isFile()) {
+                JSONObject metaJson = new JSONObject(new String(readLimited(meta, 65536), "UTF-8"));
+                targetVersion = metaJson.optString("targetVersion", "");
+                mode = metaJson.optString("mode", "");
+                baseVersion = metaJson.optString("baseVersion", "");
+            }
         } catch (Exception ignored) {}
         result.put("patchPartBytes", patchPart);
         result.put("fullPartBytes", fullPart);
         result.put("targetVersion", targetVersion);
+        result.put("mode", mode);
+        result.put("baseVersion", baseVersion);
         call.resolve(result);
     }
 
@@ -260,8 +270,32 @@ public class RefighoUpdaterPlugin extends Plugin {
         final String manifestUrl = call.getString("manifestUrl", "");
         final String patchUrl = call.getString("patchUrl", "");
         final String fullUrl = call.getString("fullUrl", "");
+        final boolean allowFullDownload = Boolean.TRUE.equals(call.getBoolean("allowFullDownload", false));
+        final List<String[]> deltaSteps = new ArrayList<>();
+        try {
+            JSArray steps = call.getArray("steps");
+            if (steps != null) {
+                for (int i = 0; i < steps.length(); i++) {
+                    JSONObject step = steps.getJSONObject(i);
+                    deltaSteps.add(new String[] {
+                        step.optString("baseVersion", ""),
+                        step.optString("targetVersion", ""),
+                        step.optString("manifestUrl", ""),
+                        step.optString("patchUrl", "")
+                    });
+                }
+            }
+        } catch (Exception invalidSteps) {
+            call.reject("مسیر دلتای زنجیره‌ای معتبر نیست.", "INVALID_DELTA_CHAIN", invalidSteps);
+            return;
+        }
+        boolean stepUrlsValid = true;
+        for (String[] step : deltaSteps) {
+            if (!step[0].matches("\\d+\\.\\d+\\.\\d+") || !step[1].matches("\\d+\\.\\d+\\.\\d+") ||
+                    !isAllowedUrl(step[2]) || !isAllowedUrl(step[3])) stepUrlsValid = false;
+        }
         if (!isAllowedUrl(manifestUrl) || (!patchUrl.isEmpty() && !isAllowedUrl(patchUrl)) ||
-                (!fullUrl.isEmpty() && !isAllowedUrl(fullUrl))) {
+                (!fullUrl.isEmpty() && !isAllowedUrl(fullUrl)) || !stepUrlsValid) {
             call.reject("نشانی دریافت APK معتبر نیست.", "INVALID_APK_URL");
             return;
         }
@@ -280,8 +314,9 @@ public class RefighoUpdaterPlugin extends Plugin {
                     throw new IOException("برای نصب به‌روزرسانی، اجازه نصب برنامه از رفیقو را در تنظیمات فعال کن و دوباره دکمه دریافت را بزن.");
                 }
 
-                // Persistent (not cache, never wiped on start): a paused or
-                // interrupted delta/full download resumes from its .part file.
+                // Persistent (not cache, never wiped on start): a paused delta
+                // resumes from its .part file. A paused full APK is only ever
+                // resumed after a fresh explicit allowFullDownload=true.
                 work = new File(context.getFilesDir(), "refigho-apk-update");
                 if (!work.exists() && !work.mkdirs()) throw new IOException("ساخت پوشه موقت نصب ممکن نشد.");
 
@@ -315,22 +350,73 @@ public class RefighoUpdaterPlugin extends Plugin {
                         baseVersion.equals(installed.versionName) && baseSha.matches("[a-f0-9]{64}") &&
                         baseSha.equals(installedSha) && !patchUrl.isEmpty();
 
-                try {
-                    JSONObject meta = new JSONObject();
-                    meta.put("targetVersion", targetVersion);
-                    meta.put("targetSha256", targetSha);
-                    try (FileOutputStream metaOut = new FileOutputStream(new File(work, "download-meta.json"))) {
-                        metaOut.write(meta.toString().getBytes("UTF-8"));
-                    }
-                } catch (Exception ignored) {}
                 File finalApk = new File(work, "full-" + targetSha + ".apk");
                 String downloadMode;
-                if (exactBase) {
+                if (!deltaSteps.isEmpty()) {
+                    try {
+                        writeDownloadMeta(work, targetVersion, targetSha, "delta", installed.versionName);
+                        File chainCurrent = currentApk;
+                        String chainVersion = installed.versionName;
+                        String chainSha = installedSha;
+                        long chainCode = installedCode;
+                        for (String[] step : deltaSteps) {
+                            JSONObject stepManifest = new JSONObject(fetchText(step[2], 1024 * 1024));
+                            String stepBase = stepManifest.optString("baseVersion", "");
+                            String stepTarget = stepManifest.optString("targetVersion", "");
+                            String stepBaseSha = stepManifest.optString("baseSha256", "").toLowerCase(Locale.ROOT);
+                            String stepTargetSha = stepManifest.optString("targetSha256", "").toLowerCase(Locale.ROOT);
+                            long stepTargetSize = stepManifest.optLong("targetSize", -1);
+                            long stepTargetCode = stepManifest.optLong("targetVersionCode", -1);
+                            String patchSha = stepManifest.optString("patchSha256", "").toLowerCase(Locale.ROOT);
+                            long patchSize = stepManifest.optLong("patchSize", -1);
+                            if (!"refigho-apk-delta-v1".equals(stepManifest.optString("format")) ||
+                                    !"com.refigho.app".equals(stepManifest.optString("packageName")) ||
+                                    !"bsdiff".equals(stepManifest.optString("mode")) ||
+                                    !step[0].equals(stepBase) || !step[1].equals(stepTarget) ||
+                                    !chainVersion.equals(stepBase) || !chainSha.equals(stepBaseSha) ||
+                                    !stepTargetSha.matches("[a-f0-9]{64}") ||
+                                    stepTargetSize < 1 || stepTargetSize > MAX_ARCHIVE_BYTES ||
+                                    stepTargetCode <= chainCode || stepTargetCode > targetCode ||
+                                    !patchSha.matches("[a-f0-9]{64}") || patchSize < 1 ||
+                                    patchSize >= stepTargetSize) {
+                                throw new IOException("گام دلتا " + step[0] + " به " + step[1] + " با فایل قبلی دقیقاً یکی نیست.");
+                            }
+                            File patch = new File(work, "patch-" + patchSha + ".patch");
+                            downloadAndVerify(step[3], patch, patchSha, patchSize);
+                            File next = new File(work, "chain-" + stepTargetSha + ".apk");
+                            ApkDeltaPatcher.apply(chainCurrent, patch, next);
+                            if (!next.isFile() || next.length() != stepTargetSize || !sha256(next).equals(stepTargetSha)) {
+                                throw new IOException("بررسی سلامت گام دلتا " + stepTarget + " ناموفق بود.");
+                            }
+                            chainCurrent = next;
+                            chainVersion = stepTarget;
+                            chainSha = stepTargetSha;
+                            chainCode = stepTargetCode;
+                        }
+                        if (!targetVersion.equals(chainVersion) || !targetSha.equals(chainSha) || chainCode != targetCode) {
+                            throw new IOException("دلتای زنجیره‌ای به نسخه نهایی نمی‌رسد.");
+                        }
+                        finalApk = chainCurrent;
+                        downloadMode = "delta";
+                    } catch (DownloadPausedException paused) {
+                        throw paused;
+                    } catch (Throwable deltaError) {
+                        if (!allowFullDownload || fullUrl.isEmpty()) {
+                            throw new IOException("دلتای زنجیره‌ای کامل نشد و دانلود کامل خودکار شروع نشد: " +
+                                    (deltaError.getMessage() == null ? "خطای دلتا" : deltaError.getMessage()), asException(deltaError));
+                        }
+                        writeDownloadMeta(work, targetVersion, targetSha, "full", installed.versionName);
+                        if (finalApk.exists()) finalApk.delete();
+                        downloadAndVerify(fullUrl, finalApk, targetSha, targetSize);
+                        downloadMode = "full";
+                    }
+                } else if (exactBase) {
                     String patchSha = manifest.optString("patchSha256", "").toLowerCase(Locale.ROOT);
                     long patchSize = manifest.optLong("patchSize", -1);
-                    if (!patchSha.matches("[a-f0-9]{64}") || patchSize < 1 || patchSize > MAX_ARCHIVE_BYTES) {
+                    if (!patchSha.matches("[a-f0-9]{64}") || patchSize < 1 || patchSize >= targetSize) {
                         throw new IOException("مشخصات دلتا APK معتبر نیست.");
                     }
+                    writeDownloadMeta(work, targetVersion, targetSha, "delta", installed.versionName);
                     File patch = new File(work, "patch-" + patchSha + ".patch");
                     try {
                         downloadAndVerify(patchUrl, patch, patchSha, patchSize);
@@ -339,15 +425,25 @@ public class RefighoUpdaterPlugin extends Plugin {
                     } catch (DownloadPausedException paused) {
                         throw paused;
                     } catch (Throwable deltaError) {
-                        // Includes Error from delta patching classes; fall
-                        // back to the full APK instead of crashing.
-                        if (fullUrl.isEmpty()) throw asException(deltaError);
+                        // Includes Error from delta patching classes. The full
+                        // APK is used only after explicit user confirmation.
+                        if (!allowFullDownload || fullUrl.isEmpty()) {
+                            throw new IOException("دلتا کامل نشد و دانلود کامل خودکار شروع نشد: " +
+                                    (deltaError.getMessage() == null ? "خطای دلتا" : deltaError.getMessage()), asException(deltaError));
+                        }
+                        writeDownloadMeta(work, targetVersion, targetSha, "full", installed.versionName);
                         if (finalApk.exists()) finalApk.delete();
                         downloadAndVerify(fullUrl, finalApk, targetSha, targetSize);
                         downloadMode = "full";
                     }
                 } else {
-                    if (fullUrl.isEmpty()) throw new IOException("نسخه نصب‌شده با پایه دلتا یکی نیست و فایل APK کامل در دسترس نیست.");
+                    if (!allowFullDownload) {
+                        throw new IOException("FULL_CONFIRMATION_REQUIRED: برای نسخه نصب‌شده " +
+                                installed.versionName + " دلتای مستقیم یا زنجیره‌ای تا " + targetVersion +
+                                " پیدا نشد؛ بسته کامل فقط با تأیید روشن کاربر دانلود می‌شود.");
+                    }
+                    if (fullUrl.isEmpty()) throw new IOException("فایل APK کامل در دسترس نیست.");
+                    writeDownloadMeta(work, targetVersion, targetSha, "full", installed.versionName);
                     downloadAndVerify(fullUrl, finalApk, targetSha, targetSize);
                     downloadMode = "full";
                 }
@@ -384,11 +480,29 @@ public class RefighoUpdaterPlugin extends Plugin {
             } catch (DownloadPausedException paused) {
                 call.reject("دانلود متوقف شد؛ با دکمه ادامه از همان‌جا ادامه پیدا می‌کند.", "DOWNLOAD_PAUSED", paused);
             } catch (Throwable error) {
-                call.reject("آماده‌سازی نصب APK ناموفق بود: " +
-                        (error.getMessage() == null ? "خطای ناشناخته" : error.getMessage()),
-                        "APK_UPDATE_FAILED", asException(error));
+                String message = error.getMessage() == null ? "خطای ناشناخته" : error.getMessage();
+                if (message.startsWith("FULL_CONFIRMATION_REQUIRED:")) {
+                    call.reject(message, "FULL_CONFIRMATION_REQUIRED", asException(error));
+                } else {
+                    call.reject("آماده‌سازی نصب APK ناموفق بود: " + message,
+                            "APK_UPDATE_FAILED", asException(error));
+                }
             }
         }, "RefighoApkInstaller").start();
+    }
+
+    private void writeDownloadMeta(File work, String targetVersion, String targetSha,
+                                   String mode, String baseVersion) {
+        try {
+            JSONObject meta = new JSONObject();
+            meta.put("targetVersion", targetVersion);
+            meta.put("targetSha256", targetSha);
+            meta.put("mode", mode);
+            meta.put("baseVersion", baseVersion == null ? "" : baseVersion);
+            try (FileOutputStream metaOut = new FileOutputStream(new File(work, "download-meta.json"))) {
+                metaOut.write(meta.toString().getBytes("UTF-8"));
+            }
+        } catch (Exception ignored) {}
     }
 
     // PluginCall.reject only accepts Exception; wrap Errors so a native/R8
