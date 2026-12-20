@@ -72,7 +72,7 @@ export const TodayEssentials:React.FC=()=>{
    setPlace({name:'موقعیت فعلی من',latitude,longitude});setWeather(current);setCity('');
   }catch(e){
    const message=e instanceof Error?e.message:'دریافت موقعیت مکانی ناموفق بود.';
-   setError(message.includes('LOCATION_PERMISSION_REQUIRED')||message.includes('مجوز')?message+' اگر پنجره مجوز ظاهر شد، گزینه هنگام استفاده از برنامه را انتخاب کن و دوباره بزن.':'موقعیت پیدا نشد: '+message);
+   setError(/مجوز|GPS|موقعیت|شهر/.test(message)?message:'موقعیت پیدا نشد؛ دوباره تلاش کن یا نام شهر را دستی جست‌وجو کن.');
   }finally{setBusy(false);}
  };
  const addClock=async()=>{

@@ -1341,6 +1341,12 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [handleSpeakText, showToast]);
 
+  const handleOnboardingSpeakText = useCallback(
+    (text: string, title: string, replace?: boolean) =>
+      handleSpeakText(text, title, 'custom', {replace: Boolean(replace)}),
+    [handleSpeakText]
+  );
+
   const handleStopSpeech = useCallback(() => {
     speechGenerationRef.current += 1;
     speechQueueRef.current = Promise.resolve();
@@ -3531,7 +3537,7 @@ export default function App() {
         initialMyName={settings.myName}
         initialPartnerName={settings.partnerName}
         onOpenStep={handleOpenGuideStep}
-        onSpeakText={(text, title, replace) => handleSpeakText(text, title, 'custom', {replace: Boolean(replace)})}
+        onSpeakText={handleOnboardingSpeakText}
         onStopSpeaking={handleStopSpeaking}
         onComplete={(names, openVoiceLibrary) => {
           try {

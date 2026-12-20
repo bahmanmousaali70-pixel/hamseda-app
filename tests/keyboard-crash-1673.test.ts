@@ -26,11 +26,12 @@ describe('keyboard + entry crash (1.0.1673 regression)', () => {
     assert.match(app, /Never precache on app entry/);
   });
 
-  it('spoken greeting/intro never starts while typing', () => {
+  it('spoken greeting never starts while typing; guide intro is never automatic', () => {
     const app = read('src/App.tsx');
     const modal = read('src/components/OnboardingGuideModal.tsx');
-    const guards = (app + modal).match(/tag === 'INPUT' \|\| tag === 'TEXTAREA'/g) ?? [];
-    assert.ok(guards.length >= 2);
+    const guards = app.match(/tag === 'INPUT' \|\| tag === 'TEXTAREA'/g) ?? [];
+    assert.ok(guards.length >= 1);
+    assert.doesNotMatch(modal, /spokenIntroRef/);
   });
 
   it('native TTS threads catch Throwable, not just Exception', () => {
@@ -46,7 +47,7 @@ describe('keyboard + entry crash (1.0.1673 regression)', () => {
     assert.match(main, /recreate\(\)/);
   });
 
-  it('delta baseline is the installed 1.0.1676', () => {
-    assert.match(read('.github/workflows/build-apk.yml'), /BASE_TAG="dev-v1\.0\.1676"/);
+  it('delta baseline is the installed 1.0.1677', () => {
+    assert.match(read('.github/workflows/build-apk.yml'), /BASE_TAG="dev-v1.0.1677"/);
   });
 });

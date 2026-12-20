@@ -71,6 +71,8 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -85,7 +87,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-@CapacitorPlugin(name = "RoozhayeNative")
+@CapacitorPlugin(name = "RoozhayeNative", permissions = {
+        @Permission(alias = "location", strings = {Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION})
+})
 public class RoozhayeNativePlugin extends Plugin {
     private static final int PERM_REQ_CODE = 8841;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -114,56 +118,165 @@ public class RoozhayeNativePlugin extends Plugin {
 
     @PluginMethod
     public void getCurrentLocation(PluginCall call) {
+        if (!hasLocationPermission()) {
+            // پنجره مجوز اندروید باز می‌شود و پس از تأیید، همان درخواست ادامه پیدا می‌کند؛
+            // کاربر مجبور نیست دوباره دکمه را بزند.
+            requestPermissionForAlias("location", call, "handleLocationPermissionResult");
+            return;
+        }
+        fetchCurrentLocation(call, true);
+    }
+
+    @PermissionCallback
+    private void handleLocationPermissionResult(PluginCall call) {
+        if (call == null) return;
+        if (!hasLocationPermission()) {
+            call.reject("برای آب‌وهوای موقعیت فعلی، مجوز مکان لازم است؛ اگر خواستی دوباره دکمه موقعیت من را بزن و گزینه «هنگام استفاده از برنامه» را انتخاب کن.", "LOCATION_PERMISSION_REQUIRED");
+            return;
+        }
+        fetchCurrentLocation(call, true);
+    }
+
+    @ActivityCallback
+    private void handleLocationSettingsResult(PluginCall call, ActivityResult activityResult) {
+        if (call == null) return;
+        // نتیجه این صفحه روی خیلی از گوشی‌ها همیشه لغو برمی‌گردد، حتی وقتی کاربر
+        // GPS را روشن کرده است؛ پس وضعیت واقعی ارائه‌دهنده‌ها را دوباره می‌خوانیم.
+        fetchCurrentLocation(call, false);
+    }
+
+    private boolean hasLocationPermission() {
+        Context ctx = getContext();
+        return ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                || ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private boolean isLocationProviderEnabled(LocationManager manager, String provider) {
+        try {
+            return manager.isProviderEnabled(provider);
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    private void openLocationSettings(PluginCall call) {
+        try {
+            startActivityForResult(call, new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS), "handleLocationSettingsResult");
+        } catch (Exception error) {
+            call.reject("موقعیت مکانی گوشی خاموش است و پنجره روشن‌کردن GPS باز نشد؛ GPS را از تنظیمات گوشی روشن کن و دوباره دکمه موقعیت من را بزن.", "LOCATION_DISABLED");
+        }
+    }
+
+    private void fetchCurrentLocation(PluginCall call, boolean allowSettingsPrompt) {
         Context ctx = getContext();
         boolean fine = ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
-        boolean coarse = ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
-        if (!fine && !coarse) {
-            ActivityCompat.requestPermissions(getActivity(), new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, PERM_REQ_CODE + 20);
-            call.reject("مجوز موقعیت مکانی درخواست شد؛ پس از تأیید دوباره دکمه موقعیت من را بزنید.", "LOCATION_PERMISSION_REQUIRED");
+        if (!hasLocationPermission()) {
+            call.reject("مجوز مکان فعال نیست؛ دوباره دکمه موقعیت من را بزن و مجوز مکان را تأیید کن.", "LOCATION_PERMISSION_REQUIRED");
             return;
         }
         LocationManager manager = (LocationManager) ctx.getSystemService(Context.LOCATION_SERVICE);
-        if (manager == null || !manager.isProviderEnabled(LocationManager.GPS_PROVIDER) && !manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) {
-            call.reject("موقعیت مکانی گوشی خاموش است؛ GPS را روشن کنید.", "LOCATION_DISABLED");
+        if (manager == null) {
+            call.reject("سرویس موقعیت مکانی این گوشی در دسترس نیست؛ نام شهر را دستی جست‌وجو کن.", "LOCATION_UNAVAILABLE");
             return;
         }
-        Location last = null;
-        try {
-            if (fine && manager.isProviderEnabled(LocationManager.GPS_PROVIDER)) last = manager.getLastKnownLocation(LocationManager.GPS_PROVIDER);
-            if (last == null && manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) last = manager.getLastKnownLocation(LocationManager.NETWORK_PROVIDER);
-        } catch (SecurityException ignored) {}
-        if (last != null && System.currentTimeMillis() - last.getTime() < 10 * 60 * 1000) {
-            JSObject result = new JSObject();
-            result.put("latitude", last.getLatitude());
-            result.put("longitude", last.getLongitude());
-            call.resolve(result);
+        boolean gpsEnabled = isLocationProviderEnabled(manager, LocationManager.GPS_PROVIDER);
+        boolean networkEnabled = isLocationProviderEnabled(manager, LocationManager.NETWORK_PROVIDER);
+        if (!gpsEnabled && !networkEnabled) {
+            // GPS خاموش است: خودمان پنجره فعال‌سازی اندروید را باز می‌کنیم تا کاربر
+            // همان‌جا روشنش کند و بعد از برگشت، موقعیت خودکار گرفته شود.
+            if (allowSettingsPrompt) {
+                openLocationSettings(call);
+            } else {
+                call.reject("GPS هنوز خاموش است؛ روشنش کن و دوباره دکمه موقعیت من را بزن، یا نام شهر را دستی جست‌وجو کن.", "LOCATION_DISABLED");
+            }
             return;
         }
+
+        // آخرین موقعیت شناخته‌شده از همه ارائه‌دهنده‌ها؛ تازه‌ترینشان انتخاب می‌شود.
+        // قبلاً موقعیت کهنه GPS جلوی موقعیت تازه شبکه را می‌گرفت و بعد هم فقط از
+        // GPS درخواست می‌شد که داخل ساختمان در مهلت جواب نمی‌داد.
+        Location lastKnown = null;
+        String[] lastKnownProviders = {
+                LocationManager.GPS_PROVIDER,
+                LocationManager.NETWORK_PROVIDER,
+                LocationManager.PASSIVE_PROVIDER
+        };
+        for (String provider : lastKnownProviders) {
+            if (LocationManager.GPS_PROVIDER.equals(provider) && !fine) continue;
+            if (!isLocationProviderEnabled(manager, provider)) continue;
+            try {
+                Location candidate = manager.getLastKnownLocation(provider);
+                if (candidate != null && (lastKnown == null
+                        || candidate.getElapsedRealtimeNanos() > lastKnown.getElapsedRealtimeNanos())) {
+                    lastKnown = candidate;
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        if (lastKnown != null && System.currentTimeMillis() - lastKnown.getTime() < 10 * 60 * 1000) {
+            resolveLocation(call, lastKnown);
+            return;
+        }
+
+        // هم‌زمان از GPS و شبکه می‌خواهیم؛ هرکدام زودتر جواب داد همان برای
+        // آب‌وهوا کافی است. موقعیت تقریبی شبکه داخل ساختمان هم سریع می‌رسد.
         final PluginCall saved = call;
+        final Location staleFallback = lastKnown;
+        final AtomicBoolean settled = new AtomicBoolean(false);
         final LocationListener listener = new LocationListener() {
             @Override public void onLocationChanged(Location location) {
+                if (!settled.compareAndSet(false, true)) return;
                 try { manager.removeUpdates(this); } catch (Exception ignored) {}
                 mainHandler.removeCallbacksAndMessages(saved);
-                JSObject result = new JSObject();
-                result.put("latitude", location.getLatitude());
-                result.put("longitude", location.getLongitude());
-                saved.resolve(result);
+                resolveLocation(saved, location);
             }
             @Override public void onProviderEnabled(String provider) {}
             @Override public void onProviderDisabled(String provider) {}
         };
-        try {
-            String provider = manager.isProviderEnabled(LocationManager.GPS_PROVIDER) && fine ? LocationManager.GPS_PROVIDER : LocationManager.NETWORK_PROVIDER;
-            manager.requestSingleUpdate(provider, listener, Looper.getMainLooper());
-            mainHandler.postAtTime(() -> {
-                try { manager.removeUpdates(listener); } catch (Exception ignored) {}
-                saved.reject("گوشی در مهلت تعیین‌شده موقعیت را پیدا نکرد؛ GPS و دسترسی مکان را بررسی کن.", "LOCATION_TIMEOUT");
-            }, saved, android.os.SystemClock.uptimeMillis() + 15000);
-        } catch (SecurityException ex) {
-            call.reject("مجوز موقعیت مکانی فعال نیست.", "LOCATION_PERMISSION_REQUIRED");
-        } catch (Exception ex) {
-            call.reject("دریافت موقعیت مکانی ناموفق بود.", "LOCATION_UNAVAILABLE");
+        int requested = 0;
+        if (fine && gpsEnabled) {
+            try {
+                manager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 0, 0, listener, Looper.getMainLooper());
+                requested++;
+            } catch (Exception ignored) {
+            }
         }
+        if (networkEnabled) {
+            try {
+                manager.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 0, 0, listener, Looper.getMainLooper());
+                requested++;
+            } catch (Exception ignored) {
+            }
+        }
+        if (requested == 0) {
+            if (staleFallback != null) {
+                resolveLocation(call, staleFallback);
+            } else if (allowSettingsPrompt) {
+                openLocationSettings(call);
+            } else {
+                call.reject("موقعیت پیدا نشد؛ کمی جابه‌جا شو یا نام شهر را دستی جست‌وجو کن.", "LOCATION_UNAVAILABLE");
+            }
+            return;
+        }
+        mainHandler.postAtTime(() -> {
+            if (!settled.compareAndSet(false, true)) return;
+            try { manager.removeUpdates(listener); } catch (Exception ignored) {}
+            // اگر موقعیت تازه نرسید، آخرین موقعیت شناخته‌شده برای آب‌وهوا
+            // بهتر از خطای قرمز است؛ فقط وقتی هیچ موقعیتی نیست خطا می‌دهیم.
+            if (staleFallback != null
+                    && System.currentTimeMillis() - staleFallback.getTime() < 24 * 60 * 60 * 1000) {
+                resolveLocation(saved, staleFallback);
+            } else {
+                saved.reject("موقعیت پیدا نشد؛ اگر داخل ساختمان هستی کمی به پنجره نزدیک شو و دوباره بزن، یا نام شهر را دستی جست‌وجو کن.", "LOCATION_TIMEOUT");
+            }
+        }, saved, android.os.SystemClock.uptimeMillis() + 20000);
+    }
+
+    private void resolveLocation(PluginCall call, Location location) {
+        JSObject result = new JSObject();
+        result.put("latitude", location.getLatitude());
+        result.put("longitude", location.getLongitude());
+        call.resolve(result);
     }
 
     @PluginMethod

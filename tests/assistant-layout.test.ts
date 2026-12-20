@@ -44,7 +44,7 @@ describe('assistant page tidy layout', () => {
     assert.match(view, /setShowQuick\(false\);\s+setKeyboardOpen\(true\)/);
   });
 
-  it('delta baseline stays the installed 1.0.1676', () => {
-    assert.match(read('.github/workflows/build-apk.yml'), /BASE_TAG="dev-v1\.0\.1676"/);
+  it('delta baseline stays the installed 1.0.1677', () => {
+    assert.match(read('.github/workflows/build-apk.yml'), /BASE_TAG="dev-v1.0.1677"/);
   });
 });

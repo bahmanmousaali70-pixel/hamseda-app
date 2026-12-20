@@ -143,6 +143,9 @@ let activeUrl: string | null = null;
 let activeStreamController: AbortController | null = null;
 const activeStreamSources = new Set<AudioBufferSourceNode>();
 let playbackToken = 0;
+// نسل لغو صف: قطع صریح کاربر، گفته‌های هنوز در صف را هم لغو می‌کند تا
+// بعداً بیرون از صفحه‌ای که درخواستشان داده بود خودکار پخش نشوند.
+let speechCancelGeneration = 0;
 
 export interface SpeakOptions {
   text: string;
@@ -201,7 +204,8 @@ export function unlockAudioPlayback(): void {
   }
 }
 
-export function stopAllSpeech(): void {
+export function stopAllSpeech(cancelQueued = true): void {
+  if (cancelQueued) speechCancelGeneration++;
   playbackToken++;
   if (activeStreamController) {
     try {
@@ -961,7 +965,12 @@ export function speakFluentPersian(
       inputOptions.onEnd?.();
     },
   };
+  const cancelGenerationAtEnqueue = speechCancelGeneration;
   const run = async () => {
+    if (cancelGenerationAtEnqueue !== speechCancelGeneration) {
+      options.onEnd?.();
+      return 'offline-speech' as const;
+    }
     // Watchdog: if an engine (Pocket/native/stream) hangs, the speaking
     // state must not stay on forever with the mouth open. Bound every
     // utterance by its length, stop playback and finish cleanly.
@@ -973,7 +982,7 @@ export function speakFluentPersian(
         speakFluentPersianOnce(options),
         new Promise<'offline-speech'>((resolve) => {
           timer = window.setTimeout(() => {
-            stopAllSpeech();
+            stopAllSpeech(false);
             resolve('offline-speech');
           }, budgetMs);
         }),
@@ -999,7 +1008,7 @@ async function speakFluentPersianOnce(
       .replace(/[ \t]+/g, ' ')
       .trim(),
   };
-  stopAllSpeech();
+  stopAllSpeech(false);
   unlockAudioPlayback();
   const token = playbackToken;
   const voiceName: VoiceName = options.voiceName ?? 'Kore';

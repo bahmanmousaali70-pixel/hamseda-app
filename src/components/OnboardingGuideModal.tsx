@@ -104,33 +104,40 @@ export const OnboardingGuideModal: React.FC<OnboardingGuideModalProps> = ({
     try { return localStorage.getItem(SPEAKER_KEY) !== '0'; } catch { return true; }
   });
   const [speakingId, setSpeakingId] = useState<number | 'intro' | null>(null);
-  const spokenIntroRef = React.useRef(false);
-
-  const speak = React.useCallback(async (id: number | 'intro', text: string, title: string) => {
-    if (!speakerEnabled) return;
-    setSpeakingId(id);
-    try { await onSpeakText(text, title, id !== 'intro'); } finally {
-      setSpeakingId((cur) => (cur === id ? null : cur));
-    }
-  }, [onSpeakText, speakerEnabled]);
+  const openRef = React.useRef(open);
+  const wasOpenRef = React.useRef(false);
 
   const stopSpeaking = React.useCallback(() => {
     setSpeakingId(null);
     onStopSpeaking();
   }, [onStopSpeaking]);
 
-  // سخنگوی راهنما: در اولین باز شدن، کوتاه خودش و روش کار را معرفی می‌کند.
+  // سخنگوی راهنما هرگز خودکار حرف نمی‌زند: فقط وقتی راهنما باز است و کاربر
+  // خودش دکمه توضیح صوتی را می‌زند. replace همیشه روشن است تا توضیحی در صف
+  // نماند و بعد از بستن راهنما بیرون از آن پخش نشود.
+  const speak = React.useCallback(async (id: number | 'intro', text: string, title: string) => {
+    if (!openRef.current || !speakerEnabled) return;
+    setSpeakingId(id);
+    try { await onSpeakText(text, title, true); } finally {
+      setSpeakingId((cur) => (cur === id ? null : cur));
+    }
+  }, [onSpeakText, speakerEnabled]);
+
   useEffect(() => {
-    if (!open) { spokenIntroRef.current = false; return; }
-    if (!speakerEnabled || spokenIntroRef.current) return;
-    spokenIntroRef.current = true;
-    const timer = window.setTimeout(() => {
-      const tag = document.activeElement?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
-      void speak('intro', INTRO_SPOKEN, 'معرفی راهنمای راه‌اندازی رفیقو');
-    }, 900);
-    return () => window.clearTimeout(timer);
-  }, [open, speakerEnabled, speak]);
+    openRef.current = open;
+    if (open) {
+      wasOpenRef.current = true;
+      return;
+    }
+    if (wasOpenRef.current) {
+      wasOpenRef.current = false;
+      stopSpeaking();
+    }
+  }, [open, stopSpeaking]);
+
+  useEffect(() => () => {
+    if (wasOpenRef.current) onStopSpeaking();
+  }, [onStopSpeaking]);
 
   const toggleSpeaker = () => {
     setSpeakerEnabled((cur) => {
