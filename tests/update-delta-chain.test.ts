@@ -108,6 +108,6 @@ describe('مرکز به‌روزرسانی: دلتای مستقیم/زنجیره
   });
 
   it('مبنای دلتای نسخه بعدی مستقیماً نسخه موقت 1680 است', () => {
-    assert.match(read('.github/workflows/build-apk.yml'), /BASE_TAG="dev-v1\.0\.1687"/);
+    assert.match(read('.github/workflows/build-apk.yml'), /BASE_TAG="dev-v1\.0\.1689"/);
   });
 });

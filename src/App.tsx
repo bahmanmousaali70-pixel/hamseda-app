@@ -19,6 +19,8 @@ import {TodayView} from './components/TodayView';
 import {TopBar} from './components/TopBar';
 import {VoiceLibraryView} from './components/VoiceLibraryView';
 import {UpdateCenter} from './components/UpdateCenter';
+import {WhatsNewModal} from './components/WhatsNewModal';
+import {LATEST_WHATS_NEW, WHATS_NEW_SEEN_KEY, shouldShowWhatsNew} from './data/whatsNew';
 import {DAY_THEME_COLOR, SIGNATURE_THEME_COLOR, normalizeColorMode, normalizeThemeId} from './data/themes';
 import {
   addDaysKey,
@@ -542,6 +544,25 @@ export default function App() {
   const [speechSourceLabel, setSpeechSourceLabel] = useState('');
   const [isGeneratingAi, setIsGeneratingAi] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  // پاپ‌آپ «چه چیزهایی تازه شده»: اولین ورود بعد از نصب نسخه جدید، یک بار.
+  const [whatsNewOpen, setWhatsNewOpen] = useState<boolean>(() => {
+    try {
+      return shouldShowWhatsNew(
+        localStorage.getItem(WHATS_NEW_SEEN_KEY),
+        localStorage.getItem('hamseda_onboarding_seen_v1') === '1',
+      );
+    } catch {
+      return false;
+    }
+  });
+  const closeWhatsNew = useCallback(() => {
+    try {
+      localStorage.setItem(WHATS_NEW_SEEN_KEY, LATEST_WHATS_NEW.id);
+    } catch {
+      // ignore storage errors
+    }
+    setWhatsNewOpen(false);
+  }, []);
   const [autoAlertShoppingOnAdd, setAutoAlertShoppingOnAdd] = useState<boolean>(() => {
     try {
       return localStorage.getItem(STORAGE_KEYS.autoShoppingAlert) === 'true';
@@ -3543,6 +3564,8 @@ export default function App() {
           try {
             localStorage.setItem('hamseda_onboarding_seen_v1', '1');
             localStorage.setItem('hamseda_names_migrated_v2', '1');
+            // نصب تازه تغییرات این نسخه را لازم ندارد؛ از آپدیت بعدی می‌آید.
+            localStorage.setItem(WHATS_NEW_SEEN_KEY, LATEST_WHATS_NEW.id);
           } catch {
             // ignore storage errors
           }
@@ -3558,6 +3581,10 @@ export default function App() {
           }
         }}
       />
+
+      {whatsNewOpen && !onboardingOpen && (
+        <WhatsNewModal entry={LATEST_WHATS_NEW} onClose={closeWhatsNew} />
+      )}
 
       {!isOnline && (
         <div className="fixed bottom-24 lg:bottom-5 left-4 z-40 flex items-center gap-2 rounded-xl bg-amber-600 px-3.5 py-2 text-xs font-medium text-white shadow-lg">

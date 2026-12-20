@@ -76,7 +76,7 @@ describe('Android media notification for radio/music', () => {
     }
   });
 
-  it('delta baseline is 1687, chain covers installed 1686', () => {
-    assert.match(read('.github/workflows/build-apk.yml'), /BASE_TAG="dev-v1\.0\.1687"/);
+  it('delta baseline is 1689, chain covers 1686 to 1689', () => {
+    assert.match(read('.github/workflows/build-apk.yml'), /BASE_TAG="dev-v1\.0\.1689"/);
   });
 });
