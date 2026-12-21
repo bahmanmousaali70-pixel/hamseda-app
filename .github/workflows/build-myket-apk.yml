@@ -189,3 +189,5 @@ jobs:
           cp android/app/build/outputs/apk/myketRelease/app-myketRelease.apk "refigho-myket-${APP_VERSION_NAME}.apk"
           cp android/app/build/outputs/bundle/myketRelease/app-myketRelease.aab "refigho-myket-${APP_VERSION_NAME}.aab"
           gh release create "myket-v${APP_VERSION_NAME}" --prerelease --title "Refigho Myket ${APP_VERSION_NAME}" --notes "Signed Myket release APK + AAB" "refigho-myket-${APP_VERSION_NAME}.apk" "refigho-myket-${APP_VERSION_NAME}.aab" myket-apk.sha256 || gh release upload "myket-v${APP_VERSION_NAME}" "refigho-myket-${APP_VERSION_NAME}.apk" "refigho-myket-${APP_VERSION_NAME}.aab" myket-apk.sha256 --clobber
+
+# Purchase-flow fix build 1700
