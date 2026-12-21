@@ -53,6 +53,7 @@ import {
   openExternalUrlNative,
   startNativeWakeWordService,
   stopNativeWakeWordService,
+  setAssistantConversationActiveNative,
   stopListeningNative,
   type NativeCapabilities,
   type WakeWordStatusNative,
@@ -803,6 +804,8 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
             onSpeakText(finalReply, `پاسخ ${assistantName}`, 'custom', {
               queue: true,
               requireComplete: true,
+            }).catch(() => {
+              onStatusToast(finalReply);
             }),
             new Promise<void>((resolve) => window.setTimeout(resolve, 75000)),
           ]);
@@ -863,7 +866,14 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
       const cleaned = rawUtterance.trim();
       if (!cleaned) return;
       const nowMs = Date.now();
-      if (lastUtteranceRef.current.text === cleaned && nowMs - lastUtteranceRef.current.at < 3000) return;
+      // Swallow only a near-simultaneous double-fire of the same utterance
+      // while it is still being processed. Repeating a command after the
+      // assistant stayed silent must always get an answer, never silence.
+      if (
+        lastUtteranceRef.current.text === cleaned &&
+        nowMs - lastUtteranceRef.current.at < 1200 &&
+        processingRef.current
+      ) return;
       lastUtteranceRef.current = {text: cleaned, at: nowMs};
       // Never execute our own voice echoed back through the microphone.
       const recentAssistant = messages.filter(m => m.sender === 'assistant').slice(-4).map(m => m.text);
@@ -882,7 +892,23 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
         const clauses = pendingIntent ? [cleaned] : splitAssistantCommands(cleaned);
         if (clauses.length <= 1) {
           setStatus(`در حال انجام: ${commandStepLabel(cleaned)}…`);
-          const outcome = await executeSingleUtterance(cleaned, speakReply);
+          let outcome: {action: AssistantActionType; needsConfirmation: boolean} | null = null;
+          try {
+            outcome = await executeSingleUtterance(cleaned, speakReply);
+          } catch {
+            // Never silence: a failed turn still answers in clear Persian.
+            const failText = `ببخشید ${selfName} جان، این یکی انجام نشد؛ یه بار دیگه بگو تا انجامش بدم.`;
+            appendMessage('assistant', failText);
+            setStatus(failText);
+            onStatusToast(failText);
+            if (speakReply && autoSpeakReplies) {
+              await onSpeakText(failText, `پاسخ ${assistantName}`, 'custom', {
+                queue: true,
+                requireComplete: true,
+              }).catch(() => {});
+            }
+            return;
+          }
           // Hands-free confirmation: after reading the contact/number/text
           // back, listen for the spoken yes/correction by itself — the
           // user never has to pick up the phone or tap the mic button.
@@ -976,6 +1002,31 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
       void executeUtterance(pendingAssistantQuery.text, true);
     }
   }, [pendingAssistantQuery, executeUtterance]);
+
+  // Live voice conversation (listening / processing / speaking / live
+  // call): tell Android so an incoming SMS or notification is NOT read
+  // aloud mid-conversation; it is queued and read after the talk ends.
+  const conversationHardActive = callActive || isBusy || isSpeaking || isListeningOnce;
+  // A pending SMS/call confirmation is still the same conversation; it gets
+  // the native 45s window but no heartbeat, so ignoring it cannot hold
+  // incoming SMS announcements forever.
+  const conversationActive = conversationHardActive || pendingIntent !== null;
+  useEffect(() => {
+    if (!isNativeAndroid()) return;
+    void setAssistantConversationActiveNative(conversationActive);
+    if (!conversationHardActive) return;
+    const heartbeat = window.setInterval(
+      () => void setAssistantConversationActiveNative(true),
+      10000,
+    );
+    return () => window.clearInterval(heartbeat);
+  }, [conversationActive, conversationHardActive]);
+  useEffect(
+    () => () => {
+      void setAssistantConversationActiveNative(false);
+    },
+    [],
+  );
 
   // While the assistant itself is speaking (or a live call owns the mic),
   // the wake listener must be off so it never hears its own voice.
@@ -1071,6 +1122,23 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
     };
   }, [wakeLoopEnabled, executeUtterance, isBusy, isListeningOnce, isRecordingAudio]);
 
+  const lastListenRetrySpokenAtRef = useRef(0);
+  // In a live call a recognizer failure must not be silent: say so in
+  // Persian (at most once per 30s so a broken mic cannot loop forever).
+  const speakListenRetryOnce = () => {
+    const now = Date.now();
+    if (now - lastListenRetrySpokenAtRef.current < 30000) return;
+    lastListenRetrySpokenAtRef.current = now;
+    const text = `صدات رو واضح نگرفتم ${selfName} جان؛ دوباره بگو، گوشم با توئه.`;
+    appendMessage('assistant', text);
+    if (autoSpeakReplies) {
+      void onSpeakText(text, `پاسخ ${assistantName}`, 'custom', {
+        queue: true,
+        requireComplete: true,
+      }).catch(() => {});
+    }
+  };
+
   const handleListenOnce = async (silent = false) => {
     if (isListeningOnce) {
       manualListenRef.current = false;
@@ -1152,7 +1220,8 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
             }
           }
         } else if (res.error && res.errorCode !== 6 && res.errorCode !== 7) {
-          if (!silent) onStatusToast(res.error);
+          onStatusToast(res.error);
+          if (silent && callActiveRef.current) speakListenRetryOnce();
         } else if (!silent) {
           onStatusToast('صدایی واضح دریافت نشد؛ دوباره دکمه صحبت را بزنید یا دستور را تایپ کنید.');
         }

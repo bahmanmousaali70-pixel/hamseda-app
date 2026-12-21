@@ -261,6 +261,7 @@ interface RoozhayeNativePlugin {
     error?: string;
   }>;
   stopListening(): Promise<{ok: boolean}>;
+  setAssistantConversationActive(options: {active: boolean}): Promise<{ok: boolean}>;
   startWakeWordService(options: {assistantName: string}): Promise<{ok: boolean; permissionRequired?: boolean; message?: string}>;
   stopWakeWordService(): Promise<{ok: boolean}>;
   getWakeWordStatus(): Promise<{enabled: boolean; state: 'preparing' | 'listening' | 'error' | 'stopped'; error?: string; modelReady: boolean}>;
@@ -1315,7 +1316,18 @@ export async function listenOncePersianNative(): Promise<{
     return {ok: false, error: 'Web Speech fallback'};
   }
   try {
-    return await RoozhayeNative.listenOncePersian();
+    // Hard cap: if the native recognizer ever hangs (e.g. cancelled while
+    // its offline model was loading), answer with a clear Persian error
+    // instead of leaving the assistant stuck in "listening" forever.
+    return await Promise.race([
+      RoozhayeNative.listenOncePersian(),
+      new Promise<{ok: boolean; error: string}>((resolve) =>
+        setTimeout(() => {
+          void stopListeningNative();
+          resolve({ok: false, error: 'زمان گوش دادن تمام شد؛ دوباره بگو.'});
+        }, 35000),
+      ),
+    ]);
   } catch (err) {
     return {ok: false, error: err instanceof Error ? err.message : 'خطای میکروفون'};
   }
@@ -1394,6 +1406,17 @@ export async function stopListeningNative(): Promise<void> {
     await RoozhayeNative.stopListening();
   } catch {
     // ignore
+  }
+}
+
+/** Tell Android a live voice conversation is running, so incoming SMS /
+ * notification speech is deferred until it ends instead of interrupting. */
+export async function setAssistantConversationActiveNative(active: boolean): Promise<void> {
+  if (!isNativeAndroid()) return;
+  try {
+    await RoozhayeNative.setAssistantConversationActive({active});
+  } catch {
+    // Older native builds without the method: announcements keep old behavior.
   }
 }
 

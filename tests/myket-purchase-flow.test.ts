@@ -29,4 +29,11 @@ describe('myket purchase flow', () => {
     assert.match(tariff, /setBuyError\(message\)/);
     assert.match(tariff, /scrollIntoView/);
   });
+  it('raw English Myket errors never reach the user', () => {
+    const plugin = read('android/app/src/main/java/com/hamseda/app/MyketIapPlugin.java');
+    assert.match(plugin, /friendlyMessage\(result\)/);
+    assert.match(plugin, /case 6:/);
+    assert.match(plugin, /محصول هنوز در پنل مایکت فعال نشده/);
+    assert.doesNotMatch(plugin, /result\.getMessage\(\)/);
+  });
 });

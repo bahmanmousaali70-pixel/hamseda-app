@@ -198,6 +198,32 @@ public class CallAnnouncerService extends Service {
     }
 
     private static final String DEFERRED_SPEECH_KEY = "deferred_speech_after_call";
+    private static final String ASSISTANT_CONVERSATION_UNTIL_KEY = "assistant_conversation_active_until";
+
+    /**
+     * True while the user is in a live voice conversation with the assistant
+     * (listening, processing or speaking). The web layer refreshes this
+     * deadline while the conversation runs; it expires on its own if the app
+     * dies, so a stale flag can never hold SMS announcements forever.
+     * Incoming SMS/notification speech must never talk over the conversation
+     * (Bahman's 2026-12-21 report: the SMS text was read aloud mid-talk and
+     * the assistant then sometimes never answered).
+     */
+    public static boolean isAssistantConversationActive(Context context) {
+        SharedPreferences prefs = context.getSharedPreferences("rmz_native_prefs", Context.MODE_PRIVATE);
+        return prefs.getLong(ASSISTANT_CONVERSATION_UNTIL_KEY, 0L) > System.currentTimeMillis();
+    }
+
+    /** Marks the assistant conversation active/inactive; ending it flushes deferred announcements. */
+    public static void setAssistantConversationActive(Context context, boolean active) {
+        Context appCtx = context.getApplicationContext();
+        SharedPreferences prefs = appCtx.getSharedPreferences("rmz_native_prefs", Context.MODE_PRIVATE);
+        prefs.edit()
+                .putLong(ASSISTANT_CONVERSATION_UNTIL_KEY,
+                        active ? System.currentTimeMillis() + 45000L : 0L)
+                .apply();
+        if (!active) flushDeferredAnnouncements(appCtx);
+    }
 
     private static boolean isPhoneCallActive(Context context) {
         SharedPreferences prefs = context.getSharedPreferences("rmz_native_prefs", Context.MODE_PRIVATE);
@@ -243,6 +269,23 @@ public class CallAnnouncerService extends Service {
         }
     }
 
+    private static final Handler DEFERRED_FLUSH_HANDLER = new Handler(Looper.getMainLooper());
+    private static Runnable deferredFlushCheck = null;
+
+    /**
+     * Safety net: even if the web layer dies mid-conversation and never
+     * reports the conversation over, deferred announcements are re-checked
+     * after the conversation deadline expires and then read.
+     */
+    private static synchronized void scheduleDeferredFlushCheck(Context context) {
+        final Context appCtx = context.getApplicationContext();
+        if (deferredFlushCheck != null) {
+            DEFERRED_FLUSH_HANDLER.removeCallbacks(deferredFlushCheck);
+        }
+        deferredFlushCheck = () -> flushDeferredAnnouncements(appCtx);
+        DEFERRED_FLUSH_HANDLER.postDelayed(deferredFlushCheck, 46000L);
+    }
+
     /** Plays deferred announcements only after the phone call has fully ended. */
     public static void flushDeferredAnnouncements(Context context) {
         final Context appCtx = context.getApplicationContext();
@@ -266,11 +309,12 @@ public class CallAnnouncerService extends Service {
         }
         if (combined.length() == 0) return;
         new Handler(Looper.getMainLooper()).postDelayed(() -> {
-            if (!isPhoneCallActive(appCtx)) {
+            if (!isPhoneCallActive(appCtx) && !isAssistantConversationActive(appCtx)) {
                 // Deferred messages may contain private SMS content: always use the on-device speech path.
                 announcePrivate(appCtx, "اعلام‌های در انتظار", combined.toString(), null, false, 1);
             } else {
                 deferSpeechUntilCallEnds(appCtx, "اعلام‌های در انتظار", combined.toString());
+                scheduleDeferredFlushCheck(appCtx);
             }
         }, 1200L);
     }
@@ -281,10 +325,15 @@ public class CallAnnouncerService extends Service {
 
     private static void announceInternal(Context context, String title, String text, String voiceName, boolean isMale, int repeatCount, boolean isCall, boolean forceOffline, boolean isReminder) {
         final Context appCtx = context.getApplicationContext();
-        if (isPhoneCallActive(appCtx)) {
-            // Never speak over an active phone conversation. Caller announcements are dropped once answered;
-            // SMS and other non-call announcements are queued for playback after the call ends.
-            if (!isCall) deferSpeechUntilCallEnds(appCtx, title, text);
+        if (isPhoneCallActive(appCtx) || (!isCall && isAssistantConversationActive(appCtx))) {
+            // Never speak over an active phone conversation or a live voice
+            // conversation with the assistant. Caller announcements are
+            // dropped once answered; SMS and other non-call announcements
+            // are queued and read only after the conversation ends.
+            if (!isCall) {
+                deferSpeechUntilCallEnds(appCtx, title, text);
+                scheduleDeferredFlushCheck(appCtx);
+            }
             return;
         }
         final String resolvedVoice = resolveVoiceName(appCtx, voiceName, isMale);

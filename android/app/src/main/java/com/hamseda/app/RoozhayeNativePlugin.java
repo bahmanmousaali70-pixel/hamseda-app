@@ -1329,10 +1329,29 @@ public class RoozhayeNativePlugin extends Plugin {
             SpeechService voskService = null;
             try {
                 File modelRoot = WakeWordForegroundService.ensureBundledOrExistingModel(ctx);
-                if (voskCancelRequested || settled.get()) return;
+                if (voskCancelRequested || settled.get()) {
+                    // Resolve instead of returning silently: an unresolved
+                    // promise left the assistant stuck in "listening" forever
+                    // and it never answered again.
+                    if (settled.compareAndSet(false, true)) {
+                        JSObject ret = new JSObject();
+                        ret.put("ok", false);
+                        ret.put("errorCode", 6);
+                        ret.put("error", "گوش دادن لغو شد.");
+                        mainHandler.post(() -> call.resolve(ret));
+                    }
+                    return;
+                }
                 voskModel = new Model(modelRoot.getAbsolutePath());
                 if (voskCancelRequested || settled.get()) {
                     voskModel.close();
+                    if (settled.compareAndSet(false, true)) {
+                        JSObject ret = new JSObject();
+                        ret.put("ok", false);
+                        ret.put("errorCode", 6);
+                        ret.put("error", "گوش دادن لغو شد.");
+                        mainHandler.post(() -> call.resolve(ret));
+                    }
                     return;
                 }
                 voskRec = new Recognizer(voskModel, 16000.0f);
@@ -1522,6 +1541,20 @@ public class RoozhayeNativePlugin extends Plugin {
                 if (mdl != null) mdl.close();
             } catch (Exception ignored) {}
         }, "RefighoVoskCleanup").start();    }
+
+    /**
+     * Web layer reports a live voice conversation (listening/processing/
+     * speaking) so incoming SMS/notification speech is deferred until the
+     * conversation ends instead of talking over it.
+     */
+    @PluginMethod
+    public void setAssistantConversationActive(PluginCall call) {
+        boolean active = Boolean.TRUE.equals(call.getBoolean("active", false));
+        CallAnnouncerService.setAssistantConversationActive(getContext(), active);
+        JSObject ret = new JSObject();
+        ret.put("ok", true);
+        call.resolve(ret);
+    }
 
     @PluginMethod
     public void stopListening(PluginCall call) {

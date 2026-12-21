@@ -45,7 +45,7 @@ public class MyketIapPlugin extends Plugin {
                     call.resolve(status(true, "ready"));
                 } else {
                     ready = false;
-                    call.reject("راه‌اندازی پرداخت مایکت ناموفق بود: " + safeMessage(result));
+                    call.reject("راه‌اندازی پرداخت مایکت ناموفق بود: " + friendlyMessage(result));
                 }
             }
         });
@@ -63,7 +63,7 @@ public class MyketIapPlugin extends Plugin {
             synchronized (MyketIapPlugin.this) {
                 busy = false;
                 if (result == null || !result.isSuccess() || inventory == null) {
-                    call.reject("بازیابی خریدهای مایکت ناموفق بود: " + safeMessage(result));
+                    call.reject("بازیابی خریدهای مایکت ناموفق بود: " + friendlyMessage(result));
                     return;
                 }
                 ownedPurchases.clear();
@@ -100,7 +100,7 @@ public class MyketIapPlugin extends Plugin {
             synchronized (MyketIapPlugin.this) {
                 busy = false;
                 if (result == null || !result.isSuccess() || purchase == null) {
-                    call.reject("خرید تکمیل نشد: " + safeMessage(result));
+                    call.reject("خرید تکمیل نشد: " + friendlyMessage(result));
                     return;
                 }
                 ownedPurchases.put(sku, purchase);
@@ -127,7 +127,7 @@ public class MyketIapPlugin extends Plugin {
             synchronized (MyketIapPlugin.this) {
                 busy = false;
                 if (result == null || !result.isSuccess()) {
-                    call.reject("مصرف خرید ناموفق بود: " + safeMessage(result));
+                    call.reject("مصرف خرید ناموفق بود: " + friendlyMessage(result));
                     return;
                 }
                 ownedPurchases.remove(sku);
@@ -195,8 +195,35 @@ public class MyketIapPlugin extends Plugin {
         return out;
     }
 
-    private String safeMessage(IabResult result) {
-        return result == null ? "پاسخ خالی از فروشگاه" : result.getMessage();
+    // Raw Myket messages are English and meaningless to users (e.g.
+    // "QuerySkuDetails(InApp): Error (response: 6:Error)"), so map the
+    // response code to a clear Persian sentence and never show the raw text.
+    private String friendlyMessage(IabResult result) {
+        if (result == null) return "پاسخی از مایکت دریافت نشد؛ کمی بعد دوباره تلاش کنید.";
+        switch (result.getResponse()) {
+            case 1:
+            case -1005:
+                return "پرداخت لغو شد.";
+            case 3:
+            case -1009:
+                return "پرداخت درون‌برنامه‌ای مایکت روی این دستگاه در دسترس نیست.";
+            case 4:
+                return "این محصول در مایکت پیدا نشد؛ ممکن است هنوز فعال یا منتشر نشده باشد.";
+            case 5:
+                return "تنظیمات پرداخت برنامه کامل نیست؛ لطفاً بعداً دوباره تلاش کنید.";
+            case 6:
+                return "مایکت نتوانست اطلاعات محصول را برگرداند؛ معمولاً یعنی محصول هنوز در پنل مایکت فعال نشده یا برنامه هنوز منتشر نشده است.";
+            case 7:
+                return "این محصول قبلاً خریداری شده است.";
+            case 8:
+                return "خرید مصرف‌نشده‌ای برای این محصول پیدا نشد.";
+            case 9:
+                return "پاسخ مایکت دیر رسید؛ اتصال اینترنت را بررسی کنید و دوباره تلاش کنید.";
+            case -1003:
+                return "اعتبار رسید خرید تأیید نشد؛ پرداخت کامل نشده است.";
+            default:
+                return "ارتباط با مایکت کامل نشد؛ کمی بعد دوباره تلاش کنید.";
+        }
     }
 
     @Override
