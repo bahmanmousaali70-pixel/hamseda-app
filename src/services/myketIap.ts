@@ -233,6 +233,10 @@ export async function loadMyketCampaignStore(): Promise<MyketCampaignStore> {
       }
     }
 
+    const missingSkus = campaigns.filter((item) => !details.get(item.sku)?.price?.trim());
+    const missingWarning = missingSkus.length > 0
+      ? 'مایکت هنوز قیمت این طرح‌ها را برنگردانده است؛ محصول در پنل مایکت فعال نیست یا برنامه هنوز منتشر نشده است. خرید تا فعال‌شدن محصول در مایکت باز نمی‌شود.'
+      : undefined;
     return {
       available: true,
       campaigns: campaigns.map((item) => ({...item, price: details.get(item.sku)?.price})),
@@ -240,7 +244,7 @@ export async function loadMyketCampaignStore(): Promise<MyketCampaignStore> {
       pendingOrders,
       ...(pendingOrders > 0
         ? {warning: 'یک خرید پرداخت‌شده هنوز روی سرور ثبت نشده است؛ اتصال اینترنت را بررسی کنید و این صفحه را دوباره باز کنید تا ثبت آن کامل شود.'}
-        : {}),
+        : missingWarning ? {warning: missingWarning} : {}),
     };
   } catch (error) {
     return {available: true, campaigns, warning: error instanceof Error ? error.message : 'اتصال به فروشگاه مایکت برقرار نشد.'};
@@ -254,6 +258,12 @@ export async function buyMyketCampaign(sku: string, orderDetails: MyketCampaignO
   if (!campaign) throw new Error('این کمپین در فهرست محصولات مایکت وجود ندارد.');
   const cleanDetails = validateCampaignDetails(orderDetails);
 
+  await MyketIap.initialize();
+  const inventory = await MyketIap.queryInventory({skus: [sku]});
+  if (!inventory.skuDetails.some((item) => item.sku === sku && item.price?.trim())) {
+    throw new Error('مایکت این محصول را برنگرداند؛ محصول در پنل مایکت فعال نیست یا برنامه هنوز در مایکت منتشر نشده است، برای همین صفحه پرداخت باز نمی‌شود.');
+  }
+
   // Get a server-signed purchase intent BEFORE payment. If the server cannot
   // issue one, do not take the buyer's money for an order we cannot record.
   const intent = await serverPost<{developerPayload?: string}>('/api/myket/intent', {
@@ -265,7 +275,6 @@ export async function buyMyketCampaign(sku: string, orderDetails: MyketCampaignO
     throw new Error('سرور رفیقو شناسه پیگیری خرید صادر نکرد؛ پرداخت شروع نشد. کمی بعد دوباره تلاش کنید.');
   }
 
-  await MyketIap.initialize();
   const receipt = await MyketIap.purchase({sku, developerPayload: intent.developerPayload});
   const {hash, purchase} = await receiptHash(receipt);
   const fallbackOrderId = 'sponsor_' + hash.slice(0, 20);
