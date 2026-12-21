@@ -23,4 +23,10 @@ describe('myket purchase flow', () => {
     assert.match(tariff, /disabled=\{!!buyingCampaignSku\}/);
     assert.doesNotMatch(tariff, /!campaign\.price\?\.trim\(\)/);
   });
+  it('warning is prominent and buy error persists in the form', () => {
+    const tariff = read('src/components/SponsorTariffView.tsx');
+    assert.match(tariff, /role="alert"/);
+    assert.match(tariff, /setBuyError\(message\)/);
+    assert.match(tariff, /scrollIntoView/);
+  });
 });

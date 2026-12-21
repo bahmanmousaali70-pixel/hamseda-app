@@ -45,6 +45,8 @@ export const SponsorTariffView: React.FC<SponsorTariffViewProps> = ({
   const [buyingCampaignSku, setBuyingCampaignSku] = useState<string | null>(null);
   const [selectedCampaignSku, setSelectedCampaignSku] = useState<string | null>(null);
   const [webOrderReady, setWebOrderReady] = useState(false);
+  const [buyError, setBuyError] = useState<string | null>(null);
+  const orderFormRef = useRef<HTMLFormElement | null>(null);
   const isNativeApp = Capacitor.isNativePlatform();
   const formatPrice = (value: string) => toPersianDigits(value).replace(/,/g, '٬');
   const [campaignOrderDetails, setCampaignOrderDetails] = useState<MyketCampaignOrderDetails>({
@@ -139,7 +141,9 @@ export const SponsorTariffView: React.FC<SponsorTariffViewProps> = ({
       setSelectedCampaignSku(null);
       setCampaignOrderDetails({brandName: '', adTitle: '', description: '', targetUrl: '', imageUrl: '', contactName: '', contactPhone: ''});
     } catch (error) {
-      onStatusToast(error instanceof Error ? error.message : 'پرداخت کمپین از طریق مایکت انجام نشد.');
+      const message = error instanceof Error ? error.message : 'پرداخت کمپین از طریق مایکت انجام نشد.';
+      setBuyError(message);
+      onStatusToast(message);
     } finally {
       setBuyingCampaignSku(null);
     }
@@ -202,6 +206,12 @@ export const SponsorTariffView: React.FC<SponsorTariffViewProps> = ({
           <span className="text-[11px] text-slate-500 dark:text-slate-400">پس از پرداخت داخل اپ، سفارش به‌صورت خودکار ثبت و شماره آن نمایش داده می‌شود.</span>
         </div>
 
+        {isNativeApp && !campaignStoreLoading && campaignStore.warning && (
+          <div role="alert" className="rounded-2xl border-2 border-amber-500/60 bg-amber-500/15 px-4 py-3 text-sm font-bold leading-7 text-amber-900 dark:text-amber-100">
+            {campaignStore.warning}
+          </div>
+        )}
+
         {campaignStoreLoading ? (
           <div className="flex items-center gap-2 text-xs text-slate-500 py-3"><Loader2 className="w-4 h-4 animate-spin" /> در حال دریافت طرح‌ها و قیمت‌ها...</div>
         ) : campaignStore.campaigns.length > 0 ? (
@@ -237,7 +247,13 @@ export const SponsorTariffView: React.FC<SponsorTariffViewProps> = ({
                   <button
                     type="button"
                     disabled={!!buyingCampaignSku}
-                    onClick={() => { setSelectedCampaignSku(campaign.sku); setWebOrderReady(false); }}
+                    onClick={() => {
+                      setSelectedCampaignSku(campaign.sku);
+                      setWebOrderReady(false);
+                      setBuyError(null);
+                      if (isNativeApp && campaignStore.warning) onStatusToast(campaignStore.warning);
+                      window.setTimeout(() => orderFormRef.current?.scrollIntoView({behavior: 'smooth', block: 'start'}), 80);
+                    }}
                     className="min-h-[44px] px-4 rounded-xl bg-amber-800 hover:bg-amber-900 dark:bg-amber-600 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold flex items-center justify-center gap-2"
                   >
                     <ShoppingCart className="w-4 h-4" />
@@ -279,6 +295,7 @@ export const SponsorTariffView: React.FC<SponsorTariffViewProps> = ({
 
         {selectedCampaignSku && (
           <form
+            ref={orderFormRef}
             onSubmit={(event) => {
               event.preventDefault();
               if (!isNativeApp) { setWebOrderReady(true); return; }
@@ -320,6 +337,12 @@ export const SponsorTariffView: React.FC<SponsorTariffViewProps> = ({
                 <input type="url" maxLength={800} value={campaignOrderDetails.imageUrl || ''} onChange={(e) => setCampaignOrderDetails((v) => ({...v, imageUrl: e.target.value}))} className="w-full rounded-xl border border-[var(--luxury-border)] bg-[var(--luxury-surface)] px-3 py-2.5 text-sm" placeholder="https://example.com/banner.jpg" dir="ltr" />
               </label>
             </div>
+            {isNativeApp && campaignStore.warning && (
+              <div role="alert" className="rounded-2xl border-2 border-amber-500/60 bg-amber-500/15 px-4 py-3 text-sm font-bold leading-7 text-amber-900 dark:text-amber-100">{campaignStore.warning}</div>
+            )}
+            {buyError && (
+              <div role="alert" className="rounded-2xl border-2 border-rose-500/60 bg-rose-500/15 px-4 py-3 text-sm font-bold leading-7 text-rose-900 dark:text-rose-100">{buyError}</div>
+            )}
             <div className="flex flex-wrap gap-2">
               <button type="submit" disabled={!!buyingCampaignSku} className="min-h-[44px] px-5 rounded-xl bg-amber-800 hover:bg-amber-900 disabled:opacity-50 text-white text-xs font-extrabold flex items-center gap-2">
                 {buyingCampaignSku ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShoppingCart className="w-4 h-4" />}
@@ -337,7 +360,6 @@ export const SponsorTariffView: React.FC<SponsorTariffViewProps> = ({
             )}
           </form>
         )}
-        {isNativeApp && campaignStore.warning && <p className="text-xs leading-6 text-amber-700 dark:text-amber-300">{campaignStore.warning}</p>}
       </section>
 
       {/* Hidden Admin Panel — Only visible to owner after secret unlock or verified Google Admin login */}
