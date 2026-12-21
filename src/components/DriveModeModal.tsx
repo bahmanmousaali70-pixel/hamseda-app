@@ -100,7 +100,7 @@ export const DriveModeModal: React.FC<DriveModeModalProps> = ({
     },
     {
       label: `به ${partnerName}: خریدی لازمه؟`,
-      body: 'سلام عزیزم، تو راهم؛ چیزی برای خونه لازم داری بخرم؟',
+      body: 'سلام، تو راهم؛ چیزی برای خونه لازم داری بخرم؟',
     },
     {
       label: `به ${partnerName}: به سلامت رسیدم`,

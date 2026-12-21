@@ -986,7 +986,7 @@ export const SponsorAdminPanel: React.FC<SponsorAdminPanelProps> = ({onStatusToa
                     maxLength={60}
                     value={brandLabel}
                     onChange={(e) => setBrandLabel(e.target.value)}
-                    placeholder="مثلاً: فروشگاه تردلند یا برند حامی"
+                    placeholder="مثلاً: فروشگاه نمونه یا برند حامی"
                     className="w-full min-h-[40px] px-3 rounded-xl border border-amber-300 dark:border-amber-700/70 bg-[var(--luxury-surface)] text-xs text-slate-900 dark:text-white"
                   />
                   <p className="text-[10px] text-amber-800 dark:text-amber-300">

@@ -60,7 +60,7 @@ import type {
   SyncedPhoneContact,
   VoiceName,
 } from '../types/app';
-import {getPartnerNameForDevice, getSelfName} from '../utils/deviceIdentity';
+import {getSelfName} from '../utils/deviceIdentity';
 import {buildSmsSpokenScript, isNumericOrShortcodeSender} from '../utils/smsFormatters';
 
 interface CallerAnnouncerViewProps {
@@ -240,10 +240,9 @@ export const CallerAnnouncerView: React.FC<CallerAnnouncerViewProps> = ({
   onStatusToast,
 }) => {
   const selfName = getSelfName(settings, deviceOwner);
-  const partnerOther = getPartnerNameForDevice(settings, deviceOwner);
   // Quick Bilingual Tester
   const [testName, setTestName] = useState(
-    deviceOwner === 'zari' ? 'Ali جان · همکار' : 'Sara جان · مدیر پروژه'
+    'Sara Ahmadi · مدیر پروژه'
   );
   const [testTemplate, setTestTemplate] = useState(TEMPLATES[0]);
   const [testVoice, setTestVoice] = useState<VoiceName>(defaultVoice);
@@ -251,8 +250,8 @@ export const CallerAnnouncerView: React.FC<CallerAnnouncerViewProps> = ({
   const [isTesting, setIsTesting] = useState(false);
 
   // SMS Announcer Simulator
-  const [smsSender, setSmsSender] = useState(`${partnerOther} جان`);
-  const [smsBody, setSmsBody] = useState('سلام عزیزم، سر راهم نون و میوه گرفتم.');
+  const [smsSender, setSmsSender] = useState('علی رضایی');
+  const [smsBody, setSmsBody] = useState('سلام، جلسه فردا ساعت ده صبح برگزار می‌شود.');
   const [smsTesting, setSmsTesting] = useState(false);
 
   // Add Contact Form

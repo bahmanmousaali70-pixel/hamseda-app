@@ -26,4 +26,16 @@ describe('public build names', () => {
     assert.match(visible, /refigho-backup-/);
     assert.match(visible, /Download\/Refigho/);
   });
+
+  it('sample sender and sample texts are neutral, not personal', () => {
+    const caller = read('src/components/CallerAnnouncerView.tsx');
+    assert.match(caller, /useState\('علی رضایی'\)/);
+    assert.doesNotMatch(caller, /partnerOther|زری جان|سلام عزیزم/);
+    const samples = [
+      'src/components/DriveModeModal.tsx',
+      'src/components/OfflineEngineLab.tsx',
+      'src/components/SponsorAdminPanel.tsx',
+    ].map(read).join('\n');
+    assert.doesNotMatch(samples, /سلام عزیزم|تردلند/);
+  });
 });
