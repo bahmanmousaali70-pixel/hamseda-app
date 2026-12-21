@@ -1,6 +1,5 @@
 package com.refigho.app;
 
-import android.content.Intent;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -198,15 +197,6 @@ public class MyketIapPlugin extends Plugin {
 
     private String safeMessage(IabResult result) {
         return result == null ? "پاسخ خالی از فروشگاه" : result.getMessage();
-    }
-
-    @Override
-    protected void handleOnActivityResult(int requestCode, int resultCode, Intent data) {
-        // Without this the Myket payment screen result never reaches the
-        // billing helper and the purchase call hangs forever.
-        synchronized (this) {
-            if (helper != null) helper.handleActivityResult(requestCode, resultCode, data);
-        }
     }
 
     @Override

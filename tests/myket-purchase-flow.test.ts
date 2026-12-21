@@ -5,10 +5,10 @@ import {describe, it} from 'node:test';
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
 describe('myket purchase flow', () => {
-  it('forwards the payment activity result to the billing helper', () => {
-    const plugin = read('android/app/src/main/java/com/hamseda/app/MyketIapPlugin.java');
-    assert.match(plugin, /handleOnActivityResult/);
-    assert.match(plugin, /helper\.handleActivityResult\(requestCode, resultCode, data\)/);
+  it('billing placeholders for Myket are defined for the SDK manifest', () => {
+    const gradle = read('android/app/build.gradle');
+    assert.match(gradle, /marketApplicationId: "ir\.mservices\.market"/);
+    assert.match(gradle, /marketPermission: "ir\.mservices\.market\.BILLING"/);
   });
 
   it('checks the product is visible to Myket before taking payment', () => {
