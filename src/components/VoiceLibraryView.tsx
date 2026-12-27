@@ -30,6 +30,11 @@ import {
 } from '../services/speechEngine';
 import type {AudioLibraryEntry, CoinGatedFeatureKey, VoiceName} from '../types/app';
 import {OfflineEngineLab} from './OfflineEngineLab';
+import {
+  BUNDLED_VOICE_PACK_FILES,
+  installBundledVoicePackItem,
+  voicePackClipId,
+} from '../services/bundledVoicePack';
 
 interface VoiceLibraryViewProps {
   clips: AudioLibraryEntry[];
@@ -107,72 +112,56 @@ export const VoiceLibraryView: React.FC<VoiceLibraryViewProps> = ({
   );
 
   const uncachedPackItems = useMemo(
-    () => PERSIAN_VOICE_PACK_ITEMS.filter((item) => !studioClipIds.has(`${item.id}__${selectedVoice}`)),
-    [studioClipIds, selectedVoice]
+    () => PERSIAN_VOICE_PACK_ITEMS.filter((item) => !studioClipIds.has(voicePackClipId(item))),
+    [studioClipIds]
   );
 
   const handleBuildPack = async () => {
-    if (!isOnline) {
-      onStatusToast('برای ساخت فایل‌های جدید کتابخانه صوتی روان، اتصال اینترنت لازم است؛ پس از ساخت، همیشه آفلاین پخش می‌شوند.');
-      return;
-    }
-    const targets = PERSIAN_VOICE_PACK_ITEMS.filter(
-      (item) => !studioClipIds.has(`${item.id}__${selectedVoice}`)
-    );
+    // Bundled clips install from inside the app: no server, no internet.
+    // Only items without a bundled file fall back to online generation.
+    const targets = PERSIAN_VOICE_PACK_ITEMS.filter((item) => !studioClipIds.has(voicePackClipId(item)));
     const listToBuild = targets.length > 0 ? targets : PERSIAN_VOICE_PACK_ITEMS;
     setPackProgress({current: 0, total: listToBuild.length});
 
     let successCount = 0;
-    let fallbackOnlyCount = 0;
-    let quotaHit = false;
-    let htmlProxyHit = false;
-    let lastError = '';
+    let missingCount = 0;
     for (let i = 0; i < listToBuild.length; i++) {
       const item = listToBuild[i];
       try {
-        const res = await generateAndCacheGeminiWav({
-          clipId: `${item.id}__${selectedVoice}`,
-          text: item.text,
-          title: `${item.title} (${VOICE_PERSONAS.find((v) => v.id === selectedVoice)?.label.split(' ')[0] ?? ''})`,
-          category: item.pack,
-          voiceName: selectedVoice,
-          style: item.style,
-        });
-        if ('buffer' in res) {
-          if (res.isStudioWav) {
-            successCount++;
-          } else {
-            fallbackOnlyCount++;
-          }
+        if (BUNDLED_VOICE_PACK_FILES[item.id]) {
+          if (await installBundledVoicePackItem(item)) successCount++;
+          else missingCount++;
+        } else if (isOnline) {
+          const res = await generateAndCacheGeminiWav({
+            clipId: voicePackClipId(item),
+            text: item.text,
+            title: item.title,
+            category: item.pack,
+            voiceName: item.voiceName,
+            style: item.style,
+          });
+          if ('buffer' in res && res.isStudioWav) successCount++;
+          else missingCount++;
         } else {
-          if (res.reason === 'html-response') {
-            htmlProxyHit = true;
-          }
-          quotaHit = true;
-          break;
+          missingCount++;
         }
       } catch (err) {
-        lastError = err instanceof Error ? err.message : String(err);
-        console.warn('Pack item synthesis fallback:', err);
+        console.warn('Voice pack item install failed:', item.id, err);
+        missingCount++;
       }
       setPackProgress({current: i + 1, total: listToBuild.length});
-      if (i < listToBuild.length - 1) {
-        await new Promise((r) => setTimeout(r, 350));
-      }
     }
 
     await onRefreshClips();
     setPackProgress(null);
-    if (htmlProxyHit && successCount === 0) {
-      onStatusToast('سرور صدا در دسترس نبود (صفحه وب به جای صوت دریافت شد). اتصال اینترنت، فیلترشکن یا نشانی سرور را بررسی کنید.');
-    } else if (quotaHit && successCount === 0 && fallbackOnlyCount === 0) {
-      onStatusToast('در حال حاضر سرور صدا پاسخ نداد؛ اتصال اینترنت و فیلترشکن را بررسی کنید.');
-    } else if (successCount === 0 && fallbackOnlyCount > 0) {
-      onStatusToast('فعلاً صدای کمکی دریافت شد؛ برای صدای استودیویی روان، چند لحظه دیگر دکمه به‌روزرسانی را بزنید.');
-    } else if (successCount === 0 && lastError) {
-      onStatusToast(`۰ فایل ذخیره شد — علت: ${lastError}`);
+    if (successCount > 0 && missingCount === 0) {
+      onStatusToast(`${toPersianDigits(successCount)} فایل صوتی بسته آفلاین در حافظه دستگاه ذخیره شد.`);
+    } else if (successCount > 0) {
+      onStatusToast(
+        `${toPersianDigits(successCount)} فایل ذخیره شد؛ ${toPersianDigits(missingCount)} فایل فعلاً در دسترس نیست و بعداً با اینترنت کامل می‌شود.`
+      );
     } else {
-      onStatusToast(`${toPersianDigits(successCount)} فایل صوتی استودیویی روان فارسی در حافظه آفلاین ذخیره شد.`);
+      onStatusToast('ذخیره بسته آفلاین انجام نشد؛ یک بار دیگر تلاش کنید.');
     }
   };
 
@@ -237,13 +226,16 @@ export const VoiceLibraryView: React.FC<VoiceLibraryViewProps> = ({
 
   const handlePlayPackItem = async (item: (typeof PERSIAN_VOICE_PACK_ITEMS)[number]) => {
     unlockAudioPlayback();
-    const activeVoice = selectedVoice;
-    const voiceClipId = `${item.id}__${activeVoice}`;
+    const activeVoice = item.voiceName;
+    const voiceClipId = voicePackClipId(item);
     const persona = VOICE_PERSONAS.find((v) => v.id === activeVoice);
     setPlayingId(item.id);
     try {
       const isStudioCached = studioClipIds.has(voiceClipId);
       if (isStudioCached) {
+        await playCachedClipById(voiceClipId, speechRate);
+      } else if (BUNDLED_VOICE_PACK_FILES[item.id] && (await installBundledVoicePackItem(item))) {
+        await onRefreshClips();
         await playCachedClipById(voiceClipId, speechRate);
       } else if (isOnline) {
         const res = await generateAndCacheGeminiWav({
@@ -543,7 +535,7 @@ export const VoiceLibraryView: React.FC<VoiceLibraryViewProps> = ({
 
             <div className="mt-4 divide-y divide-slate-100 dark:divide-emerald-950/60">
               {PERSIAN_VOICE_PACK_ITEMS.map((item) => {
-                const isCached = cachedIds.has(`${item.id}__${selectedVoice}`);
+                const isCached = cachedIds.has(voicePackClipId(item));
                 const isPlayingThis = playingId === item.id;
                 return (
                   <div key={item.id} className="py-3.5 flex items-center justify-between gap-3">

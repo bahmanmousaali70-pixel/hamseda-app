@@ -93,15 +93,125 @@ function body_json(): array {
     if (!is_array($data)) json_out(['error'=>'بدنه درخواست JSON معتبر نیست.'], 400);
     return $data;
 }
-function db(): PDO {
+/**
+ * Minimal PDO-shaped wrapper over the SQLite3 class.
+ *
+ * The live host has no pdo_sqlite driver («could not find driver») and the
+ * panel does not allow enabling it, so db() falls back to this shim when
+ * PDO sqlite is absent but the SQLite3 class exists. It covers exactly the
+ * surface this file uses (verified by grep): prepare/execute with
+ * positional ? binding, fetch/fetchAll/fetchColumn/rowCount, query, exec,
+ * beginTransaction/commit/rollBack/inTransaction, lastInsertId, and
+ * foreach iteration over a query result. Errors throw, matching
+ * PDO::ERRMODE_EXCEPTION, so existing catch blocks keep working.
+ */
+final class RefighoSqliteStatement implements IteratorAggregate {
+    private ?SQLite3Result $result = null;
+    private int $affected = 0;
+    public function __construct(private SQLite3 $db, private SQLite3Stmt $stmt) {}
+    public function execute(?array $params = null): bool {
+        $this->stmt->reset();
+        $this->stmt->clear();
+        foreach (array_values($params ?? []) as $i => $value) {
+            $type = match (true) {
+                $value === null => SQLITE3_NULL,
+                is_int($value), is_bool($value) => SQLITE3_INTEGER,
+                is_float($value) => SQLITE3_FLOAT,
+                default => SQLITE3_TEXT,
+            };
+            $this->stmt->bindValue($i + 1, is_bool($value) ? (int)$value : $value, $type);
+        }
+        $result = $this->stmt->execute();
+        if ($result === false) throw new RuntimeException($this->db->lastErrorMsg());
+        $this->result = $result;
+        $this->affected = $this->db->changes();
+        return true;
+    }
+    public function fetch(): array|false {
+        if ($this->result === null) return false;
+        $row = $this->result->fetchArray(SQLITE3_ASSOC);
+        return is_array($row) ? $row : false;
+    }
+    public function fetchAll(?int $mode = null): array {
+        $rows = [];
+        while (($row = $this->fetch()) !== false) {
+            $rows[] = $mode === 7 /* PDO::FETCH_COLUMN */ ? (array_values($row)[0] ?? null) : $row;
+        }
+        return $rows;
+    }
+    public function fetchColumn(): mixed {
+        $row = $this->fetch();
+        return $row === false ? false : (array_values($row)[0] ?? false);
+    }
+    public function rowCount(): int { return $this->affected; }
+    public function getIterator(): Iterator {
+        while (($row = $this->fetch()) !== false) yield $row;
+    }
+}
+
+final class RefighoSqliteDb {
+    private SQLite3 $db;
+    private bool $inTransaction = false;
+    public function __construct(string $file) {
+        $this->db = new SQLite3($file);
+        $this->db->enableExceptions(true);
+        $this->db->busyTimeout(5000);
+    }
+    public function prepare(string $sql): RefighoSqliteStatement {
+        $stmt = $this->db->prepare($sql);
+        if ($stmt === false) throw new RuntimeException($this->db->lastErrorMsg());
+        return new RefighoSqliteStatement($this->db, $stmt);
+    }
+    public function query(string $sql): RefighoSqliteStatement {
+        $stmt = $this->prepare($sql);
+        $stmt->execute();
+        return $stmt;
+    }
+    public function exec(string $sql): int {
+        if (!$this->db->exec($sql)) throw new RuntimeException($this->db->lastErrorMsg());
+        $head = strtoupper(ltrim($sql));
+        if (str_starts_with($head, 'BEGIN')) $this->inTransaction = true;
+        elseif (str_starts_with($head, 'COMMIT') || str_starts_with($head, 'END')) $this->inTransaction = false;
+        elseif (str_starts_with($head, 'ROLLBACK')) $this->inTransaction = false;
+        return $this->db->changes();
+    }
+    public function beginTransaction(): bool {
+        if ($this->inTransaction) throw new RuntimeException('There is already an active transaction');
+        $this->exec('BEGIN');
+        return true;
+    }
+    public function commit(): bool {
+        if (!$this->inTransaction) throw new RuntimeException('There is no active transaction');
+        $this->exec('COMMIT');
+        return true;
+    }
+    public function rollBack(): bool {
+        if (!$this->inTransaction) throw new RuntimeException('There is no active transaction');
+        $this->exec('ROLLBACK');
+        return true;
+    }
+    public function inTransaction(): bool { return $this->inTransaction; }
+    public function lastInsertId(): string { return (string)$this->db->lastInsertRowID(); }
+}
+
+/** Connect with PDO sqlite when available, else the SQLite3 shim. */
+function db_connect(string $file): object {
+    if (class_exists('PDO') && in_array('sqlite', PDO::getAvailableDrivers(), true)) {
+        return new PDO('sqlite:' . $file, null, null, [
+            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+            PDO::ATTR_EMULATE_PREPARES => false,
+        ]);
+    }
+    if (class_exists('SQLite3')) return new RefighoSqliteDb($file);
+    throw new RuntimeException('No SQLite driver available (pdo_sqlite and SQLite3 both missing)');
+}
+
+function db(): object {
     static $pdo = null;
-    if ($pdo instanceof PDO) return $pdo;
+    if ($pdo !== null) return $pdo;
     $file = envv('REF_ADS_DB_FILE', __DIR__ . '/refigho.sqlite');
-    $pdo = new PDO('sqlite:' . $file, null, null, [
-        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-        PDO::ATTR_EMULATE_PREPARES => false,
-    ]);
+    $pdo = db_connect($file);
     $pdo->exec('PRAGMA journal_mode=WAL');
     $pdo->exec('PRAGMA foreign_keys=ON');
     ensure_schema($pdo);
@@ -145,7 +255,7 @@ function sqlite_sql(string $sql): string {
     $sql = preg_replace("/\bCHAR\(\d+\)/i", "TEXT", $sql);
     return $sql;
 }
-function ensure_schema(?PDO $conn = null): void {
+function ensure_schema(?object $conn = null): void {
     static $done=false; if ($done) return; $done=true;
     $stmts = [
         <<<'SQL'
@@ -470,6 +580,258 @@ SQL,
         }
         foreach ($parts as $one) { try { ($conn ?? db())->exec(sqlite_sql($one)); } catch (Throwable $e) { /* existing table/column: keep going */ } }
     }
+    migrate_missing_columns($conn ?? db());
+}
+
+/**
+ * Idempotent, data-preserving column migration.
+ * CREATE TABLE IF NOT EXISTS is a no-op on a live database whose tables were
+ * created by an older index.php, so any column added to the CREATE statement
+ * later never appears there and every query naming it fails with HTTP 500
+ * («خطای داخلی سرویس تبلیغات») — this is what broke wallet/bootstrap and
+ * myket/intent on the live server while campaigns/health (no DB) stayed up.
+ * Add every column the current code reads/writes when it is missing, with a
+ * safe default so existing rows survive untouched. Never drops anything.
+ */
+function migrate_missing_columns(object $pdo): void {
+    $columns = [
+        'refigho_devices' => [
+            'device_key_hash' => 'TEXT NULL',
+            'auth_mode' => "TEXT NOT NULL DEFAULT 'legacy_anonymous'",
+            'active' => 'INTEGER NOT NULL DEFAULT 1',
+            'created_at' => "TEXT NOT NULL DEFAULT ''",
+            'last_seen_at' => 'TEXT NULL',
+            'revoked_at' => 'TEXT NULL',
+            'legacy_myket_imported_at' => 'TEXT NULL',
+        ],
+        'refigho_wallets' => [
+            'coins' => 'INTEGER NOT NULL DEFAULT 0',
+            'last_daily_date' => 'TEXT NULL',
+            'ads_watched' => 'INTEGER NOT NULL DEFAULT 0',
+            'last_rewarded_at' => 'TEXT NULL',
+            'recent_ad_claims' => "TEXT NOT NULL DEFAULT '[]'",
+            'claimed_social_missions' => "TEXT NOT NULL DEFAULT '[]'",
+            'nonce' => "TEXT NOT NULL DEFAULT '000000000000000000000000'",
+            'version' => 'INTEGER NOT NULL DEFAULT 1',
+            'created_at' => "TEXT NOT NULL DEFAULT ''",
+            'updated_at' => "TEXT NOT NULL DEFAULT ''",
+        ],
+        'refigho_wallet_ledger' => [
+            'source_type' => "TEXT NOT NULL DEFAULT 'migration'",
+            'source_id' => "TEXT NOT NULL DEFAULT ''",
+            'delta_coins' => 'INTEGER NOT NULL DEFAULT 0',
+            'balance_after' => 'INTEGER NOT NULL DEFAULT 0',
+            'metadata' => 'TEXT NULL',
+            'created_at' => "TEXT NOT NULL DEFAULT ''",
+        ],
+        'myket_coin_purchases' => [
+            'sku' => "TEXT NOT NULL DEFAULT ''",
+            'purchase_token_hash' => "TEXT NOT NULL DEFAULT ''",
+            'myket_order_id' => "TEXT NOT NULL DEFAULT ''",
+            'coins' => 'INTEGER NOT NULL DEFAULT 0',
+            'purchase_time' => 'INTEGER NOT NULL DEFAULT 0',
+            'receipt_sha256' => "TEXT NOT NULL DEFAULT ''",
+            'credited_at' => "TEXT NOT NULL DEFAULT ''",
+            'created_at' => "TEXT NOT NULL DEFAULT ''",
+        ],
+        'myket_campaign_orders' => [
+            'orderId' => "TEXT NOT NULL DEFAULT ''",
+            'uid' => "TEXT NOT NULL DEFAULT ''",
+            'sku' => "TEXT NOT NULL DEFAULT ''",
+            'campaignId' => "TEXT NOT NULL DEFAULT ''",
+            'title' => "TEXT NOT NULL DEFAULT ''",
+            'priceLabel' => "TEXT NOT NULL DEFAULT ''",
+            'durationDays' => 'INTEGER NOT NULL DEFAULT 0',
+            'packageTier' => "TEXT NOT NULL DEFAULT 'standard'",
+            'brandName' => "TEXT NOT NULL DEFAULT ''",
+            'adTitle' => "TEXT NOT NULL DEFAULT ''",
+            'description' => "TEXT NOT NULL DEFAULT ''",
+            'targetUrl' => "TEXT NOT NULL DEFAULT ''",
+            'imageUrl' => "TEXT NOT NULL DEFAULT ''",
+            'contactName' => "TEXT NOT NULL DEFAULT ''",
+            'contactPhone' => "TEXT NOT NULL DEFAULT ''",
+            'status' => "TEXT NOT NULL DEFAULT 'awaiting_admin_review'",
+            'created_at' => "TEXT NOT NULL DEFAULT ''",
+            'updated_at' => 'TEXT NULL',
+            'purchase_token_hash' => 'TEXT NULL',
+            'receipt_sha256' => 'TEXT NULL',
+        ],
+        'sponsor_ads' => [
+            'mediaType' => "TEXT NOT NULL DEFAULT 'image'",
+            'mediaUrl' => "TEXT NOT NULL DEFAULT ''",
+            'rewarded' => 'INTEGER NOT NULL DEFAULT 0',
+            'impressions' => 'INTEGER NOT NULL DEFAULT 0',
+            'clicks' => 'INTEGER NOT NULL DEFAULT 0',
+        ],
+    ];
+    foreach ($columns as $table => $cols) {
+        try {
+            $existing = [];
+            foreach ($pdo->query("PRAGMA table_info($table)") as $row) $existing[$row['name']] = true;
+            if (!$existing) continue; // table itself absent: CREATE above owns it
+            foreach ($cols as $name => $definition) {
+                if (isset($existing[$name])) continue;
+                try { $pdo->exec("ALTER TABLE $table ADD COLUMN $name $definition"); }
+                catch (Throwable $e) { error_log("[refigho-migrate] $table.$name: " . $e->getMessage()); }
+            }
+        } catch (Throwable $e) {
+            error_log("[refigho-migrate] $table: " . $e->getMessage());
+        }
+    }
+    // Backfill NULLs in columns current code assumes are always set.
+    foreach ([
+        "UPDATE refigho_wallets SET recent_ad_claims='[]' WHERE recent_ad_claims IS NULL",
+        "UPDATE refigho_wallets SET claimed_social_missions='[]' WHERE claimed_social_missions IS NULL",
+        "UPDATE refigho_wallets SET nonce='000000000000000000000000' WHERE nonce IS NULL OR nonce=''",
+        "UPDATE refigho_wallets SET coins=0 WHERE coins IS NULL",
+        "UPDATE refigho_wallets SET ads_watched=0 WHERE ads_watched IS NULL",
+        "UPDATE refigho_wallets SET version=1 WHERE version IS NULL",
+        "UPDATE refigho_devices SET active=1 WHERE active IS NULL",
+        "UPDATE refigho_devices SET auth_mode='legacy_anonymous' WHERE auth_mode IS NULL OR auth_mode=''",
+    ] as $sql) {
+        try { $pdo->exec($sql); } catch (Throwable $e) { /* table/column absent on very old DB */ }
+    }
+}
+
+/**
+ * Step-by-step database diagnostic for GET /api/health/db.
+ * Added after Myket rejected 1.0.1703: wallet/bootstrap, myket/intent and
+ * wheel/status all returned HTTP 500 «خطای داخلی سرویس تبلیغات» on the live
+ * server even after the column-migration index.php was uploaded, while
+ * health/campaigns (no DB) stayed up. The catch-all hides the real PDO
+ * error, so this endpoint walks the exact db() path and reports each step.
+ * Safety: no secrets, no full filesystem paths, no user data; the only
+ * writes are the usual ensure_schema migration and a write probe that is
+ * always rolled back.
+ */
+function db_health_report(): array {
+    $file = envv('REF_ADS_DB_FILE', __DIR__ . '/refigho.sqlite');
+    $dir = dirname($file);
+    $sanitize = static function (string $msg) use ($file, $dir): string {
+        $msg = str_replace([$file, $dir, __DIR__], ['[db-file]', '[db-dir]', '[app-dir]'], $msg);
+        return mb_substr($msg, 0, 300);
+    };
+    $steps = [];
+    $step = static function (string $name, bool $ok, array $extra = []) use (&$steps): void {
+        $steps[$name] = ['ok' => $ok] + $extra;
+    };
+
+    $drivers = class_exists('PDO') ? PDO::getAvailableDrivers() : [];
+    $hasPdoSqlite = extension_loaded('pdo_sqlite') && in_array('sqlite', $drivers, true);
+    $hasSqlite3 = class_exists('SQLite3');
+    // Runtime facts only (booleans/version, never paths or secrets): which
+    // database routes this host offers and whether a local ini is read.
+    $scannedIni = array_map('basename', array_filter(array_map('trim', explode(',', (string)php_ini_scanned_files()))));
+    $runtime = [
+        'phpVersion' => PHP_VERSION,
+        'pdoSqlite' => $hasPdoSqlite,
+        'sqlite3Class' => $hasSqlite3,
+        'pdoMysql' => extension_loaded('pdo_mysql') && in_array('mysql', $drivers, true),
+        'phpIniLoaded' => php_ini_loaded_file() !== false,
+        'userIniLoaded' => in_array('.user.ini', $scannedIni, true),
+        'driverUsed' => $hasPdoSqlite ? 'pdo_sqlite' : ($hasSqlite3 ? 'sqlite3_shim' : 'none'),
+    ];
+    $step('sqlite_driver', $hasPdoSqlite || $hasSqlite3, ['driverUsed' => $runtime['driverUsed']]);
+
+    $exists = is_file($file);
+    // A missing file is fine on first run (PDO creates it) as long as the
+    // directory accepts writes; an existing file must be readable+writable.
+    $step('db_file', $exists ? (is_readable($file) && is_writable($file)) : (is_dir($dir) && is_writable($dir)), [
+        'exists' => $exists,
+        'readable' => $exists && is_readable($file),
+        'writable' => $exists && is_writable($file),
+        'sizeBytes' => $exists ? (int)@filesize($file) : 0,
+    ]);
+    $step('db_dir_writable', is_dir($dir) && is_writable($dir));
+    foreach (['wal' => $file . '-wal', 'shm' => $file . '-shm'] as $kind => $side) {
+        if (is_file($side)) $step('db_' . $kind . '_file', is_writable($side), ['writable' => is_writable($side)]);
+    }
+
+    $pdo = null;
+    try {
+        $pdo = db_connect($file);
+        $step('connect', true);
+    } catch (Throwable $e) {
+        $step('connect', false, ['error' => $sanitize($e->getMessage())]);
+    }
+    if ($pdo === null) {
+        return ['ok' => false, 'version' => API_VERSION, 'runtime' => $runtime, 'steps' => $steps];
+    }
+
+    // Same pragmas db() runs on every request; WAL needs a writable
+    // directory for the -wal/-shm side files, so this is where a
+    // read-only deploy usually breaks first.
+    try {
+        $mode = $pdo->query('PRAGMA journal_mode=WAL')->fetchColumn();
+        $pdo->exec('PRAGMA foreign_keys=ON');
+        $step('journal_mode_wal', strtolower((string)$mode) === 'wal', ['mode' => (string)$mode]);
+    } catch (Throwable $e) {
+        $step('journal_mode_wal', false, ['error' => $sanitize($e->getMessage())]);
+    }
+
+    try {
+        $rows = $pdo->query('PRAGMA integrity_check')->fetchAll(7 /* PDO::FETCH_COLUMN */);
+        $ok = $rows === ['ok'];
+        $step('integrity_check', $ok, $ok ? [] : [
+            'error' => $sanitize(implode('; ', array_slice(array_map('strval', $rows), 0, 3))),
+        ]);
+    } catch (Throwable $e) {
+        $step('integrity_check', false, ['error' => $sanitize($e->getMessage())]);
+    }
+
+    try {
+        ensure_schema($pdo);
+        $step('ensure_schema', true);
+    } catch (Throwable $e) {
+        $step('ensure_schema', false, ['error' => $sanitize($e->getMessage())]);
+    }
+
+    // ensure_schema swallows per-statement errors, so verify the result:
+    // every table/column the wallet and purchase paths name must exist.
+    $expected = [
+        'refigho_devices' => ['uid', 'auth_mode', 'active', 'last_seen_at'],
+        'refigho_wallets' => ['uid', 'coins', 'last_daily_date', 'ads_watched', 'recent_ad_claims', 'claimed_social_missions', 'nonce', 'version'],
+        'refigho_wallet_ledger' => ['uid', 'source_type', 'source_id', 'delta_coins', 'balance_after'],
+        'myket_coin_purchases' => ['uid', 'sku', 'purchase_token_hash'],
+        'myket_campaign_orders' => ['id', 'uid', 'sku', 'status', 'purchase_token_hash'],
+        'sponsor_ads' => ['id', 'active', 'impressions', 'clicks'],
+    ];
+    try {
+        $tables = $pdo->query("SELECT name FROM sqlite_master WHERE type='table'")->fetchAll(7 /* PDO::FETCH_COLUMN */);
+        $missingTables = array_values(array_diff(array_keys($expected), $tables));
+        $missingColumns = [];
+        foreach ($expected as $table => $cols) {
+            if (in_array($table, $missingTables, true)) continue;
+            $have = array_column($pdo->query("PRAGMA table_info($table)")->fetchAll(), 'name');
+            foreach (array_diff($cols, $have) as $col) $missingColumns[] = $table . '.' . $col;
+        }
+        $step('schema_complete', $missingTables === [] && $missingColumns === [],
+            array_filter(['missingTables' => $missingTables, 'missingColumns' => $missingColumns]));
+    } catch (Throwable $e) {
+        $step('schema_complete', false, ['error' => $sanitize($e->getMessage())]);
+    }
+
+    // Write probe: take the write lock and touch a row set that matches
+    // nothing, then always roll back — proves the file really accepts
+    // writes (read-only file/dir, full disk, locked WAL) without
+    // persisting any change.
+    try {
+        $pdo->exec('BEGIN IMMEDIATE');
+        try {
+            $pdo->exec('UPDATE refigho_wallets SET coins=coins WHERE 0');
+            $pdo->exec('ROLLBACK');
+            $step('write_probe', true);
+        } catch (Throwable $e) {
+            try { $pdo->exec('ROLLBACK'); } catch (Throwable) {}
+            throw $e;
+        }
+    } catch (Throwable $e) {
+        $step('write_probe', false, ['error' => $sanitize($e->getMessage())]);
+    }
+
+    $ok = true;
+    foreach ($steps as $s) if (!$s['ok']) $ok = false;
+    return ['ok' => $ok, 'version' => API_VERSION, 'runtime' => $runtime, 'steps' => $steps];
 }
 
 function secure_session(): void {
@@ -1521,6 +1883,7 @@ function public_api(string $path,string $method): void {
     $in=in_array($method,['POST','PUT'],true)?body_json():[];
     // --- health ---
     if($path==='/api/health'&&$method==='GET')json_out(['ok'=>true,'aiReady'=>gemini_key()!==null||openai_key()!==null,'version'=>API_VERSION]);
+    if($path==='/api/health/db'&&$method==='GET'){$r=db_health_report();json_out($r,$r['ok']?200:503);}
     // --- wallet ---
     if($path==='/api/wallet/bootstrap'&&$method==='POST'){
         $uid=caller_uid($in); json_out(wallet_response($uid,wallet_ensure($uid)));
@@ -2341,7 +2704,7 @@ try {
         $in=body_json();
         $required=['sponsor_ads','sponsor_pricing','myket_campaign_orders'];
         if (!empty($in['requireWallet'])) $required=array_merge($required,['refigho_wallets','refigho_wallet_ledger','myket_coin_purchases']);
-        $found=db()->query("SELECT name FROM sqlite_master WHERE type='table'")->fetchAll(PDO::FETCH_COLUMN);
+        $found=db()->query("SELECT name FROM sqlite_master WHERE type='table'")->fetchAll(7 /* PDO::FETCH_COLUMN */);
         $missing=array_values(array_diff($required,$found));
         if ($missing) json_out(['ok'=>false,'version'=>API_VERSION,'missingTables'=>$missing],503);
         json_out(['ok'=>true,'version'=>API_VERSION]);

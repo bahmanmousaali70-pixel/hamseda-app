@@ -519,7 +519,7 @@ export async function generateAndCacheGeminiWav(params: {
   const style = [persona.tone, params.style ?? 'Fluent natural Tehran Persian voice.'].filter(Boolean).join(' ');
 
   const controller = new AbortController();
-  const timeout = window.setTimeout(() => controller.abort(), 12000);
+  const timeout = window.setTimeout(() => controller.abort(), 45000);
   let res: Response;
   try {
     res = await fetch(apiUrl('/api/tts'), {
@@ -533,6 +533,11 @@ export async function generateAndCacheGeminiWav(params: {
       forceRefresh: Boolean(params.forceRefresh),
     }),
     });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw new Error('ساخت صدای آنلاین طول کشید و پاسخ سرور نرسید؛ اینترنت را بررسی کنید و دوباره تلاش کنید.');
+    }
+    throw err;
   } finally {
     window.clearTimeout(timeout);
   }

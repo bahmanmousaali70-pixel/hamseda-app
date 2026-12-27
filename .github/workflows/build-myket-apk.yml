@@ -13,7 +13,7 @@ on:
       version_code:
         description: 'versionCode (must be > 1638, above the latest direct build, and greater than any version already submitted to Myket)'
         required: true
-        default: '1703'
+        default: '1704'
         type: string
 
 permissions:
@@ -28,8 +28,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
-      APP_VERSION_CODE: ${{ inputs.version_code || '1703' }}
-      APP_VERSION_NAME: 1.0.${{ inputs.version_code || '1703' }}
+      APP_VERSION_CODE: ${{ inputs.version_code || '1704' }}
+      APP_VERSION_NAME: 1.0.${{ inputs.version_code || '1704' }}
       VITE_DISTRIBUTION: myket
     steps:
       - name: Validate version input
@@ -196,3 +196,4 @@ jobs:
 
 # SMS deferred during assistant conversation, build 1702
 # Persian Myket error messages, build 1703
+# Myket purchase fix + full offline voice pack, build 1704
